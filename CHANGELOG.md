@@ -60,6 +60,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - The first account you look up on Home becomes your ★ account; an account opened from a link never does
 - Another open tab now follows a region picked, or a game added to or removed from a list, in this one without a reload
 - The side panel folds each section into a card that answers in one line, with paired tiles for ratings, Linux, time to beat, achievements, DLC and owners; open cards are remembered per device, and the developer/publisher pills that filtered the table are gone (filter from the table's column menu)
+- Stepping fast through the lightbox is steady: the picture never blanks or flickers between items, a thumbnail fills the screen and sharpens in place, and a held key or quick taps load only where they stop
 
 ### Fixed
 
@@ -178,6 +179,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - setup-review is now the user-level skill from template-CLAUDE.md, declared in setup-backlog.md; its transcript digest left setup-facts.js
 - Upgrade Playwright to 1.65, focusing the presentation window before the e2e tests ask it for fullscreen
 - Merging a feature branch reinstalls dependencies when main changed the lockfile meanwhile.
+- node scripts/lightbox-measure.js measures lightbox stepping on a throttled phone and desktop, with a cdn-media mock state
 
 ## [0.12.0] - 2026-10-30
 

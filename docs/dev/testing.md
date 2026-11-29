@@ -75,6 +75,9 @@ Each rule comes from a flake it fixed; add one when a fix teaches something new.
   - Image bytes: every request off localhost fails at once (no traffic to Steam's CDN), so images are counted, not timed.
   - A change to the stream's payload, unless the same commit changes `e2e/mockApi.ts`, which builds it by hand.
   - HTTP/2: `vite preview` serves HTTP/1.1, six connections per host, which can lengthen a chain of chunk loads.
+- `node scripts/lightbox-measure.js [--runs=N] [--profile=phone|desktop] [--no-build]` (default 3 runs, both profiles) steps the lightbox on the same build with the `big-library,cdn-media` mock: fast ←/→ taps, fast ↓ taps and a held ↓, each from a cold cache.
+  - Steam's CDN is answered by a local HTTP/2 server (JPEGs at Steam's sizes; its certificate trusted by key hash, since an untrusted one turns off Chromium's HTTP cache) and throttled by Chromium itself, so cancellations and bandwidth sharing are real. Phone: perf-measure.js's profile; desktop: 1440×900, 10 Mbps / 40 ms.
+  - Per frame it records what the viewer sees (the most opaque of the picture and its fading ghost; an `<img>` whose new `src` isn't in yet still paints the old picture) against the item the URL names, and prints blank, stale and dimmed frames, picture changes per step, time to the step's own picture and to sharp, size jumps, dropped frames and image requests; runs go to `.git/dev-metrics/lightbox.jsonl`. `LB_DUMP=<prefix>` writes each scenario's raw frames.
 
 ## Skill evals
 

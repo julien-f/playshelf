@@ -364,7 +364,17 @@ if (usingDist) {
   app.use('/assets', express.static(path.join(DIST_DIR, 'assets'), { immutable: true, maxAge: '1y' }));
 }
 // `index: false`: `/` must reach the SPA fallback, which injects the link-preview tags.
-app.use(express.static(STATIC_DIR, { index: false }));
+// Icons and images for a day: at max-age 0 a lightbox step re-checked the favicon (each `replaceState`); HTML stays fresh.
+const staticCacheControl = (file) => (/\.(svg|png|jpe?g|gif|webp|ico)$/i.test(file) ? 'public, max-age=86400' : null);
+app.use(
+  express.static(STATIC_DIR, {
+    index: false,
+    setHeaders: (res, file) => {
+      const cacheControl = staticCacheControl(file);
+      if (cacheControl) res.setHeader('Cache-Control', cacheControl);
+    },
+  }),
+);
 
 // OpenSearch descriptor for /search?q=<term> (docs/user/features.md's "Search by URL") — its
 // <link rel="search"> tag in index.html lets Chrome/Firefox offer "add as a search engine" for
@@ -1878,4 +1888,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { app };
+module.exports = { app, staticCacheControl };

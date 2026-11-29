@@ -146,7 +146,7 @@ import { createRowStore } from './rowStore.ts';
 import { createStaleGuard } from './staleGuard.ts';
 import { createStreamBatcher } from './streamBatcher.ts';
 import { bindNavPopover } from './navPopover.ts';
-import { openLightbox, isLightboxOpen } from './lightbox.tsx';
+import { openLightbox, isLightboxOpen, lightboxOpen } from './lightbox.tsx';
 import {
   panelOpen,
   panelClose,
@@ -1641,6 +1641,22 @@ export default function ListRoute() {
     });
   }
 
+  // The game the lightbox closes on, revealed then: moving to each one stepped through unseen scrolled the list, loading
+  // its rows' art and layout under the overlay.
+  let revealOnClose = false;
+  createEffect(
+    on(
+      lightboxOpen,
+      (open) => {
+        const game = getPanelGame();
+        if (open || !revealOnClose || !game) return;
+        revealOnClose = false;
+        table?.focus.moveTo(rowStore.getRow(game.appid) ?? standaloneRows[game.appid] ?? game);
+      },
+      { defer: true },
+    ),
+  );
+
   function openGame(game: Game, { isRandom = false }: { isRandom?: boolean } = {}): void {
     if (!isRandom) clearRandomQueue(randomQueueKey());
     const resolved = rowStore.getRow(game.appid) ?? standaloneRows[game.appid] ?? game;
@@ -1652,8 +1668,9 @@ export default function ListRoute() {
     // Reveals the newly-open game in the table (expands its group, jumps to its page, scrolls it
     // into view) without stealing real DOM focus from the panel — `@vates/data-table-solid`'s
     // external focus API (>= 0.14), built for exactly this "external nav just changed the current
-    // row" case. No-ops harmlessly for a standalone lookup not in `table`'s own data.
-    table?.focus.moveTo(resolved);
+    // row" case. No-ops harmlessly for a standalone lookup not in `table`'s own data. Under the lightbox, on its close.
+    if (isLightboxOpen()) revealOnClose = true;
+    else table?.focus.moveTo(resolved);
     // 'recent' is the one kind whose address IS the focused game (see this file's own header
     // comment) — a row click/prev-next/random pick here updates the path, not a `?game=` query
     // param, so the address bar always matches whatever the panel is actually showing. This

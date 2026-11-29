@@ -6656,6 +6656,151 @@ async function fakePlayback(page: Page) {
   });
 }
 
+// Steam's CDN under the `cdn-media` state: each image an SVG of the size its URL names (a 600×338 thumbnail, a
+// 1920×1080 screenshot), as Steam's are; `hold(pattern)` keeps the matching ones back until released.
+async function steamCdn(page: Page) {
+  const held: { pattern: RegExp; released: Promise<void> }[] = [];
+  await page.context().route(/^https:\/\/(cdn|shared)\.akamai\.steamstatic\.com\//, async (route) => {
+    const url = route.request().url();
+    await held.find((h) => h.pattern.test(url))?.released;
+    const [, w, h] = /\.(\d+)x(\d+)\.jpg/.exec(url) ?? [, '460', '215'];
+    const body = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect width="100%" height="100%" fill="#456"/></svg>`;
+    await route.fulfill({ contentType: 'image/svg+xml', body }).catch(() => {}); // the page may be gone by then
+  });
+  return {
+    hold(pattern: RegExp) {
+      let release!: () => void;
+      held.push({ pattern, released: new Promise<void>((resolve) => (release = resolve)) });
+      page.once('close', release);
+      return release;
+    },
+  };
+}
+
+// Every `src` the lightbox's picture is given from now on.
+async function recordLbSrcs(page: Page) {
+  await page.locator('#screenshot-lightbox .lb-img').evaluate((img: HTMLImageElement) => {
+    const w = window as Window & { srcs?: string[] };
+    w.srcs = [];
+    const src = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src')!;
+    Object.defineProperty(img, 'src', { get: src.get, set: (v: string) => (w.srcs!.push(v), src.set!.call(img, v)) });
+  });
+  return () => page.evaluate(() => (window as Window & { srcs?: string[] }).srcs);
+}
+
+test("F1 edge: a step keeps the picture until the next one's thumbnail is in, which sharpens in place", async ({
+  page,
+}) => {
+  await mockApi(page, { states: ['cdn-media'] });
+  const cdn = await steamCdn(page);
+  const releaseThumb = cdn.hold(/\/1145360\/ss_2\.600x338/);
+  const releaseFull = cdn.hold(/\/1145360\/ss_2\.1920x1080/); // its preload too
+  await page.goto('/game/1145360?shot=s1');
+  const img = page.locator('#screenshot-lightbox .lb-img');
+  await expect(img).toHaveAttribute('src', /ss_1\.1920x1080/);
+  await expect(img).toHaveCSS('opacity', '1');
+  const srcs = await recordLbSrcs(page);
+
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('.lb-counter-n')).toHaveText('3 / 7');
+  // Neither blanked nor faded: shot 1 stays as it was, with nothing fading out over it.
+  await expect(img).toHaveAttribute('src', /ss_1\.1920x1080/);
+  await expect(img).toHaveCSS('opacity', '1');
+  await expect(img).toHaveClass('lb-img');
+  await expect(page.locator('.lb-ghost')).toHaveCount(0);
+
+  releaseThumb();
+  await expect(img).toHaveAttribute('src', /ss_2\.600x338/);
+  const standIn = await img.evaluate((el) => el.getBoundingClientRect().width);
+  releaseFull();
+  await expect(img).toHaveAttribute('src', /ss_2\.1920x1080/);
+  // In the full image's box from the start: no jump as it sharpens.
+  expect(await img.evaluate((el) => el.getBoundingClientRect().width)).toBeCloseTo(standIn, 0);
+  expect(await srcs()).toEqual([expect.stringMatching(/ss_2\.600x338/), expect.stringMatching(/ss_2\.1920x1080/)]);
+});
+
+test('F1 edge: within a burst of steps the lightbox swaps each picture in place, without restarting a slide', async ({
+  page,
+}) => {
+  await mockApi(page, { states: ['cdn-media'] });
+  await steamCdn(page);
+  await page.clock.install();
+  await page.goto('/game/1145360?shot=s1');
+  const img = page.locator('#screenshot-lightbox .lb-img');
+  await expect(img).toHaveAttribute('src', /ss_1\.1920x1080/);
+  await page.clock.pauseAt(Date.now() + 60_000);
+  await img.evaluate((el) => {
+    const w = window as Window & { lbMoves?: string[] };
+    w.lbMoves = [];
+    new MutationObserver((records) => {
+      for (const r of records) {
+        if (r.type === 'attributes') w.lbMoves!.push(el.className);
+        for (const n of r.addedNodes)
+          if ((n as Element).classList?.contains('lb-ghost'))
+            w.lbMoves!.push((n as Element).nextElementSibling === el ? 'ghost' : 'ghost over the picture');
+      }
+    }).observe(el.parentElement!, { attributeFilter: ['class'], childList: true, subtree: true });
+  });
+  const moves = () => page.evaluate(() => (window as Window & { lbMoves?: string[] }).lbMoves!.splice(0));
+
+  await page.keyboard.press('ArrowRight'); // a lone step slides
+  await expect(img).toHaveAttribute('src', /ss_2\./);
+  // The picture stepped from stays under the one coming in, never dimming the screen between them.
+  expect(await moves()).toEqual(expect.arrayContaining(['ghost', 'lb-img lb-anim-right']));
+  for (const shot of [3, 4]) {
+    await page.clock.runFor(150); // quick taps: within the burst, slower than a held key
+    await page.keyboard.press('ArrowRight');
+    await expect(img).toHaveAttribute('src', new RegExp(`ss_${shot}\\.`));
+  }
+  expect(await moves()).not.toEqual(expect.arrayContaining([expect.stringMatching(/ghost|lb-anim/)]));
+});
+
+test('F1 edge: a burst of lightbox steps fetches the full image only where it stops', async ({ page }) => {
+  await mockApi(page, { states: ['cdn-media'] });
+  await steamCdn(page);
+  const fulls: string[] = [];
+  page.on('request', (r) => /\.1920x1080\./.test(r.url()) && fulls.push(r.url().replace(/.*\/apps\//, '')));
+  await page.clock.install();
+  await page.goto('/game/1145360?shot=s1');
+  const img = page.locator('#screenshot-lightbox .lb-img');
+  await expect(img).toHaveAttribute('src', /ss_1\.1920x1080/);
+  await expect.poll(() => fulls).toContain('1145360/ss_2.1920x1080.jpg'); // the neighbour's preload
+  await page.clock.pauseAt(Date.now() + 60_000);
+  fulls.length = 0;
+
+  for (const shot of [2, 3, 4]) {
+    if (shot > 2) await page.clock.runFor(150); // quick taps: within the burst, slower than a held key
+    await page.keyboard.press('ArrowRight');
+    await expect(img).toHaveAttribute('src', new RegExp(`ss_${shot}\\.`));
+  }
+  expect(fulls).toEqual([]); // shot 2's was in already; 3 and 4 not yet
+  await page.clock.runFor(1000); // the burst settles on shot 4
+  await expect(img).toHaveAttribute('src', /ss_4\.1920x1080/);
+  expect(fulls[0]).toBe('1145360/ss_4.1920x1080.jpg'); // then, shown, its neighbours'
+});
+
+test('F1 edge: a held lightbox key fetches no thumbnail for the items it passes', async ({ page }) => {
+  await mockApi(page, { states: ['cdn-media'] });
+  await steamCdn(page);
+  const thumbs: string[] = [];
+  page.on('request', (r) => /\.600x338\./.test(r.url()) && thumbs.push(r.url().replace(/.*\/apps\//, '')));
+  await page.clock.install();
+  await page.goto('/game/1145360?shot=s1');
+  const img = page.locator('#screenshot-lightbox .lb-img');
+  await expect(img).toHaveAttribute('src', /ss_1\.1920x1080/);
+  await page.clock.pauseAt(Date.now() + 60_000);
+
+  for (const shot of [2, 3, 4]) {
+    await page.keyboard.press('ArrowRight');
+    await expect(page.locator('.lb-counter-n')).toHaveText(`${shot + 1} / 7`);
+    await page.clock.runFor(33); // a key's repeat rate
+  }
+  await page.clock.runFor(1000);
+  await expect(img).toHaveAttribute('src', /ss_4\.1920x1080/);
+  expect(thumbs).not.toContainEqual(expect.stringMatching(/ss_3\./)); // neither the lightbox nor the panel behind
+  expect(thumbs).toContain('1145360/ss_4.600x338.jpg');
+});
+
 test('F1 edge: stepping onto a preloaded screenshot shows it at once, not its thumbnail first', async ({ page }) => {
   await mockApi(page, { states: ['slow-media'] }); // a screenshot's thumbnail and full image apart
   await page.goto('/game/1145360?shot=s1');
@@ -6885,9 +7030,10 @@ test(
   { tag: '@any-width' },
   async ({ page }) => {
     await mockApi(page, { states: ['slow-media'] });
+    const full = await gate(page, '**/Screenshot%201.svg?full**'); // after its thumbnail, wherever that comes from
     await asPlayer(page, ALICE);
     await page.goto('/lists/owned?game=1145360');
-    // The panel's filmstrip has the thumbnails by the time the full image is asked for.
+    // The panel's filmstrip (desktop) has the thumbnails by the time the full image is asked for.
     await expect
       .poll(() =>
         page.locator('.panel-film-thumb').evaluateAll((imgs) => imgs.every((i) => (i as HTMLImageElement).complete)),
@@ -6901,6 +7047,7 @@ test(
     await expect(lb.locator('.lb-status')).toContainText('Screenshot 1 of 3');
     await expect(lb).toHaveClass(/lb--loading/);
     await expect(img).toHaveAttribute('src', /Screenshot%201\.svg\?thumb/);
+    full.release();
     await expect(img).toHaveAttribute('src', /Screenshot%201\.svg\?full/);
     await expect(lb).not.toHaveClass(/lb--loading/);
   },
@@ -7252,33 +7399,34 @@ test(
   { tag: '@any-width' },
   async ({ page }) => {
     await asPlayer(page, ALICE, { recentGames: [620, 1145360, 892970] });
+    await page.clock.install();
     await page.goto('/game/1145360?shot=s1');
     await expect(page.locator('.lb-caption-pos')).toHaveText('game 2 / 3');
+    await page.clock.pauseAt(Date.now() + 60_000);
+    // Each checked step after the last one's burst window (a burst swaps in place).
+    const apart = () => page.clock.runFor(1000);
     await page.keyboard.press('End');
+    await apart();
     await expect(page.locator('.lb-status')).toContainText('Screenshot 3 of 3');
-    const anims = async (step: () => Promise<void>) => {
+    // The item enters once its picture (or its error: the Cover is off localhost) is in, so it's waited for.
+    const enters = async (key: string, anim: string) => {
       await page.locator('#screenshot-lightbox .lb-img').evaluate((img) => {
         const w = window as unknown as { lbAnims: string[] };
         w.lbAnims = [];
         new MutationObserver(() => w.lbAnims.push(img.className)).observe(img, { attributeFilter: ['class'] });
       });
-      await step();
-      return page.evaluate(() => (window as unknown as { lbAnims: string[] }).lbAnims);
+      await page.keyboard.press(key);
+      await expect
+        .poll(() => page.evaluate(() => (window as unknown as { lbAnims: string[] }).lbAnims))
+        .toContain(anim);
     };
-    expect(
-      await anims(async () => {
-        await page.keyboard.press('ArrowRight');
-        await expect(page.locator('.lb-status')).toContainText('Cover');
-      }),
-    ).toContain('lb-img lb-anim-left');
+    await enters('ArrowRight', 'lb-img lb-anim-left');
+    await expect(page.locator('.lb-counter-n')).toHaveText('1 / 5'); // the Cover
     await page.keyboard.press('ArrowDown');
     await expect(page.locator('.lb-caption-pos')).toHaveText('game 3 / 3');
-    expect(
-      await anims(async () => {
-        await page.keyboard.press('ArrowDown');
-        await expect(page.locator('.lb-caption-pos')).toHaveText('game 1 / 3');
-      }),
-    ).toContain('lb-img lb-anim-top');
+    await apart();
+    await enters('ArrowDown', 'lb-img lb-anim-top');
+    await expect(page.locator('.lb-caption-pos')).toHaveText('game 1 / 3');
   },
 );
 
@@ -8858,6 +9006,101 @@ test(
   },
 );
 
+test('F1 edge: closing the lightbox moves the list only to a game stepped to under it', async ({ page }) => {
+  await mockApi(page, { states: ['big-library'] });
+  await asPlayer(page, ALICE);
+  await page.goto('/lists/owned');
+  await expect(page.locator('tr.dt-tr').nth(45)).toHaveCount(1); // well below the fold
+  const key = await page.locator('tr.dt-tr').nth(45).getAttribute('data-row-key');
+  const target = page.locator(`tr.dt-tr[data-row-key="${key}"]`);
+  await target.locator('td').nth(1).click();
+  await expect(page).toHaveURL(new RegExp(`game=${key}`));
+  await expect(target).toBeInViewport();
+  // The viewer browses away from it, then looks at its media.
+  await page.evaluate(() => {
+    scrollTo(0, 0);
+    document.querySelector('.app-scroll')?.scrollTo(0, 0);
+  });
+  await expect(target).not.toBeInViewport();
+  await page.getByRole('button', { name: 'Open in lightbox' }).click();
+  await expect(page.locator('#screenshot-lightbox')).toHaveAttribute('open', '');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#screenshot-lightbox')).toBeHidden();
+  await expect(target).not.toBeInViewport();
+});
+
+test('F1 edge: a lightbox closed mid-burst fetches nothing more', async ({ page }) => {
+  await mockApi(page, { states: ['cdn-media'] });
+  await steamCdn(page);
+  const fulls: string[] = [];
+  page.on('request', (r) => /\.1920x1080\./.test(r.url()) && fulls.push(r.url().replace(/.*\/apps\//, '')));
+  await page.clock.install();
+  await page.goto('/game/1145360?shot=s1');
+  const img = page.locator('#screenshot-lightbox .lb-img');
+  await expect(img).toHaveAttribute('src', /ss_1\.1920x1080/);
+  await page.clock.pauseAt(Date.now() + 60_000);
+  await page.keyboard.press('ArrowRight');
+  await page.clock.runFor(150);
+  await page.keyboard.press('ArrowRight'); // shot 3: its full image waits for the burst to stop
+  await expect(img).toHaveAttribute('src', /ss_3\./);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#screenshot-lightbox')).toBeHidden();
+  await page.clock.runFor(1000);
+  // The hero behind loads shot 3 as the lightbox closes; the closed lightbox neither swaps it in nor preloads around it.
+  await expect(img).toHaveAttribute('src', /ss_3\.600x338/);
+  expect(fulls.filter((f) => /ss_4\./.test(f))).toEqual([]);
+  await expect(page.locator('.lb-ghost')).toHaveCount(0);
+});
+
+test("F1 edge: on a phone, a swipe onto a picture still loading doesn't snap the one left back", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'phone', 'touch only');
+  await mockApi(page, { states: ['cdn-media'] });
+  const cdn = await steamCdn(page);
+  cdn.hold(/\/1145360\/ss_2\./); // thumbnail and full image
+  await page.goto('/game/1145360?shot=s1');
+  const img = page.locator('#screenshot-lightbox .lb-img');
+  await expect(img).toHaveAttribute('src', /ss_1\.1920x1080/);
+  const box = await visibleBox(img);
+  const [cx, cy] = [box.x + box.width / 2, box.y + box.height / 2];
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: cx + 80, y: cy }] });
+  for (const x of [cx + 40, cx - 20, cx - 100])
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: cy }] });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await expect(page.locator('.lb-counter-n')).toHaveText('3 / 7');
+  // Gone with the finger, not back in the middle while the next one loads.
+  await expect(img).toHaveCSS('opacity', '0');
+});
+
+test("F1 edge: the panel's ground isn't sampled under the lightbox's game steps, only as it closes", async ({
+  page,
+}) => {
+  await asPlayer(page, ALICE);
+  const capsules: string[] = [];
+  await page.route(/steamstatic\.com\/.*capsule/, (route) => {
+    capsules.push(route.request().url());
+    return route.fulfill({
+      contentType: 'image/svg+xml',
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="231" height="87"><rect width="231" height="87" fill="#d22"/></svg>',
+    });
+  });
+  await page.goto('/lists/owned?game=1145360&shot=s1');
+  await expect(page.locator('.lb-caption-text')).toHaveText('Hades');
+  await expect(page.locator('#game-panel')).toHaveAttribute('style', /--panel-tint/);
+  capsules.length = 0;
+  for (let i = 0; i < 3; i++) {
+    const before = await page.locator('.lb-caption-text').textContent();
+    await page.keyboard.press('ArrowDown');
+    await expect(page.locator('.lb-caption-text')).not.toHaveText(before!);
+  }
+  expect(capsules).toEqual([]); // neither the tint nor the list scrolling to each game behind
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#screenshot-lightbox')).toBeHidden();
+  await expect(page.locator('#game-panel')).toHaveAttribute('style', /--panel-tint/);
+});
+
 test("I2 edge: the panel's ground takes a trace of the game's art, and stays neutral when the art can't be read", async ({
   page,
 }) => {
@@ -8965,6 +9208,27 @@ test('I2 edge: under reduced motion, a section shuts at once', async ({ page }) 
 
 test.describe('with motion on', () => {
   test.use({ reducedMotion: 'no-preference' });
+
+  test('F1 edge: the lightbox closes without morphing onto a hero that has no picture yet', async ({ page }) => {
+    await mockApi(page, { states: ['cdn-media'] });
+    const cdn = await steamCdn(page);
+    cdn.hold(/\/1145360\/ss_2\.1920x1080/); // its preload too
+    await asPlayer(page, ALICE);
+    await page.goto('/lists/owned?game=1145360&shot=s1');
+    const img = page.locator('#screenshot-lightbox .lb-img');
+    await expect(img).toHaveAttribute('src', /ss_1\.1920x1080/);
+    await page.evaluate(() => {
+      const w = window as unknown as { transitions: number };
+      w.transitions = 0;
+      const start = document.startViewTransition.bind(document);
+      document.startViewTransition = (cb) => (w.transitions++, start(cb));
+    });
+    await page.keyboard.press('ArrowRight');
+    await expect(img).toHaveAttribute('src', /ss_2\.600x338/); // the full image still held
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#screenshot-lightbox')).toBeHidden();
+    expect(await page.evaluate(() => (window as unknown as { transitions: number }).transitions)).toBe(0);
+  });
 
   test(
     "A1 edge: a list's first rows come in staggered, and a refresh doesn't replay it",
@@ -9355,9 +9619,13 @@ test.describe('with motion on', () => {
   test('F1 edge: stepping off a trailer fades it out too, not through black', async ({ page }) => {
     await fakePlayback(page);
     await mockApi(page, { states: ['playable-trailers'] });
+    await page.clock.install();
     await page.goto('/game/1145360?shot=v1');
     const video = page.locator('#screenshot-lightbox .lb-video');
     await expect(video).toBeVisible();
+    await page.clock.pauseAt(Date.now() + 60_000);
+    // Each step after the last one's burst window (a burst swaps in place).
+    const apart = () => page.clock.runFor(1000);
     // Counted as added: each lives only for its fade.
     await page.evaluate(() => {
       const w = window as unknown as { ghosts: string[] };
@@ -9378,6 +9646,7 @@ test.describe('with motion on', () => {
     await page.keyboard.press('ArrowRight');
     await expect.poll(ghosts).toEqual([expect.stringMatching(/Trailer/)]);
     // A frame: it does.
+    await apart();
     await page.keyboard.press('ArrowLeft');
     await video.evaluate((v: HTMLVideoElement) => {
       for (const [k, n] of [
@@ -9386,6 +9655,7 @@ test.describe('with motion on', () => {
       ] as const)
         Object.defineProperty(v, k, { configurable: true, get: () => n });
     });
+    await apart();
     await page.keyboard.press('ArrowRight');
     await expect.poll(ghosts).toEqual([expect.stringMatching(/Trailer/), expect.anything(), 'CANVAS']);
   });

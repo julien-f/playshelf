@@ -431,14 +431,22 @@ function currentMembers(): string[] {
 
 // The ground's tint from the open game's table thumbnail, the image most likely cached already.
 createRoot(() => {
+  let tintedUrl: string | null | undefined;
   createEffect(() => {
     const g = panelGame();
+    const url = g && (g.thumb || g.capsule);
+    // Under the lightbox it's unseen, and each game step's capsule fetch competed with its picture: sampled on close.
+    if (lightboxOpen() || url === tintedUrl) return;
+    tintedUrl = url;
     const panel = document.getElementById('game-panel');
     panel?.style.removeProperty('--panel-tint');
-    const url = g && (g.thumb || g.capsule);
     if (!panel || !url) return;
     void sampleArtTint(url).then((tint) => {
-      if (tint && panelGame() === g) panel.style.setProperty('--panel-tint', tint);
+      if (panelGame() !== g) {
+        if (tintedUrl === url) tintedUrl = undefined; // dropped: sampled again when this art is back
+        return;
+      }
+      if (tint) panel.style.setProperty('--panel-tint', tint);
     });
   });
 });
@@ -1255,7 +1263,8 @@ function HeroMain(props: { items: MediaItem[]; idx: number }): JSX.Element {
   const name = () => panelGame()?.name ?? '';
   const isShot = () => idx() > 0;
   const hasMany = () => props.items.length > 1;
-  const src = () => (current().type === 'video' ? current().thumb : current().main);
+  // Nothing under the lightbox: each step's image here, unseen, held up the lightbox's own. Loaded on close.
+  const src = () => (lightboxOpen() ? undefined : current().type === 'video' ? current().thumb : current().main);
   // The cover's stand-in is the table's capsule, likely cached: the cover has no smaller version.
   const standIn = () => (current().shotId === 'banner' ? panelGame()?.thumb || current().thumb : current().thumb);
   // Which source has finished, rather than a flag the last load cleared: a browser keeps painting
@@ -1264,7 +1273,7 @@ function HeroMain(props: { items: MediaItem[]; idx: number }): JSX.Element {
   // is hidden and its frame shows the item's thumbnail, already loaded by the filmstrip.
   const [loadedSrc, setLoadedSrc] = createSignal<string>();
   const [brokenSrc, setBrokenSrc] = createSignal<string>();
-  const broken = () => brokenSrc() === src();
+  const broken = () => !!src() && brokenSrc() === src();
   const loading = () => loadedSrc() !== src() && !broken();
   // A broken image shows the stand-in instead, or the game's name when that's broken or the same image.
   const [brokenStandIn, setBrokenStandIn] = createSignal<string>();
@@ -1289,7 +1298,7 @@ function HeroMain(props: { items: MediaItem[]; idx: number }): JSX.Element {
     <div
       class={`panel-hero-main${current().type === 'video' ? ' is-video' : ''}${loading() ? ' panel-hero-main--loading' : ''}`}
       // Always an object: an `undefined` style drops the whole attribute, the morph's view-transition-name with it.
-      style={{ 'background-image': loading() && standIn() !== src() ? `url("${standIn()}")` : undefined }}
+      style={{ 'background-image': src() && loading() && standIn() !== src() ? `url("${standIn()}")` : undefined }}
     >
       <button
         class="panel-hero-open"

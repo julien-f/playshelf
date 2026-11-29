@@ -3243,7 +3243,8 @@
   body.lb-open #game-panel {
     content-visibility: hidden;
   }
-  /* The item stepped from, fading out where it was (lightbox.tsx's fadeOutLbItem). */
+  /* The item stepped from, under the one coming in (lightbox.tsx's fadeOutLbItem): it holds while that one fades in,
+     then goes, so the screen never dims between the two. */
   .lb-ghost {
     position: absolute;
     height: auto;
@@ -3252,6 +3253,9 @@
     animation: lb-fade-out var(--dur-3) var(--ease-out) forwards;
   }
   @keyframes lb-fade-out {
+    50% {
+      opacity: 1;
+    }
     to {
       opacity: 0;
     }

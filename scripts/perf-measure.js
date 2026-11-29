@@ -275,4 +275,4 @@ if (require.main === module)
     process.exit(1);
   });
 
-module.exports = { summarize, compare, previousRun, PROFILE };
+module.exports = { summarize, compare, previousRun, PROFILE, startPreview, alicePrefs };
