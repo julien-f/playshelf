@@ -6783,11 +6783,13 @@ test('F1 edge: a picture that fails leaves its frame for the error, not an empty
   await page.goto('/game/1145360?shot=s1');
   const img = page.locator('#screenshot-lightbox .lb-img');
   await expect(img).toHaveAttribute('src', /ss_1\.1920x1080/);
+  const thumbFailed = page.waitForEvent('requestfailed', (r) => /ss_2\.600x338/.test(r.url()));
 
   await page.keyboard.press('ArrowRight');
   await expect(page.locator('.lb-counter-n')).toHaveText('3 / 7');
+  await thumbFailed;
   const frame = page.locator('#screenshot-lightbox .lb-frame');
-  await expect(frame).toBeVisible();
+  await expect(frame).toBeVisible(); // the thumbnail's failure leaves it
   failFull();
   await expect(page.locator('.lb-error')).toBeVisible();
   await expect(frame).toBeHidden();
@@ -6943,6 +6945,7 @@ test('F1 edge: a held lightbox key fetches no thumbnail for the items it passes'
       // Each step swaps to its own frame in place: no picture of an item passed, no slide restarting.
       await expect(img).not.toHaveAttribute('src');
       await expect(page.locator('#screenshot-lightbox .lb-frame')).toBeVisible();
+      await expect(page.locator('#screenshot-lightbox .lb-frame')).not.toHaveClass(/lb-anim-/);
       await expect(page.locator('.lb-ghost')).toHaveCount(0);
     }
     await page.clock.runFor(33); // a key's repeat rate
@@ -9254,7 +9257,9 @@ test("F1 edge: on a phone, a swipe onto a picture still loading doesn't snap the
   await expect(img).not.toHaveAttribute('src');
   const frame = page.locator('#screenshot-lightbox .lb-frame');
   await expect(frame).toBeVisible();
-  expect(await frame.evaluate((el) => el.style.getPropertyValue('--lb-enter-from'))).toMatch(/px/);
+  // The finger left it 180 px left of the centre: the next comes in a screen's width to the right of that.
+  const enterFrom = await page.evaluate(() => `${innerWidth - 180}px 0`);
+  expect(await frame.evaluate((el) => el.style.getPropertyValue('--lb-enter-from'))).toBe(enterFrom);
 });
 
 test("F1 edge: on a phone, a swipe whose peek drew the neighbour's thumbnail enters with it", async ({
@@ -9955,6 +9960,27 @@ test.describe('with motion on', () => {
     await page.addStyleTag({ content: '.lb-img { transition-duration: 60s !important; }' });
     releaseThumb();
     await expect(img).toHaveAttribute('src', /ss_2\.600x338/); // fading in, for a minute
+    const enters = await recordLbEnters(page);
+    await page.keyboard.press('ArrowLeft');
+    await expect(page.locator('.lb-counter-n')).toHaveText('2 / 7');
+    expect((await enters())![0]).toEqual({ src: expect.stringMatching(/ss_1\.1920x1080/), opacity: '1' });
+  });
+
+  test('F1 edge: a step from a frame onto a decoded picture shows it at once, not faded in', async ({ page }) => {
+    await mockApi(page, { states: ['cdn-media'] });
+    const cdn = await steamCdn(page);
+    cdn.hold(/\/1145360\/ss_2\./);
+    await page.clock.install();
+    await page.goto('/game/1145360?shot=s1');
+    const img = page.locator('#screenshot-lightbox .lb-img');
+    await expect(img).toHaveAttribute('src', /ss_1\.1920x1080/);
+    await page.clock.pauseAt(Date.now() + 60_000);
+
+    await page.keyboard.press('ArrowRight');
+    await expect(page.locator('#screenshot-lightbox .lb-frame')).toBeVisible();
+    await page.clock.runFor(300); // past the burst: the next step slides
+    await expect(img).toHaveCSS('opacity', '0');
+    await page.addStyleTag({ content: '.lb-img { transition-duration: 60s !important; }' });
     const enters = await recordLbEnters(page);
     await page.keyboard.press('ArrowLeft');
     await expect(page.locator('.lb-counter-n')).toHaveText('2 / 7');
