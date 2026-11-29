@@ -50,10 +50,12 @@ Deleted before the merge, with the brief.
 
 7. **No forced layout per step: the zoom button syncs as a picture goes in** (phone, 5 runs, same session, load 31–35): held-y landing 1572 → 1152, sharp 2972 → 2485; dropped frames 0/23/86 → 0/20/77 (noise). Closes C229. No new e2e (the zoom button's own test covers it).
 
+8. **The ghost under the item coming in, holding while it fades in** (benchmark now reads layers in paint order; load 38–45): dimmed frames 0/6/0 | 5/40/0 → 0/0/0 | 0/0/0; stale 233 → 223 and 122 → 111 on taps-y; times within noise (phone held-y swings 1150–2090 ms between identical runs). E2e: the burst test checks the ghost sits under the picture (failed before).
+
 ## Tried and dropped
 
 - Deferring a latch re-render's full image within a burst too (the lone banner → first screenshot render has `dir` 0): desktop held-y full images 16 → 3, but landing to its own picture 375 → 926 and sharp 642 → 1156 (5 runs). The landing's thumbnail then shared the link with the list's capsules and the panel's thumbnails instead; see next.
 
 ## Where it paused
 
-Change 7 committed. Next idea: shorten the enter animation's first half on a lone step (the old picture stays the more opaque for ~125 ms after the new one is in: desktop taps-y "to its own picture" ~240 ms). If that and one more bring nothing measurable, stop, then `/code-review` over `main..lightbox-snappy`.
+Change 8 committed. Ideas left are small or taste (shorter enter slide); next: one more measured idea or stop, then `/code-review` over `main..lightbox-snappy`.

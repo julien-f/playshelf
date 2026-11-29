@@ -6735,7 +6735,9 @@ test('F1 edge: within a burst of steps the lightbox swaps each picture in place,
     new MutationObserver((records) => {
       for (const r of records) {
         if (r.type === 'attributes') w.lbMoves!.push(el.className);
-        for (const n of r.addedNodes) if ((n as Element).classList?.contains('lb-ghost')) w.lbMoves!.push('ghost');
+        for (const n of r.addedNodes)
+          if ((n as Element).classList?.contains('lb-ghost'))
+            w.lbMoves!.push((n as Element).nextElementSibling === el ? 'ghost' : 'ghost over the picture');
       }
     }).observe(el.parentElement!, { attributeFilter: ['class'], childList: true, subtree: true });
   });
@@ -6743,6 +6745,7 @@ test('F1 edge: within a burst of steps the lightbox swaps each picture in place,
 
   await page.keyboard.press('ArrowRight'); // a lone step slides
   await expect(img).toHaveAttribute('src', /ss_2\./);
+  // The picture stepped from stays under the one coming in, never dimming the screen between them.
   expect(await moves()).toEqual(expect.arrayContaining(['ghost', 'lb-img lb-anim-right']));
   for (const shot of [3, 4]) {
     await page.clock.runFor(150); // quick taps: within the burst, slower than a held key

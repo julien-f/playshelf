@@ -1968,7 +1968,7 @@ function fadeOutLbItem(lb: HTMLElement, swipeLeft: DOMRect | null, swipeFrom: nu
   if (swipeFrom !== null) ghost.style.setProperty('--lb-exit-to', `${-swipeFrom}px`);
   Object.assign(ghost.style, { left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px` });
   ghost.addEventListener('animationend', () => ghost.remove(), { once: true });
-  lbSurface(lb).append(ghost);
+  img.before(ghost); // under the item coming in, so the two never dim the screen between them
 }
 
 // Named for the side the new item comes in from, the one stepped toward: the next media from the
