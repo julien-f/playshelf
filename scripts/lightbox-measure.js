@@ -34,10 +34,10 @@ const PROFILES = {
   },
 };
 
-// Byte sizes near Steam's own for each kind of image (a 1920×1080 screenshot, its 600×338 thumbnail…).
+// Byte sizes near the medians of Steam's own (five games, 2026-11-29: full 250–990 KB, thumbnail 46–163 KB).
 const IMAGES = {
-  full: { w: 1920, h: 1080, bytes: 400_000 },
-  thumb: { w: 600, h: 338, bytes: 45_000 },
+  full: { w: 1920, h: 1080, bytes: 350_000 },
+  thumb: { w: 600, h: 338, bytes: 75_000 },
   header: { w: 460, h: 215, bytes: 30_000 },
   capsule: { w: 231, h: 87, bytes: 10_000 },
 };
