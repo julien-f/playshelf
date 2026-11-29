@@ -553,34 +553,65 @@ function retryCurrentShot() {
   }
 }
 
-// Swaps `src` in at once if already in memory (a preload), else once loaded and decoded, with `placeholder` (or
-// nothing) shown meanwhile, unless a later load started since; opacity 0 on error hides the broken-image icon.
-function loadLbImage(src: string, placeholder?: string) {
+// `standIn` once decoded, in the full image's box so it sharpens in place, then `src`; `keep` holds the picture on
+// screen until one is in, `enter` runs as it goes in (panel-and-lightbox.md). Opacity 0 on error hides the icon.
+function loadLbImage(
+  src: string,
+  standIn?: string,
+  { enter, keep = false }: { enter?: () => void; keep?: boolean } = {},
+) {
   const lb = document.getElementById('screenshot-lightbox')!;
   const img = lb.querySelector<HTMLImageElement>('.lb-img')!;
   const token = ++lbImgToken;
-  const full = new Image();
-  full.src = src;
-  const show = () => {
-    if (token !== lbImgToken) return;
-    img.src = src;
+  let entered = false;
+  let sharp = false;
+  const swap = (to: string, width: string) => {
+    if (!entered) enter?.();
+    entered = true;
+    img.src = to;
+    img.style.width = width;
     img.style.opacity = '1';
+  };
+  const showFull = () => {
+    if (token !== lbImgToken) return;
+    sharp = true;
+    swap(src, '');
     setLbLoading(lb, false);
     syncLbZoomBtn(lb);
     preloadLbNeighbours(true);
   };
-  if (full.complete && full.naturalWidth) return show();
-  img.style.opacity = placeholder ? '1' : '0';
-  if (placeholder) img.src = placeholder;
+  const full = new Image();
+  full.src = src;
+  if (full.complete && full.naturalWidth) return showFull();
   setLbLoading(lb, true);
-  full.decode().then(show, () => {
-    if (full.complete && full.naturalWidth) return show(); // loaded, only the early decode failed
+  full.decode().then(showFull, () => {
     if (token !== lbImgToken) return;
+    if (full.complete && full.naturalWidth) return showFull(); // loaded, only the early decode failed
+    if (!entered) enter?.(); // the error replaces the picture kept
+    entered = true;
     img.style.opacity = '0';
     setLbLoading(lb, false);
     showLbError("Couldn't load this image.");
     preloadLbNeighbours(true);
   });
+  if (standIn) {
+    const thumb = new Image();
+    thumb.src = standIn;
+    const showStandIn = () => {
+      if (token !== lbImgToken || sharp) return;
+      const cap = /\.(\d+)x\d+\.\w+(?:\?|$)/.exec(src);
+      const aspect = thumb.naturalWidth / thumb.naturalHeight;
+      swap(standIn, `min(100dvw, ${100 * aspect}dvh${cap ? `, ${cap[1]}px` : ''})`);
+    };
+    if (thumb.complete && thumb.naturalWidth) showStandIn();
+    else thumb.decode().then(showStandIn, () => {});
+  }
+  if (entered || keep) return;
+  // Nothing to show yet, and nothing worth keeping: blank rather than another item's picture.
+  img.style.opacity = '0';
+  img.style.width = '';
+  enter?.();
+  entered = true;
 }
 
 // ── Zoom / pan ─────────────────────────────────────────────────────────────
@@ -1871,11 +1902,10 @@ function renderLbCaption() {
 // original file used, now just re-triggered by a Solid effect instead of being called
 // manually after mutating plain module variables.
 // The item stepped from fades out where it was (where a swipe left it) while the new one enters.
-function fadeOutLbItem(lb: HTMLElement) {
+function fadeOutLbItem(lb: HTMLElement, swipeLeft: DOMRect | null, swipeFrom: number | null) {
   const img = lb.querySelector<HTMLImageElement>('.lb-img')!;
   const video = lbShowingVideo() ? lbVideoEl : null;
-  const rect = lbSwipeLeft ?? (video ?? img).getBoundingClientRect();
-  lbSwipeLeft = null;
+  const rect = swipeLeft ?? (video ?? img).getBoundingClientRect();
   if (!rect.width) return;
   let ghost: HTMLImageElement | HTMLCanvasElement | null;
   if (video) {
@@ -1891,7 +1921,7 @@ function fadeOutLbItem(lb: HTMLElement) {
   ghost.className = 'lb-ghost';
   ghost.ariaHidden = 'true';
   // Swiped away: it carries on out as far as the next item comes in, so the two move as one.
-  if (lbSwipeEnterFrom !== null) ghost.style.setProperty('--lb-exit-to', `${-lbSwipeEnterFrom}px`);
+  if (swipeFrom !== null) ghost.style.setProperty('--lb-exit-to', `${-swipeFrom}px`);
   Object.assign(ghost.style, { left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px` });
   ghost.addEventListener('animationend', () => ghost.remove(), { once: true });
   lbSurface(lb).append(ghost);
@@ -1899,14 +1929,13 @@ function fadeOutLbItem(lb: HTMLElement) {
 
 // Named for the side the new item comes in from, the one stepped toward: the next media from the
 // right, the next game from the bottom; after a swipe, from where its peek was under the finger.
-function enterLbItem(el: HTMLElement, base: string, dir: number, axis: SwipeAxis) {
+function enterLbItem(el: HTMLElement, base: string, dir: number, axis: SwipeAxis, swipeFrom: number | null) {
   el.style.removeProperty('--lb-enter-from');
   if (dir === 0) {
     el.className = base;
     return;
   }
-  if (lbSwipeEnterFrom !== null) el.style.setProperty('--lb-enter-from', `${lbSwipeEnterFrom}px`);
-  lbSwipeEnterFrom = null;
+  if (swipeFrom !== null) el.style.setProperty('--lb-enter-from', `${swipeFrom}px`);
   const from = axis === 'y' ? (dir > 0 ? 'bottom' : 'top') : dir > 0 ? 'right' : 'left';
   el.className = `${base} lb-anim-${from}`;
   el.addEventListener('animationend', () => (el.className = base), { once: true });
@@ -1930,7 +1959,15 @@ function renderLightbox() {
   const gameChanged = appid !== lbRenderedAppid;
   const sameItem = !gameChanged && shot.shotId === lbRenderedShotId;
   const onTv = untrack(linked);
-  if (dir !== 0) fadeOutLbItem(lb);
+  const swipeLeft = lbSwipeLeft;
+  const swipeFrom = lbSwipeEnterFrom;
+  lbSwipeLeft = lbSwipeEnterFrom = null;
+  const fadeOut = () => dir !== 0 && fadeOutLbItem(lb, swipeLeft, swipeFrom);
+  const enter = (el: HTMLElement, base: string) => enterLbItem(el, base, dir, axis, swipeFrom);
+  // The picture on screen stays until the next one's own is in: never a blank or another item's frame between. Not
+  // on an open (nothing rendered since the close), where it would be the last session's.
+  const keep =
+    lbRenderedAppid !== undefined && lbShowingImage() && img.style.opacity !== '0' && !!img.getAttribute('src');
   flashLbCounter(lb, gameChanged);
   clearTimeout(lbSettleTimer);
   const settling = dir !== 0 && Date.now() < lbStepBurstUntil;
@@ -1964,12 +2001,13 @@ function renderLightbox() {
   const label =
     `${name ? name + ' — ' : ''}${pos ? `game ${pos.index + 1} of ${pos.total} — ` : ''}` + mediaLabel(list, i);
   if (shot.type === 'video' && !onTv) {
+    fadeOut();
     img.style.display = 'none';
     setLbLoading(lb, false);
     attachLbVideo();
     lb.classList.add('lb--unstarted');
     vid.poster = shot.thumb || '';
-    enterLbItem(vid, 'lb-video', dir, axis);
+    enter(vid, 'lb-video');
     vid.setAttribute('aria-label', shot.name ? `${label}: ${shot.name}` : label);
     vc.style.display = '';
     resetLbVc(vc);
@@ -1985,6 +2023,7 @@ function renderLightbox() {
     syncLbPaused();
     schedHideLbChrome();
   } else {
+    if (!keep || shot.type === 'video') fadeOut();
     stopHls(vid);
     detachLbVideo();
     lb.classList.remove('lb--unstarted', 'lb--automuted', 'lb--ended', 'lb--buffering');
@@ -1994,10 +2033,11 @@ function renderLightbox() {
     img.alt = label;
     img.onload = null;
     img.onerror = null;
-    enterLbItem(img, 'lb-img', dir, axis);
     if (shot.type === 'video') {
       // On the TV: its poster here (the <video> stays detached — see `lbVideoEl`), its controls the TV's.
+      enter(img, 'lb-img');
       img.style.opacity = '1';
+      img.style.width = '';
       img.src = shot.thumb || '';
       setLbLoading(lb, false);
       vc.style.display = '';
@@ -2005,9 +2045,15 @@ function renderLightbox() {
       lb.querySelector('.lb-vc-scrub')!.setAttribute('aria-label', 'Seek on the TV');
       schedHideLbChrome();
     } else {
-      // Until the full image loads, its thumbnail (often cached by the panel's filmstrip) rather than the previous shot;
-      // the banner has no separate one (thumb === main): blank there.
-      loadLbImage(shot.main!, shot.thumb !== shot.main ? shot.thumb : undefined);
+      // Until the full image loads, its thumbnail (often cached by the panel's filmstrip); the banner has no separate
+      // one (thumb === main). Kept, the picture stepped from goes out only as the new one comes in.
+      loadLbImage(shot.main!, shot.thumb !== shot.main ? shot.thumb : undefined, {
+        keep,
+        enter: () => {
+          if (keep) fadeOut();
+          enter(img, 'lb-img');
+        },
+      });
       schedHideLbChrome();
     }
   }

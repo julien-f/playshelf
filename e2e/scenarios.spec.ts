@@ -6656,6 +6656,69 @@ async function fakePlayback(page: Page) {
   });
 }
 
+// Steam's CDN under the `cdn-media` state: each image an SVG of the size its URL names (a 600×338 thumbnail, a
+// 1920×1080 screenshot), as Steam's are; `hold(pattern)` keeps the matching ones back until released.
+async function steamCdn(page: Page) {
+  const held: { pattern: RegExp; released: Promise<void> }[] = [];
+  await page.context().route(/^https:\/\/(cdn|shared)\.akamai\.steamstatic\.com\//, async (route) => {
+    const url = route.request().url();
+    await held.find((h) => h.pattern.test(url))?.released;
+    const [, w, h] = /\.(\d+)x(\d+)\.jpg/.exec(url) ?? [, '460', '215'];
+    const body = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect width="100%" height="100%" fill="#456"/></svg>`;
+    await route.fulfill({ contentType: 'image/svg+xml', body }).catch(() => {}); // the page may be gone by then
+  });
+  return {
+    hold(pattern: RegExp) {
+      let release!: () => void;
+      held.push({ pattern, released: new Promise<void>((resolve) => (release = resolve)) });
+      page.once('close', release);
+      return release;
+    },
+  };
+}
+
+// Every `src` the lightbox's picture is given from now on.
+async function recordLbSrcs(page: Page) {
+  await page.locator('#screenshot-lightbox .lb-img').evaluate((img: HTMLImageElement) => {
+    const w = window as Window & { srcs?: string[] };
+    w.srcs = [];
+    const src = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src')!;
+    Object.defineProperty(img, 'src', { get: src.get, set: (v: string) => (w.srcs!.push(v), src.set!.call(img, v)) });
+  });
+  return () => page.evaluate(() => (window as Window & { srcs?: string[] }).srcs);
+}
+
+test("F1 edge: a step keeps the picture until the next one's thumbnail is in, which sharpens in place", async ({
+  page,
+}) => {
+  await mockApi(page, { states: ['cdn-media'] });
+  const cdn = await steamCdn(page);
+  const releaseThumb = cdn.hold(/\/1145360\/ss_2\.600x338/);
+  const releaseFull = cdn.hold(/\/1145360\/ss_2\.1920x1080/); // its preload too
+  await page.goto('/game/1145360?shot=s1');
+  const img = page.locator('#screenshot-lightbox .lb-img');
+  await expect(img).toHaveAttribute('src', /ss_1\.1920x1080/);
+  await expect(img).toHaveCSS('opacity', '1');
+  const srcs = await recordLbSrcs(page);
+
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('.lb-counter-n')).toHaveText('3 / 7');
+  // Neither blanked nor faded: shot 1 stays as it was, with nothing fading out over it.
+  await expect(img).toHaveAttribute('src', /ss_1\.1920x1080/);
+  await expect(img).toHaveCSS('opacity', '1');
+  await expect(img).toHaveClass('lb-img');
+  await expect(page.locator('.lb-ghost')).toHaveCount(0);
+
+  releaseThumb();
+  await expect(img).toHaveAttribute('src', /ss_2\.600x338/);
+  const standIn = await img.evaluate((el) => el.getBoundingClientRect().width);
+  releaseFull();
+  await expect(img).toHaveAttribute('src', /ss_2\.1920x1080/);
+  // In the full image's box from the start: no jump as it sharpens.
+  expect(await img.evaluate((el) => el.getBoundingClientRect().width)).toBeCloseTo(standIn, 0);
+  expect(await srcs()).toEqual([expect.stringMatching(/ss_2\.600x338/), expect.stringMatching(/ss_2\.1920x1080/)]);
+});
+
 test('F1 edge: stepping onto a preloaded screenshot shows it at once, not its thumbnail first', async ({ page }) => {
   await mockApi(page, { states: ['slow-media'] }); // a screenshot's thumbnail and full image apart
   await page.goto('/game/1145360?shot=s1');
@@ -6885,9 +6948,10 @@ test(
   { tag: '@any-width' },
   async ({ page }) => {
     await mockApi(page, { states: ['slow-media'] });
+    const full = await gate(page, '**/Screenshot%201.svg?full**'); // after its thumbnail, wherever that comes from
     await asPlayer(page, ALICE);
     await page.goto('/lists/owned?game=1145360');
-    // The panel's filmstrip has the thumbnails by the time the full image is asked for.
+    // The panel's filmstrip (desktop) has the thumbnails by the time the full image is asked for.
     await expect
       .poll(() =>
         page.locator('.panel-film-thumb').evaluateAll((imgs) => imgs.every((i) => (i as HTMLImageElement).complete)),
@@ -6901,6 +6965,7 @@ test(
     await expect(lb.locator('.lb-status')).toContainText('Screenshot 1 of 3');
     await expect(lb).toHaveClass(/lb--loading/);
     await expect(img).toHaveAttribute('src', /Screenshot%201\.svg\?thumb/);
+    full.release();
     await expect(img).toHaveAttribute('src', /Screenshot%201\.svg\?full/);
     await expect(lb).not.toHaveClass(/lb--loading/);
   },
