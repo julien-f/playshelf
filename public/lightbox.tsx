@@ -105,6 +105,8 @@ const LB_SETTLE_MEDIA_MS = 200;
 let lbStepBurstUntil = 0;
 // A held key's pace (~30 steps a second): even thumbnails wait, since one that's started can't always be cancelled.
 const LB_RAPID_MS = 100;
+// How long a step keeps the picture on screen for the next one's: past it, the step slides to an empty frame.
+const LB_KEEP_MAX_MS = 150;
 let lbLastStepAt = 0;
 let lbStepGap = Infinity;
 let lbSettleTimer: ReturnType<typeof setTimeout> | undefined;
@@ -401,6 +403,7 @@ function stepGameFromLightbox(step: () => void, dir = 0, relayed = false) {
     // No game to step to: no render consumed the direction, which would animate the next one.
     lbLastDir = 0;
     lbLastAxis = 'x';
+    lbSwipeLeft = lbSwipeEnterFrom = null;
   }
   if (relayed || lb.contains(document.activeElement)) return;
   ((before && lb.contains(before) ? before : lbSurface(lb)) as HTMLElement).focus();
@@ -567,9 +570,11 @@ let lbLoads: HTMLImageElement[] = [];
 let lbFullTimer: ReturnType<typeof setTimeout> | undefined;
 let lbPreloadTimer: ReturnType<typeof setTimeout> | undefined;
 let lbStandInTimer: ReturnType<typeof setTimeout> | undefined;
+let lbKeepTimer: ReturnType<typeof setTimeout> | undefined;
 function cancelLbLoads() {
   clearTimeout(lbFullTimer);
   clearTimeout(lbStandInTimer);
+  clearTimeout(lbKeepTimer);
   clearTimeout(lbPreloadTimer);
   for (const load of lbLoads) if (!load.complete) load.removeAttribute('src');
   lbLoads = [];
@@ -653,13 +658,19 @@ function loadLbImage(
   if (standIn && standInDeferMs && !lbLoadedSrcs.has(standIn))
     lbStandInTimer = setTimeout(() => loadStandIn(standIn), standInDeferMs);
   else if (standIn) loadStandIn(standIn);
-  if (entered || keep) return;
-  // Nothing to show yet, and nothing worth keeping: blank rather than another item's picture.
-  img.style.opacity = '0';
-  img.style.width = '';
-  syncLbZoomBtn(lb);
-  enter?.();
-  entered = true;
+  // Nothing to show yet: blank rather than another item's picture, at once if there's nothing worth keeping.
+  const blank = () => {
+    enter?.(); // first, so the picture kept is pushed out
+    entered = true;
+    img.removeAttribute('src');
+    img.style.opacity = '0';
+    img.style.width = '';
+    syncLbZoomBtn(lb);
+  };
+  if (entered) return;
+  // A step held up by a slow network reads as an ignored key.
+  if (keep) lbKeepTimer = setTimeout(() => token === lbImgToken && !entered && blank(), LB_KEEP_MAX_MS);
+  else blank();
 }
 
 // ── Zoom / pan ─────────────────────────────────────────────────────────────
@@ -1418,6 +1429,9 @@ function wireTouchHandlers(lb: HTMLElement) {
         if (action === 'media-prev' || action === 'media-next') {
           lbSwipeLeft = el?.getBoundingClientRect() ?? null;
           lbSwipeEnterFrom = dx + (dx < 0 ? innerWidth : -innerWidth);
+        } else if (action === 'game-prev' || action === 'game-next') {
+          lbSwipeLeft = el?.getBoundingClientRect() ?? null;
+          lbSwipeEnterFrom = dy + (dy < 0 ? innerHeight : -innerHeight);
         }
         clearLbPeek();
         if (el) clearLbDrag(el, !action);
@@ -1954,8 +1968,18 @@ function renderLbCaption() {
 // adjacent shots) or a side effect (network fetches, timers) — the same imperative style the
 // original file used, now just re-triggered by a Solid effect instead of being called
 // manually after mutating plain module variables.
-// The item stepped from fades out where it was (where a swipe left it) while the new one enters.
-function fadeOutLbItem(lb: HTMLElement, swipeLeft: DOMRect | null, swipeFrom: number | null) {
+// The pixel offset along `axis` the new item enters from: a screen away, or where a swipe's peek was.
+function lbEnterFrom(dir: number, axis: SwipeAxis, swipeFrom: number | null) {
+  return swipeFrom ?? dir * (axis === 'y' ? innerHeight : innerWidth);
+}
+
+function lbTranslate(axis: SwipeAxis, px: number) {
+  return axis === 'y' ? `0 ${px}px` : `${px}px 0`;
+}
+
+// The item stepped from is pushed out from where it was (where a swipe left it) as the new one enters, the two a
+// screen apart: overlapping, mismatched pictures read as a blur.
+function pushOutLbItem(lb: HTMLElement, swipeLeft: DOMRect | null, axis: SwipeAxis, enterFrom: number) {
   const img = lb.querySelector<HTMLImageElement>('.lb-img')!;
   const video = lbShowingVideo() ? lbVideoEl : null;
   const rect = swipeLeft ?? (video ?? img).getBoundingClientRect();
@@ -1973,23 +1997,25 @@ function fadeOutLbItem(lb: HTMLElement, swipeLeft: DOMRect | null, swipeFrom: nu
   }
   ghost.className = 'lb-ghost';
   ghost.ariaHidden = 'true';
-  // Swiped away: it carries on out as far as the next item comes in, so the two move as one.
-  if (swipeFrom !== null) ghost.style.setProperty('--lb-exit-to', `${-swipeFrom}px`);
+  ghost.style.setProperty('--lb-exit-to', lbTranslate(axis, -enterFrom));
   Object.assign(ghost.style, { left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px` });
   ghost.addEventListener('animationend', () => ghost.remove(), { once: true });
-  img.before(ghost); // under the item coming in, so the two never dim the screen between them
+  img.before(ghost);
 }
 
 // Named for the side the new item comes in from, the one stepped toward: the next media from the
-// right, the next game from the bottom; after a swipe, from where its peek was under the finger.
-function enterLbItem(el: HTMLElement, base: string, dir: number, axis: SwipeAxis, swipeFrom: number | null) {
+// right, the next game from the bottom.
+function enterLbItem(el: HTMLElement, base: string, dir: number, axis: SwipeAxis, enterFrom: number) {
   el.style.removeProperty('--lb-enter-from');
   if (dir === 0) {
     el.className = base;
     return;
   }
-  if (swipeFrom !== null) el.style.setProperty('--lb-enter-from', `${swipeFrom}px`);
+  el.style.setProperty('--lb-enter-from', lbTranslate(axis, enterFrom));
   const from = axis === 'y' ? (dir > 0 ? 'bottom' : 'top') : dir > 0 ? 'right' : 'left';
+  // A slide still running would carry on from where it is (same animation name): restart it.
+  el.className = base;
+  void el.offsetWidth;
   el.className = `${base} lb-anim-${from}`;
   el.addEventListener('animationend', () => (el.className = base), { once: true });
 }
@@ -2019,8 +2045,9 @@ function renderLightbox() {
   lbSwipeLeft = lbSwipeEnterFrom = null;
   // Within a burst of keys the item swaps in place: a slide and fade restarting at every step reads as flicker.
   const animate = () => dir !== 0 && (!settling || swiped);
-  const fadeOut = () => animate() && fadeOutLbItem(lb, swipeLeft, swipeFrom);
-  const enter = (el: HTMLElement, base: string) => enterLbItem(el, base, animate() ? dir : 0, axis, swipeFrom);
+  const enterFrom = lbEnterFrom(dir, axis, swipeFrom);
+  const fadeOut = () => animate() && pushOutLbItem(lb, swipeLeft, axis, enterFrom);
+  const enter = (el: HTMLElement, base: string) => enterLbItem(el, base, animate() ? dir : 0, axis, enterFrom);
   // The picture on screen stays until the next one's own is in; not on an open (it'd be the last session's), nor after
   // a swipe (it'd snap back to the centre).
   const keep =
@@ -2031,6 +2058,8 @@ function renderLightbox() {
     !!img.getAttribute('src');
   flashLbCounter(lb, gameChanged);
   clearTimeout(lbSettleTimer);
+  // A step mid-slide ends the last one: its outgoing picture would cross the next.
+  if (dir !== 0) for (const ghost of lb.querySelectorAll('.lb-ghost')) ghost.remove();
   const settling = dir !== 0 && Date.now() < lbStepBurstUntil;
   if (dir !== 0) {
     lbStepBurstUntil = Date.now() + LB_SETTLE_MEDIA_MS;

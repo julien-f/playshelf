@@ -3243,29 +3243,18 @@
   body.lb-open #game-panel {
     content-visibility: hidden;
   }
-  /* The item stepped from, under the one coming in (lightbox.tsx's fadeOutLbItem): it holds while that one fades in,
-     then goes, so the screen never dims between the two. */
+  /* The item stepped from (lightbox.tsx's pushOutLbItem), pushed out by the one coming in: the two move as one,
+     a screen apart, so they never overlap. */
   .lb-ghost {
     position: absolute;
     height: auto;
     object-fit: contain;
     pointer-events: none;
-    animation: lb-fade-out var(--dur-3) var(--ease-out) forwards;
+    animation: lb-exit var(--dur-3) var(--ease-out) forwards;
   }
-  @keyframes lb-fade-out {
-    50% {
-      opacity: 1;
-    }
+  @keyframes lb-exit {
     to {
-      opacity: 0;
-    }
-  }
-  .lb-ghost[style*='--lb-exit-to'] {
-    animation-name: lb-exit-x;
-  }
-  @keyframes lb-exit-x {
-    to {
-      translate: var(--lb-exit-to) 0;
+      translate: var(--lb-exit-to);
     }
   }
   /* The neighbour a horizontal swipe drags in, a screen's width beside the item. */
@@ -3736,34 +3725,14 @@
     display: none;
   }
 
-  /* The new item slides in from the side it was stepped toward (from where a swipe's peek was), fading in. */
-  @keyframes lb-enter-x {
+  /* The new item slides in from a screen away on the side it was stepped toward (from where a swipe's peek was). */
+  @keyframes lb-enter {
     from {
-      translate: var(--lb-enter-from) 0;
-      opacity: var(--lb-enter-opacity, 0);
+      translate: var(--lb-enter-from);
     }
   }
-  @keyframes lb-enter-y {
-    from {
-      translate: 0 var(--lb-enter-from);
-      opacity: 0;
-    }
-  }
-  :is(.lb-img, .lb-video):is(.lb-anim-right, .lb-anim-left) {
-    animation: lb-enter-x var(--dur-3) var(--ease-out);
-  }
-  :is(.lb-img, .lb-video):is(.lb-anim-bottom, .lb-anim-top) {
-    animation: lb-enter-y var(--dur-3) var(--ease-out);
-  }
-  :is(.lb-anim-right, .lb-anim-bottom):not([style*='--lb-enter-from']) {
-    --lb-enter-from: 24px;
-  }
-  :is(.lb-anim-left, .lb-anim-top):not([style*='--lb-enter-from']) {
-    --lb-enter-from: -24px;
-  }
-  /* Carried on from a swipe: already in sight under the finger, so no fade. */
-  [style*='--lb-enter-from'] {
-    --lb-enter-opacity: 1;
+  :is(.lb-img, .lb-video):is(.lb-anim-right, .lb-anim-left, .lb-anim-bottom, .lb-anim-top) {
+    animation: lb-enter var(--dur-3) var(--ease-out);
   }
   /* After a moment only, so a cached picture never flashes it: a thin ring on a glass disc. */
   #screenshot-lightbox:is(.lb--loading, .lb--buffering) .lb-surface::after {

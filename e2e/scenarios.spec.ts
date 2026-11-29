@@ -6695,11 +6695,13 @@ test("F1 edge: a step keeps the picture until the next one's thumbnail is in, wh
   const cdn = await steamCdn(page);
   const releaseThumb = cdn.hold(/\/1145360\/ss_2\.600x338/);
   const releaseFull = cdn.hold(/\/1145360\/ss_2\.1920x1080/); // its preload too
+  await page.clock.install(); // within the wait's cap (LB_KEEP_MAX_MS) however slow the machine
   await page.goto('/game/1145360?shot=s1');
   const img = page.locator('#screenshot-lightbox .lb-img');
   await expect(img).toHaveAttribute('src', /ss_1\.1920x1080/);
   await expect(img).toHaveCSS('opacity', '1');
   const srcs = await recordLbSrcs(page);
+  await page.clock.pauseAt(Date.now() + 60_000);
 
   await page.keyboard.press('ArrowRight');
   await expect(page.locator('.lb-counter-n')).toHaveText('3 / 7');
@@ -9612,8 +9614,95 @@ test.describe('with motion on', () => {
     const ghost = await page.evaluate(() => (window as unknown as { ghost: { animation: string; to: string } }).ghost);
     const enterFrom = await img.evaluate((el) => el.style.getPropertyValue('--lb-enter-from'));
     // As far as the next one comes in, so the two move as one.
-    expect(ghost.animation).toBe('lb-exit-x');
+    expect(ghost.animation).toBe('lb-exit');
     expect(parseFloat(ghost.to)).toBe(-parseFloat(enterFrom));
+  });
+
+  test('F1 edge: a step whose next picture is slow to come slides to an empty frame, not held up', async ({ page }) => {
+    await mockApi(page, { states: ['cdn-media'] });
+    const cdn = await steamCdn(page);
+    const releaseThumb = cdn.hold(/\/1145360\/ss_2\.600x338/);
+    cdn.hold(/\/1145360\/ss_2\.1920x1080/);
+    await page.clock.install();
+    await page.goto('/game/1145360?shot=s1');
+    const img = page.locator('#screenshot-lightbox .lb-img');
+    await expect(img).toHaveCSS('opacity', '1');
+    await page.clock.pauseAt(Date.now() + 60_000);
+    // Both slides slowed down, so what they leave is still there to be read.
+    await page.addStyleTag({ content: '.lb-ghost, .lb-img { animation-duration: 60s !important; }' });
+
+    await page.keyboard.press('ArrowRight');
+    await expect(page.locator('.lb-counter-n')).toHaveText('3 / 7');
+    await page.clock.runFor(100);
+    await expect(page.locator('.lb-ghost')).toHaveCount(0);
+    await page.clock.runFor(100);
+    // Shot 1 pushed out, nothing of it left in the frame coming in.
+    await expect(page.locator('.lb-ghost')).toHaveAttribute('src', /ss_1\.1920x1080/);
+    await expect(img).toHaveClass(/lb-anim-right/);
+    await expect(img).not.toHaveAttribute('src');
+    await expect(img).toHaveCSS('opacity', '0');
+
+    releaseThumb();
+    await expect(img).toHaveAttribute('src', /ss_2\.600x338/);
+    await expect(img).toHaveCSS('opacity', '1');
+  });
+
+  test('F1 edge: a step while the last slide still runs restarts it, leaving one outgoing picture', async ({
+    page,
+  }) => {
+    await page.clock.install();
+    await page.goto('/game/1145360?shot=s1');
+    const img = page.locator('#screenshot-lightbox .lb-img');
+    await expect(img).toHaveCSS('opacity', '1');
+    await page.clock.pauseAt(Date.now() + 60_000);
+    await page.clock.runFor(1000);
+    // Slowed down, so the next step lands during the slide whatever the machine's pace.
+    await page.addStyleTag({ content: '.lb-ghost, .lb-img { animation-duration: 60s !important; }' });
+    await page.keyboard.press('ArrowRight');
+    await expect(img).toHaveClass(/lb-anim-right/);
+    await expect(page.locator('.lb-ghost')).toHaveCount(1);
+    await img.evaluate((el) => ((window as unknown as { first: Animation }).first = el.getAnimations()[0]));
+    await page.clock.runFor(300); // past the burst window, which would swap in place
+    await page.keyboard.press('ArrowLeft');
+    await expect(img).toHaveClass(/lb-anim-left/);
+    const restarted = await img.evaluate((el) => {
+      const anims = el.getAnimations();
+      return anims.length === 1 && anims[0] !== (window as unknown as { first: Animation }).first;
+    });
+    expect(restarted).toBe(true);
+    await expect(page.locator('.lb-ghost')).toHaveCount(1);
+  });
+
+  test('F1 edge: a key step pushes the picture out a screen away, with no crossfade', async ({ page }) => {
+    await page.goto('/game/1145360?shot=s1');
+    const img = page.locator('#screenshot-lightbox .lb-img');
+    await expect(img).toHaveCSS('opacity', '1');
+    // The open's own animation done: only the step's are recorded.
+    await expect.poll(() => img.evaluate(() => document.getAnimations().length)).toBe(0);
+    // Read as they start: each lives only for its animation.
+    await page.evaluate(() => {
+      const w = window as unknown as { anims: string[] };
+      w.anims = [];
+      const record = (el: Element) => {
+        for (const a of el.getAnimations()) {
+          const frames = (a.effect as KeyframeEffect).getKeyframes();
+          const name = (a as CSSAnimation).animationName ?? (a as CSSTransition).transitionProperty;
+          w.anims.push(`${el.className}: ${frames.some((f) => 'opacity' in f) ? 'fades' : 'slides'} (${name})`);
+        }
+      };
+      document
+        .querySelector('.lb-surface')!
+        .addEventListener('animationstart', (e) => record(e.target as Element), true);
+    });
+    await page.keyboard.press('ArrowRight');
+    await expect(page.locator('.lb-status')).toContainText('Screenshot 2 of 3');
+    const anims = () => page.evaluate(() => (window as unknown as { anims: string[] }).anims);
+    await expect
+      .poll(anims)
+      .toEqual(expect.arrayContaining(['lb-ghost: slides (lb-exit)', 'lb-img lb-anim-right: slides (lb-enter)']));
+    expect(await anims()).not.toEqual(expect.arrayContaining([expect.stringMatching(/fades/)]));
+    const width = await page.evaluate(() => innerWidth);
+    expect(await img.evaluate((el) => el.style.getPropertyValue('--lb-enter-from'))).toBe(`${width}px 0`);
   });
 
   test('F1 edge: stepping off a trailer fades it out too, not through black', async ({ page }) => {
