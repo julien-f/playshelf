@@ -599,6 +599,7 @@ function loadLbImage(
     img.src = to;
     img.style.width = width;
     img.style.opacity = '1';
+    syncLbZoomBtn(lb);
   };
   const showFull = () => {
     if (token !== lbImgToken) return;
@@ -606,7 +607,6 @@ function loadLbImage(
     lbLoadedSrcs.add(src);
     swap(src, '');
     setLbLoading(lb, false);
-    syncLbZoomBtn(lb);
     // Mid-burst, once it stops: neighbours passed over at once would only be fetched and dropped.
     const burstLeft = lbStepBurstUntil - Date.now();
     if (burstLeft > 0) lbPreloadTimer = setTimeout(() => token === lbImgToken && preloadLbNeighbours(true), burstLeft);
@@ -2098,6 +2098,7 @@ function renderLightbox() {
       vc.style.display = '';
       resetLbVc(vc);
       lb.querySelector('.lb-vc-scrub')!.setAttribute('aria-label', 'Seek on the TV');
+      syncLbZoomBtn(lb);
       schedHideLbChrome();
     } else {
       // Until the full image loads, its thumbnail (often cached by the panel's filmstrip); the banner has no separate
@@ -2115,7 +2116,8 @@ function renderLightbox() {
       schedHideLbChrome();
     }
   }
-  syncLbZoomBtn(lb);
+  // A picture syncs it as it goes in (`loadLbImage`): reading its size here forced a layout on every step.
+  if (!lbShowingImage()) syncLbZoomBtn(lb);
   syncLbFullscreenShown(lb);
   const counter = lb.querySelector<HTMLElement>('.lb-counter')!;
   counter.querySelector('.lb-counter-n')!.textContent = `${i + 1} / ${list.length}`;
