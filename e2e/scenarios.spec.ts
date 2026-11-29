@@ -6677,6 +6677,19 @@ async function steamCdn(page: Page) {
   };
 }
 
+// Serves the Steam images matching `pattern` as a w×h picture, whatever their URL says, once released.
+async function steamImageAs(page: Page, pattern: RegExp, w: number, h: number) {
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => (release = resolve));
+  page.once('close', release);
+  await page.route(pattern, async (route) => {
+    await released;
+    const body = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect width="100%" height="100%" fill="#456"/></svg>`;
+    await route.fulfill({ contentType: 'image/svg+xml', body }).catch(() => {}); // the page may be gone by then
+  });
+  return release;
+}
+
 // Every `src` the lightbox's picture is given from now on.
 async function recordLbSrcs(page: Page) {
   await page.locator('#screenshot-lightbox .lb-img').evaluate((img: HTMLImageElement) => {
@@ -9773,13 +9786,13 @@ test.describe('with motion on', () => {
     await expect(frame).toBeVisible();
     await expect(frame).toHaveClass(/lb-anim-right/);
 
+    const box = await lbSize(frame);
     releaseThumb();
     await expect(img).toHaveAttribute('src', /ss_2\.600x338/);
-    // Fades in over the frame, which stays under it.
-    await expect(img).toHaveCSS('opacity', '1');
-    await expect(frame).toBeVisible();
-    const box = await lbSize(frame);
+    // Lands on its frame, which goes once the picture has faded in over it.
     expect(await lbSize(img)).toEqual(box);
+    await expect(img).toHaveCSS('opacity', '1');
+    await expect(frame).toBeHidden();
     releaseFull();
     await expect(img).toHaveAttribute('src', /ss_2\.1920x1080/);
     // The frame's box from the start: no jump as it sharpens.
@@ -9807,6 +9820,31 @@ test.describe('with motion on', () => {
     await expect(ghost).toHaveCount(1);
     await expect(ghost).toHaveClass(/lb-frame/);
     await expect(page.locator('#screenshot-lightbox .lb-frame:not(.lb-ghost)')).toBeVisible();
+  });
+
+  test('F1 edge: a picture of another shape than its frame leaves no bars beside it once faded in', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 600 });
+    await mockApi(page, { states: ['cdn-media'] });
+    const cdn = await steamCdn(page);
+    cdn.hold(/\/1145360\/ss_2\.600x338/);
+    const releaseFull = await steamImageAs(page, /\/1145360\/ss_2\.1920x1080/, 1440, 1080); // a 4:3 shot
+    await page.goto('/game/1145360?shot=s1');
+    const img = page.locator('#screenshot-lightbox .lb-img');
+    const frame = page.locator('#screenshot-lightbox .lb-frame');
+    await expect(img).toHaveAttribute('src', /ss_1\.1920x1080/);
+
+    await page.keyboard.press('ArrowRight');
+    await expect(frame).toBeVisible();
+    await expect(img).toHaveCSS('opacity', '0');
+    await page.addStyleTag({ content: '.lb-img { transition-duration: 60s !important; }' });
+    releaseFull();
+    await expect(img).toHaveAttribute('src', /ss_2\.1920x1080/);
+    // Under it while it fades in, so the fade never dips to black; gone once it's in.
+    await expect(frame).toBeVisible();
+    await img.evaluate((el) => el.getAnimations().forEach((a) => a.finish()));
+    await expect(frame).toBeHidden();
   });
 
   test('F1 edge: a step while the last slide still runs restarts it, leaving one outgoing picture', async ({

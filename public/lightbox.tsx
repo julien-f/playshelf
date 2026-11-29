@@ -623,7 +623,17 @@ function loadLbImage(
     img.src = to; // before `enter`: the slide starts on the picture
     img.style.width = width;
     img.style.aspectRatio = aspectRatio;
-    if (!framed) frame.style.display = 'none';
+    if (framed) {
+      img.style.opacity = '1';
+      // Gone once the picture has faded in over it: one of another shape would leave it as bars beside it.
+      const fade = img.getAnimations().find((a) => a instanceof CSSTransition && a.transitionProperty === 'opacity');
+      if (fade)
+        fade.finished.then(
+          () => token === lbImgToken && (frame.style.display = 'none'),
+          () => {},
+        );
+      else frame.style.display = 'none';
+    } else frame.style.display = 'none';
     if (!framed && img.style.opacity !== '1') {
       // In at the step: shown at once, the fade being for a picture landing on its frame.
       img.style.transition = 'none';
