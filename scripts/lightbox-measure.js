@@ -69,7 +69,7 @@ const METRICS = {
   landSharpMs: 'last step → its full image shown',
   blankFrames: 'frames showing nothing (no layer at ≥ 50% opacity)',
   staleFrames: "frames showing another item's picture",
-  dimFrames: 'frames whose most opaque layer is under 90% (a fade restarting)',
+  dimFrames: 'frames whose layers cover under 90% of the black behind (a crossfade dipping, a fade restarting)',
   changesPerStep: 'changes of the picture seen, per step (1 is ideal; a thumb then full on landing adds one)',
   sizeJumps: 'thumb → full switches whose drawn box changed size (> 2 px)',
   droppedFrames: 'frames over 25 ms, counted in 16.7 ms frames missed',
@@ -200,14 +200,16 @@ function recorder() {
     if (!rec.running) return;
     if (img.complete && img.naturalWidth) painted = img.currentSrc;
     else if (!img.getAttribute('src')) painted = '';
+    // Bottom to top, as painted: the picture and its ghosts are positioned siblings, stacked in document order.
     const layers = [];
-    if (getComputedStyle(img).display !== 'none' && painted) {
-      const r = img.getBoundingClientRect();
-      layers.push({ src: painted, op: Number(getComputedStyle(img).opacity), w: Math.round(r.width) });
-    }
-    for (const g of lb.querySelectorAll('.lb-ghost')) {
-      if (g.complete && g.naturalWidth)
-        layers.push({ src: g.currentSrc, op: Number(getComputedStyle(g).opacity), ghost: true });
+    for (const el of lb.querySelectorAll('.lb-img, .lb-ghost')) {
+      if (el === img) {
+        if (getComputedStyle(img).display === 'none' || !painted) continue;
+        const r = img.getBoundingClientRect();
+        layers.push({ src: painted, op: Number(getComputedStyle(img).opacity), w: Math.round(r.width) });
+      } else if (el.complete && el.naturalWidth) {
+        layers.push({ src: el.currentSrc, op: Number(getComputedStyle(el).opacity), ghost: true });
+      }
     }
     const q = new URLSearchParams(location.search);
     rec.frames.push({
@@ -224,14 +226,16 @@ function recorder() {
   requestAnimationFrame(frame);
 }
 
-// What the viewer sees in one frame, against the item the URL names.
+// What the viewer sees in one frame, against the item the URL names: the topmost layer at half opacity or more; `op`,
+// how much of the picture covers the black behind (two layers at 50 % cover 75 %).
 function classify(f) {
-  const top = f.layers.reduce((a, l) => (!a || l.op > a.op + 0.001 ? l : a), null);
-  if (!top || top.op < 0.5) return { cat: 'blank', key: 'blank', op: top?.op ?? 0 };
+  const op = 1 - f.layers.reduce((through, l) => through * (1 - l.op), 1);
+  const top = f.layers.findLast((l) => l.op >= 0.5);
+  if (!top) return { cat: 'blank', key: 'blank', op };
   const own = f.shot === 'banner' ? `/apps/${f.game}/header.jpg` : `/apps/${f.game}/ss_${f.shot?.slice(1)}.`;
   const mine = top.src.includes(own);
   const sharp = mine && (f.shot === 'banner' || top.src.includes('.1920x1080.'));
-  return { cat: !mine ? 'stale' : sharp ? 'full' : 'thumb', key: top.src, op: top.op, w: top.ghost ? null : top.w };
+  return { cat: !mine ? 'stale' : sharp ? 'full' : 'thumb', key: top.src, op, w: top.ghost ? null : top.w };
 }
 
 const median = (xs) => {
