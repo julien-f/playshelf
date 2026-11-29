@@ -6719,6 +6719,38 @@ test("F1 edge: a step keeps the picture until the next one's thumbnail is in, wh
   expect(await srcs()).toEqual([expect.stringMatching(/ss_2\.600x338/), expect.stringMatching(/ss_2\.1920x1080/)]);
 });
 
+test('F1 edge: within a burst of steps the lightbox swaps each picture in place, without restarting a slide', async ({
+  page,
+}) => {
+  await mockApi(page, { states: ['cdn-media'] });
+  await steamCdn(page);
+  await page.clock.install();
+  await page.goto('/game/1145360?shot=s1');
+  const img = page.locator('#screenshot-lightbox .lb-img');
+  await expect(img).toHaveAttribute('src', /ss_1\.1920x1080/);
+  await page.clock.pauseAt(Date.now() + 60_000); // the steps below are all at one instant
+  await img.evaluate((el) => {
+    const w = window as Window & { lbMoves?: string[] };
+    w.lbMoves = [];
+    new MutationObserver((records) => {
+      for (const r of records) {
+        if (r.type === 'attributes') w.lbMoves!.push(el.className);
+        for (const n of r.addedNodes) if ((n as Element).classList?.contains('lb-ghost')) w.lbMoves!.push('ghost');
+      }
+    }).observe(el.parentElement!, { attributeFilter: ['class'], childList: true, subtree: true });
+  });
+  const moves = () => page.evaluate(() => (window as Window & { lbMoves?: string[] }).lbMoves!.splice(0));
+
+  await page.keyboard.press('ArrowRight'); // a lone step slides
+  await expect(img).toHaveAttribute('src', /ss_2\./);
+  expect(await moves()).toEqual(expect.arrayContaining(['ghost', 'lb-img lb-anim-right']));
+  for (const shot of [3, 4]) {
+    await page.keyboard.press('ArrowRight');
+    await expect(img).toHaveAttribute('src', new RegExp(`ss_${shot}\\.`));
+  }
+  expect(await moves()).not.toEqual(expect.arrayContaining([expect.stringMatching(/ghost|lb-anim/)]));
+});
+
 test('F1 edge: stepping onto a preloaded screenshot shows it at once, not its thumbnail first', async ({ page }) => {
   await mockApi(page, { states: ['slow-media'] }); // a screenshot's thumbnail and full image apart
   await page.goto('/game/1145360?shot=s1');
@@ -7317,9 +7349,14 @@ test(
   { tag: '@any-width' },
   async ({ page }) => {
     await asPlayer(page, ALICE, { recentGames: [620, 1145360, 892970] });
+    await page.clock.install();
     await page.goto('/game/1145360?shot=s1');
     await expect(page.locator('.lb-caption-pos')).toHaveText('game 2 / 3');
+    await page.clock.pauseAt(Date.now() + 60_000);
+    // Each checked step after the last one's burst window (a burst swaps in place).
+    const apart = () => page.clock.runFor(1000);
     await page.keyboard.press('End');
+    await apart();
     await expect(page.locator('.lb-status')).toContainText('Screenshot 3 of 3');
     const anims = async (step: () => Promise<void>) => {
       await page.locator('#screenshot-lightbox .lb-img').evaluate((img) => {
@@ -7333,11 +7370,12 @@ test(
     expect(
       await anims(async () => {
         await page.keyboard.press('ArrowRight');
-        await expect(page.locator('.lb-status')).toContainText('Cover');
+        await expect(page.locator('.lb-counter-n')).toHaveText('1 / 5'); // the Cover
       }),
     ).toContain('lb-img lb-anim-left');
     await page.keyboard.press('ArrowDown');
     await expect(page.locator('.lb-caption-pos')).toHaveText('game 3 / 3');
+    await apart();
     expect(
       await anims(async () => {
         await page.keyboard.press('ArrowDown');
@@ -9420,9 +9458,13 @@ test.describe('with motion on', () => {
   test('F1 edge: stepping off a trailer fades it out too, not through black', async ({ page }) => {
     await fakePlayback(page);
     await mockApi(page, { states: ['playable-trailers'] });
+    await page.clock.install();
     await page.goto('/game/1145360?shot=v1');
     const video = page.locator('#screenshot-lightbox .lb-video');
     await expect(video).toBeVisible();
+    await page.clock.pauseAt(Date.now() + 60_000);
+    // Each step after the last one's burst window (a burst swaps in place).
+    const apart = () => page.clock.runFor(1000);
     // Counted as added: each lives only for its fade.
     await page.evaluate(() => {
       const w = window as unknown as { ghosts: string[] };
@@ -9443,6 +9485,7 @@ test.describe('with motion on', () => {
     await page.keyboard.press('ArrowRight');
     await expect.poll(ghosts).toEqual([expect.stringMatching(/Trailer/)]);
     // A frame: it does.
+    await apart();
     await page.keyboard.press('ArrowLeft');
     await video.evaluate((v: HTMLVideoElement) => {
       for (const [k, n] of [
@@ -9451,6 +9494,7 @@ test.describe('with motion on', () => {
       ] as const)
         Object.defineProperty(v, k, { configurable: true, get: () => n });
     });
+    await apart();
     await page.keyboard.press('ArrowRight');
     await expect.poll(ghosts).toEqual([expect.stringMatching(/Trailer/), expect.anything(), 'CANVAS']);
   });

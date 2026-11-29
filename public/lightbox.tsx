@@ -120,6 +120,8 @@ let lbImgToken = 0;
 // viewer swiped toward: 'x' for media within a game, 'y' for a game step (↑/↓, the caption
 // buttons, a vertical swipe). Reset with `lbLastDir` on every render.
 let lbLastAxis: SwipeAxis = 'x';
+// Whether that step was a swipe, which always slides: it follows the finger. Reset with `lbLastDir`.
+let lbLastSwipe = false;
 
 // The <video> is kept *out* of the DOM unless a video is actually on screen, and held by
 // reference instead. It used to sit there from page load, which made every page of this app
@@ -377,6 +379,7 @@ function syncLbTv(lb: HTMLElement, onTv: boolean, trailer: boolean) {
 function stepGameNav(dir: number, swipe = false, relayed = false) {
   const pos = _getGamePosition();
   const wraps = !swipe && pos !== null && pos.index === (dir > 0 ? pos.total - 1 : 0);
+  lbLastSwipe = swipe;
   stepGameFromLightbox(() => _onGameNav(dir), wraps ? -dir : dir, relayed);
 }
 
@@ -1826,6 +1829,7 @@ function stepLightbox(dir: number, swipe = false) {
   // Entering from the side actually moved toward, so a wrap to the Cover slides in from the left —
   // except after a swipe, where it follows the finger.
   lbLastDir = swipe ? dir : Math.sign(next - idx()) || dir;
+  lbLastSwipe = swipe;
   setIdx(next);
   _onLightboxParamChange(list[next].shotId);
 }
@@ -1952,8 +1956,10 @@ function renderLightbox() {
   const vc = lb.querySelector<HTMLElement>('.lb-vctrls')!;
   const dir = lbLastDir;
   const axis = lbLastAxis;
+  const swiped = lbLastSwipe;
   lbLastDir = 0;
   lbLastAxis = 'x';
+  lbLastSwipe = false;
   resetLbZoom();
   const appid = lbGame()?.appid;
   const gameChanged = appid !== lbRenderedAppid;
@@ -1962,8 +1968,10 @@ function renderLightbox() {
   const swipeLeft = lbSwipeLeft;
   const swipeFrom = lbSwipeEnterFrom;
   lbSwipeLeft = lbSwipeEnterFrom = null;
-  const fadeOut = () => dir !== 0 && fadeOutLbItem(lb, swipeLeft, swipeFrom);
-  const enter = (el: HTMLElement, base: string) => enterLbItem(el, base, dir, axis, swipeFrom);
+  // Within a burst of keys the item swaps in place: a slide and fade restarting at every step reads as flicker.
+  const animate = () => dir !== 0 && (!settling || swiped);
+  const fadeOut = () => animate() && fadeOutLbItem(lb, swipeLeft, swipeFrom);
+  const enter = (el: HTMLElement, base: string) => enterLbItem(el, base, animate() ? dir : 0, axis, swipeFrom);
   // The picture on screen stays until the next one's own is in: never a blank or another item's frame between. Not
   // on an open (nothing rendered since the close), where it would be the last session's.
   const keep =

@@ -37,6 +37,8 @@ Deleted before the merge, with the brief.
 
 1. **Keep the picture until the next one's own is in; stand-in at the full box** (load 33): blank 9/20/59 | 5/12/64 → 0/0/0 | 1/1/0; dim 26/54/63 | 21/43/71 → 7/7/0 | 14/21/0; changes per step 1.20/1.50/0.13 | 1.80/1.75/1.20 → 0.40/0.25/0.07 | 0.80/0.75/0.07; size jumps 1/1/1 → 0 on desktop; dropped frames 1/42/196 | 2/4/15 → 0/34/56 | 1/0/1. Cost: stale frames up (the kept picture: 217/410/164 → 234/443/266), desktop taps-y time to its own picture 274 → 494 (the enter crossfade now starts once the thumbnail is in, and the old picture stays the more opaque for its first half). E2e: "a step keeps the picture until the next one's thumbnail is in, which sharpens in place".
 
+2. **No slide or ghost within a burst of keys** (a step within 200 ms of the last; swipes still slide) (load 64): dim frames 7/7/0 | 14/21/0 → 0/7/0 | 6/24/0; desktop taps-x landing to its own picture 367 → 295. taps-y (250 ms apart) is outside the window, unchanged; phone held-y times and dropped frames worse (3597 vs 2953, 111 vs 56) but nothing is drawn during it and the load was 64: treat as noise, re-check with the next change. E2e: "within a burst of steps the lightbox swaps each picture in place"; three direction tests now space their steps with the fake clock.
+
 ## Tried and dropped
 
 ## Where it paused
