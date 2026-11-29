@@ -3230,6 +3230,10 @@
     transform-origin: center center;
     user-select: none;
   }
+  /* Loading: no target for a touch, which a picture landing mid-swipe would cut off (its alt text, the target, goes). */
+  .lb-img:not([src]) {
+    pointer-events: none;
+  }
   .lb-video {
     position: relative;
     width: 100%;

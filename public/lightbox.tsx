@@ -1306,8 +1306,7 @@ function wireMouseHandlers(lb: HTMLElement) {
 
 // ── Swipe drag ─────────────────────────────────────────────────────────────
 
-// The media element on screen — the one a swipe drags. Zoom/pan owns `.lb-img`'s transform
-// too, but a drag only ever runs at zoom 1, so the two never write it at once.
+// The media element on screen: where a swipe leaves it.
 function lbMediaEl(): HTMLElement | null {
   if (lbShowingImage()) {
     const img = document.querySelector<HTMLImageElement>('#screenshot-lightbox .lb-img')!;
@@ -1316,13 +1315,15 @@ function lbMediaEl(): HTMLElement | null {
   return lbShowingVideo() ? lbVideoEl : null;
 }
 
-// The frame under a picture moves with it: a drag would uncover it.
-function lbDragEls(el: HTMLElement) {
-  return el.classList.contains('lb-img') ? [el, lbFrame()] : [el];
+// What a swipe drags: a picture with its frame, whichever shows (one decoded mid-drag lands under the finger), else the
+// video. Zoom/pan owns `.lb-img`'s transform too, but a drag only ever runs at zoom 1, so the two never write it at once.
+function lbDragEls(): HTMLElement[] {
+  if (lbShowingImage()) return [document.querySelector<HTMLElement>('#screenshot-lightbox .lb-img')!, lbFrame()];
+  return lbShowingVideo() ? [lbVideoEl] : [];
 }
 
-function setLbDrag(media: HTMLElement, x: number, y: number) {
-  for (const el of lbDragEls(media)) {
+function setLbDrag(els: HTMLElement[], x: number, y: number) {
+  for (const el of els) {
     el.style.transition = 'none';
     el.style.transform = `translate(${x}px, ${y}px)`;
   }
@@ -1345,8 +1346,8 @@ function clearLbPeek() {
 
 // `animate`: a swipe that didn't commit eases back. A committed one clears instantly instead —
 // `renderLightbox`'s own enter animation takes the element over from there.
-function clearLbDrag(media: HTMLElement, animate: boolean) {
-  for (const el of lbDragEls(media)) {
+function clearLbDrag(els: HTMLElement[], animate: boolean) {
+  for (const el of els) {
     el.style.transition = animate ? 'transform 0.2s ease, opacity 0.18s' : '';
     el.style.transform = '';
     if (animate)
@@ -1359,7 +1360,8 @@ function clearLbDrag(media: HTMLElement, animate: boolean) {
 function wireTouchHandlers(lb: HTMLElement) {
   let lbX = 0,
     lbY = 0,
-    lbActive = false;
+    lbActive = false,
+    dragEls: HTMLElement[] = [];
   // A pinch keeps the picture's point between the fingers under them: `pinchPoint` is that point,
   // in the unzoomed picture's coordinates from its centre.
   let pinchStartDist = 0,
@@ -1415,6 +1417,7 @@ function wireTouchHandlers(lb: HTMLElement) {
         lbY = e.touches[0].clientY;
         lbActive = true;
         dragAxis = null;
+        dragEls = lbDragEls();
         dragStart = performance.now();
         dragMediaCount = shots().length;
         dragHasGameList = _getGamePosition() !== null;
@@ -1453,14 +1456,12 @@ function wireTouchHandlers(lb: HTMLElement) {
         const dx = e.touches[0].clientX - lbX,
           dy = e.touches[0].clientY - lbY;
         dragAxis ??= decideSwipeAxis(dx, dy);
-        if (!dragAxis) return;
-        const el = lbMediaEl();
-        if (!el) return;
+        if (!dragAxis || !dragEls.length) return;
         // Nothing to step to on this axis: the media still follows the finger, damped, so the
         // gesture reads as resistance rather than as a step that silently didn't happen.
         const free = dragAxis === 'x' ? dragMediaCount > 1 : dragHasGameList || dy > 0; // down closes
         const slack = free ? 1 : LB_SWIPE_RESISTANCE;
-        setLbDrag(el, dragAxis === 'x' ? dx * slack : 0, dragAxis === 'y' ? dy * slack : 0);
+        setLbDrag(dragEls, dragAxis === 'x' ? dx * slack : 0, dragAxis === 'y' ? dy * slack : 0);
         if (dragAxis === 'x' && dragMediaCount > 1) setLbPeek(dx);
         e.preventDefault();
       }
@@ -1497,7 +1498,7 @@ function wireTouchHandlers(lb: HTMLElement) {
           lbSwipeEnterFrom = dy + (dy < 0 ? innerHeight : -innerHeight);
         }
         clearLbPeek();
-        if (el) clearLbDrag(el, !action);
+        clearLbDrag(dragEls, !action);
         if (action === 'close') closeLightbox();
         else if (action === 'media-prev' || action === 'media-next')
           stepLightbox(action === 'media-next' ? 1 : -1, true);
@@ -1564,8 +1565,7 @@ function wireTouchHandlers(lb: HTMLElement) {
       if (dragAxis) {
         dragAxis = null;
         clearLbPeek();
-        const el = lbMediaEl();
-        if (el) clearLbDrag(el, true);
+        clearLbDrag(dragEls, true);
       }
     },
     { passive: true },

@@ -9871,6 +9871,43 @@ test.describe('with motion on', () => {
     expect(await lbSize(ghost)).toEqual(box);
   });
 
+  test('F1 edge: on a phone, a swipe that starts on a frame drags the picture that lands in it', async ({
+    page,
+  }, testInfo) => {
+    test.skip(testInfo.project.name !== 'phone', 'touch only');
+    await mockApi(page, { states: ['cdn-media'] });
+    const cdn = await steamCdn(page);
+    const releaseThumb = cdn.hold(/\/1145360\/ss_2\.600x338/);
+    cdn.hold(/\/1145360\/ss_(2\.1920x1080|3\.)/);
+    await page.goto('/game/1145360?shot=s1');
+    const img = page.locator('#screenshot-lightbox .lb-img');
+    const frame = page.locator('#screenshot-lightbox .lb-frame');
+    await expect(img).toHaveAttribute('src', /ss_1\.1920x1080/);
+    await page.keyboard.press('ArrowRight');
+    await expect(frame).toBeVisible();
+    await expect(frame).not.toHaveClass(/lb-anim-/); // its slide in over
+    await expect(page.locator('.lb-ghost')).toHaveCount(0);
+    await page.addStyleTag({ content: '.lb-ghost { animation-duration: 60s !important; }' });
+
+    const box = await visibleBox(frame);
+    const [cx, cy] = [box.x + box.width / 2, box.y + box.height / 2];
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: cx + 80, y: cy }] });
+    for (const x of [cx + 40, cx - 20, cx - 100])
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: cy }] });
+    releaseThumb();
+    await expect(img).toHaveAttribute('src', /ss_2\.600x338/);
+    // Under the finger with its frame, not back in the middle.
+    expect(await img.evaluate((el) => el.style.transform)).toBe('translate(-180px, 0px)');
+    expect(await frame.evaluate((el) => el.style.transform)).toBe('translate(-180px, 0px)');
+    const left = await img.evaluate((el) => el.getBoundingClientRect().left);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await expect(page.locator('.lb-counter-n')).toHaveText('4 / 7');
+    // Pushed out from where the finger left it.
+    const ghostLeft = await page.locator('.lb-ghost').evaluate((el) => parseFloat(el.style.left));
+    expect(ghostLeft).toBeCloseTo(left, 0);
+  });
+
   test('F1 edge: a step while the last slide still runs restarts it, leaving one outgoing picture', async ({
     page,
   }) => {
