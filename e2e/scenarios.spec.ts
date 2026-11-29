@@ -6751,6 +6751,29 @@ test('F1 edge: within a burst of steps the lightbox swaps each picture in place,
   expect(await moves()).not.toEqual(expect.arrayContaining([expect.stringMatching(/ghost|lb-anim/)]));
 });
 
+test('F1 edge: a burst of lightbox steps fetches the full image only where it stops', async ({ page }) => {
+  await mockApi(page, { states: ['cdn-media'] });
+  await steamCdn(page);
+  const fulls: string[] = [];
+  page.on('request', (r) => /\.1920x1080\./.test(r.url()) && fulls.push(r.url().replace(/.*\/apps\//, '')));
+  await page.clock.install();
+  await page.goto('/game/1145360?shot=s1');
+  const img = page.locator('#screenshot-lightbox .lb-img');
+  await expect(img).toHaveAttribute('src', /ss_1\.1920x1080/);
+  await expect.poll(() => fulls).toContain('1145360/ss_2.1920x1080.jpg'); // the neighbour's preload
+  await page.clock.pauseAt(Date.now() + 60_000); // the steps below are all at one instant
+  fulls.length = 0;
+
+  for (const shot of [2, 3, 4]) {
+    await page.keyboard.press('ArrowRight');
+    await expect(img).toHaveAttribute('src', new RegExp(`ss_${shot}\\.`));
+  }
+  expect(fulls).toEqual([]); // shot 2's was in already; 3 and 4 not yet
+  await page.clock.runFor(1000); // the burst settles on shot 4
+  await expect(img).toHaveAttribute('src', /ss_4\.1920x1080/);
+  expect(fulls[0]).toBe('1145360/ss_4.1920x1080.jpg'); // then, shown, its neighbours'
+});
+
 test('F1 edge: stepping onto a preloaded screenshot shows it at once, not its thumbnail first', async ({ page }) => {
   await mockApi(page, { states: ['slow-media'] }); // a screenshot's thumbnail and full image apart
   await page.goto('/game/1145360?shot=s1');
@@ -7358,30 +7381,25 @@ test(
     await page.keyboard.press('End');
     await apart();
     await expect(page.locator('.lb-status')).toContainText('Screenshot 3 of 3');
-    const anims = async (step: () => Promise<void>) => {
+    // The item enters once its picture (or its error: the Cover is off localhost) is in, so it's waited for.
+    const enters = async (key: string, anim: string) => {
       await page.locator('#screenshot-lightbox .lb-img').evaluate((img) => {
         const w = window as unknown as { lbAnims: string[] };
         w.lbAnims = [];
         new MutationObserver(() => w.lbAnims.push(img.className)).observe(img, { attributeFilter: ['class'] });
       });
-      await step();
-      return page.evaluate(() => (window as unknown as { lbAnims: string[] }).lbAnims);
+      await page.keyboard.press(key);
+      await expect
+        .poll(() => page.evaluate(() => (window as unknown as { lbAnims: string[] }).lbAnims))
+        .toContain(anim);
     };
-    expect(
-      await anims(async () => {
-        await page.keyboard.press('ArrowRight');
-        await expect(page.locator('.lb-counter-n')).toHaveText('1 / 5'); // the Cover
-      }),
-    ).toContain('lb-img lb-anim-left');
+    await enters('ArrowRight', 'lb-img lb-anim-left');
+    await expect(page.locator('.lb-counter-n')).toHaveText('1 / 5'); // the Cover
     await page.keyboard.press('ArrowDown');
     await expect(page.locator('.lb-caption-pos')).toHaveText('game 3 / 3');
     await apart();
-    expect(
-      await anims(async () => {
-        await page.keyboard.press('ArrowDown');
-        await expect(page.locator('.lb-caption-pos')).toHaveText('game 1 / 3');
-      }),
-    ).toContain('lb-img lb-anim-top');
+    await enters('ArrowDown', 'lb-img lb-anim-top');
+    await expect(page.locator('.lb-caption-pos')).toHaveText('game 1 / 3');
   },
 );
 

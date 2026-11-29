@@ -39,8 +39,12 @@ Deleted before the merge, with the brief.
 
 2. **No slide or ghost within a burst of keys** (a step within 200 ms of the last; swipes still slide) (load 64): dim frames 7/7/0 | 14/21/0 → 0/7/0 | 6/24/0; desktop taps-x landing to its own picture 367 → 295. taps-y (250 ms apart) is outside the window, unchanged; phone held-y times and dropped frames worse (3597 vs 2953, 111 vs 56) but nothing is drawn during it and the load was 64: treat as noise, re-check with the next change. E2e: "within a burst of steps the lightbox swaps each picture in place"; three direction tests now space their steps with the fake clock.
 
+3. **Fetch full images only where a burst stops; cancel what's left; the hero under the lightbox on thumbnails** (load 45–49, vs change 2 at 64): phone landing to its own picture 3142/5454/3597 → 1654/2072/1911, to sharp 8618/15757/8359 → 3154/3422/3361; image KB 2112/3618/3040 → 1064/1358/2031. Desktop held-y landing 2724 → 375, sharp 7990 → 642, KB 12699 → 3847, full images started 28 → 16 (14 cancelled); taps-x shows its own picture on 25 → 100 % of steps. Cost: desktop taps-x sharp 417 → 583 (the landing's full waits out the 200 ms burst window). E2e: "a burst of lightbox steps fetches the full image only where it stops".
+
 ## Tried and dropped
+
+- Deferring a latch re-render's full image within a burst too (the lone banner → first screenshot render has `dir` 0): desktop held-y full images 16 → 3, but landing to its own picture 375 → 926 and sharp 642 → 1156 (5 runs). The landing's thumbnail then shared the link with the list's capsules and the panel's thumbnails instead; see next.
 
 ## Where it paused
 
-Change 1 measured; full e2e running before its commit. Next: skip the enter/ghost animations within a burst (except after a swipe).
+Change 3 committed. Next: the page behind the lightbox loads images on each game step — the list scrolls to the game's row (`table.focus.moveTo`: ~30 capsules per step) and the panel's filmstrip loads its 6 thumbnails — all competing with the landing's thumbnail (75 KB took 744 ms at 10 Mbps in a held-↓ dump). Idea: hold the list's scroll and the panel's images until the lightbox closes.

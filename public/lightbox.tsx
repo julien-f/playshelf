@@ -556,15 +556,29 @@ function retryCurrentShot() {
   }
 }
 
-// `standIn` once decoded, in the full image's box so it sharpens in place, then `src`; `keep` holds the picture on
-// screen until one is in, `enter` runs as it goes in (panel-and-lightbox.md). Opacity 0 on error hides the icon.
+// Full images seen in this session: a burst needn't hold back what the cache already has.
+const lbLoadedSrcs = new Set<string>();
+// The shown item's pending loads, dropped when it's left: a detached Image() otherwise downloads on, ahead of the next.
+let lbLoads: HTMLImageElement[] = [];
+let lbFullTimer: ReturnType<typeof setTimeout> | undefined;
+let lbPreloadTimer: ReturnType<typeof setTimeout> | undefined;
+function cancelLbLoads() {
+  clearTimeout(lbFullTimer);
+  clearTimeout(lbPreloadTimer);
+  for (const load of lbLoads) if (!load.complete) load.removeAttribute('src');
+  lbLoads = [];
+}
+
+// `standIn` once decoded, in the full image's box so it sharpens in place, then `src` (after `deferMs`, unless seen
+// before); `keep` holds the picture on screen until one is in, `enter` runs as it goes in (panel-and-lightbox.md).
 function loadLbImage(
   src: string,
   standIn?: string,
-  { enter, keep = false }: { enter?: () => void; keep?: boolean } = {},
+  { enter, keep = false, deferMs = 0 }: { enter?: () => void; keep?: boolean; deferMs?: number } = {},
 ) {
   const lb = document.getElementById('screenshot-lightbox')!;
   const img = lb.querySelector<HTMLImageElement>('.lb-img')!;
+  cancelLbLoads();
   const token = ++lbImgToken;
   let entered = false;
   let sharp = false;
@@ -578,27 +592,38 @@ function loadLbImage(
   const showFull = () => {
     if (token !== lbImgToken) return;
     sharp = true;
+    lbLoadedSrcs.add(src);
     swap(src, '');
     setLbLoading(lb, false);
     syncLbZoomBtn(lb);
-    preloadLbNeighbours(true);
+    // Mid-burst, once it stops: neighbours passed over at once would only be fetched and dropped.
+    const burstLeft = lbStepBurstUntil - Date.now();
+    if (burstLeft > 0) lbPreloadTimer = setTimeout(() => token === lbImgToken && preloadLbNeighbours(true), burstLeft);
+    else preloadLbNeighbours(true);
   };
-  const full = new Image();
-  full.src = src;
-  if (full.complete && full.naturalWidth) return showFull();
+  const loadFull = () => {
+    const full = new Image();
+    lbLoads.push(full);
+    full.src = src;
+    if (full.complete && full.naturalWidth) return showFull();
+    full.decode().then(showFull, () => {
+      if (token !== lbImgToken) return;
+      if (full.complete && full.naturalWidth) return showFull(); // loaded, only the early decode failed
+      if (!entered) enter?.(); // the error replaces the picture kept
+      entered = true;
+      img.style.opacity = '0';
+      setLbLoading(lb, false);
+      showLbError("Couldn't load this image.");
+      preloadLbNeighbours(true);
+    });
+  };
+  if (deferMs && !lbLoadedSrcs.has(src)) lbFullTimer = setTimeout(loadFull, deferMs);
+  else loadFull();
+  if (sharp) return;
   setLbLoading(lb, true);
-  full.decode().then(showFull, () => {
-    if (token !== lbImgToken) return;
-    if (full.complete && full.naturalWidth) return showFull(); // loaded, only the early decode failed
-    if (!entered) enter?.(); // the error replaces the picture kept
-    entered = true;
-    img.style.opacity = '0';
-    setLbLoading(lb, false);
-    showLbError("Couldn't load this image.");
-    preloadLbNeighbours(true);
-  });
   if (standIn) {
     const thumb = new Image();
+    lbLoads.push(thumb);
     thumb.src = standIn;
     const showStandIn = () => {
       if (token !== lbImgToken || sharp) return;
@@ -1998,6 +2023,7 @@ function renderLightbox() {
   lbHeldStart = null;
   hideLbError();
   // Invalidate any image preload still in flight from a previous render — see lbImgToken decl.
+  cancelLbLoads();
   lbImgToken++;
   // Untracked, and this is load-bearing: `_getGamePosition` reaches the route's list, which on
   // a list route is the table's `processedData()` — a signal recomputed on every batch of
@@ -2057,6 +2083,8 @@ function renderLightbox() {
       // one (thumb === main). Kept, the picture stepped from goes out only as the new one comes in.
       loadLbImage(shot.main!, shot.thumb !== shot.main ? shot.thumb : undefined, {
         keep,
+        // Mid-burst, only where it stops: each full image passed over would hold up the next one's thumbnail.
+        deferMs: settling ? LB_SETTLE_MEDIA_MS : 0,
         enter: () => {
           if (keep) fadeOut();
           enter(img, 'lb-img');
@@ -2101,6 +2129,7 @@ function preloadLbNeighbours(create: boolean) {
         pre = document.createElement('img');
         pre.className = 'lb-preload';
         pre.dataset.src = preloadSrc;
+        pre.addEventListener('load', () => lbLoadedSrcs.add(preloadSrc), { once: true });
         pre.src = preloadSrc;
         pre.style.cssText = 'position:absolute;width:0;height:0;opacity:0;pointer-events:none';
         lb.appendChild(pre);
@@ -2113,7 +2142,9 @@ function preloadLbNeighbours(create: boolean) {
     }
   }
   lb.querySelectorAll<HTMLImageElement>('.lb-preload').forEach((el) => {
-    if (!keep.has(el.dataset.src ?? '')) el.remove();
+    if (keep.has(el.dataset.src ?? '')) return;
+    if (!el.complete) el.removeAttribute('src'); // a removed <img> downloads on
+    el.remove();
   });
 }
 

@@ -1255,7 +1255,8 @@ function HeroMain(props: { items: MediaItem[]; idx: number }): JSX.Element {
   const name = () => panelGame()?.name ?? '';
   const isShot = () => idx() > 0;
   const hasMany = () => props.items.length > 1;
-  const src = () => (current().type === 'video' ? current().thumb : current().main);
+  // Under the lightbox, the thumbnail it loads too: each step's full image here held up the lightbox's own.
+  const src = () => (current().type === 'video' || lightboxOpen() ? current().thumb : current().main);
   // The cover's stand-in is the table's capsule, likely cached: the cover has no smaller version.
   const standIn = () => (current().shotId === 'banner' ? panelGame()?.thumb || current().thumb : current().thumb);
   // Which source has finished, rather than a flag the last load cleared: a browser keeps painting
