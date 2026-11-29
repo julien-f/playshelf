@@ -6688,37 +6688,102 @@ async function recordLbSrcs(page: Page) {
   return () => page.evaluate(() => (window as Window & { srcs?: string[] }).srcs);
 }
 
-test("F1 edge: a step keeps the picture until the next one's thumbnail is in, which sharpens in place", async ({
+// The `src` and computed opacity the lightbox's picture has as each slide starts on it, from now on.
+async function recordLbEnters(page: Page) {
+  await page.locator('#screenshot-lightbox .lb-img').evaluate((img: HTMLImageElement) => {
+    const w = window as Window & { enters?: { src: string | null; opacity: string }[] };
+    w.enters = [];
+    const cls = Object.getOwnPropertyDescriptor(Element.prototype, 'className')!;
+    Object.defineProperty(img, 'className', {
+      get: cls.get,
+      set: (v: string) => {
+        cls.set!.call(img, v);
+        if (/lb-anim-/.test(v))
+          w.enters!.push({ src: img.getAttribute('src'), opacity: getComputedStyle(img).opacity });
+      },
+    });
+  });
+  return () => page.evaluate(() => (window as Window & { enters?: { src: string | null; opacity: string }[] }).enters);
+}
+
+const lbSize = (el: Locator) =>
+  el.evaluate((e) => {
+    const r = e.getBoundingClientRect();
+    return [Math.round(r.width), Math.round(r.height)];
+  });
+
+test("F1 edge: the banner's frame takes a banner's shape while it loads", async ({ page }) => {
+  await mockApi(page, { states: ['cdn-media'] });
+  const cdn = await steamCdn(page);
+  cdn.hold(/\/1145360\/header\.jpg/);
+  await page.clock.install();
+  await page.goto('/game/1145360?shot=s1');
+  const img = page.locator('#screenshot-lightbox .lb-img');
+  await expect(img).toHaveAttribute('src', /ss_1\.1920x1080/);
+  await page.clock.pauseAt(Date.now() + 60_000);
+
+  await page.keyboard.press('ArrowLeft');
+  await expect(page.locator('.lb-counter-n')).toHaveText('1 / 7');
+  const frame = page.locator('#screenshot-lightbox .lb-frame');
+  await expect(frame).toBeVisible();
+  const [w, h] = await lbSize(frame);
+  expect(w / h).toBeCloseTo(460 / 215, 1);
+});
+
+test('F1 edge: opening on a picture still loading shows its frame', async ({ page }) => {
+  await mockApi(page, { states: ['cdn-media'] });
+  const cdn = await steamCdn(page);
+  cdn.hold(/\/1145360\/ss_1\./);
+  await page.goto('/game/1145360?shot=s1');
+  await expect(page.locator('.lb-counter-n')).toHaveText('2 / 7');
+  await expect(page.locator('#screenshot-lightbox .lb-frame')).toBeVisible();
+  await expect(page.locator('#screenshot-lightbox .lb-img')).not.toHaveAttribute('src');
+});
+
+test('F1 edge: a picture that fails leaves its frame for the error, not an empty box under it', async ({ page }) => {
+  await mockApi(page, { states: ['cdn-media'] });
+  await steamCdn(page);
+  await page.route(/\/1145360\/ss_2\.600x338/, (route) => route.abort());
+  let failFull!: () => void;
+  const fullFails = new Promise<void>((resolve) => (failFull = resolve));
+  page.once('close', failFull);
+  await page.route(/\/1145360\/ss_2\.1920x1080/, async (route) => {
+    await fullFails;
+    await route.abort().catch(() => {}); // the page may be gone by then
+  });
+  await page.goto('/game/1145360?shot=s1');
+  const img = page.locator('#screenshot-lightbox .lb-img');
+  await expect(img).toHaveAttribute('src', /ss_1\.1920x1080/);
+
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('.lb-counter-n')).toHaveText('3 / 7');
+  const frame = page.locator('#screenshot-lightbox .lb-frame');
+  await expect(frame).toBeVisible();
+  failFull();
+  await expect(page.locator('.lb-error')).toBeVisible();
+  await expect(frame).toBeHidden();
+});
+
+test("F1 edge: a step onto a preloaded neighbour's thumbnail slides in with it from the first frame", async ({
   page,
 }) => {
   await mockApi(page, { states: ['cdn-media'] });
   const cdn = await steamCdn(page);
-  const releaseThumb = cdn.hold(/\/1145360\/ss_2\.600x338/);
-  const releaseFull = cdn.hold(/\/1145360\/ss_2\.1920x1080/); // its preload too
-  await page.clock.install(); // within the wait's cap (LB_KEEP_MAX_MS) however slow the machine
+  cdn.hold(/\.1920x1080\./);
+  await page.clock.install();
   await page.goto('/game/1145360?shot=s1');
   const img = page.locator('#screenshot-lightbox .lb-img');
-  await expect(img).toHaveAttribute('src', /ss_1\.1920x1080/);
-  await expect(img).toHaveCSS('opacity', '1');
-  const srcs = await recordLbSrcs(page);
+  await expect(img).toHaveAttribute('src', /ss_1\.600x338/);
+  await page.clock.runFor(100); // LB_RAPID_MS: the neighbours' thumbnails wait out a held key's pace
+  const next = page.locator('.lb-preload[data-src*="ss_2.600x338"]');
+  await expect.poll(() => next.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0)).toBe(true);
   await page.clock.pauseAt(Date.now() + 60_000);
+  const enters = await recordLbEnters(page);
 
   await page.keyboard.press('ArrowRight');
   await expect(page.locator('.lb-counter-n')).toHaveText('3 / 7');
-  // Neither blanked nor faded: shot 1 stays as it was, with nothing fading out over it.
-  await expect(img).toHaveAttribute('src', /ss_1\.1920x1080/);
-  await expect(img).toHaveCSS('opacity', '1');
-  await expect(img).toHaveClass('lb-img');
-  await expect(page.locator('.lb-ghost')).toHaveCount(0);
-
-  releaseThumb();
-  await expect(img).toHaveAttribute('src', /ss_2\.600x338/);
-  const standIn = await img.evaluate((el) => el.getBoundingClientRect().width);
-  releaseFull();
-  await expect(img).toHaveAttribute('src', /ss_2\.1920x1080/);
-  // In the full image's box from the start: no jump as it sharpens.
-  expect(await img.evaluate((el) => el.getBoundingClientRect().width)).toBeCloseTo(standIn, 0);
-  expect(await srcs()).toEqual([expect.stringMatching(/ss_2\.600x338/), expect.stringMatching(/ss_2\.1920x1080/)]);
+  // Shown at once, not faded in: it was there before the slide.
+  expect((await enters())![0]).toEqual({ src: expect.stringMatching(/ss_2\.600x338/), opacity: '1' });
 });
 
 test('F1 edge: within a burst of steps the lightbox swaps each picture in place, without restarting a slide', async ({
@@ -6795,11 +6860,18 @@ test('F1 edge: a held lightbox key fetches no thumbnail for the items it passes'
   for (const shot of [2, 3, 4]) {
     await page.keyboard.press('ArrowRight');
     await expect(page.locator('.lb-counter-n')).toHaveText(`${shot + 1} / 7`);
+    if (shot > 2) {
+      // Each step swaps to its own frame in place: no picture of an item passed, no slide restarting.
+      await expect(img).not.toHaveAttribute('src');
+      await expect(page.locator('#screenshot-lightbox .lb-frame')).toBeVisible();
+      await expect(page.locator('.lb-ghost')).toHaveCount(0);
+    }
     await page.clock.runFor(33); // a key's repeat rate
   }
+  // Neither the lightbox nor the panel behind; shot 4's neighbours are preloaded once it shows.
+  expect(thumbs).not.toContainEqual(expect.stringMatching(/ss_3\./));
   await page.clock.runFor(1000);
   await expect(img).toHaveAttribute('src', /ss_4\.1920x1080/);
-  expect(thumbs).not.toContainEqual(expect.stringMatching(/ss_3\./)); // neither the lightbox nor the panel behind
   expect(thumbs).toContain('1145360/ss_4.600x338.jpg');
 });
 
@@ -6880,7 +6952,8 @@ test(
     const shown = await gate(page, '**/Screenshot%201.svg?full**');
     await page.goto('/game/1145360?shot=s1');
     await shown.requested;
-    const preloads = page.locator('#screenshot-lightbox .lb-preload');
+    // Full images and posters: the neighbours' thumbnails go once the shown one's thumbnail is in.
+    const preloads = page.locator('#screenshot-lightbox .lb-preload:not([data-src$="?thumb"])');
     await expect(page.locator('.lb-status')).toContainText('Screenshot 1 of 3');
     expect(await preloads.count()).toBe(0); // not competing with the one awaited
     shown.release();
@@ -6894,7 +6967,7 @@ test(
     await expect(page.locator('.lb-status')).toContainText('Screenshot 3 of 3');
     await expect(page.locator('.lb-error')).toBeVisible();
     await expect(preloads).toHaveCount(2);
-    await expect(page.locator('#screenshot-lightbox .lb-preload[data-src*="Screenshot%202"]')).toHaveCount(1);
+    await expect(page.locator('#screenshot-lightbox .lb-preload[data-src*="Screenshot%202.svg?full"]')).toHaveCount(1);
   },
 );
 
@@ -7187,6 +7260,32 @@ const holdTerrariaMedia = (page: Page) => gate(page, '**/api/game-meta/105600');
 // The panel's Refresh details sits behind the lightbox; clicked there, it refreshes the game the lightbox shows.
 const refreshBehindLightbox = (page: Page) =>
   page.locator('.panel-refresh-btn').evaluate((b: HTMLElement) => b.click());
+
+test("F1 edge: a game's media landing under its banner keeps the banner until the first one is in, briefly", async ({
+  page,
+}) => {
+  await asPlayer(page, ALICE);
+  await mockApi(page, { states: ['cdn-media'] });
+  const cdn = await steamCdn(page);
+  cdn.hold(/\/105600\/ss_1\./);
+  const terrariaMedia = await holdTerrariaMedia(page);
+  await page.clock.install();
+  await page.goto('/lists/owned?game=1145360&shot=s1');
+  const img = page.locator('#screenshot-lightbox .lb-img');
+  await expect(img).toHaveAttribute('src', /1145360\/ss_1\.1920x1080/);
+  await page.keyboard.press('ArrowDown');
+  await expect(page.locator('.lb-caption-text')).toHaveText('Terraria');
+  await expect(img).toHaveAttribute('src', /105600\/header\.jpg/);
+  await page.clock.pauseAt(Date.now() + 60_000);
+
+  terrariaMedia.release();
+  await expect(page.locator('.lb-counter-n')).toHaveText('2 / 7');
+  // Not a step: the banner stays for the screenshot's own, up to LB_KEEP_MAX_MS.
+  await expect(img).toHaveAttribute('src', /105600\/header\.jpg/);
+  await page.clock.runFor(150);
+  await expect(img).not.toHaveAttribute('src');
+  await expect(page.locator('#screenshot-lightbox .lb-frame')).toBeVisible();
+});
 
 test(
   "F1 edge: a banner shown while a game's media streams isn't where paging back to it lands",
@@ -9072,8 +9171,36 @@ test("F1 edge: on a phone, a swipe onto a picture still loading doesn't snap the
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: cy }] });
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await expect(page.locator('.lb-counter-n')).toHaveText('3 / 7');
-  // Gone with the finger, not back in the middle while the next one loads.
-  await expect(img).toHaveCSS('opacity', '0');
+  // Gone with the finger, not back in the middle while the next one loads: its frame comes in from where the finger left it.
+  await expect(img).not.toHaveAttribute('src');
+  const frame = page.locator('#screenshot-lightbox .lb-frame');
+  await expect(frame).toBeVisible();
+  expect(await frame.evaluate((el) => el.style.getPropertyValue('--lb-enter-from'))).toMatch(/px/);
+});
+
+test("F1 edge: on a phone, a swipe whose peek drew the neighbour's thumbnail enters with it", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'phone', 'touch only');
+  await mockApi(page, { states: ['cdn-media'] });
+  const cdn = await steamCdn(page);
+  cdn.hold(/\/1145360\/ss_2\.1920x1080/);
+  await page.goto('/game/1145360?shot=s1');
+  const img = page.locator('#screenshot-lightbox .lb-img');
+  await expect(img).toHaveAttribute('src', /ss_1\.1920x1080/);
+  const enters = await recordLbEnters(page);
+  const box = await visibleBox(img);
+  const [cx, cy] = [box.x + box.width / 2, box.y + box.height / 2];
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: cx + 80, y: cy }] });
+  for (const x of [cx + 40, cx - 20, cx - 100])
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: cy }] });
+  const peek = page.locator('.lb-peek');
+  await expect(peek).toHaveAttribute('src', /ss_2\.600x338/);
+  await expect.poll(() => peek.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0)).toBe(true);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await expect(page.locator('.lb-counter-n')).toHaveText('3 / 7');
+  expect((await enters())![0]).toEqual({ src: expect.stringMatching(/ss_2\.600x338/), opacity: '1' });
 });
 
 test("F1 edge: the panel's ground isn't sampled under the lightbox's game steps, only as it closes", async ({
@@ -9618,33 +9745,68 @@ test.describe('with motion on', () => {
     expect(parseFloat(ghost.to)).toBe(-parseFloat(enterFrom));
   });
 
-  test('F1 edge: a step whose next picture is slow to come slides to an empty frame, not held up', async ({ page }) => {
+  test("F1 edge: a step slides at once onto the next picture's frame, where its thumbnail lands and sharpens", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 600 }); // height-bound: the box follows the URL's aspect
     await mockApi(page, { states: ['cdn-media'] });
     const cdn = await steamCdn(page);
     const releaseThumb = cdn.hold(/\/1145360\/ss_2\.600x338/);
-    cdn.hold(/\/1145360\/ss_2\.1920x1080/);
+    const releaseFull = cdn.hold(/\/1145360\/ss_2\.1920x1080/); // its preload too
     await page.clock.install();
     await page.goto('/game/1145360?shot=s1');
     const img = page.locator('#screenshot-lightbox .lb-img');
+    const frame = page.locator('#screenshot-lightbox .lb-frame');
+    await expect(img).toHaveAttribute('src', /ss_1\.1920x1080/);
     await expect(img).toHaveCSS('opacity', '1');
+    const srcs = await recordLbSrcs(page);
     await page.clock.pauseAt(Date.now() + 60_000);
-    // Both slides slowed down, so what they leave is still there to be read.
-    await page.addStyleTag({ content: '.lb-ghost, .lb-img { animation-duration: 60s !important; }' });
+    // Slowed down, so what the slide moves is still there to be read.
+    await page.addStyleTag({ content: '.lb-ghost, .lb-img, .lb-frame { animation-duration: 60s !important; }' });
 
     await page.keyboard.press('ArrowRight');
     await expect(page.locator('.lb-counter-n')).toHaveText('3 / 7');
-    await page.clock.runFor(100);
-    await expect(page.locator('.lb-ghost')).toHaveCount(0);
-    await page.clock.runFor(100);
-    // Shot 1 pushed out, nothing of it left in the frame coming in.
+    // At once, the clock paused: shot 1 pushed out, the frame coming in with nothing of shot 1 in it.
     await expect(page.locator('.lb-ghost')).toHaveAttribute('src', /ss_1\.1920x1080/);
     await expect(img).toHaveClass(/lb-anim-right/);
     await expect(img).not.toHaveAttribute('src');
-    await expect(img).toHaveCSS('opacity', '0');
+    await expect(frame).toBeVisible();
+    await expect(frame).toHaveClass(/lb-anim-right/);
 
     releaseThumb();
     await expect(img).toHaveAttribute('src', /ss_2\.600x338/);
+    // Fades in over the frame, which stays under it.
     await expect(img).toHaveCSS('opacity', '1');
+    await expect(frame).toBeVisible();
+    const box = await lbSize(frame);
+    expect(await lbSize(img)).toEqual(box);
+    releaseFull();
+    await expect(img).toHaveAttribute('src', /ss_2\.1920x1080/);
+    // The frame's box from the start: no jump as it sharpens.
+    expect(await lbSize(img)).toEqual(box);
+    expect(await srcs()).toEqual([expect.stringMatching(/ss_2\.600x338/), expect.stringMatching(/ss_2\.1920x1080/)]);
+  });
+
+  test('F1 edge: stepping on from a frame pushes the frame out', async ({ page }) => {
+    await mockApi(page, { states: ['cdn-media'] });
+    const cdn = await steamCdn(page);
+    cdn.hold(/\/1145360\/ss_[23]\./);
+    await page.clock.install();
+    await page.goto('/game/1145360?shot=s1');
+    const img = page.locator('#screenshot-lightbox .lb-img');
+    await expect(img).toHaveAttribute('src', /ss_1\.1920x1080/);
+    await page.clock.pauseAt(Date.now() + 60_000);
+    await page.addStyleTag({ content: '.lb-ghost, .lb-img, .lb-frame { animation-duration: 60s !important; }' });
+
+    await page.keyboard.press('ArrowRight');
+    await expect(page.locator('.lb-counter-n')).toHaveText('3 / 7');
+    await page.clock.runFor(300); // past the burst: the next step slides
+    await page.keyboard.press('ArrowRight');
+    await expect(page.locator('.lb-counter-n')).toHaveText('4 / 7');
+    const ghost = page.locator('.lb-ghost');
+    await expect(ghost).toHaveCount(1);
+    await expect(ghost).toHaveClass(/lb-frame/);
+    await expect(page.locator('#screenshot-lightbox .lb-frame:not(.lb-ghost)')).toBeVisible();
   });
 
   test('F1 edge: a step while the last slide still runs restarts it, leaving one outgoing picture', async ({

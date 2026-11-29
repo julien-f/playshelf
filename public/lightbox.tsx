@@ -105,7 +105,7 @@ const LB_SETTLE_MEDIA_MS = 200;
 let lbStepBurstUntil = 0;
 // A held key's pace (~30 steps a second): even thumbnails wait, since one that's started can't always be cancelled.
 const LB_RAPID_MS = 100;
-// How long a step keeps the picture on screen for the next one's: past it, the step slides to an empty frame.
+// How long a render that isn't a step (the media latch, a list refresh) keeps the picture for the next one's.
 const LB_KEEP_MAX_MS = 150;
 let lbLastStepAt = 0;
 let lbStepGap = Infinity;
@@ -153,6 +153,17 @@ function lbShowingVideo() {
 function lbShowingImage() {
   const img = document.querySelector<HTMLElement>('#screenshot-lightbox .lb-img');
   return !!img && img.style.display !== 'none';
+}
+function lbFrame() {
+  return document.querySelector<HTMLElement>('#screenshot-lightbox .lb-frame:not(.lb-ghost)')!;
+}
+// The box Steam's full image takes, its `.WxH.` from the URL: its frame and thumbnail fill it, so nothing jumps.
+function lbUrlSize(src: string) {
+  const m = /\.(\d+)x(\d+)\.\w+(?:\?|$)/.exec(src);
+  return m && { w: Number(m[1]), h: Number(m[2]) };
+}
+function lbBoxWidth(w: number, h: number, cap = true) {
+  return `min(100dvw, ${(100 * w) / h}dvh${cap ? `, ${w}px` : ''})`;
 }
 type LbFlashEl = HTMLElement & { _flashTimer?: ReturnType<typeof setTimeout> };
 
@@ -571,7 +582,9 @@ let lbFullTimer: ReturnType<typeof setTimeout> | undefined;
 let lbPreloadTimer: ReturnType<typeof setTimeout> | undefined;
 let lbStandInTimer: ReturnType<typeof setTimeout> | undefined;
 let lbKeepTimer: ReturnType<typeof setTimeout> | undefined;
+let lbThumbsTimer: ReturnType<typeof setTimeout> | undefined;
 function cancelLbLoads() {
+  clearTimeout(lbThumbsTimer);
   clearTimeout(lbFullTimer);
   clearTimeout(lbStandInTimer);
   clearTimeout(lbKeepTimer);
@@ -580,8 +593,14 @@ function cancelLbLoads() {
   lbLoads = [];
 }
 
-// `standIn` once decoded, in the full image's box so it sharpens in place, then `src`, each fetched after its
-// `…DeferMs` unless seen before; `keep` holds the picture on screen until one is in, `enter` runs as it goes in.
+// The neighbours' thumbnails, past a held key's pace: its repeats cancel them, and a slower step lands on its picture.
+function queueLbThumbPreloads() {
+  clearTimeout(lbThumbsTimer);
+  lbThumbsTimer = setTimeout(() => preloadLbNeighbours('thumbs'), Math.max(0, lbLastStepAt + LB_RAPID_MS - Date.now()));
+}
+
+// `standIn` once decoded, in the full image's box so it sharpens in place, then `src`, each after its `…DeferMs` unless
+// seen before; until one is in, its frame (with `keep`, the picture on screen for a moment); `enter` runs as it goes in.
 function loadLbImage(
   src: string,
   standIn?: string,
@@ -594,16 +613,27 @@ function loadLbImage(
 ) {
   const lb = document.getElementById('screenshot-lightbox')!;
   const img = lb.querySelector<HTMLImageElement>('.lb-img')!;
+  const frame = lbFrame();
   cancelLbLoads();
   const token = ++lbImgToken;
   let entered = false;
   let sharp = false;
-  const swap = (to: string, width: string) => {
+  let framed = false;
+  const swap = (to: string, width: string, aspectRatio = '') => {
+    img.src = to; // before `enter`: the slide starts on the picture
+    img.style.width = width;
+    img.style.aspectRatio = aspectRatio;
+    if (!framed) frame.style.display = 'none';
+    if (!framed && img.style.opacity !== '1') {
+      // In at the step: shown at once, the fade being for a picture landing on its frame.
+      img.style.transition = 'none';
+      img.style.opacity = '1';
+      void getComputedStyle(img).opacity;
+      img.style.transition = '';
+    }
+    img.style.opacity = '1';
     if (!entered) enter?.();
     entered = true;
-    img.src = to;
-    img.style.width = width;
-    img.style.opacity = '1';
     syncLbZoomBtn(lb);
   };
   const showFull = () => {
@@ -612,13 +642,15 @@ function loadLbImage(
     lbLoadedSrcs.add(src);
     swap(src, '');
     setLbLoading(lb, false);
+    queueLbThumbPreloads();
     preloadAfterBurst();
   };
   // Mid-burst, once it stops: neighbours passed over at once would only be fetched and dropped.
   const preloadAfterBurst = () => {
     const burstLeft = lbStepBurstUntil - Date.now();
-    if (burstLeft > 0) lbPreloadTimer = setTimeout(() => token === lbImgToken && preloadLbNeighbours(true), burstLeft);
-    else preloadLbNeighbours(true);
+    if (burstLeft > 0)
+      lbPreloadTimer = setTimeout(() => token === lbImgToken && preloadLbNeighbours('fulls'), burstLeft);
+    else preloadLbNeighbours('fulls');
   };
   const loadFull = () => {
     const full = new Image();
@@ -631,9 +663,11 @@ function loadLbImage(
       if (!entered) enter?.(); // the error replaces the picture kept
       entered = true;
       img.style.opacity = '0';
+      frame.style.display = 'none';
       setLbLoading(lb, false);
       syncLbZoomBtn(lb);
       showLbError("Couldn't load this image.");
+      queueLbThumbPreloads();
       preloadAfterBurst();
     });
   };
@@ -648,27 +682,32 @@ function loadLbImage(
     const showStandIn = () => {
       if (token !== lbImgToken || sharp) return;
       lbLoadedSrcs.add(standIn);
-      const cap = /\.(\d+)x\d+\.\w+(?:\?|$)/.exec(src);
-      const aspect = thumb.naturalWidth / thumb.naturalHeight;
-      swap(standIn, `min(100dvw, ${100 * aspect}dvh${cap ? `, ${cap[1]}px` : ''})`);
+      const size = lbUrlSize(src);
+      if (size) swap(standIn, lbBoxWidth(size.w, size.h), `${size.w} / ${size.h}`);
+      else swap(standIn, lbBoxWidth(thumb.naturalWidth, thumb.naturalHeight, false));
+      queueLbThumbPreloads();
     };
     if (thumb.complete && thumb.naturalWidth) showStandIn();
-    else thumb.decode().then(showStandIn, () => {});
+    else thumb.decode().then(showStandIn, () => token === lbImgToken && queueLbThumbPreloads());
   };
   if (standIn && standInDeferMs && !lbLoadedSrcs.has(standIn))
     lbStandInTimer = setTimeout(() => loadStandIn(standIn), standInDeferMs);
   else if (standIn) loadStandIn(standIn);
-  // Nothing to show yet: blank rather than another item's picture, at once if there's nothing worth keeping.
+  else queueLbThumbPreloads();
+  // Nothing to show yet: its frame rather than another item's picture.
   const blank = () => {
-    enter?.(); // first, so the picture kept is pushed out
-    entered = true;
+    framed = true;
+    const { w, h } = lbUrlSize(src) ?? { w: 460, h: 215 }; // else the banner, Steam's `header_image`
+    Object.assign(frame.style, { display: '', width: lbBoxWidth(w, h), aspectRatio: `${w} / ${h}` });
     img.removeAttribute('src');
     img.style.opacity = '0';
     img.style.width = '';
+    img.style.aspectRatio = '';
+    enter?.();
+    entered = true;
     syncLbZoomBtn(lb);
   };
   if (entered) return;
-  // A step held up by a slow network reads as an ignored key.
   if (keep) lbKeepTimer = setTimeout(() => token === lbImgToken && !entered && blank(), LB_KEEP_MAX_MS);
   else blank();
 }
@@ -938,6 +977,8 @@ function LightboxDom() {
         <button class="lb-btn lb-glass lb-prev" aria-label="Previous screenshot">
           <ChevronLeft />
         </button>
+        {/* The picture's box while it loads: an <img> without a src would draw its alt. */}
+        <div class="lb-frame" style={{ display: 'none' }} aria-hidden="true" />
         <img class="lb-img" src="" alt="Screenshot" />
         {/* The neighbour a horizontal swipe drags in beside the item. */}
         <img class="lb-peek" alt="" aria-hidden="true" />
@@ -1258,13 +1299,23 @@ function wireMouseHandlers(lb: HTMLElement) {
 // The media element on screen — the one a swipe drags. Zoom/pan owns `.lb-img`'s transform
 // too, but a drag only ever runs at zoom 1, so the two never write it at once.
 function lbMediaEl(): HTMLElement | null {
-  if (lbShowingImage()) return document.querySelector<HTMLElement>('#screenshot-lightbox .lb-img');
+  if (lbShowingImage()) {
+    const img = document.querySelector<HTMLImageElement>('#screenshot-lightbox .lb-img')!;
+    return img.getAttribute('src') ? img : lbFrame();
+  }
   return lbShowingVideo() ? lbVideoEl : null;
 }
 
-function setLbDrag(el: HTMLElement, x: number, y: number) {
-  el.style.transition = 'none';
-  el.style.transform = `translate(${x}px, ${y}px)`;
+// The frame under a picture moves with it: a drag would uncover it.
+function lbDragEls(el: HTMLElement) {
+  return el.classList.contains('lb-img') ? [el, lbFrame()] : [el];
+}
+
+function setLbDrag(media: HTMLElement, x: number, y: number) {
+  for (const el of lbDragEls(media)) {
+    el.style.transition = 'none';
+    el.style.transform = `translate(${x}px, ${y}px)`;
+  }
 }
 
 // The neighbour following the finger in from the side it's dragged toward, a screen's width away.
@@ -1284,13 +1335,15 @@ function clearLbPeek() {
 
 // `animate`: a swipe that didn't commit eases back. A committed one clears instantly instead —
 // `renderLightbox`'s own enter animation takes the element over from there.
-function clearLbDrag(el: HTMLElement, animate: boolean) {
-  el.style.transition = animate ? 'transform 0.2s ease, opacity 0.18s' : '';
-  el.style.transform = '';
-  if (animate)
-    setTimeout(() => {
-      el.style.transition = '';
-    }, 200);
+function clearLbDrag(media: HTMLElement, animate: boolean) {
+  for (const el of lbDragEls(media)) {
+    el.style.transition = animate ? 'transform 0.2s ease, opacity 0.18s' : '';
+    el.style.transform = '';
+    if (animate)
+      setTimeout(() => {
+        el.style.transition = '';
+      }, 200);
+  }
 }
 
 function wireTouchHandlers(lb: HTMLElement) {
@@ -1981,21 +2034,24 @@ function lbTranslate(axis: SwipeAxis, px: number) {
 // screen apart: overlapping, mismatched pictures read as a blur.
 function pushOutLbItem(lb: HTMLElement, swipeLeft: DOMRect | null, axis: SwipeAxis, enterFrom: number) {
   const img = lb.querySelector<HTMLImageElement>('.lb-img')!;
+  const frame = lbFrame();
   const video = lbShowingVideo() ? lbVideoEl : null;
-  const rect = swipeLeft ?? (video ?? img).getBoundingClientRect();
+  const picture = lbShowingImage() && img.style.opacity !== '0' && !!img.getAttribute('src');
+  const framed = !video && !picture && lbShowingImage() && frame.style.display !== 'none';
+  const rect = swipeLeft ?? (video ?? (framed ? frame : img)).getBoundingClientRect();
   if (!rect.width) return;
-  let ghost: HTMLImageElement | HTMLCanvasElement | null;
+  let ghost: HTMLElement | null;
   if (video) {
     // A still of it: the video is detached at once, which would leave a black frame.
     ghost = trailerStill(video);
     if (!ghost) return;
     ghost.style.height = `${rect.height}px`; // letterboxed as the video is
-  } else {
-    if (!lbShowingImage() || img.style.opacity === '0' || !img.src) return;
-    ghost = img.cloneNode() as HTMLImageElement;
+  } else if (picture || framed) {
+    ghost = (picture ? img : frame).cloneNode() as HTMLElement;
     ghost.removeAttribute('style');
-  }
-  ghost.className = 'lb-ghost';
+    if (framed) ghost.style.height = `${rect.height}px`;
+  } else return;
+  ghost.className = framed ? 'lb-ghost lb-frame' : 'lb-ghost';
   ghost.ariaHidden = 'true';
   ghost.style.setProperty('--lb-exit-to', lbTranslate(axis, -enterFrom));
   Object.assign(ghost.style, { left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px` });
@@ -2048,10 +2104,10 @@ function renderLightbox() {
   const enterFrom = lbEnterFrom(dir, axis, swipeFrom);
   const fadeOut = () => animate() && pushOutLbItem(lb, swipeLeft, axis, enterFrom);
   const enter = (el: HTMLElement, base: string) => enterLbItem(el, base, animate() ? dir : 0, axis, enterFrom);
-  // The picture on screen stays until the next one's own is in; not on an open (it'd be the last session's), nor after
-  // a swipe (it'd snap back to the centre).
+  // A render that isn't a step keeps the picture on screen until the next one's own is in, briefly; not on an open
+  // (it'd be the last session's). A step never waits: an input acknowledged only once the network answers reads as late.
   const keep =
-    !swiped &&
+    dir === 0 &&
     lbRenderedAppid !== undefined &&
     lbShowingImage() &&
     img.style.opacity !== '0' &&
@@ -2099,6 +2155,8 @@ function renderLightbox() {
     `${name ? name + ' — ' : ''}${pos ? `game ${pos.index + 1} of ${pos.total} — ` : ''}` + mediaLabel(list, i);
   if (shot.type === 'video' && !onTv) {
     fadeOut();
+    lbFrame().style.display = 'none';
+    queueLbThumbPreloads();
     img.style.display = 'none';
     setLbLoading(lb, false);
     attachLbVideo();
@@ -2120,7 +2178,7 @@ function renderLightbox() {
     syncLbPaused();
     schedHideLbChrome();
   } else {
-    if (!keep || shot.type === 'video') fadeOut();
+    fadeOut();
     stopHls(vid);
     detachLbVideo();
     lb.classList.remove('lb--unstarted', 'lb--automuted', 'lb--ended', 'lb--buffering');
@@ -2133,8 +2191,10 @@ function renderLightbox() {
     if (shot.type === 'video') {
       // On the TV: its poster here (the <video> stays detached — see `lbVideoEl`), its controls the TV's.
       enter(img, 'lb-img');
+      lbFrame().style.display = 'none';
       img.style.opacity = '1';
       img.style.width = '';
+      img.style.aspectRatio = '';
       img.src = shot.thumb || '';
       setLbLoading(lb, false);
       vc.style.display = '';
@@ -2144,15 +2204,16 @@ function renderLightbox() {
       schedHideLbChrome();
     } else {
       // Until the full image loads, its thumbnail (often cached by the panel's filmstrip); the banner has no separate
-      // one (thumb === main). Kept, the picture stepped from goes out only as the new one comes in.
+      // one (thumb === main).
       loadLbImage(shot.main!, shot.thumb !== shot.main ? shot.thumb : undefined, {
         keep,
         // Mid-burst, only where it stops: each full image passed over would hold up the next one's thumbnail.
         deferMs: settling ? LB_SETTLE_MEDIA_MS : 0,
         standInDeferMs: rapid ? LB_RAPID_MS : 0,
         enter: () => {
-          if (keep) fadeOut();
           enter(img, 'lb-img');
+          const frame = lbFrame();
+          if (frame.style.display !== 'none') enter(frame, 'lb-frame');
         },
       });
       schedHideLbChrome();
@@ -2172,35 +2233,37 @@ function renderLightbox() {
   );
   lb.querySelector<HTMLButtonElement>('.lb-prev')!.disabled = list.length <= 1;
   lb.querySelector<HTMLButtonElement>('.lb-next')!.disabled = list.length <= 1;
-  preloadLbNeighbours(shot.type === 'video');
+  preloadLbNeighbours(shot.type === 'video' && 'fulls');
 }
 
-// The shown item's neighbours (images, posters, a trailer's manifest and hls.js), so stepping feels instant: made
-// (`create`) once the shown image is in or failed, not competing with it, at once for a trailer; stale ones go.
-function preloadLbNeighbours(create: boolean) {
+// The shown item's neighbours, so stepping feels instant: thumbnails ('thumbs'), then once the shown image is in or failed
+// (at once for a trailer), full images, posters, a trailer's manifest and hls.js ('fulls'); stale ones go.
+function preloadLbNeighbours(create: 'thumbs' | 'fulls' | false) {
   const lb = document.getElementById('screenshot-lightbox')!;
   const list = untrack(shots);
   const i = untrack(idx);
   const shot = list[i];
-  const keep = new Set<string>();
+  // The shown item's thumbnail too: the step onto it would drop its preload mid-flight.
+  const keep = new Set<string | undefined>([shot.thumb]);
+  const preload = (src: string | undefined) => {
+    if (!src || src === shot.main || lb.querySelector(`.lb-preload[data-src="${CSS.escape(src)}"]`)) return;
+    const pre = document.createElement('img');
+    pre.className = 'lb-preload';
+    pre.dataset.src = src;
+    pre.addEventListener('load', () => lbLoadedSrcs.add(src), { once: true });
+    pre.src = src;
+    pre.style.cssText = 'position:absolute;width:0;height:0;opacity:0;pointer-events:none';
+    lb.appendChild(pre);
+  };
   for (const offset of [-1, 1]) {
     const adjacent = list[(i + offset + list.length) % list.length];
     if (!adjacent) continue;
     const preloadSrc = adjacent.type === 'video' ? adjacent.thumb : adjacent.main;
-    if (preloadSrc) keep.add(preloadSrc);
-    if (!create) continue;
-    if (preloadSrc && preloadSrc !== shot.main) {
-      let pre = lb.querySelector<HTMLImageElement>(`.lb-preload[data-src="${CSS.escape(preloadSrc)}"]`);
-      if (!pre) {
-        pre = document.createElement('img');
-        pre.className = 'lb-preload';
-        pre.dataset.src = preloadSrc;
-        pre.addEventListener('load', () => lbLoadedSrcs.add(preloadSrc), { once: true });
-        pre.src = preloadSrc;
-        pre.style.cssText = 'position:absolute;width:0;height:0;opacity:0;pointer-events:none';
-        lb.appendChild(pre);
-      }
-    }
+    const thumb = adjacent.type !== 'video' && adjacent.thumb !== adjacent.main ? adjacent.thumb : undefined;
+    keep.add(preloadSrc).add(thumb);
+    if (create === 'thumbs') preload(thumb);
+    if (create !== 'fulls') continue;
+    preload(preloadSrc);
     if (adjacent.type === 'video' && adjacent.hls && !_lbPrefetchedHls.has(adjacent.hls)) {
       _lbPrefetchedHls.add(adjacent.hls);
       fetch(adjacent.hls).catch(() => {});
