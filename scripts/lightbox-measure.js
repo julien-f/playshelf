@@ -17,7 +17,8 @@ const { startPreview, alicePrefs } = require('./perf-measure');
 
 const ROOT = path.join(__dirname, '..');
 const CACHE = path.join(ROOT, 'node_modules/.cache/lightbox-measure');
-const CDN_HOST = 'cdn.akamai.steamstatic.com';
+// The mock's screenshots, and the big library's banners (Steam's newer asset host).
+const CDN_HOSTS = ['cdn.akamai.steamstatic.com', 'shared.akamai.steamstatic.com'];
 const START_GAME = 1145360; // Hades: Alice's, in the big library's list
 
 const PROFILES = {
@@ -96,9 +97,9 @@ function certificate() {
         '-days',
         '3650',
         '-subj',
-        `/CN=${CDN_HOST}`,
+        `/CN=${CDN_HOSTS[0]}`,
         '-addext',
-        `subjectAltName=DNS:${CDN_HOST}`,
+        `subjectAltName=${CDN_HOSTS.map((h) => `DNS:${h}`).join(',')}`,
         '-keyout',
         key,
         '-out',
@@ -209,7 +210,15 @@ function recorder() {
         layers.push({ src: g.currentSrc, op: Number(getComputedStyle(g).opacity), ghost: true });
     }
     const q = new URLSearchParams(location.search);
-    rec.frames.push({ t, game: q.get('game'), shot: q.get('shot'), src: img.getAttribute('src'), layers });
+    rec.frames.push({
+      t,
+      game: q.get('game'),
+      shot: q.get('shot'),
+      src: img.getAttribute('src'),
+      cls: img.className,
+      iop: img.style.opacity,
+      layers,
+    });
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
@@ -281,7 +290,7 @@ function watchNetwork(cdp) {
   const net = { fullStarted: 0, fullCancelled: 0, bytes: 0 };
   cdp.on('Network.requestWillBeSent', (e) => {
     const url = e.request.url;
-    if (!url.includes(CDN_HOST)) return;
+    if (!CDN_HOSTS.some((h) => url.includes(h))) return;
     const kind = kindOf(url);
     reqs.set(e.requestId, { kind, received: 0 });
     if (kind === 'full') net.fullStarted++;
@@ -374,6 +383,7 @@ async function measureRun(browser, base, profile) {
       }
     }, alicePrefs());
     const page = await context.newPage();
+    if (process.env.LB_DUMP) page.on('console', (m) => m.text().startsWith('LBDEBUG') && console.log(m.text()));
     const cdp = await context.newCDPSession(page);
     await cdp.send('Network.enable');
     await cdp.send('Network.emulateNetworkConditions', p.network);
@@ -455,7 +465,7 @@ async function main() {
     cdn = await startCdn(tls, images);
     browser = await chromium.launch({
       args: [
-        `--host-resolver-rules=MAP ${CDN_HOST} 127.0.0.1:${cdn.address().port}, MAP * ~NOTFOUND, EXCLUDE localhost`,
+        `--host-resolver-rules=${CDN_HOSTS.map((h) => `MAP ${h} 127.0.0.1:${cdn.address().port}`).join(', ')}, MAP * ~NOTFOUND, EXCLUDE localhost`,
         `--ignore-certificate-errors-spki-list=${tls.spki}`,
       ],
     });
