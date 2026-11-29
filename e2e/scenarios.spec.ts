@@ -6777,17 +6777,35 @@ test('F1 edge: a picture that fails leaves its frame for the error, not an empty
   await expect(frame).toBeHidden();
 });
 
+test("F1 edge: the neighbours' thumbnails wait for the shown full image, not competing with it", async ({ page }) => {
+  await mockApi(page, { states: ['cdn-media'] });
+  const cdn = await steamCdn(page);
+  const releaseFull = cdn.hold(/\/1145360\/ss_1\.1920x1080/);
+  await page.clock.install();
+  await page.goto('/game/1145360?shot=s1');
+  const img = page.locator('#screenshot-lightbox .lb-img');
+  await expect(img).toHaveAttribute('src', /ss_1\.600x338/);
+  await page.clock.pauseAt(Date.now() + 60_000);
+  await page.clock.runFor(300);
+  const thumbs = page.locator('#screenshot-lightbox .lb-preload[data-src*=".600x338"]');
+  await expect(thumbs).toHaveCount(0);
+  releaseFull();
+  await expect(img).toHaveAttribute('src', /ss_1\.1920x1080/);
+  await page.clock.runFor(100);
+  await expect(thumbs).toHaveCount(1); // shot 2's: the banner has none of its own
+});
+
 test("F1 edge: a step onto a preloaded neighbour's thumbnail slides in with it from the first frame", async ({
   page,
 }) => {
   await mockApi(page, { states: ['cdn-media'] });
   const cdn = await steamCdn(page);
-  cdn.hold(/\.1920x1080\./);
+  cdn.hold(/\/1145360\/ss_2\.1920x1080/); // its preload too, so the step lands on its thumbnail
   await page.clock.install();
   await page.goto('/game/1145360?shot=s1');
   const img = page.locator('#screenshot-lightbox .lb-img');
-  await expect(img).toHaveAttribute('src', /ss_1\.600x338/);
-  await page.clock.runFor(100); // LB_RAPID_MS: the neighbours' thumbnails wait out a held key's pace
+  await expect(img).toHaveAttribute('src', /ss_1\.1920x1080/); // the neighbours' thumbnails wait for it
+  await page.clock.runFor(100); // LB_RAPID_MS: and a held key's pace
   const next = page.locator('.lb-preload[data-src*="ss_2.600x338"]');
   await expect.poll(() => next.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0)).toBe(true);
   await page.clock.pauseAt(Date.now() + 60_000);
@@ -6965,7 +6983,7 @@ test(
     const shown = await gate(page, '**/Screenshot%201.svg?full**');
     await page.goto('/game/1145360?shot=s1');
     await shown.requested;
-    // Full images and posters: the neighbours' thumbnails go once the shown one's thumbnail is in.
+    // Full images and posters, not counting the neighbours' thumbnails that go with them.
     const preloads = page.locator('#screenshot-lightbox .lb-preload:not([data-src$="?thumb"])');
     await expect(page.locator('.lb-status')).toContainText('Screenshot 1 of 3');
     expect(await preloads.count()).toBe(0); // not competing with the one awaited

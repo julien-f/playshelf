@@ -593,7 +593,8 @@ function cancelLbLoads() {
   lbLoads = [];
 }
 
-// The neighbours' thumbnails, past a held key's pace: its repeats cancel them, and a slower step lands on its picture.
+// The neighbours' thumbnails, once the shown image is in or failed (not competing with it) and past a held key's pace (its
+// repeats cancel them): a slower step lands on its picture.
 function queueLbThumbPreloads() {
   clearTimeout(lbThumbsTimer);
   lbThumbsTimer = setTimeout(() => preloadLbNeighbours('thumbs'), Math.max(0, lbLastStepAt + LB_RAPID_MS - Date.now()));
@@ -694,15 +695,13 @@ function loadLbImage(
       const size = lbUrlSize(src);
       if (size) swap(standIn, lbBoxWidth(size.w, size.h), `${size.w} / ${size.h}`);
       else swap(standIn, lbBoxWidth(thumb.naturalWidth, thumb.naturalHeight, false));
-      queueLbThumbPreloads();
     };
     if (thumb.complete && thumb.naturalWidth) showStandIn();
-    else thumb.decode().then(showStandIn, () => token === lbImgToken && queueLbThumbPreloads());
+    else thumb.decode().then(showStandIn, () => {});
   };
   if (standIn && standInDeferMs && !lbLoadedSrcs.has(standIn))
     lbStandInTimer = setTimeout(() => loadStandIn(standIn), standInDeferMs);
   else if (standIn) loadStandIn(standIn);
-  else queueLbThumbPreloads();
   // Nothing to show yet: its frame rather than another item's picture.
   const blank = () => {
     framed = true;
@@ -2249,8 +2248,8 @@ function renderLightbox() {
   preloadLbNeighbours(shot.type === 'video' && 'fulls');
 }
 
-// The shown item's neighbours, so stepping feels instant: thumbnails ('thumbs'), then once the shown image is in or failed
-// (at once for a trailer), full images, posters, a trailer's manifest and hls.js ('fulls'); stale ones go.
+// The shown item's neighbours, made once the shown image is in or failed (a trailer at once): thumbnails ('thumbs', past
+// a held key's pace), full images, posters, a trailer's manifest and hls.js ('fulls', past a burst); stale ones go.
 function preloadLbNeighbours(create: 'thumbs' | 'fulls' | false) {
   const lb = document.getElementById('screenshot-lightbox')!;
   const list = untrack(shots);
