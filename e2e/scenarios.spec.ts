@@ -6811,6 +6811,26 @@ test("F1 edge: the neighbours' thumbnails wait for the shown full image, not com
   await expect(thumbs).toHaveCount(1); // shot 2's: the banner has none of its own
 });
 
+test("F1 edge: the banner's frame is the box a 920×430 banner takes", async ({ page }) => {
+  await mockApi(page, { states: ['cdn-media'] });
+  await steamCdn(page);
+  const releaseBanner = await steamImageAs(page, /\/1145360\/header\.jpg/, 920, 430);
+  await page.goto('/game/1145360?shot=s1');
+  const img = page.locator('#screenshot-lightbox .lb-img');
+  await expect(img).toHaveAttribute('src', /ss_1\.1920x1080/);
+
+  await page.keyboard.press('ArrowLeft');
+  await expect(page.locator('.lb-counter-n')).toHaveText('1 / 7');
+  const frame = page.locator('#screenshot-lightbox .lb-frame');
+  await expect(frame).toBeVisible();
+  const box = await lbSize(frame);
+  releaseBanner();
+  await expect
+    .poll(() => img.evaluate((el: HTMLImageElement) => /header/.test(el.src) && el.complete && el.naturalWidth > 0))
+    .toBe(true);
+  expect(await lbSize(img)).toEqual(box);
+});
+
 test("F1 edge: a step onto a preloaded neighbour's thumbnail slides in with it from the first frame", async ({
   page,
 }) => {

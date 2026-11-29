@@ -705,7 +705,8 @@ function loadLbImage(
   // Nothing to show yet: its frame rather than another item's picture.
   const blank = () => {
     framed = true;
-    const { w, h } = lbUrlSize(src) ?? { w: 460, h: 215 }; // else the banner, Steam's `header_image`
+    // Else the banner, Steam's `header_image`, drawn at its own size: 920×430 for recent games, 460×215 before.
+    const { w, h } = lbUrlSize(src) ?? { w: 920, h: 430 };
     Object.assign(frame.style, { display: '', width: lbBoxWidth(w, h), aspectRatio: `${w} / ${h}` });
     img.removeAttribute('src');
     img.style.opacity = '0';

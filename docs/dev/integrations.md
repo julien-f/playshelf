@@ -102,6 +102,7 @@ HLTB is called directly, untrusted tier, with spoofed browser `User-Agent`/`Refe
 - **Images load browser-direct from Steam's CDN**, never through the server (a table's capsule sizes: [game-table.md](game-table.md#column-set)).
   - The panel reads the open game's capsule once more, in CORS mode, to tint its ground (`artTint.ts`): the CDN answers `Access-Control-Allow-Origin: *` (checked 2026-10-19), so the browser cache usually serves it; without that header the canvas would be tainted and the ground stays neutral.
   - A screenshot comes in two sizes only: `path_full` (`.1920x1080.jpg`, 250–990 KB) and `path_thumbnail` (`.600x338.jpg`, 46–163 KB). No mid size: `.1280x720`, `.1024x576` and `.800x450` answer 404 (checked 2026-11-29 on five games).
+  - `header_image` carries no size in its URL: assumed 920×430 for recent games and 460×215 for older ones, the same aspect (unchecked; the lightbox's banner frame takes 920×430).
 
 ## Reviews — `GetAppReviews`
 
