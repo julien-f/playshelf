@@ -9871,6 +9871,30 @@ test.describe('with motion on', () => {
     expect(await lbSize(ghost)).toEqual(box);
   });
 
+  test('F1 edge: a step back onto a decoded picture while the last one fades in shows it at once', async ({ page }) => {
+    await mockApi(page, { states: ['cdn-media'] });
+    const cdn = await steamCdn(page);
+    const releaseThumb = cdn.hold(/\/1145360\/ss_2\.600x338/);
+    cdn.hold(/\/1145360\/ss_2\.1920x1080/);
+    await page.clock.install();
+    await page.goto('/game/1145360?shot=s1');
+    const img = page.locator('#screenshot-lightbox .lb-img');
+    await expect(img).toHaveAttribute('src', /ss_1\.1920x1080/);
+    await page.clock.pauseAt(Date.now() + 60_000);
+
+    await page.keyboard.press('ArrowRight');
+    await expect(page.locator('.lb-counter-n')).toHaveText('3 / 7');
+    await page.clock.runFor(300); // past the burst: the next step slides
+    await expect(img).toHaveCSS('opacity', '0');
+    await page.addStyleTag({ content: '.lb-img { transition-duration: 60s !important; }' });
+    releaseThumb();
+    await expect(img).toHaveAttribute('src', /ss_2\.600x338/); // fading in, for a minute
+    const enters = await recordLbEnters(page);
+    await page.keyboard.press('ArrowLeft');
+    await expect(page.locator('.lb-counter-n')).toHaveText('2 / 7');
+    expect((await enters())![0]).toEqual({ src: expect.stringMatching(/ss_1\.1920x1080/), opacity: '1' });
+  });
+
   test('F1 edge: on a phone, a swipe that starts on a frame drags the picture that lands in it', async ({
     page,
   }, testInfo) => {

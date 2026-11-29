@@ -633,15 +633,14 @@ function loadLbImage(
           () => {},
         );
       else frame.style.display = 'none';
-    } else frame.style.display = 'none';
-    if (!framed && img.style.opacity !== '1') {
-      // In at the step: shown at once, the fade being for a picture landing on its frame.
+    } else {
+      // In at the step: shown at once, cutting short a fade still running; the fade is for a picture landing on its frame.
+      frame.style.display = 'none';
       img.style.transition = 'none';
       img.style.opacity = '1';
       void getComputedStyle(img).opacity;
       img.style.transition = '';
     }
-    img.style.opacity = '1';
     if (!entered) enter?.();
     entered = true;
     syncLbZoomBtn(lb);
