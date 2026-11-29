@@ -44,10 +44,12 @@ Deleted before the merge, with the brief.
 4. **Nothing loaded behind a held key: the panel's hero under the lightbox, and thumbnails at a held key's pace** (same-load before/after, load 3–7): desktop held-y landing to its own picture 1040 → 286, to sharp 1273 → 456, 3.9 → 1.5 MB; phone held-y 1631 → 1263 KB (times unchanged, its keys arrive slower than 100 ms under CPU ×4). Taps unchanged. Found with the dump's initiators: the hero's thumbnail fallback showed (an unset `src` counted as broken) and its stand-in background loaded; and a pending `Image()`'s thumbnail kept downloading after its `src` was removed, its full image didn't. E2e: "a held lightbox key fetches no thumbnail for the items it passes" (failed before); the two burst tests now tap 150 ms apart.
    - Change 3's desktop held-y 375 ms was a loaded-machine run: at load 3 the same commit measures 1040. Held-y on desktop swings with how key repeats line up with media landing; compare same-session runs only.
 
+5. **The page behind stays still during game steps: the list moves to the game, and the ground tint is sampled, as the lightbox closes** (same-load before/after, load 34–45): image KB 1044/1253/1568 | 991/2876/1558 → 1044/1100/1024 | 991/2828/917; phone taps-y landing 2234 → 1944, held-y 1829 → 1595 (sharp 3600 → 3310, 3262 → 3028); desktop held-y sharp 576 → 448, its first picture 242 → 293 and taps-y 237 → 278 within noise. Capsule requests in a desktop held-y dump 64 → 30 (the rest: the list's first page loading). E2e: "the panel's ground isn't sampled under the lightbox's game steps, only as it closes" (failed before). Part of C229 (the tint per game); its `syncLbZoomBtn` layout read is left.
+
 ## Tried and dropped
 
 - Deferring a latch re-render's full image within a burst too (the lone banner → first screenshot render has `dir` 0): desktop held-y full images 16 → 3, but landing to its own picture 375 → 926 and sharp 642 → 1156 (5 runs). The landing's thumbnail then shared the link with the list's capsules and the panel's thumbnails instead; see next.
 
 ## Where it paused
 
-Change 4 committed. Next: the list behind the lightbox scrolls to each game's row on a game step (`table.focus.moveTo` in `ListRoute.tsx`'s `openGame`), loading ~50 capsules a second during a held ↓ (and its layout: C229). Idea: hold the move until the lightbox closes. Then C218 (preload the next game's landing), C232 (favicon).
+Change 5 committed. Next: C218 (preload the next game's landing item when its media are already fetched), then C232 (favicon re-requested per step).

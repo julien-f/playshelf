@@ -9003,6 +9003,33 @@ test(
   },
 );
 
+test("F1 edge: the panel's ground isn't sampled under the lightbox's game steps, only as it closes", async ({
+  page,
+}) => {
+  await asPlayer(page, ALICE);
+  const capsules: string[] = [];
+  await page.route(/steamstatic\.com\/.*capsule/, (route) => {
+    capsules.push(route.request().url());
+    return route.fulfill({
+      contentType: 'image/svg+xml',
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="231" height="87"><rect width="231" height="87" fill="#d22"/></svg>',
+    });
+  });
+  await page.goto('/lists/owned?game=1145360&shot=s1');
+  await expect(page.locator('.lb-caption-text')).toHaveText('Hades');
+  await expect(page.locator('#game-panel')).toHaveAttribute('style', /--panel-tint/);
+  capsules.length = 0;
+  for (let i = 0; i < 3; i++) {
+    const before = await page.locator('.lb-caption-text').textContent();
+    await page.keyboard.press('ArrowDown');
+    await expect(page.locator('.lb-caption-text')).not.toHaveText(before!);
+  }
+  expect(capsules).toEqual([]); // neither the tint nor the list scrolling to each game behind
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#screenshot-lightbox')).toBeHidden();
+  await expect(page.locator('#game-panel')).toHaveAttribute('style', /--panel-tint/);
+});
+
 test("I2 edge: the panel's ground takes a trace of the game's art, and stays neutral when the art can't be read", async ({
   page,
 }) => {

@@ -431,11 +431,15 @@ function currentMembers(): string[] {
 
 // The ground's tint from the open game's table thumbnail, the image most likely cached already.
 createRoot(() => {
+  let tintedUrl: string | null | undefined;
   createEffect(() => {
     const g = panelGame();
+    const url = g && (g.thumb || g.capsule);
+    // Under the lightbox it's unseen, and each game step's capsule fetch competed with its picture: sampled on close.
+    if (lightboxOpen() || url === tintedUrl) return;
+    tintedUrl = url;
     const panel = document.getElementById('game-panel');
     panel?.style.removeProperty('--panel-tint');
-    const url = g && (g.thumb || g.capsule);
     if (!panel || !url) return;
     void sampleArtTint(url).then((tint) => {
       if (tint && panelGame() === g) panel.style.setProperty('--panel-tint', tint);
