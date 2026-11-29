@@ -20,6 +20,7 @@
 //   creator-capped a developer's/publisher's list is Steam's first page of 523 games
 //   tagless        no game has Steam tags
 //   client-limited this client spent its share of the outbound budgets: details say so (once per stream), achievements and prices 429
+//   cdn-media      every game has 6 screenshots and a banner at Steam CDN URLs, no trailer (scripts/lightbox-measure.js)
 //   big-library    the library also owns bigLibrary.ts's 1200 synthetic games (scripts/perf-measure.js)
 import type { Page } from '@playwright/test';
 import { PLAYERS, CATALOG, BUNDLE, PICK_BUNDLE, SIGNED_IN, signedInPrefs, game, type Player } from './fixtures.ts';
@@ -112,7 +113,17 @@ const mediaUrl = (label: string, slow: boolean, variant = '') =>
     : `data:image/svg+xml,${encodeURIComponent(svg(label))}`;
 // `hls: null`, as Steam sends for a trailer with no H.264 stream: the player and its controls
 // show, nothing plays (Playwright's Chromium has no H.264 decoder anyway).
+// `cdn-media`: Steam's URL shapes, which scripts/lightbox-measure.js answers with sized JPEGs over a throttled link.
+const CDN_SHOTS = 6;
+const cdnMedia = (appid: number) => ({
+  movies: [],
+  screenshots: Array.from({ length: CDN_SHOTS }, (_, i) => {
+    const base = `https://cdn.akamai.steamstatic.com/steam/apps/${appid}/ss_${i + 1}`;
+    return { id: i + 1, thumbnail: `${base}.600x338.jpg`, full: `${base}.1920x1080.jpg` };
+  }),
+});
 const media = (appid: number, states: ReadonlySet<string>) => {
+  if (states.has('cdn-media')) return cdnMedia(appid);
   const m = MEDIA[appid];
   if (!m) return { movies: [], screenshots: [] };
   const slow = states.has('slow-media');
@@ -201,7 +212,11 @@ function details(appid: number, states: ReadonlySet<string>) {
       // Public store art; a test's browser blocks it (off localhost), dev:mock shows it.
       capsule: `https://cdn.akamai.steamstatic.com/steam/apps/${appid}/capsule_184x69.jpg`,
       thumb: `https://cdn.akamai.steamstatic.com/steam/apps/${appid}/capsule_231x87.jpg`,
-      banner: states.has('slow-media') ? mediaUrl(`Banner ${appid}`, true) : null,
+      banner: states.has('slow-media')
+        ? mediaUrl(`Banner ${appid}`, true)
+        : states.has('cdn-media')
+          ? `https://cdn.akamai.steamstatic.com/steam/apps/${appid}/header.jpg`
+          : null,
       ...media(appid, states),
       dlc: appid === MEDIA_APPID ? DLC_APPIDS : [],
       fullgame: null,
