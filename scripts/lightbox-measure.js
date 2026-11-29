@@ -299,6 +299,11 @@ function watchNetwork(cdp) {
       url: url.replace(/.*\/apps\//, ''),
       start: e.timestamp,
       prio: e.request.initialPriority,
+      // Where it was asked for: the lightbox, the panel or the list behind (minified, so file:line:col).
+      from: [e.initiator.type, e.initiator.url?.split('/').pop(), ...(e.initiator.stack?.callFrames ?? [])]
+        .slice(0, 4)
+        .map((f) => (typeof f === 'object' ? `${f.url.split('/').pop()}:${f.lineNumber}:${f.columnNumber}` : f))
+        .join(' < '),
     };
     reqs.set(e.requestId, r);
     log.push(r);
