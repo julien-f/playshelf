@@ -3253,7 +3253,6 @@
      a screen apart, so they never overlap. */
   .lb-ghost {
     position: absolute;
-    height: auto;
     object-fit: contain;
     pointer-events: none;
     animation: lb-exit var(--dur-3) var(--ease-out) forwards;

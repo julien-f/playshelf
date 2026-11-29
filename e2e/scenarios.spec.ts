@@ -9847,6 +9847,30 @@ test.describe('with motion on', () => {
     await expect(frame).toBeHidden();
   });
 
+  test('F1 edge: a thumbnail pushed out keeps the box it had on screen', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 600 }); // height-bound: the box follows the URL's aspect
+    await mockApi(page, { states: ['cdn-media'] });
+    const cdn = await steamCdn(page);
+    cdn.hold(/\/1145360\/ss_(2\.1920x1080|3\.)/);
+    (await steamImageAs(page, /\/1145360\/ss_2\.600x338/, 600, 450))(); // a 4:3 shot, at once
+    await page.clock.install();
+    await page.goto('/game/1145360?shot=s1');
+    const img = page.locator('#screenshot-lightbox .lb-img');
+    await expect(img).toHaveAttribute('src', /ss_1\.1920x1080/);
+    await page.clock.pauseAt(Date.now() + 60_000);
+    await page.addStyleTag({ content: '.lb-ghost, .lb-img, .lb-frame { animation-duration: 60s !important; }' });
+
+    await page.keyboard.press('ArrowRight');
+    await expect(img).toHaveAttribute('src', /ss_2\.600x338/);
+    const box = await lbSize(img);
+    await page.clock.runFor(300); // past the burst: the next step slides
+    await page.keyboard.press('ArrowRight');
+    await expect(page.locator('.lb-counter-n')).toHaveText('4 / 7');
+    const ghost = page.locator('.lb-ghost[src*="ss_2.600x338"]');
+    await expect(ghost).toHaveCount(1);
+    expect(await lbSize(ghost)).toEqual(box);
+  });
+
   test('F1 edge: a step while the last slide still runs restarts it, leaving one outgoing picture', async ({
     page,
   }) => {

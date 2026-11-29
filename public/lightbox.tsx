@@ -2055,16 +2055,20 @@ function pushOutLbItem(lb: HTMLElement, swipeLeft: DOMRect | null, axis: SwipeAx
     // A still of it: the video is detached at once, which would leave a black frame.
     ghost = trailerStill(video);
     if (!ghost) return;
-    ghost.style.height = `${rect.height}px`; // letterboxed as the video is
   } else if (picture || framed) {
     ghost = (picture ? img : frame).cloneNode() as HTMLElement;
     ghost.removeAttribute('style');
-    if (framed) ghost.style.height = `${rect.height}px`;
   } else return;
   ghost.className = framed ? 'lb-ghost lb-frame' : 'lb-ghost';
   ghost.ariaHidden = 'true';
   ghost.style.setProperty('--lb-exit-to', lbTranslate(axis, -enterFrom));
-  Object.assign(ghost.style, { left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px` });
+  // The box it had on screen, its picture contained as it was: a video letterboxed, a thumbnail in its full image's box.
+  Object.assign(ghost.style, {
+    left: `${rect.left}px`,
+    top: `${rect.top}px`,
+    width: `${rect.width}px`,
+    height: `${rect.height}px`,
+  });
   ghost.addEventListener('animationend', () => ghost.remove(), { once: true });
   img.before(ghost);
 }
