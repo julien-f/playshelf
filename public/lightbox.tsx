@@ -607,7 +607,10 @@ function loadLbImage(
     lbLoadedSrcs.add(src);
     swap(src, '');
     setLbLoading(lb, false);
-    // Mid-burst, once it stops: neighbours passed over at once would only be fetched and dropped.
+    preloadAfterBurst();
+  };
+  // Mid-burst, once it stops: neighbours passed over at once would only be fetched and dropped.
+  const preloadAfterBurst = () => {
     const burstLeft = lbStepBurstUntil - Date.now();
     if (burstLeft > 0) lbPreloadTimer = setTimeout(() => token === lbImgToken && preloadLbNeighbours(true), burstLeft);
     else preloadLbNeighbours(true);
@@ -624,8 +627,9 @@ function loadLbImage(
       entered = true;
       img.style.opacity = '0';
       setLbLoading(lb, false);
+      syncLbZoomBtn(lb);
       showLbError("Couldn't load this image.");
-      preloadLbNeighbours(true);
+      preloadAfterBurst();
     });
   };
   if (deferMs && !lbLoadedSrcs.has(src)) lbFullTimer = setTimeout(loadFull, deferMs);
@@ -653,6 +657,7 @@ function loadLbImage(
   // Nothing to show yet, and nothing worth keeping: blank rather than another item's picture.
   img.style.opacity = '0';
   img.style.width = '';
+  syncLbZoomBtn(lb);
   enter?.();
   entered = true;
 }
@@ -1795,7 +1800,9 @@ function closeLightbox() {
   const img = lb.querySelector<HTMLImageElement>('.lb-img')!;
   const hero = document.querySelector<HTMLImageElement>('#panel-hero .panel-hero-img');
   const heroShown = hero?.checkVisibility() && hero.getBoundingClientRect().bottom > 0;
-  if (!lbShowingImage() || !heroShown || presented()) return closeLightboxNow();
+  // The hero loads nothing under the lightbox: only a full image shown here is in the cache it loads from on close.
+  const sharp = img.getAttribute('src') === shots()[idx()]?.main && img.complete;
+  if (!lbShowingImage() || !heroShown || !sharp || presented()) return closeLightboxNow();
   const backdrop = lb.querySelector<HTMLElement>('.lb-backdrop')!;
   morph({
     from: img,
@@ -1818,6 +1825,8 @@ function closeLightboxNow() {
   if (!isLightboxOpen()) return;
   flushLbTv(); // a step closed within its settle still reaches the TV
   clearTimeout(lbSettleTimer);
+  cancelLbLoads(); // a burst's deferred loads would fire into the closed dialog
+  lbImgToken++;
   setLbGame(null);
   setAwaitingMedia(null);
   clearTimeout(lbVcTimer);
@@ -2012,10 +2021,14 @@ function renderLightbox() {
   const animate = () => dir !== 0 && (!settling || swiped);
   const fadeOut = () => animate() && fadeOutLbItem(lb, swipeLeft, swipeFrom);
   const enter = (el: HTMLElement, base: string) => enterLbItem(el, base, animate() ? dir : 0, axis, swipeFrom);
-  // The picture on screen stays until the next one's own is in: never a blank or another item's frame between. Not
-  // on an open (nothing rendered since the close), where it would be the last session's.
+  // The picture on screen stays until the next one's own is in; not on an open (it'd be the last session's), nor after
+  // a swipe (it'd snap back to the centre).
   const keep =
-    lbRenderedAppid !== undefined && lbShowingImage() && img.style.opacity !== '0' && !!img.getAttribute('src');
+    !swiped &&
+    lbRenderedAppid !== undefined &&
+    lbShowingImage() &&
+    img.style.opacity !== '0' &&
+    !!img.getAttribute('src');
   flashLbCounter(lb, gameChanged);
   clearTimeout(lbSettleTimer);
   const settling = dir !== 0 && Date.now() < lbStepBurstUntil;

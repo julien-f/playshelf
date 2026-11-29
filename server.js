@@ -365,7 +365,7 @@ if (usingDist) {
 }
 // `index: false`: `/` must reach the SPA fallback, which injects the link-preview tags.
 // Icons and images for a day: at max-age 0 a lightbox step re-checked the favicon (each `replaceState`); HTML stays fresh.
-const staticCacheControl = (file) => (/\.(svg|png|jpg|ico)$/.test(file) ? 'public, max-age=86400' : null);
+const staticCacheControl = (file) => (/\.(svg|png|jpe?g|gif|webp|ico)$/i.test(file) ? 'public, max-age=86400' : null);
 app.use(
   express.static(STATIC_DIR, {
     index: false,

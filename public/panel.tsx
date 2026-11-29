@@ -442,7 +442,11 @@ createRoot(() => {
     panel?.style.removeProperty('--panel-tint');
     if (!panel || !url) return;
     void sampleArtTint(url).then((tint) => {
-      if (tint && panelGame() === g) panel.style.setProperty('--panel-tint', tint);
+      if (panelGame() !== g) {
+        if (tintedUrl === url) tintedUrl = undefined; // dropped: sampled again when this art is back
+        return;
+      }
+      if (tint) panel.style.setProperty('--panel-tint', tint);
     });
   });
 });

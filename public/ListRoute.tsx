@@ -1643,12 +1643,15 @@ export default function ListRoute() {
 
   // The game the lightbox closes on, revealed then: moving to each one stepped through unseen scrolled the list, loading
   // its rows' art and layout under the overlay.
+  let revealOnClose = false;
   createEffect(
     on(
       lightboxOpen,
       (open) => {
         const game = getPanelGame();
-        if (!open && game) table?.focus.moveTo(rowStore.getRow(game.appid) ?? standaloneRows[game.appid] ?? game);
+        if (open || !revealOnClose || !game) return;
+        revealOnClose = false;
+        table?.focus.moveTo(rowStore.getRow(game.appid) ?? standaloneRows[game.appid] ?? game);
       },
       { defer: true },
     ),
@@ -1666,7 +1669,8 @@ export default function ListRoute() {
     // into view) without stealing real DOM focus from the panel — `@vates/data-table-solid`'s
     // external focus API (>= 0.14), built for exactly this "external nav just changed the current
     // row" case. No-ops harmlessly for a standalone lookup not in `table`'s own data. Under the lightbox, on its close.
-    if (!isLightboxOpen()) table?.focus.moveTo(resolved);
+    if (isLightboxOpen()) revealOnClose = true;
+    else table?.focus.moveTo(resolved);
     // 'recent' is the one kind whose address IS the focused game (see this file's own header
     // comment) — a row click/prev-next/random pick here updates the path, not a `?game=` query
     // param, so the address bar always matches whatever the panel is actually showing. This

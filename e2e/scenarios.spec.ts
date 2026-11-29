@@ -9006,6 +9006,74 @@ test(
   },
 );
 
+test('F1 edge: closing the lightbox moves the list only to a game stepped to under it', async ({ page }) => {
+  await mockApi(page, { states: ['big-library'] });
+  await asPlayer(page, ALICE);
+  await page.goto('/lists/owned');
+  await expect(page.locator('tr.dt-tr').nth(45)).toHaveCount(1); // well below the fold
+  const key = await page.locator('tr.dt-tr').nth(45).getAttribute('data-row-key');
+  const target = page.locator(`tr.dt-tr[data-row-key="${key}"]`);
+  await target.locator('td').nth(1).click();
+  await expect(page).toHaveURL(new RegExp(`game=${key}`));
+  await expect(target).toBeInViewport();
+  // The viewer browses away from it, then looks at its media.
+  await page.evaluate(() => {
+    scrollTo(0, 0);
+    document.querySelector('.app-scroll')?.scrollTo(0, 0);
+  });
+  await expect(target).not.toBeInViewport();
+  await page.getByRole('button', { name: 'Open in lightbox' }).click();
+  await expect(page.locator('#screenshot-lightbox')).toHaveAttribute('open', '');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#screenshot-lightbox')).toBeHidden();
+  await expect(target).not.toBeInViewport();
+});
+
+test('F1 edge: a lightbox closed mid-burst fetches nothing more', async ({ page }) => {
+  await mockApi(page, { states: ['cdn-media'] });
+  await steamCdn(page);
+  const fulls: string[] = [];
+  page.on('request', (r) => /\.1920x1080\./.test(r.url()) && fulls.push(r.url().replace(/.*\/apps\//, '')));
+  await page.clock.install();
+  await page.goto('/game/1145360?shot=s1');
+  const img = page.locator('#screenshot-lightbox .lb-img');
+  await expect(img).toHaveAttribute('src', /ss_1\.1920x1080/);
+  await page.clock.pauseAt(Date.now() + 60_000);
+  await page.keyboard.press('ArrowRight');
+  await page.clock.runFor(150);
+  await page.keyboard.press('ArrowRight'); // shot 3: its full image waits for the burst to stop
+  await expect(img).toHaveAttribute('src', /ss_3\./);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#screenshot-lightbox')).toBeHidden();
+  await page.clock.runFor(1000);
+  // The hero behind loads shot 3 as the lightbox closes; the closed lightbox neither swaps it in nor preloads around it.
+  await expect(img).toHaveAttribute('src', /ss_3\.600x338/);
+  expect(fulls.filter((f) => /ss_4\./.test(f))).toEqual([]);
+  await expect(page.locator('.lb-ghost')).toHaveCount(0);
+});
+
+test("F1 edge: on a phone, a swipe onto a picture still loading doesn't snap the one left back", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'phone', 'touch only');
+  await mockApi(page, { states: ['cdn-media'] });
+  const cdn = await steamCdn(page);
+  cdn.hold(/\/1145360\/ss_2\./); // thumbnail and full image
+  await page.goto('/game/1145360?shot=s1');
+  const img = page.locator('#screenshot-lightbox .lb-img');
+  await expect(img).toHaveAttribute('src', /ss_1\.1920x1080/);
+  const box = await visibleBox(img);
+  const [cx, cy] = [box.x + box.width / 2, box.y + box.height / 2];
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: cx + 80, y: cy }] });
+  for (const x of [cx + 40, cx - 20, cx - 100])
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: cy }] });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await expect(page.locator('.lb-counter-n')).toHaveText('3 / 7');
+  // Gone with the finger, not back in the middle while the next one loads.
+  await expect(img).toHaveCSS('opacity', '0');
+});
+
 test("F1 edge: the panel's ground isn't sampled under the lightbox's game steps, only as it closes", async ({
   page,
 }) => {
@@ -9140,6 +9208,27 @@ test('I2 edge: under reduced motion, a section shuts at once', async ({ page }) 
 
 test.describe('with motion on', () => {
   test.use({ reducedMotion: 'no-preference' });
+
+  test('F1 edge: the lightbox closes without morphing onto a hero that has no picture yet', async ({ page }) => {
+    await mockApi(page, { states: ['cdn-media'] });
+    const cdn = await steamCdn(page);
+    cdn.hold(/\/1145360\/ss_2\.1920x1080/); // its preload too
+    await asPlayer(page, ALICE);
+    await page.goto('/lists/owned?game=1145360&shot=s1');
+    const img = page.locator('#screenshot-lightbox .lb-img');
+    await expect(img).toHaveAttribute('src', /ss_1\.1920x1080/);
+    await page.evaluate(() => {
+      const w = window as unknown as { transitions: number };
+      w.transitions = 0;
+      const start = document.startViewTransition.bind(document);
+      document.startViewTransition = (cb) => (w.transitions++, start(cb));
+    });
+    await page.keyboard.press('ArrowRight');
+    await expect(img).toHaveAttribute('src', /ss_2\.600x338/); // the full image still held
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#screenshot-lightbox')).toBeHidden();
+    expect(await page.evaluate(() => (window as unknown as { transitions: number }).transitions)).toBe(0);
+  });
 
   test(
     "A1 edge: a list's first rows come in staggered, and a refresh doesn't replay it",
