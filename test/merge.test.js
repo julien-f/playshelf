@@ -28,7 +28,7 @@ function setup(t) {
   fs.writeFileSync(path.join(wt, 'b'), 'b\n');
   git(wt, 'add', '.');
   git(wt, 'commit', '-qm', 'feature');
-  return { main, wt, git, run };
+  return { main, wt, env, git, run };
 }
 
 test('merge: start merges in the worktree, finish fast-forwards main and cleans up', (t) => {
@@ -50,14 +50,14 @@ test('merge: start merges in the worktree, finish fast-forwards main and cleans 
 });
 
 test('merge: start reinstalls dependencies only when main changed the lockfile', (t) => {
-  const { main, wt, git } = setup(t);
+  const { main, wt, env, git } = setup(t);
   // A fake npm on PATH records where it ran instead of installing.
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'merge-bin-'));
   t.after(() => fs.rmSync(bin, { recursive: true, force: true }));
   const log = path.join(bin, 'calls');
   fs.writeFileSync(path.join(bin, 'npm'), `#!/bin/sh\necho "$PWD $*" >> ${log}\n`, { mode: 0o755 });
-  const PATH = `${bin}${path.delimiter}${process.env.PATH}`;
-  const startWith = () => spawnSync('node', [SCRIPT, 'start', 'feat'], { cwd: main, env: { ...process.env, PATH } });
+  const PATH = `${bin}${path.delimiter}${env.PATH}`;
+  const startWith = () => spawnSync('node', [SCRIPT, 'start', 'feat'], { cwd: main, env: { ...env, PATH } });
 
   assert.equal(startWith().status, 0);
   assert.ok(!fs.existsSync(log), 'no lockfile change, no install');
