@@ -55,7 +55,9 @@ Deleted before the merge, with the brief.
 ## Tried and dropped
 
 - Deferring a latch re-render's full image within a burst too (the lone banner → first screenshot render has `dir` 0): desktop held-y full images 16 → 3, but landing to its own picture 375 → 926 and sharp 642 → 1156 (5 runs). The landing's thumbnail then shared the link with the list's capsules and the panel's thumbnails instead; see next.
+- Preloading the thumbnails two steps away too (same-load A/B, load 1–2): game steps and held keys unchanged, held-y +86 KB (phone) and desktop taps-y +150 KB. Its one gain, phone taps-x landing 1750 → 7 ms, is the scenario's: its landing (s6) is s1's neighbour two steps back through the wrap. Dropped: bytes up for a gain only a second quick step after a settle sees.
+- The idea list is otherwise done: a shorter enter slide is a matter of taste (asked at the hand-over), swipes aren't in the benchmark.
 
 ## Where it paused
 
-Change 8 committed. Ideas left are small or taste (shorter enter slide); next: one more measured idea or stop, then `/code-review` over `main..lightbox-snappy`.
+Loop stopped (list exhausted; the last idea brought nothing). Next: `/code-review` over `main..lightbox-snappy`, fix confirmed findings, full e2e, `npm run check`, then the hand-over.
