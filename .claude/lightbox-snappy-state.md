@@ -41,10 +41,13 @@ Deleted before the merge, with the brief.
 
 3. **Fetch full images only where a burst stops; cancel what's left; the hero under the lightbox on thumbnails** (load 45–49, vs change 2 at 64): phone landing to its own picture 3142/5454/3597 → 1654/2072/1911, to sharp 8618/15757/8359 → 3154/3422/3361; image KB 2112/3618/3040 → 1064/1358/2031. Desktop held-y landing 2724 → 375, sharp 7990 → 642, KB 12699 → 3847, full images started 28 → 16 (14 cancelled); taps-x shows its own picture on 25 → 100 % of steps. Cost: desktop taps-x sharp 417 → 583 (the landing's full waits out the 200 ms burst window). E2e: "a burst of lightbox steps fetches the full image only where it stops".
 
+4. **Nothing loaded behind a held key: the panel's hero under the lightbox, and thumbnails at a held key's pace** (same-load before/after, load 3–7): desktop held-y landing to its own picture 1040 → 286, to sharp 1273 → 456, 3.9 → 1.5 MB; phone held-y 1631 → 1263 KB (times unchanged, its keys arrive slower than 100 ms under CPU ×4). Taps unchanged. Found with the dump's initiators: the hero's thumbnail fallback showed (an unset `src` counted as broken) and its stand-in background loaded; and a pending `Image()`'s thumbnail kept downloading after its `src` was removed, its full image didn't. E2e: "a held lightbox key fetches no thumbnail for the items it passes" (failed before); the two burst tests now tap 150 ms apart.
+   - Change 3's desktop held-y 375 ms was a loaded-machine run: at load 3 the same commit measures 1040. Held-y on desktop swings with how key repeats line up with media landing; compare same-session runs only.
+
 ## Tried and dropped
 
 - Deferring a latch re-render's full image within a burst too (the lone banner → first screenshot render has `dir` 0): desktop held-y full images 16 → 3, but landing to its own picture 375 → 926 and sharp 642 → 1156 (5 runs). The landing's thumbnail then shared the link with the list's capsules and the panel's thumbnails instead; see next.
 
 ## Where it paused
 
-Change 3 committed. Next: the page behind the lightbox loads images on each game step — the list scrolls to the game's row (`table.focus.moveTo`: ~30 capsules per step) and the panel's filmstrip loads its 6 thumbnails — all competing with the landing's thumbnail (75 KB took 744 ms at 10 Mbps in a held-↓ dump). Idea: hold the list's scroll and the panel's images until the lightbox closes.
+Change 4 committed. Next: the list behind the lightbox scrolls to each game's row on a game step (`table.focus.moveTo` in `ListRoute.tsx`'s `openGame`), loading ~50 capsules a second during a held ↓ (and its layout: C229). Idea: hold the move until the lightbox closes. Then C218 (preload the next game's landing), C232 (favicon).

@@ -103,6 +103,10 @@ let lbStopped = false;
 const LB_SETTLE_MEDIA_MS = 200;
 // Until when steps are a burst (a held key, quick taps): a trailer one lands on waits to start where it stops.
 let lbStepBurstUntil = 0;
+// A held key's pace (~30 steps a second): even thumbnails wait, since one that's started can't always be cancelled.
+const LB_RAPID_MS = 100;
+let lbLastStepAt = 0;
+let lbStepGap = Infinity;
 let lbSettleTimer: ReturnType<typeof setTimeout> | undefined;
 const LB_SETTLE_GAME_MS = 400; // the TV's cross-fade: a held ↓ shouldn't flash half-loaded games at the room
 let lbZoom = 1,
@@ -556,25 +560,32 @@ function retryCurrentShot() {
   }
 }
 
-// Full images seen in this session: a burst needn't hold back what the cache already has.
+// Images seen in this session: a burst needn't hold back what the cache already has.
 const lbLoadedSrcs = new Set<string>();
 // The shown item's pending loads, dropped when it's left: a detached Image() otherwise downloads on, ahead of the next.
 let lbLoads: HTMLImageElement[] = [];
 let lbFullTimer: ReturnType<typeof setTimeout> | undefined;
 let lbPreloadTimer: ReturnType<typeof setTimeout> | undefined;
+let lbStandInTimer: ReturnType<typeof setTimeout> | undefined;
 function cancelLbLoads() {
   clearTimeout(lbFullTimer);
+  clearTimeout(lbStandInTimer);
   clearTimeout(lbPreloadTimer);
   for (const load of lbLoads) if (!load.complete) load.removeAttribute('src');
   lbLoads = [];
 }
 
-// `standIn` once decoded, in the full image's box so it sharpens in place, then `src` (after `deferMs`, unless seen
-// before); `keep` holds the picture on screen until one is in, `enter` runs as it goes in (panel-and-lightbox.md).
+// `standIn` once decoded, in the full image's box so it sharpens in place, then `src`, each fetched after its
+// `…DeferMs` unless seen before; `keep` holds the picture on screen until one is in, `enter` runs as it goes in.
 function loadLbImage(
   src: string,
   standIn?: string,
-  { enter, keep = false, deferMs = 0 }: { enter?: () => void; keep?: boolean; deferMs?: number } = {},
+  {
+    enter,
+    keep = false,
+    deferMs = 0,
+    standInDeferMs = 0,
+  }: { enter?: () => void; keep?: boolean; deferMs?: number; standInDeferMs?: number } = {},
 ) {
   const lb = document.getElementById('screenshot-lightbox')!;
   const img = lb.querySelector<HTMLImageElement>('.lb-img')!;
@@ -621,19 +632,23 @@ function loadLbImage(
   else loadFull();
   if (sharp) return;
   setLbLoading(lb, true);
-  if (standIn) {
+  const loadStandIn = (standIn: string) => {
     const thumb = new Image();
     lbLoads.push(thumb);
     thumb.src = standIn;
     const showStandIn = () => {
       if (token !== lbImgToken || sharp) return;
+      lbLoadedSrcs.add(standIn);
       const cap = /\.(\d+)x\d+\.\w+(?:\?|$)/.exec(src);
       const aspect = thumb.naturalWidth / thumb.naturalHeight;
       swap(standIn, `min(100dvw, ${100 * aspect}dvh${cap ? `, ${cap[1]}px` : ''})`);
     };
     if (thumb.complete && thumb.naturalWidth) showStandIn();
     else thumb.decode().then(showStandIn, () => {});
-  }
+  };
+  if (standIn && standInDeferMs && !lbLoadedSrcs.has(standIn))
+    lbStandInTimer = setTimeout(() => loadStandIn(standIn), standInDeferMs);
+  else if (standIn) loadStandIn(standIn);
   if (entered || keep) return;
   // Nothing to show yet, and nothing worth keeping: blank rather than another item's picture.
   img.style.opacity = '0';
@@ -2004,7 +2019,13 @@ function renderLightbox() {
   flashLbCounter(lb, gameChanged);
   clearTimeout(lbSettleTimer);
   const settling = dir !== 0 && Date.now() < lbStepBurstUntil;
-  if (dir !== 0) lbStepBurstUntil = Date.now() + LB_SETTLE_MEDIA_MS;
+  if (dir !== 0) {
+    lbStepBurstUntil = Date.now() + LB_SETTLE_MEDIA_MS;
+    lbStepGap = Date.now() - lbLastStepAt;
+    lbLastStepAt = Date.now();
+  }
+  // Also the render a held key's game step triggers as its media land (`dir` 0, the latch).
+  const rapid = lbStepGap < LB_RAPID_MS && Date.now() - lbLastStepAt < LB_RAPID_MS;
   // Private, or unlinked on what the TV played: no sound starting here by itself.
   const held = untrack(privateMode) || (sameItem && lbRenderedOnTv);
   lbHeld = shot.type === 'video' && !onTv && (held || settling);
@@ -2085,6 +2106,7 @@ function renderLightbox() {
         keep,
         // Mid-burst, only where it stops: each full image passed over would hold up the next one's thumbnail.
         deferMs: settling ? LB_SETTLE_MEDIA_MS : 0,
+        standInDeferMs: rapid ? LB_RAPID_MS : 0,
         enter: () => {
           if (keep) fadeOut();
           enter(img, 'lb-img');

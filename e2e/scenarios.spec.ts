@@ -6728,7 +6728,7 @@ test('F1 edge: within a burst of steps the lightbox swaps each picture in place,
   await page.goto('/game/1145360?shot=s1');
   const img = page.locator('#screenshot-lightbox .lb-img');
   await expect(img).toHaveAttribute('src', /ss_1\.1920x1080/);
-  await page.clock.pauseAt(Date.now() + 60_000); // the steps below are all at one instant
+  await page.clock.pauseAt(Date.now() + 60_000);
   await img.evaluate((el) => {
     const w = window as Window & { lbMoves?: string[] };
     w.lbMoves = [];
@@ -6745,6 +6745,7 @@ test('F1 edge: within a burst of steps the lightbox swaps each picture in place,
   await expect(img).toHaveAttribute('src', /ss_2\./);
   expect(await moves()).toEqual(expect.arrayContaining(['ghost', 'lb-img lb-anim-right']));
   for (const shot of [3, 4]) {
+    await page.clock.runFor(150); // quick taps: within the burst, slower than a held key
     await page.keyboard.press('ArrowRight');
     await expect(img).toHaveAttribute('src', new RegExp(`ss_${shot}\\.`));
   }
@@ -6761,10 +6762,11 @@ test('F1 edge: a burst of lightbox steps fetches the full image only where it st
   const img = page.locator('#screenshot-lightbox .lb-img');
   await expect(img).toHaveAttribute('src', /ss_1\.1920x1080/);
   await expect.poll(() => fulls).toContain('1145360/ss_2.1920x1080.jpg'); // the neighbour's preload
-  await page.clock.pauseAt(Date.now() + 60_000); // the steps below are all at one instant
+  await page.clock.pauseAt(Date.now() + 60_000);
   fulls.length = 0;
 
   for (const shot of [2, 3, 4]) {
+    if (shot > 2) await page.clock.runFor(150); // quick taps: within the burst, slower than a held key
     await page.keyboard.press('ArrowRight');
     await expect(img).toHaveAttribute('src', new RegExp(`ss_${shot}\\.`));
   }
@@ -6772,6 +6774,28 @@ test('F1 edge: a burst of lightbox steps fetches the full image only where it st
   await page.clock.runFor(1000); // the burst settles on shot 4
   await expect(img).toHaveAttribute('src', /ss_4\.1920x1080/);
   expect(fulls[0]).toBe('1145360/ss_4.1920x1080.jpg'); // then, shown, its neighbours'
+});
+
+test('F1 edge: a held lightbox key fetches no thumbnail for the items it passes', async ({ page }) => {
+  await mockApi(page, { states: ['cdn-media'] });
+  await steamCdn(page);
+  const thumbs: string[] = [];
+  page.on('request', (r) => /\.600x338\./.test(r.url()) && thumbs.push(r.url().replace(/.*\/apps\//, '')));
+  await page.clock.install();
+  await page.goto('/game/1145360?shot=s1');
+  const img = page.locator('#screenshot-lightbox .lb-img');
+  await expect(img).toHaveAttribute('src', /ss_1\.1920x1080/);
+  await page.clock.pauseAt(Date.now() + 60_000);
+
+  for (const shot of [2, 3, 4]) {
+    await page.keyboard.press('ArrowRight');
+    await expect(page.locator('.lb-counter-n')).toHaveText(`${shot + 1} / 7`);
+    await page.clock.runFor(33); // a key's repeat rate
+  }
+  await page.clock.runFor(1000);
+  await expect(img).toHaveAttribute('src', /ss_4\.1920x1080/);
+  expect(thumbs).not.toContainEqual(expect.stringMatching(/ss_3\./)); // neither the lightbox nor the panel behind
+  expect(thumbs).toContain('1145360/ss_4.600x338.jpg');
 });
 
 test('F1 edge: stepping onto a preloaded screenshot shows it at once, not its thumbnail first', async ({ page }) => {
