@@ -288,11 +288,20 @@ function analyse(rec, net) {
 function watchNetwork(cdp) {
   const reqs = new Map();
   const net = { fullStarted: 0, fullCancelled: 0, bytes: 0 };
+  const log = []; // LB_DUMP: each request's span, in CDP seconds
   cdp.on('Network.requestWillBeSent', (e) => {
     const url = e.request.url;
     if (!CDN_HOSTS.some((h) => url.includes(h))) return;
     const kind = kindOf(url);
-    reqs.set(e.requestId, { kind, received: 0 });
+    const r = {
+      kind,
+      received: 0,
+      url: url.replace(/.*\/apps\//, ''),
+      start: e.timestamp,
+      prio: e.request.initialPriority,
+    };
+    reqs.set(e.requestId, r);
+    log.push(r);
     if (kind === 'full') net.fullStarted++;
   });
   cdp.on('Network.dataReceived', (e) => {
@@ -303,6 +312,7 @@ function watchNetwork(cdp) {
     const r = reqs.get(e.requestId);
     if (!r) return;
     net.bytes += Math.max(r.received, e.encodedDataLength);
+    r.end = e.timestamp;
     reqs.delete(e.requestId);
   });
   cdp.on('Network.loadingFailed', (e) => {
@@ -310,11 +320,14 @@ function watchNetwork(cdp) {
     if (!r) return;
     net.bytes += r.received;
     if (e.canceled && r.kind === 'full') net.fullCancelled++;
+    r.end = e.timestamp;
+    r.canceled = e.canceled;
     reqs.delete(e.requestId);
   });
   return {
-    reset: () => Object.assign(net, { fullStarted: 0, fullCancelled: 0, bytes: 0 }),
+    reset: () => (Object.assign(net, { fullStarted: 0, fullCancelled: 0, bytes: 0 }), (log.length = 0)),
     snapshot: () => ({ ...net }),
+    log: () => [...log],
   };
 }
 
@@ -367,7 +380,8 @@ async function runScenario(page, net, sc) {
     window.__lbRec.running = false;
     return window.__lbRec;
   });
-  if (process.env.LB_DUMP) fs.writeFileSync(`${process.env.LB_DUMP}-${sc.name}.json`, JSON.stringify(rec));
+  if (process.env.LB_DUMP)
+    fs.writeFileSync(`${process.env.LB_DUMP}-${sc.name}.json`, JSON.stringify({ ...rec, net: net.log() }));
   return analyse(rec, net.snapshot());
 }
 
