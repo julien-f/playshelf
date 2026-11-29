@@ -3230,6 +3230,10 @@
     transform-origin: center center;
     user-select: none;
   }
+  /* Loading: no target for a touch, which a picture landing mid-swipe would cut off (its alt text, the target, goes). */
+  .lb-img:not([src]) {
+    pointer-events: none;
+  }
   .lb-video {
     position: relative;
     width: 100%;
@@ -3239,6 +3243,12 @@
     cursor: pointer;
     transition: scale var(--dur-2) var(--ease-out);
   }
+  /* The picture's box while it loads (lightbox.tsx's loadLbImage), left under it so a fade never dips to black. */
+  .lb-frame {
+    position: absolute;
+    background: rgb(255 255 255 / 0.06);
+    pointer-events: none;
+  }
   /* Behind the opaque lightbox, the panel follows each step unseen: not styled or laid out until it closes. */
   body.lb-open #game-panel {
     content-visibility: hidden;
@@ -3247,7 +3257,6 @@
      a screen apart, so they never overlap. */
   .lb-ghost {
     position: absolute;
-    height: auto;
     object-fit: contain;
     pointer-events: none;
     animation: lb-exit var(--dur-3) var(--ease-out) forwards;
@@ -3731,7 +3740,7 @@
       translate: var(--lb-enter-from);
     }
   }
-  :is(.lb-img, .lb-video):is(.lb-anim-right, .lb-anim-left, .lb-anim-bottom, .lb-anim-top) {
+  :is(.lb-img, .lb-video, .lb-frame):is(.lb-anim-right, .lb-anim-left, .lb-anim-bottom, .lb-anim-top) {
     animation: lb-enter var(--dur-3) var(--ease-out);
   }
   /* After a moment only, so a cached picture never flashes it: a thin ring on a glass disc. */
