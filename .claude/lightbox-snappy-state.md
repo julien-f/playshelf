@@ -60,4 +60,4 @@ Deleted before the merge, with the brief.
 
 ## Where it paused
 
-Loop stopped (list exhausted; the last idea brought nothing). Next: `/code-review` over `main..lightbox-snappy`, fix confirmed findings, full e2e, `npm run check`, then the hand-over.
+Done criteria met: `/code-review` findings fixed (b11cd8e0), full e2e 1053 passed, `npm run check` clean. Final run (load 2.6), phone taps-x / taps-y / held-y: to its own picture 1745 / 2066 / 1151 ms, to sharp 3211 / 3449 / 2469 ms, 0 blank, 0 dimmed, 0 size jumps; desktop 107 / 230 / 284 and 540 / 409 / 419 ms. Waiting on the user's test and merge go-ahead; the merge (`node scripts/merge.js start lightbox-snappy`) adds the CHANGELOG entry and deletes this file and the brief.
