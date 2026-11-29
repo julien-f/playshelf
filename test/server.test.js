@@ -22,7 +22,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const supertest = require('supertest');
 const morgan = require('morgan');
-const { app } = require('../server');
+const { app, staticCacheControl } = require('../server');
 // Read per request (requireItad); set once the app has loaded, as each ITAD test used to set it.
 process.env.ITAD_API_KEY = 'test-itad-key';
 const { _reset, setCache, getCachedAt, getCacheEntryCounts } = require('../lib/cache');
@@ -213,6 +213,15 @@ test('GET /opensearch.xml: 200 with a search template built from the request hos
   assert.match(res.headers['content-type'], /application\/opensearchdescription\+xml/);
   assert.match(res.text, /<ShortName>Playshelf<\/ShortName>/);
   assert.match(res.text, /<Url type="text\/html" template="http:\/\/[^"]+\/search\?q=\{searchTerms\}"\/>/);
+});
+
+// ── Static files ───────────────────────────────────────────────────────────────
+
+// Unit-tested: without a build, the static directory is public/, which holds no icon.
+test('static icons are cached for a day, so the browser stops re-checking the favicon on every history step', () => {
+  assert.equal(staticCacheControl('/srv/dist/favicon.svg'), 'public, max-age=86400');
+  assert.equal(staticCacheControl('/srv/dist/og-image.jpg'), 'public, max-age=86400');
+  assert.equal(staticCacheControl('/srv/dist/present.html'), null); // references the current hashed assets
 });
 
 // ── SPA fallback (public/index.html serves every client-routed path) ───────────
