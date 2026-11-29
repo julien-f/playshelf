@@ -6793,6 +6793,18 @@ test('F1 edge: a picture that fails leaves its frame for the error, not an empty
   await expect(frame).toBeHidden();
 });
 
+test('F1 edge: a lightbox closed on a frame leaves no frame behind', async ({ page }) => {
+  await mockApi(page, { states: ['cdn-media'] });
+  const cdn = await steamCdn(page);
+  cdn.hold(/\/1145360\/ss_1\./);
+  await page.goto('/game/1145360?shot=s1');
+  const frame = page.locator('#screenshot-lightbox .lb-frame');
+  await expect(frame).toBeVisible();
+  await page.locator('#screenshot-lightbox').evaluate((d: HTMLDialogElement) => d.close());
+  await expect(page.locator('#screenshot-lightbox')).toBeHidden();
+  expect(await frame.evaluate((el) => el.style.display)).toBe('none');
+});
+
 test("F1 edge: the neighbours' thumbnails wait for the shown full image, not competing with it", async ({ page }) => {
   await mockApi(page, { states: ['cdn-media'] });
   const cdn = await steamCdn(page);
@@ -9947,6 +9959,40 @@ test.describe('with motion on', () => {
     await page.keyboard.press('ArrowLeft');
     await expect(page.locator('.lb-counter-n')).toHaveText('2 / 7');
     expect((await enters())![0]).toEqual({ src: expect.stringMatching(/ss_1\.1920x1080/), opacity: '1' });
+  });
+
+  test("F1 edge: the close morph doesn't carry the frame under a picture still fading in", async ({ page }) => {
+    await mockApi(page, { states: ['cdn-media'] });
+    const cdn = await steamCdn(page);
+    cdn.hold(/\/1145360\/ss_2\.600x338/);
+    const releaseFull = cdn.hold(/\/1145360\/ss_2\.1920x1080/);
+    await asPlayer(page, ALICE);
+    await page.goto('/lists/owned?game=1145360&shot=s1');
+    const img = page.locator('#screenshot-lightbox .lb-img');
+    const frame = page.locator('#screenshot-lightbox .lb-frame');
+    await expect(img).toHaveAttribute('src', /ss_1\.1920x1080/);
+    await page.keyboard.press('ArrowRight');
+    await expect(frame).toBeVisible();
+    await expect(img).toHaveCSS('opacity', '0');
+    await page.addStyleTag({ content: '.lb-img { transition-duration: 60s !important; }' });
+    releaseFull();
+    await expect(img).toHaveAttribute('src', /ss_2\.1920x1080/);
+    await expect(frame).toBeVisible();
+    // The frame's display as the morph snapshots the lightbox.
+    await page.evaluate(() => {
+      const w = window as unknown as { framesAtMorph: string[] };
+      w.framesAtMorph = [];
+      const start = document.startViewTransition.bind(document);
+      document.startViewTransition = (cb) => {
+        w.framesAtMorph.push(document.querySelector<HTMLElement>('#screenshot-lightbox .lb-frame')!.style.display);
+        return start(cb);
+      };
+    });
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#screenshot-lightbox')).toBeHidden();
+    expect(await page.evaluate(() => (window as unknown as { framesAtMorph: string[] }).framesAtMorph)).toEqual([
+      'none',
+    ]);
   });
 
   test('F1 edge: on a phone, a swipe that starts on a frame drags the picture that lands in it', async ({

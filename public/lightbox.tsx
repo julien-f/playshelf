@@ -1879,6 +1879,7 @@ function closeLightbox() {
   // The hero loads nothing under the lightbox: only a full image shown here is in the cache it loads from on close.
   const sharp = img.getAttribute('src') === shots()[idx()]?.main && img.complete;
   if (!lbShowingImage() || !heroShown || !sharp || presented()) return closeLightboxNow();
+  lbFrame().style.display = 'none'; // out of the snapshot: under a picture still fading in, it would morph with it
   const backdrop = lb.querySelector<HTMLElement>('.lb-backdrop')!;
   morph({
     from: img,
@@ -1909,6 +1910,7 @@ function closeLightboxNow() {
   const lb = document.getElementById('screenshot-lightbox') as HTMLDialogElement;
   stopHls(lbVideoEl);
   detachLbVideo();
+  lbFrame().style.display = 'none';
   lb.close();
   setLbLoading(lb, false);
   lb.classList.remove(
