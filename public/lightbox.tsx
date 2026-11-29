@@ -2204,6 +2204,7 @@ function renderLightbox() {
       // On the TV: its poster here (the <video> stays detached — see `lbVideoEl`), its controls the TV's.
       enter(img, 'lb-img');
       lbFrame().style.display = 'none';
+      queueLbThumbPreloads();
       img.style.opacity = '1';
       img.style.width = '';
       img.style.aspectRatio = '';

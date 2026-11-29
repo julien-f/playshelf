@@ -2291,6 +2291,22 @@ test.describe(() => {
     await expect(lightbox.getByRole('button', { name: 'Play trailer' })).toBeVisible();
   });
 
+  test("C8 edge: a trailer on the TV preloads its neighbours' thumbnails in the linked lightbox", async ({ page }) => {
+    await fakePlayback(page);
+    await hookPresentation(page, { fakePlayback: true });
+    await mockApi(page, { states: ['playable-trailers', 'slow-media'] }); // a screenshot's thumbnail apart
+    await page.goto('/game/1145360?shot=s1');
+    const lightbox = page.locator('#screenshot-lightbox');
+    await expect(lightbox.locator('.lb-caption-text')).toHaveText('Hades');
+    const shown = await startPresenting(page);
+    await page.clock.install();
+    await expect(shown.locator('.pres-caption-name')).toHaveText('Hades');
+    await page.keyboard.press('ArrowLeft'); // the trailer: its poster here
+    await expect(lightbox.locator('.lb-img')).toHaveAttribute('src', /Trailer/);
+    await page.clock.runFor(200);
+    await expect(lightbox.locator('.lb-preload[data-src*="Screenshot%201.svg?thumb"]')).toHaveCount(1);
+  });
+
   test('C8 edge: closing the main window closes the presentation', async ({ page }) => {
     await page.goto('/game/1145360');
     await expect(page.locator('#panel-title')).toHaveText('Hades');
