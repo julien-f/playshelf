@@ -44,11 +44,11 @@ Surprising behaviors, misleading errors and their fixes. One entry each: symptom
 
 ## Git, hooks and parallel agents
 
-### `node_modules is behind package-lock.json` on a commit in the main checkout
+### `node_modules is behind package-lock.json` on a commit
 
 - **Symptom**: `scripts/check.js` (the hooks, `npm run check`) stops with `✗ node_modules is behind package-lock.json: <package> (…). Run npm ci.`, though the branch passed (typically a merge that brings a lockfile change).
-- **Cause**: worktrees run their own `npm ci`; the main checkout's `node_modules` stays at whatever it last installed.
-- **Fix**: the `post-merge` hook runs `npm ci` after a merge that changes the lockfile, but not on a merge left pending by a conflict or a blocking hook: `npm ci` in the main checkout, then commit the merge again (it stays staged).
+- **Cause**: each checkout's `node_modules` stays at whatever it last installed.
+- **Fix**: the `post-merge` hook runs `npm ci` after a merge that changes the lockfile, and `merge.js start` when `main` changed it since the branch; neither covers a merge left pending by a conflict or a blocking hook: `npm ci` in that checkout, then commit the merge again (it stays staged).
 
 ### `Connection to github.com closed by remote host` during `git push`
 

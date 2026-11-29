@@ -3,6 +3,7 @@
 // A feature branch's `--no-ff` merge into main, made in the branch's own worktree so a merge left
 // pending never sits in the shared main checkout (pitfalls.md). Logs each step (dev-metrics `merge`).
 //   node scripts/merge.js start <branch>    in its worktree: a <branch>-merge branch off main, merging <branch> uncommitted
+//   (then `npm ci` there if the lockfile differs from the branch's)
 //   (add the CHANGELOG entry, resolve any conflict, `git commit` there)
 //   node scripts/merge.js finish <branch>   main fast-forwards to it, then the worktree and both branches go
 
@@ -48,6 +49,11 @@ function start(branch, cwd) {
     return;
   }
   if (!succeeds(wt.path, 'rev-parse', '-q', '--verify', 'MERGE_HEAD')) fail(`${branch} is already in main`);
+  // node_modules match the branch's lockfile; a --no-commit merge never fires the post-merge hook.
+  if (!succeeds(wt.path, 'diff', '--quiet', branch, '--', 'package-lock.json')) {
+    console.log(`main changed package-lock.json: running npm ci in ${wt.path}`);
+    execFileSync('npm', ['ci', '--no-fund', '--no-audit'], { cwd: wt.path, stdio: 'inherit' });
+  }
   console.log(
     `merging in ${wt.path}: add the CHANGELOG entry, commit there, then \`node scripts/merge.js finish ${branch}\``,
   );
