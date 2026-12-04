@@ -131,6 +131,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Past your share of new lookups, a game lookup, Rank and Refresh details say so in the status line, as lists do
 - A shared list's link keeps its formula readable after opening a game, and its parameters in a stable order
 - Clearing the nav search no longer lets a late answer replace the recently looked-up games
+- A large list's details no longer hold up other requests while they load
 
 ### Development
 

@@ -1395,6 +1395,8 @@ app.get(
 // detailsLimit counts a stream once whatever its size, so this caps how many one client can have
 // open at once: otherwise parallel streams of uncached games fill the shared store queue.
 const openStreams = new Map(); // clientKey -> open stream count
+// How long a warm stream's burst runs before it lets other requests and its own writes through.
+const STREAM_SLICE_MS = 20;
 let streamsOpen = 0; // every client's, for GET /api/metrics
 
 app.post('/api/game-details/stream', detailsLimit, async (req, res) => {
@@ -1450,20 +1452,23 @@ app.post('/api/game-details/stream', detailsLimit, async (req, res) => {
     closed = true;
   });
 
-  // One flush per event-loop turn: a flush per event costs bytes and CPU while cached games resolve in a burst,
-  // and a row resolving alone still goes out at once.
-  let flushQueued = false;
+  // One write and one flush per event-loop turn: zlib compresses each write as its own job, so a write per event left a
+  // burst's rows queued behind each other; a row resolving alone still goes out at once.
+  let pending = '';
+  let sliceStart = performance.now();
   const flush = () => {
-    flushQueued = false;
-    if (!closed && !out.writableEnded) out.flush(zlib.constants.Z_SYNC_FLUSH);
+    // A turn went by: the time slice below starts over.
+    sliceStart = performance.now();
+    const chunk = pending;
+    pending = '';
+    if (!chunk || closed || out.writableEnded) return;
+    out.write(chunk);
+    if (gzip) out.flush(zlib.constants.Z_SYNC_FLUSH);
   };
   const send = (data) => {
     if (closed || res.writableEnded) return;
-    out.write(`data: ${JSON.stringify(data)}\n\n`);
-    if (gzip && !flushQueued) {
-      flushQueued = true;
-      setImmediate(flush);
-    }
+    if (!pending) setImmediate(flush);
+    pending += `data: ${JSON.stringify(data)}\n\n`;
   };
 
   // Bounded worker pools pulling from shared cursors, not `validated.map(...)`: at most a pool's
@@ -1484,6 +1489,12 @@ app.post('/api/game-details/stream', detailsLimit, async (req, res) => {
   };
   // Said once per stream; the workers go on, since cached games still fill in.
   let limitedSent = false;
+  let slice = null;
+  const nextSlice = () =>
+    (slice ??= new Promise(setImmediate).then(() => {
+      slice = null;
+      sliceStart = performance.now();
+    }));
   const pool = (appids, size, fetchEvent, fallback) => {
     let next = 0;
     const worker = async () => {
@@ -1504,6 +1515,9 @@ app.post('/api/game-details/stream', detailsLimit, async (req, res) => {
           console.error(`[bug:stream]`, `appid ${appid}:`, err.stack || err.message);
           send({ appid, ...fallback(appid) });
         }
+        // Cached games resolve as microtasks: every worker parks on one turn, so the burst ends, flushes and lets
+        // other requests in.
+        if (performance.now() - sliceStart > STREAM_SLICE_MS) await nextSlice();
       }
     };
     return Promise.allSettled(Array.from({ length: Math.min(size, appids.length) }, worker));
@@ -1573,6 +1587,7 @@ app.post('/api/game-details/stream', detailsLimit, async (req, res) => {
   });
 
   send({ done: true });
+  flush();
   if (!res.writableEnded) out.end();
 });
 

@@ -1979,6 +1979,53 @@ function ssePost(port, path, body) {
   });
 }
 
+test('POST /api/game-details/stream: a long warm stream spreads its rows over event-loop turns', async (t) => {
+  _reset();
+  _resetAuth();
+  const appids = Array.from({ length: 20 }, (_, i) => 2001 + i);
+  for (const appid of appids) {
+    setCache(`rating:${appid}`, { total_reviews: 10, total_positive: 9, review_score_desc: 'Positive' });
+    setCache(`hltb:${appid}`, []);
+    setCache(`appdetails:${appid}`, { name: `Game ${appid}` });
+    setCache(`browse:${appid}`, { tagids: TAG_IDS });
+    setCache(`protondb:${appid}`, null);
+  }
+  setCache('tagnames:all', TAG_NAME_MAP);
+  t.mock.method(globalThis, 'fetch', async () => {
+    throw new Error('should not fetch');
+  });
+  // Every game spends a whole time slice.
+  let clock = 0;
+  t.mock.method(performance, 'now', () => (clock += 1000));
+  // Each row write is stamped with the event-loop turn it happens in: one turn for all is a burst nothing else gets into.
+  let turn = 0;
+  let ticking = true;
+  const tick = () => {
+    turn++;
+    if (ticking) setImmediate(tick);
+  };
+  const rowTurns = new Set();
+  const write = http.ServerResponse.prototype.write;
+  t.mock.method(http.ServerResponse.prototype, 'write', function (chunk, ...rest) {
+    if (String(chunk).includes('"appid"')) {
+      if (rowTurns.size === 0) setImmediate(tick);
+      rowTurns.add(turn);
+    }
+    return write.call(this, chunk, ...rest);
+  });
+  t.after(() => (ticking = false));
+  const server = app.listen(0);
+  t.after(() => new Promise((r) => server.close(r)));
+  await new Promise((r) => server.once('listening', r));
+
+  const res = await ssePost(server.address().port, '/api/game-details/stream', {
+    games: appids.map((appid) => ({ appid })),
+  });
+  ticking = false;
+  assert.equal(streamedGames(res.body).size, appids.length);
+  assert.ok(rowTurns.size > 1, `rows written in ${rowTurns.size} turn(s)`);
+});
+
 // The stream is the one large response (a whole library's details), so it is gzipped for
 // clients that accept it, flushed once per event-loop turn so rows still arrive as each game resolves.
 for (const encoding of ['gzip', 'identity']) {
