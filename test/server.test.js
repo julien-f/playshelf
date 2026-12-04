@@ -25,7 +25,7 @@ const morgan = require('morgan');
 const { app, staticCacheControl } = require('../server');
 // Read per request (requireItad); set once the app has loaded, as each ITAD test used to set it.
 process.env.ITAD_API_KEY = 'test-itad-key';
-const { _reset, setCache, getCachedAt, getCacheEntryCounts } = require('../lib/cache');
+const { _reset, _forgetTimes, setCache, getCachedAt, getCacheEntryCounts } = require('../lib/cache');
 const { db } = require('../lib/db');
 const { PREFS_MAX_BYTES, SYNCED_PREF_KEYS, getUserPrefs, setUserPref } = require('../lib/auth');
 const { _resetAuth, getHLTB } = require('../lib/hltb');
@@ -1095,6 +1095,7 @@ test('GET /api/game-details/:appid: dates each source separately, and fetchedAt 
   // (setCache always stamps now). `appdetails:` lives in cache_meta, `rating:` in its own table.
   db.prepare('UPDATE cache_meta SET ts = ? WHERE key = ?').run(now - 5 * 86400000, 'appdetails:402');
   db.prepare('UPDATE cache_rating SET ts = ? WHERE key = ?').run(now - 86400000, 'rating:402');
+  _forgetTimes();
 
   t.mock.method(globalThis, 'fetch', async () => {
     throw new Error('should not fetch');

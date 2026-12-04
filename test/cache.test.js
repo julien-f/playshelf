@@ -278,6 +278,20 @@ test('capExpiry: brings the expiry forward, and writes nothing when it is alread
   assert.equal(writes(), before);
 });
 
+test("row times read again in one turn follow this module's writes, and other writers' from the next turn", async () => {
+  _reset();
+  assert.equal(getCachedAt('meta:1'), undefined);
+  setCache('meta:1', 'v');
+  const ts = getCachedAt('meta:1');
+  assert.ok(ts !== undefined, 'a write is seen at once');
+  capExpiry('meta:1', () => Date.now() - 1);
+  assert.equal(getCachedAt('meta:1'), undefined, 'a cap is seen at once');
+  db.prepare('UPDATE cache_meta SET expires = NULL WHERE key = ?').run('meta:1');
+  assert.equal(getCachedAt('meta:1'), undefined, 'a direct write waits for the turn to end');
+  await new Promise(setImmediate);
+  assert.equal(getCachedAt('meta:1'), ts);
+});
+
 test('capExpiry: the cap is a function of the write time', () => {
   const ts = Date.now() - 5000;
   _reset([['meta:1', { value: 'v', ts }]]);

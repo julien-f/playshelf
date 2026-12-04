@@ -63,6 +63,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Stepping fast through the lightbox is steady: the picture never blanks or flickers between items, a thumbnail fills the screen and sharpens in place, and a held key or quick taps load only where they stop
 - Lightbox: stepping between media or games slides the picture out as the next one slides in, instead of crossfading the two, at once, without waiting for the next picture to load
 - The side panel's Linux/Deck tile opens ProtonDB's page, and Owned by (one owner) and a short About no longer open onto the same line
+- Loading a large list's cached game details takes less server time
 
 ### Fixed
 
