@@ -57,10 +57,8 @@ import {
   ownedBySummary,
   similarSummary,
   tagsSummary,
-  capitalize,
   linuxDeckSummary,
   priceSummary,
-  protonTierColor,
   ratingSummary,
   spacedHours,
   toBeatSummary,
@@ -1535,28 +1533,6 @@ function RatingBody(props: { game: ReadonlyGame }): JSX.Element {
   );
 }
 
-function LinuxDeckBody(props: { game: ReadonlyGame }): JSX.Element {
-  const pd = () => props.game.details?.protondb;
-  return (
-    <>
-      <p class="panel-card-text">
-        ProtonDB: <span style={{ color: protonTierColor(pd()?.tier ?? '') }}>{capitalize(pd()?.tier ?? '')}</span>
-        {pd()?.confidence ? `, ${pd()!.confidence} confidence` : ''}
-        {pd()?.total ? ` over ${pd()!.total} reports` : ''}.
-        <Show when={pd()?.pending}> Provisional: too few reports for ProtonDB to be sure.</Show>
-      </p>
-      <a
-        class="panel-card-link"
-        href={`https://www.protondb.com/app/${props.game.appid}`}
-        target="_blank"
-        rel="noopener"
-      >
-        ProtonDB ↗
-      </a>
-    </>
-  );
-}
-
 function ToBeatBody(props: { game: ReadonlyGame }): JSX.Element {
   const h = () => props.game.details?.hltb;
   return (
@@ -1616,8 +1592,8 @@ function PanelTiles(props: { game: ReadonlyGame }): JSX.Element {
     title: 'Linux/Deck',
     icon: Gamepad2,
     summary: () => linuxDeckSummary(props.game),
-    body: <LinuxDeckBody game={props.game} />,
-    failed: detailsFailed('ProtonDB'),
+    body: null,
+    href: () => `https://www.protondb.com/app/${props.game.appid}`,
   };
   const toBeat: PanelCardDef = {
     card: 'to-beat',

@@ -28,6 +28,7 @@ export interface CardSummary {
   text?: string; // a text card's line; an empty card's reason
   tone?: string; // the figure's (or a failed text's) CSS colour
   bar?: number; // a progress bar under the figure, 0–1
+  whole?: boolean; // the line says all the body would, so the card doesn't open (a text card's: unless cut)
 }
 
 type SummaryGame = Pick<ReadonlyGame, 'loading' | 'details' | 'pendingSources' | 'failedSources'>;
@@ -201,13 +202,11 @@ export function ownedBySummary(players: readonly OwnerPlayer[] | null | undefine
     return players.length > 1
       ? { kind: 'figure', state: 'empty', fig: `0 / ${players.length}`, qualifier: 'not owned' }
       : empty('figure', 'not owned');
-  if (owners.length === 1)
-    return {
-      kind: 'figure',
-      state: 'ready',
-      fig: owners[0].name,
-      qualifier: fmtPlaytime(owners[0].minutes) || 'not played',
-    };
+  if (owners.length === 1) {
+    const [o] = owners;
+    const qualifier = [fmtPlaytime(o.minutes), fmtLastPlayed(o.lastPlayedSec)].filter(Boolean).join(' · ');
+    return { kind: 'figure', state: 'ready', fig: o.name, qualifier: qualifier || 'not played', whole: true };
+  }
   const lacking = players.filter((p) => !p.owners.length).map((p) => p.label);
   return {
     kind: 'figure',
@@ -220,7 +219,10 @@ export function ownedBySummary(players: readonly OwnerPlayer[] | null | undefine
 // `decode`: turns the store's HTML entities into text (the browser's DOMParser).
 export function aboutSummary(game: SummaryGame, decode: (html: string) => string): CardSummary {
   const description = metaOrBasics(game.details)?.description;
-  if (description) return { kind: 'text', state: 'ready', text: decode(description).split('\n')[0].trim() };
+  if (description) {
+    const [first, ...rest] = decode(description).split('\n');
+    return { kind: 'text', state: 'ready', text: first.trim(), ...(!rest.join('').trim() && { whole: true }) };
+  }
   return (
     missing(game, ['meta'], 'text') ?? empty('text', noStorePage(game) ? 'Delisted: no description' : 'no description')
   );

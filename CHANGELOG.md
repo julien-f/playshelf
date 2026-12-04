@@ -62,6 +62,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - The side panel folds each section into a card that answers in one line, with paired tiles for ratings, Linux, time to beat, achievements, DLC and owners; open cards are remembered per device, and the developer/publisher pills that filtered the table are gone (filter from the table's column menu)
 - Stepping fast through the lightbox is steady: the picture never blanks or flickers between items, a thumbnail fills the screen and sharpens in place, and a held key or quick taps load only where they stop
 - Lightbox: stepping between media or games slides the picture out as the next one slides in, instead of crossfading the two, at once, without waiting for the next picture to load
+- The side panel's Linux/Deck tile opens ProtonDB's page, and Owned by (one owner) and a short About no longer open onto the same line
 
 ### Fixed
 

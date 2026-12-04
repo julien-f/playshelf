@@ -82,7 +82,8 @@ export async function shot(page: Page, name: string): Promise<void> {
 // The panel card titled `title`: its one button, named "<title>, <summary>".
 export function cardButton(page: Page, title: string): Locator {
   const name = new RegExp(`^${title.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')},`);
-  return page.locator('#game-panel').getByRole('heading', { level: 3 }).getByRole('button', { name });
+  const heading = page.locator('#game-panel').getByRole('heading', { level: 3 });
+  return heading.getByRole('button', { name }).or(heading.getByRole('link', { name })); // Linux/Deck is a link
 }
 
 // Opens a folded panel card and returns its body: a wide card's, or the tile's part of its row's drawer.

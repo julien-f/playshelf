@@ -1,6 +1,17 @@
 // The side panel's cards: each folds to a one-line answer (panelSummaries.ts). A tile sits in a
 // pair (`PanelTileRow`), and opens its body in a drawer under the row, so tiles never move.
-import { createMemo, createSignal, For, Match, Show, Switch, type Component, type JSX } from 'solid-js';
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  For,
+  onCleanup,
+  Match,
+  Show,
+  Switch,
+  type Component,
+  type JSX,
+} from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import ChevronRight from 'lucide-solid/icons/chevron-right';
 import type { CardSummary } from './panelSummaries.ts';
@@ -17,6 +28,12 @@ export interface PanelCardDef {
   failed?: () => { message: string; retry?: () => void };
   sectionId?: string; // the #panel-section-* id tests and links find it by
   wordFig?: boolean; // its figure can be a name (Owned by's one owner): set in the text face
+  href?: () => string; // a link out in place of a body (Linux/Deck: ProtonDB), so it never opens
+}
+
+// Whether a card has a body to open: not when empty, a link out, or its line already says it all.
+function cardOpens(def: PanelCardDef, s: CardSummary, cut: boolean): boolean {
+  return s.state !== 'empty' && !def.href && !(s.whole && (s.kind === 'figure' || !cut));
 }
 
 const titleId = (card: string) => `panel-card-${card}-title`;
@@ -37,72 +54,121 @@ export function slideHeight(el: HTMLElement, from: number, to: number): Promise<
   return animate(el, frames, { duration: durationToken('--dur-3'), easing: easeOut() });
 }
 
+// Reports whether `el` is cut with "…", on each new line and each resize.
+function watchCut(el: HTMLElement, s: () => CardSummary, onCut: (cut: boolean) => void): void {
+  const check = () => onCut(el.scrollWidth > el.clientWidth);
+  const observer = new ResizeObserver(check);
+  observer.observe(el);
+  onCleanup(() => observer.disconnect());
+  createEffect(() => {
+    s();
+    check();
+  });
+}
+
 // A card's box and top line; a wide card's body comes in as `children`.
 function PanelCardBox(props: {
   def: PanelCardDef;
   kind: 'tile' | 'wide';
   open: boolean;
+  opens: boolean;
   onToggle: () => void;
+  onCut?: (cut: boolean) => void; // a text card's line, cut with "…" or whole
   children?: JSX.Element;
 }): JSX.Element {
   const s = createMemo(() => props.def.summary());
   const empty = () => s().state === 'empty';
+  const top = (): JSX.Element => (
+    <>
+      <Dynamic component={props.def.icon} class="panel-card-icon" />
+      <span class="panel-card-title">{props.def.title}</span>
+      {/* A text card (fixed per card) answers on the title's line, cut with "…". */}
+      <Show
+        when={s().kind === 'text'}
+        fallback={
+          <span class="panel-card-summary">
+            <span
+              class="panel-card-fig"
+              classList={{ 'panel-card-fig--word': props.def.wordFig && /^\p{L}/u.test(s().fig ?? '') }}
+              style={{ color: s().tone }}
+            >
+              <Show when={s().state !== 'loading'} fallback={<span class="sk panel-card-sk" />}>
+                {s().fig ?? '—'}
+              </Show>
+            </span>
+            <span class="panel-card-qualifier">{s().qualifier}</span>
+            <span class="panel-card-bar">
+              <Show when={s().bar != null}>
+                <span class="panel-card-bar-fill" style={{ width: `${s().bar! * 100}%`, background: s().tone }} />
+              </Show>
+            </span>
+          </span>
+        }
+      >
+        <span
+          class="panel-card-line"
+          ref={(el) => props.onCut && watchCut(el, s, props.onCut)}
+          style={{ color: s().tone }}
+        >
+          <Show when={s().state !== 'loading'} fallback={<span class="sk panel-card-sk" />}>
+            {s().text}
+          </Show>
+        </span>
+      </Show>
+      <Show
+        when={!props.def.href}
+        fallback={
+          <span class="panel-card-chevron" aria-hidden="true">
+            ↗
+          </span>
+        }
+      >
+        <Show when={props.opens}>
+          <ChevronRight class="panel-card-chevron" />
+        </Show>
+      </Show>
+    </>
+  );
   return (
     <div
       class={`panel-card panel-card--${props.kind}`}
       classList={{
-        'panel-card--open': props.open && !empty(),
+        'panel-card--open': props.open && props.opens,
         'panel-card--empty': empty(),
         'panel-card--text': s().kind === 'text',
       }}
       id={props.def.sectionId}
     >
       <h3 class="panel-card-heading" id={titleId(props.def.card)}>
-        {/* One button for the card's whole mount, so focus stays on it whatever its state becomes. */}
-        <button
-          type="button"
-          class="panel-card-top"
-          aria-label={cardName(props.def.title, s())}
-          aria-disabled={empty() ? 'true' : undefined}
-          aria-expanded={empty() ? undefined : props.open ? 'true' : 'false'}
-          aria-controls={empty() ? undefined : bodyId(props.def.card)}
-          onClick={() => !empty() && props.onToggle()}
+        <Show
+          when={props.def.href?.()}
+          fallback={
+            // One button for the card's whole mount, so focus stays on it whatever its state becomes.
+            <button
+              type="button"
+              class="panel-card-top"
+              aria-label={cardName(props.def.title, s())}
+              aria-disabled={props.opens ? undefined : 'true'}
+              aria-expanded={props.opens ? (props.open ? 'true' : 'false') : undefined}
+              aria-controls={props.opens ? bodyId(props.def.card) : undefined}
+              onClick={() => props.opens && props.onToggle()}
+            >
+              {top()}
+            </button>
+          }
         >
-          <Dynamic component={props.def.icon} class="panel-card-icon" />
-          <span class="panel-card-title">{props.def.title}</span>
-          {/* A text card (fixed per card) answers on the title's line, cut with "…". */}
-          <Show
-            when={s().kind === 'text'}
-            fallback={
-              <span class="panel-card-summary">
-                <span
-                  class="panel-card-fig"
-                  classList={{ 'panel-card-fig--word': props.def.wordFig && /^\p{L}/u.test(s().fig ?? '') }}
-                  style={{ color: s().tone }}
-                >
-                  <Show when={s().state !== 'loading'} fallback={<span class="sk panel-card-sk" />}>
-                    {s().fig ?? '—'}
-                  </Show>
-                </span>
-                <span class="panel-card-qualifier">{s().qualifier}</span>
-                <span class="panel-card-bar">
-                  <Show when={s().bar != null}>
-                    <span class="panel-card-bar-fill" style={{ width: `${s().bar! * 100}%`, background: s().tone }} />
-                  </Show>
-                </span>
-              </span>
-            }
-          >
-            <span class="panel-card-line" style={{ color: s().tone }}>
-              <Show when={s().state !== 'loading'} fallback={<span class="sk panel-card-sk" />}>
-                {s().text}
-              </Show>
-            </span>
-          </Show>
-          <Show when={!empty()}>
-            <ChevronRight class="panel-card-chevron" />
-          </Show>
-        </button>
+          {(href) => (
+            <a
+              class="panel-card-top"
+              href={href()}
+              target="_blank"
+              rel="noopener"
+              aria-label={cardName(props.def.title, s())}
+            >
+              {top()}
+            </a>
+          )}
+        </Show>
       </h3>
       {props.children}
     </div>
@@ -161,6 +227,8 @@ function createSlideToggle(
 // A full-width card, opening in place.
 export function PanelWideCard(props: { def: PanelCardDef }): JSX.Element {
   const state = createMemo(() => props.def.summary().state);
+  const [cut, setCut] = createSignal(false);
+  const opens = createMemo(() => cardOpens(props.def, props.def.summary(), cut()));
   const open = createMemo(() => isPanelCardOpen(props.def.card));
   const [leaving, setLeaving] = createSignal<string | null>(null);
   let slot!: HTMLDivElement;
@@ -170,9 +238,16 @@ export function PanelWideCard(props: { def: PanelCardDef }): JSX.Element {
     (_card, closing) => (closing ? 0 : slot.getBoundingClientRect().height),
   );
   return (
-    <PanelCardBox def={props.def} kind="wide" open={open()} onToggle={() => toggle(props.def.card)}>
+    <PanelCardBox
+      def={props.def}
+      kind="wide"
+      open={open()}
+      opens={opens()}
+      onToggle={() => toggle(props.def.card)}
+      onCut={setCut}
+    >
       <div class="panel-card-slot" ref={slot}>
-        <Show when={(open() && state() !== 'empty') || leaving()}>
+        <Show when={(open() && opens()) || leaving()}>
           <div class="panel-card-body" id={bodyId(props.def.card)} inert={!!leaving()}>
             <CardBody def={props.def} state={state()} />
           </div>
@@ -205,12 +280,11 @@ export function PanelTileRow(props: { first: PanelCardDef; second: PanelCardDef 
   // eslint-disable-next-line solid/reactivity
   const tiles = [props.first, props.second];
   const states = tiles.map((def) => createMemo(() => def.summary().state));
+  const opens = tiles.map((def) => createMemo(() => cardOpens(def, def.summary(), false)));
   const open = tiles.map((def) => createMemo(() => isPanelCardOpen(def.card)));
   // A part sliding shut stays until it has, inert.
   const [leaving, setLeaving] = createSignal<string | null>(null);
-  const parts = createMemo(() =>
-    tiles.filter((def, i) => (open[i]() && states[i]() !== 'empty') || leaving() === def.card),
-  );
+  const parts = createMemo(() => tiles.filter((def, i) => (open[i]() && opens[i]()) || leaving() === def.card));
   let slot!: HTMLDivElement;
   // The drawer's height without the part leaving (0 once it was the last), or with the part opening.
   function measure(card: string, closing: boolean): number {
@@ -226,7 +300,15 @@ export function PanelTileRow(props: { first: PanelCardDef; second: PanelCardDef 
   return (
     <div class="panel-tile-row">
       <For each={tiles}>
-        {(def, i) => <PanelCardBox def={def} kind="tile" open={open[i()]()} onToggle={() => toggle(def.card)} />}
+        {(def, i) => (
+          <PanelCardBox
+            def={def}
+            kind="tile"
+            open={open[i()]()}
+            opens={opens[i()]()}
+            onToggle={() => toggle(def.card)}
+          />
+        )}
       </For>
       <div class="panel-drawer-slot" ref={slot}>
         <Show when={parts().length}>

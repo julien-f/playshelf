@@ -330,16 +330,18 @@ test('dlcSummary: loading, failed, empty', () => {
   });
 });
 
-const owner = (name, minutes) => ({ name, minutes, lastPlayedSec: 0, recentMinutes: 0 });
+const owner = (name, minutes, lastPlayedSec = 0) => ({ name, minutes, lastPlayedSec, recentMinutes: 0 });
 
 // A player (an account's member, or a comparison's player) and those of its members who own the game.
 const player = (label, ...owners) => ({ label, owners });
 
-test('ownedBySummary: one owner is their name and hours', () => {
-  const ready = { kind: 'figure', state: 'ready', fig: 'Alice', qualifier: '45m' };
+test('ownedBySummary: one owner is their name, hours and last played, all the card has', () => {
+  const ready = { kind: 'figure', state: 'ready', fig: 'Alice', qualifier: '45m', whole: true };
   assert.deepEqual(ownedBySummary([player('Alice', owner('Alice', 45))]), ready);
   assert.deepEqual(ownedBySummary([player('Alice', owner('Alice', 45)), player('Bob'), player('Carol')]), ready);
   assert.equal(ownedBySummary([player('Alice', owner('Alice', 0))]).qualifier, 'not played');
+  const lastPlayed = Date.UTC(2025, 2, 14) / 1000;
+  assert.equal(ownedBySummary([player('Alice', owner('Alice', 45, lastPlayed))]).qualifier, '45m · 2025-03-14');
 });
 
 test('ownedBySummary: several owners count against the players, naming who lacks it', () => {
@@ -389,9 +391,19 @@ test("aboutSummary: the description's first line, decoded", () => {
   });
 });
 
+test('aboutSummary: a one-line description is whole, so About opens only if it is cut', () => {
+  const description = 'Fast.\n\n';
+  assert.deepEqual(aboutSummary(game({ details: { meta: meta({ description }) } }), decode), {
+    kind: 'text',
+    state: 'ready',
+    text: 'Fast.',
+    whole: true,
+  });
+});
+
 test("aboutSummary: the browse item's description while the store part is coming", () => {
   const g = game({ pendingSources: ['meta'], details: { basics: { description: 'Fast.' } } });
-  assert.deepEqual(aboutSummary(g, decode), { kind: 'text', state: 'ready', text: 'Fast.' });
+  assert.deepEqual(aboutSummary(g, decode), { kind: 'text', state: 'ready', text: 'Fast.', whole: true });
 });
 
 test('aboutSummary: no store page, loading, failed, empty', () => {

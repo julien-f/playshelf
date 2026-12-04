@@ -2525,14 +2525,20 @@
     color: var(--text);
     font: inherit;
     text-align: left;
+    text-decoration: none;
     cursor: pointer;
     transition: background-color var(--dur-1) var(--ease-out);
   }
-  .panel-card:not(.panel-card--empty) .panel-card-top:hover {
+  .panel-card-top:is(a, [aria-expanded]):hover {
     background: var(--line);
   }
-  .panel-card--empty .panel-card-top {
+  .panel-card--empty button.panel-card-top {
     cursor: not-allowed;
+  }
+  /* A card whose line says it all doesn't open, but isn't greyed out as an empty one is. */
+  .panel-card:not(.panel-card--empty) .panel-card-top[aria-disabled='true'] {
+    opacity: 1;
+    cursor: default;
   }
   .panel-card-icon {
     color: var(--muted);

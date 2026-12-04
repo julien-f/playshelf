@@ -6104,16 +6104,15 @@ test("F1 edge: opening a tile, then its neighbour, or a tile's data arriving mov
   await expect(cardButton(page, 'Achievements')).toHaveAccessibleName(/^Achievements, 1 \/ 2/);
   expect(await boxes()).toEqual(loading);
 
-  const rating = await openCard(page, 'Rating');
-  const opened = await boxes();
-  expect(opened.slice(0, 2)).toEqual(loading.slice(0, 2));
-  const linux = await openCard(page, 'Linux/Deck');
-  expect((await boxes()).slice(0, 2)).toEqual(loading.slice(0, 2));
+  const toBeat = await openCard(page, 'To beat');
+  expect(await boxes()).toEqual(loading);
+  const achievementsBody = await openCard(page, 'Achievements');
+  expect(await boxes()).toEqual(loading);
   // Both in one drawer under the row, in tile order.
   const drawer = page.locator('.panel-drawer').first();
   await expect(drawer.locator('section')).toHaveCount(2);
-  expect(await rating.evaluate((el) => el.nextElementSibling?.id)).toBe(await linux.getAttribute('id'));
-  await expect(drawer.locator('section').first()).toHaveAccessibleName(/^Rating, \d+, Weighted/);
+  expect(await toBeat.evaluate((el) => el.nextElementSibling?.id)).toBe(await achievementsBody.getAttribute('id'));
+  await expect(drawer.locator('section').first()).toHaveAccessibleName(/^To beat, /);
 });
 
 test('I2 edge: a panel tile opens and folds from the keyboard, focus staying on it', async ({ page }) => {
@@ -6140,14 +6139,30 @@ test('I2 edge: a panel tile opens and folds from the keyboard, focus staying on 
 test("F1 edge: a tile with nothing to show says why, and doesn't open", { tag: '@any-width' }, async ({ page }) => {
   await asPlayer(page, ALICE);
   await page.goto('/lists/wishlist?game=3999990');
+  const dlc = cardButton(page, 'DLC');
+  await expect(dlc).toHaveAccessibleName('DLC, no DLC');
+  await expect(dlc).toHaveAttribute('aria-disabled', 'true');
+  await expect(dlc).not.toHaveAttribute('aria-expanded', /.*/);
+  await expect(dlc).not.toHaveAttribute('aria-controls', /.*/);
+  await dlc.click({ force: true }); // aria-disabled reads as not enabled to Playwright, not to a user
+  await expect(dlc).toBeFocused();
+  await expect(page.locator('.panel-drawer')).toHaveCount(0);
+});
+
+test("F1 edge: a card whose line says it all doesn't open, even stored open", async ({ page }) => {
+  await asPlayer(page, ALICE, { openCards: ['linux-deck', 'owned-by', 'about'] });
+  await page.goto('/lists/wishlist?game=3999990');
+  // Linux/Deck is ProtonDB's page, reports or not.
   const linux = cardButton(page, 'Linux/Deck');
   await expect(linux).toHaveAccessibleName('Linux/Deck, no reports');
-  await expect(linux).toHaveAttribute('aria-disabled', 'true');
-  await expect(linux).not.toHaveAttribute('aria-expanded', /.*/);
-  await expect(linux).not.toHaveAttribute('aria-controls', /.*/);
-  await linux.click({ force: true }); // aria-disabled reads as not enabled to Playwright, not to a user
-  await expect(linux).toBeFocused();
-  await expect(page.locator('.panel-drawer')).toHaveCount(0);
+  await expect(linux).toHaveAttribute('href', 'https://www.protondb.com/app/3999990');
+  await page.goto('/lists/owned?game=1145360');
+  await expect(cardButton(page, 'Owned by')).toHaveAccessibleName(/^Owned by, Alice, /);
+  for (const title of ['Owned by', 'About']) {
+    await expect(cardButton(page, title)).toHaveAttribute('aria-disabled', 'true');
+    await expect(cardButton(page, title)).not.toHaveAttribute('aria-expanded', /.*/);
+  }
+  await expect(page.locator('.panel-drawer, #panel-card-about-body')).toHaveCount(0);
 });
 
 test("D2.3: a tile whose source didn't answer opens on a Retry, which fills it in once it's back", async ({ page }) => {
