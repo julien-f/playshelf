@@ -77,6 +77,7 @@ UX backlog from `ux-review` runs against [journeys.md](journeys.md) and [ui-guid
 
 ## Side panel
 
+- **U295 · minor · F1** — a lightbox trailer always pauses once the page is hidden (`lightbox.tsx`'s `visibilitychange`; a visible but unfocused window keeps playing), so it can't be left playing in the background, as one sometimes wants. Proposed: a "Keep playing in background" toggle in the video controls, lasting until the lightbox closes, so a forgotten one can't play sound on a locked phone later (kept per device like mute only if re-enabling it gets tedious). Dropped: pause only on touch devices (no control on desktop), Picture-in-Picture (Firefox has no API for a page to start it), resume on return (sound restarting on unlock).
 - **U289 · minor · F1** — an empty panel tile (`aria-disabled`, it doesn't open) lost the outbound link the old glance chip had: HLTB's search when it has no match, Steam's reviews (Linux/Deck's tile now links ProtonDB's page in every state). Let an empty tile open a body holding only its link, or put the link in the tile.
 - **U287 · polish · F1** — the app has no DLC price or ownership data, so the panel's DLC rows (a capsule and a name, 20 to a page) can't show what decides a purchase: no price, owned mark or release date. Needs a DLC source first.
 
