@@ -95,6 +95,7 @@ Above [phone width](ui-guidelines.md#touch-and-phone) the shell is locked to the
 - `membershipColumn.ts` — the "Owned by"/"In" column a group-by-membership list is grouped by (see [game-table.md](game-table.md#other-kinds)).
 - `gameStatuses.ts` — the viewer's own Finished/Abandoned mark per game, one synced map for whoever uses the browser.
 - `tagTaste.ts` — tag-weight vectors: an account's `Taste`, Taste Fit, Group Fit, similarity and the profile figures built on them (see [taste.md](taste.md)).
+- `arrivals.ts` — when each game arrived in Owned or PC Game Pass, and the last Mark as seen ([lists-and-accounts.md](lists-and-accounts.md#arrivals)).
 - `bundleSnapshots.ts` — the last-known title and games of each bundle a saved list uses, kept for when ITAD stops listing it.
 - `myOwnership.ts` — one cached pair of owned/wishlisted appid sets for the effective account, behind both the panel's badge and the search dropdown's markers.
 - `recentGames.ts` — the recently-looked-up list backing `/game`.
