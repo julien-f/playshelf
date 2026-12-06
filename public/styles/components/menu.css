@@ -1,0 +1,86 @@
+@layer components {
+  /* A popover menu's item (.menu-item), by menu: each keeps its own values until phase B aligns them. */
+  .menu-item--tree {
+    min-height: 32px;
+    padding: 0 var(--space-4);
+    border: 0;
+    border-radius: var(--radius-2);
+    background: none;
+    color: var(--text);
+    font-size: var(--fs-ui);
+    text-align: left;
+    cursor: pointer;
+  }
+  .menu-item--tree:hover {
+    background: var(--line);
+  }
+  .menu-item--rank {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: var(--space-4);
+    min-height: 32px;
+    padding: 3px var(--space-3);
+    border: 0;
+    border-radius: var(--radius-2);
+    background: none;
+    color: var(--text);
+    font-size: var(--fs-ui);
+    text-align: left;
+    cursor: pointer;
+  }
+  .menu-item--rank:hover:not(:disabled) {
+    background: var(--line);
+  }
+  .menu-item--rank small {
+    color: var(--muted);
+    font-size: var(--fs-meta);
+    white-space: nowrap;
+  }
+  .menu-item--panel {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+    min-height: 32px;
+    padding: 0 var(--space-5);
+    border-radius: var(--radius-1);
+    color: var(--text);
+    font-size: var(--fs-ui);
+    text-decoration: none;
+    white-space: nowrap;
+  }
+  button.menu-item--panel {
+    width: 100%;
+    border: 0;
+    background: none;
+    cursor: pointer;
+  }
+  .menu-item--panel:hover {
+    background: var(--line);
+  }
+  .menu-item--panel kbd {
+    margin-left: auto;
+  }
+  .menu-item--panel.is-copied {
+    color: var(--good);
+  }
+  .menu-item--account {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: var(--space-4);
+    min-width: 0;
+    min-height: 32px;
+    padding: 3px var(--space-3);
+    border: 0;
+    border-radius: var(--radius-2);
+    background: none;
+    color: var(--text);
+    font-size: var(--fs-ui);
+    text-align: left;
+    cursor: pointer;
+  }
+  .menu-item--account:hover {
+    background: var(--line);
+  }
+}

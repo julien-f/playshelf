@@ -181,7 +181,7 @@ export function AccountChip(): JSX.Element {
                   <For each={otherRecents()}>
                     {(acc) => (
                       <li>
-                        <button type="button" class="account-chip-recent" onClick={() => pick(popover, acc)}>
+                        <button type="button" class="menu-item menu-item--account" onClick={() => pick(popover, acc)}>
                           <Show
                             when={acc.avatarUrl}
                             fallback={<span class="account-chip-avatar account-chip-avatar--empty" />}

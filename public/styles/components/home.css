@@ -671,20 +671,6 @@
     width: 100%;
     margin-bottom: var(--space-2);
   }
-  .tree-menu-item {
-    min-height: 32px;
-    padding: 0 var(--space-4);
-    border: 0;
-    border-radius: var(--radius-2);
-    background: none;
-    color: var(--text);
-    font-size: var(--fs-ui);
-    text-align: left;
-    cursor: pointer;
-  }
-  .tree-menu-item:hover {
-    background: var(--line);
-  }
 
   /* An unnamed dynamic list's formula, standing in for a name. */
   .derived-name {

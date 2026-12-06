@@ -550,7 +550,7 @@ export default function HomeRoute() {
             <MoveSelect row={props.row} name={rowName(props.row)} />
             <button
               type="button"
-              class="tree-menu-item"
+              class="menu-item menu-item--tree"
               aria-label={`Rename ${rowName(props.row)}`}
               onClick={() => rename(popover)}
             >
@@ -558,7 +558,7 @@ export default function HomeRoute() {
             </button>
             <button
               type="button"
-              class="tree-menu-item"
+              class="menu-item menu-item--tree"
               aria-label={`Delete ${rowName(props.row)}`}
               onClick={() => remove(popover)}
             >

@@ -2117,7 +2117,12 @@ function MoreActions(props: { game: ReadonlyGame; copied: Node }): JSX.Element {
           <For each={links()}>
             {(it) => (
               <li>
-                <a class="panel-icon-more-item" href={safeHref(it.href) || undefined} target="_blank" rel="noopener">
+                <a
+                  class="menu-item menu-item--panel"
+                  href={safeHref(it.href) || undefined}
+                  target="_blank"
+                  rel="noopener"
+                >
                   <it.icon /> {it.label} ↗
                 </a>
               </li>
@@ -2126,7 +2131,7 @@ function MoreActions(props: { game: ReadonlyGame; copied: Node }): JSX.Element {
           <li class="panel-present-item">
             <button
               type="button"
-              class="panel-icon-more-item"
+              class="menu-item menu-item--panel"
               classList={{ 'panel-present-btn--on': heroOnTv() }}
               aria-keyshortcuts={heroOnTv() ? undefined : 'P'}
               onClick={() => (heroOnTv() ? stopPresenting() : presentHero())}
@@ -2140,7 +2145,7 @@ function MoreActions(props: { game: ReadonlyGame; copied: Node }): JSX.Element {
           <li>
             <button
               type="button"
-              class="panel-icon-more-item"
+              class="menu-item menu-item--panel"
               aria-label="Copy link to this game"
               onClick={(e) => copyPanelLink(e, props.copied)}
             >
@@ -2194,7 +2199,7 @@ function ListsMenu(props: { appid: number }): JSX.Element {
               const name = () => lists().find((l) => l.id === id)?.name ?? 'list';
               return (
                 <li>
-                  <label class="panel-icon-more-item">
+                  <label class="menu-item menu-item--panel">
                     <input
                       type="checkbox"
                       checked={holds(id)}

@@ -1133,7 +1133,7 @@ export default function ListRoute() {
             {(list) => (
               <button
                 type="button"
-                class="rank-menu-item"
+                class="menu-item menu-item--rank"
                 disabled={rankThisListFocus()?.length === 0}
                 onClick={() => openRanking(list.id)}
               >
