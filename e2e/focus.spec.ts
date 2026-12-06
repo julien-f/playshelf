@@ -1,7 +1,7 @@
 // Where focus goes (ui-guidelines.md's Keyboard): the skip link, the ranking's answers, the panel's open.
 import { test, expect, type Page } from '@playwright/test';
 import { mockApi } from './mockApi.ts';
-import { asPlayer } from './state.ts';
+import { asPlayer, gate } from './state.ts';
 import { row, rows } from './rows.ts';
 import { ALICE } from './fixtures.ts';
 
@@ -66,6 +66,18 @@ test('I2 edge: the skip link says content when the list fails to load', async ({
   await page.goto('/lists/owned');
   await expect(page.getByRole('main')).toContainText('Steam did not answer');
   expect(await skipLinkName(page)).toBe('Skip to content');
+});
+
+test('I2 edge: the skip link goes where it said when rows arrive while it has focus', async ({ page }) => {
+  const list = await gate(page, '**/api/common-games**');
+  await asPlayer(page, ALICE);
+  await page.goto('/lists/owned');
+  await list.requested;
+  expect(await skipLinkName(page)).toBe('Skip to content');
+  list.release();
+  await expect(rows(page)).toHaveCount(6);
+  await page.keyboard.press('Enter');
+  await expect(page.locator('main')).toBeFocused();
 });
 
 const SHORTLIST = { ...EMPTY, id: 'shortlist', name: 'Shortlist', appids: [620, 105600, 413150, 1145360] };

@@ -314,7 +314,8 @@ export function AppShell(props: RouteSectionProps): JSX.Element {
           onFocus={() => setSkipToRows(!!skipTarget())}
           onClick={(e) => {
             e.preventDefault();
-            (skipTarget() ?? document.querySelector<HTMLElement>('main'))?.focus();
+            // Where the label said, though rows may have come or gone since the focus named it.
+            ((skipToRows() && skipTarget()) || document.querySelector<HTMLElement>('main'))?.focus();
           }}
         >
           {skipToRows() ? 'Skip to table' : 'Skip to content'}
