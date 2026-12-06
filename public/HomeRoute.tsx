@@ -650,7 +650,7 @@ export default function HomeRoute() {
                   <Show when={overrideState().state === 'none'}>
                     <button
                       type="button"
-                      class="account-star-btn"
+                      class="btn--sm btn--sm-star"
                       classList={{ 'is-mine': myAccount()?.id === account().id }}
                       title={starLabel(account())}
                       aria-label={starLabel(account())}
@@ -692,7 +692,7 @@ export default function HomeRoute() {
                 <div class="account-updated">
                   <button
                     type="button"
-                    class="account-updated-btn"
+                    class="btn--text btn--text-updated"
                     disabled={refreshing()}
                     title="How old the server's cached copy of this account is — click to re-fetch its games, wishlist and profile from Steam"
                     onClick={() => loadAccountData(account(), { refresh: true })}

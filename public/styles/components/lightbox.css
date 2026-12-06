@@ -398,14 +398,6 @@
     bottom: 120px;
     z-index: 2;
     display: none;
-    align-items: center;
-    gap: var(--space-3);
-    height: 40px;
-    padding: 0 14px;
-    border: none;
-    border-radius: 20px;
-    font-size: var(--fs-ui);
-    cursor: pointer;
   }
   #screenshot-lightbox.lb--automuted .lb-unmute {
     display: flex;
@@ -636,19 +628,6 @@
   .lb-error-msg {
     margin: 0;
     font-size: var(--fs-body);
-  }
-  .lb-error-retry {
-    min-height: var(--control-h);
-    padding: 0 var(--space-7);
-    border: 1px solid var(--veil-60);
-    border-radius: var(--radius-3);
-    background: transparent;
-    color: var(--on-media);
-    font-size: var(--fs-ui);
-    cursor: pointer;
-  }
-  .lb-error-retry:hover {
-    background: var(--veil-15);
   }
   .lb-seek-flash {
     position: absolute;

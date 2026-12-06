@@ -321,27 +321,6 @@
   .panel-developer:hover {
     color: var(--text);
   }
-  /* "‹ <game>": back along a DLC trail (panelHistory.ts). */
-  .panel-back-btn {
-    display: block;
-    max-width: 100%;
-    min-height: 24px;
-    margin-bottom: var(--space-2);
-    padding: 0;
-    border: 0;
-    background: none;
-    color: var(--muted);
-    font-size: var(--fs-meta);
-    font-weight: 600;
-    text-align: left;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    cursor: pointer;
-  }
-  .panel-back-btn:hover {
-    color: var(--text);
-  }
 
   /* Steam Store (the view's one primary action), Add to list, then ⋯ for the rest. */
   .panel-actions {
@@ -351,47 +330,8 @@
     gap: var(--space-4);
     margin-top: var(--space-5);
   }
-  .panel-store-btn,
-  .panel-lists-btn {
-    gap: var(--space-3);
-    white-space: nowrap;
-  }
-  .panel-store-btn > .lucide,
-  .panel-lists-btn > .lucide {
-    font-size: var(--fs-title);
-  }
-  .panel-refresh-btn {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: var(--space-3);
-    min-width: 32px;
-    height: 32px;
-    padding: 0;
-    border: 1px solid var(--line-control);
-    border-radius: var(--radius-2);
-    background: transparent;
-    color: var(--text);
-    font-size: var(--fs-ui);
-    line-height: 1;
-    text-decoration: none;
-    cursor: pointer;
-    transition:
-      border-color var(--dur-1) var(--ease-out),
-      background-color var(--dur-1) var(--ease-out);
-  }
   .panel-refresh-icon {
     font-size: var(--fs-title);
-  }
-  .panel-refresh-btn:hover:not(:disabled) {
-    border-color: var(--muted);
-    background: var(--line);
-    color: var(--text);
-  }
-  .panel-refresh-btn {
-    height: 24px;
-    margin-left: auto;
-    padding: 0 var(--space-4);
   }
   .panel-refresh-age {
     color: var(--muted);
@@ -969,31 +909,6 @@
   .panel-similar-empty {
     color: var(--muted);
     font-size: var(--fs-ui);
-  }
-  .panel-similar-sort,
-  .panel-dlc-more {
-    min-height: 32px;
-    margin-top: var(--space-5);
-    padding: 0 var(--space-6);
-    border: 1px solid var(--line-control);
-    border-radius: var(--radius-3);
-    background: transparent;
-    color: var(--text);
-    font-size: var(--fs-ui);
-    cursor: pointer;
-    transition:
-      border-color var(--dur-1) var(--ease-out),
-      background-color var(--dur-1) var(--ease-out);
-  }
-  .panel-similar-sort {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-3);
-  }
-  .panel-similar-sort:hover,
-  .panel-dlc-more:hover {
-    border-color: var(--muted);
-    background: var(--line);
   }
 
   /* Owned by: each member's last play, and their playtime against the most-played member's. */

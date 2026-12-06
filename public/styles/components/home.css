@@ -60,19 +60,6 @@
     color: var(--muted);
     font-size: var(--fs-ui);
   }
-  /* The age is the control that refreshes it (ui-guidelines.md). */
-  .account-updated-btn {
-    min-height: 24px;
-    padding: 0;
-    border: 0;
-    background: none;
-    color: var(--muted);
-    font-size: var(--fs-meta);
-    cursor: pointer;
-  }
-  .account-updated-btn:hover:not(:disabled) {
-    color: var(--text);
-  }
 
   /* One Steam account's identity: Home's header, a Family's members, friends, the hero, Compare. */
   .account-avatar-wrap {
@@ -123,44 +110,6 @@
     color: var(--warn);
   }
   .account-friend-mutual {
-    color: var(--good);
-  }
-
-  /* CopyButton.tsx: Home's accounts and the account chip. */
-  .copy-btn,
-  .account-star-btn {
-    flex-shrink: 0;
-    min-width: 24px;
-    min-height: 24px;
-    padding: 0 var(--space-3);
-    border: 1px solid var(--line-control);
-    border-radius: var(--radius-2);
-    background: none;
-    color: var(--muted);
-    font-size: var(--fs-meta);
-    cursor: pointer;
-    transition:
-      color var(--dur-1) var(--ease-out),
-      border-color var(--dur-1) var(--ease-out);
-  }
-  .copy-btn:hover,
-  .account-star-btn:hover {
-    border-color: var(--muted);
-    color: var(--text);
-  }
-  /* Whose account is mine: a state, so the accent. */
-  .account-star-btn.is-mine,
-  .account-star-btn.is-mine:hover {
-    border-color: var(--accent);
-    color: var(--accent);
-  }
-  .account-star-btn.is-mine .lucide {
-    fill: currentColor;
-  }
-  /* A confirmation, not a hover. */
-  .copy-btn.is-copied,
-  .copy-btn.is-copied:hover {
-    border-color: var(--good);
     color: var(--good);
   }
 
@@ -218,17 +167,6 @@
     margin-block: var(--space-2) var(--space-4);
     color: var(--muted);
     font-size: var(--fs-meta);
-  }
-  .account-friends-refresh {
-    min-height: 24px;
-    padding: 0;
-    border: 0;
-    background: none;
-    color: inherit;
-    cursor: pointer;
-  }
-  .account-friends-refresh:hover:not(:disabled) {
-    color: var(--text);
   }
 
   /* A `?u=` link's account, or a Compare player that didn't resolve: a heads-up, not an error. */
@@ -395,20 +333,6 @@
       opacity: 1;
       pointer-events: auto;
     }
-  }
-  .recents-clear {
-    min-height: 24px;
-    padding: 0 var(--space-3);
-    border: 0;
-    border-radius: var(--radius-1);
-    background: none;
-    color: var(--muted);
-    font-size: var(--fs-meta);
-    cursor: pointer;
-  }
-  .recents-clear:hover {
-    background: var(--line);
-    color: var(--text);
   }
 
   /* Explore: one card per list that isn't the user's own, the whole card its link's target. */

@@ -4595,7 +4595,7 @@ export default function ListRoute() {
         <div class="unresolved-games">
           <button
             type="button"
-            class="unresolved-summary"
+            class="btn--text btn--text-unresolved"
             aria-expanded={unresolvedOpen()}
             onClick={() => setUnresolvedOpen(!unresolvedOpen())}
           >

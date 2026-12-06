@@ -17,7 +17,7 @@ export const TAP_ALLOWLIST: Record<string, string[]> = {
     'a.panel-bundle-title',
     'a.panel-card-link',
     'a.chip--status',
-    'button.panel-refresh-btn',
+    'button.btn--sm',
     'select.panel-status',
   ],
   'panel-dlc': [
@@ -26,7 +26,7 @@ export const TAP_ALLOWLIST: Record<string, string[]> = {
     'a.panel-bundle-title',
     'a.panel-card-link',
     'a.chip--status',
-    'button.panel-refresh-btn',
+    'button.btn--sm',
     'select.panel-status',
   ],
   rank: ['a.site-brand'],

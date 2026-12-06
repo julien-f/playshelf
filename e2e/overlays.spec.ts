@@ -63,7 +63,7 @@ const CASES: Case[] = [
     name: 'the account chip, with recents',
     open: async (page) => {
       await page.goto('/lists/owned');
-      return { trigger: page.locator('.account-chip-btn'), panel: page.locator('#account-chip-panel') };
+      return { trigger: page.locator('.btn--avatar-account'), panel: page.locator('#account-chip-panel') };
     },
   },
   {
@@ -160,7 +160,7 @@ test("I2 edge: deleting Home's last list hands focus to the section's heading", 
 test("I3 edge: a popover trigger's name follows an account switch and a rename", async ({ page }) => {
   await asPlayer(page, ALICE, { listViews: { owned: [SHORT_VIEW] }, otherAccounts: ['Bob'] });
   await page.goto('/lists/owned?view=short');
-  const chip = page.locator('.account-chip-btn');
+  const chip = page.locator('.btn--avatar-account');
   await expect(chip).toHaveAccessibleName(/Alice/);
   await chip.click();
   await page.locator('#account-chip-panel').getByRole('button', { name: /Bob/ }).first().click();
@@ -175,7 +175,7 @@ test("I3 edge: a popover trigger's name follows an account switch and a rename",
 test('I2 edge: a pick whose click left focus on the page still hands it to the trigger', async ({ page }) => {
   await asPlayer(page, ALICE, { otherAccounts: ['Bob'] });
   await page.goto('/lists/owned');
-  const chip = page.locator('.account-chip-btn');
+  const chip = page.locator('.btn--avatar-account');
   await chip.click();
   // As Safari clicks: the button clicked doesn't take focus.
   await page

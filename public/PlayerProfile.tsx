@@ -313,7 +313,7 @@ export function OwnedProfile(props: {
                   from {props.played} played games ·{' '}
                   <button
                     type="button"
-                    class="list-plays-mostly-why"
+                    class="btn--text btn--text-why"
                     aria-expanded={props.whyOpen}
                     aria-controls="player-profile"
                     onClick={() => props.onWhy()}

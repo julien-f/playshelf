@@ -310,7 +310,7 @@ test('A2.1-2,4: explore a friend, then switch back to my ★ account from the na
 test('A2 edge: the nav chip reads as an account, not as a second selected route', async ({ page }) => {
   await asPlayer(page, CAROL);
   await page.goto('/lists/owned');
-  const chip = page.locator('.account-chip-btn');
+  const chip = page.locator('.btn--avatar-account');
   await expect(chip.locator('.account-chip-initial')).toHaveText('C'); // Carol has no avatar
   await chip.hover();
   await expect(chip).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
@@ -414,13 +414,13 @@ test(
     await page.getByRole('button', { name: 'Look up', exact: true }).click();
     await expect(page.getByRole('banner')).toContainText('Bob');
 
-    await page.locator('.account-chip-btn').click();
+    await page.locator('.btn--avatar-account').click();
     await page
       .getByRole('button', { name: /Alice/ })
       .filter({ has: page.getByTitle(/Your account/) })
       .click();
     await expect(page.getByRole('banner')).toContainText('Alice');
-    await expect(page.locator('.account-chip-btn')).toBeFocused();
+    await expect(page.locator('.btn--avatar-account')).toBeFocused();
   },
 );
 
@@ -434,7 +434,7 @@ test("A2 edge: the nav chip marks my account with Home's filled star", async ({ 
   await page.getByPlaceholder('Steam name, profile URL, or 64-bit ID…').fill('bob');
   await page.getByRole('button', { name: 'Look up', exact: true }).click();
   await expect(page.getByRole('banner')).toContainText('Bob');
-  await page.locator('.account-chip-btn').click();
+  await page.locator('.btn--avatar-account').click();
   const mine = page.getByTitle('Your account', { exact: true });
   await expect(mine).toBeVisible();
   expect(await mine.locator('svg').evaluate((el) => getComputedStyle(el).fill)).toBe(homeFill);
@@ -464,7 +464,7 @@ test(
       if (body.includes(ALICE.steamid) || body.includes(BOB.steamid)) await held;
       await route.fallback();
     });
-    const updated = page.locator('.account-updated-btn');
+    const updated = page.locator('.btn--text-updated');
     await updated.click();
     await expect(updated).toContainText('Refreshing');
 
@@ -485,7 +485,7 @@ test(
     // A stored account, so no resolve brings its library along.
     await asPlayer(page, ALICE, { otherAccounts: ['Bob'] });
     await page.goto('/');
-    const updated = page.locator('.account-updated-btn');
+    const updated = page.locator('.btn--text-updated');
     await expect(updated).toContainText('12 days ago');
     await page.route('**/api/common-games', (route) =>
       route.request().postData()?.includes('9000') // otherAccounts' id
@@ -898,11 +898,11 @@ test('A4.5-7: select friends, then compare them with the current account, which 
   await expect(page).toHaveURL(/\/lists\/compare\?/);
   expect(new URL(page.url()).searchParams.getAll('u')).toHaveLength(3);
   await expect(groupRows(page).first()).toBeVisible();
-  await expect(page.locator('.account-chip-btn')).toContainText('Alice');
+  await expect(page.locator('.btn--avatar-account')).toContainText('Alice');
 
   await page.goBack();
   await expect(page).toHaveURL(/\/$/);
-  await expect(page.locator('.account-chip-btn')).toContainText('Alice');
+  await expect(page.locator('.btn--avatar-account')).toContainText('Alice');
 });
 
 test('A4 edge: past five friends the others are disabled, and the list says why', async ({ page }) => {
@@ -5427,7 +5427,7 @@ test("D1 edge: Home's ↻ updates the ✓ marks shown elsewhere", { tag: '@any-w
     body.playtime[728880] = { [ALICE.steamid]: 0 };
     return route.fulfill({ json: body });
   });
-  await page.locator('.account-updated-btn').click();
+  await page.locator('.btn--text-updated').click();
   await expect(page.locator('.account-counts')).toContainText('Owned: 7');
   await box.focus();
   await expect(option.locator('.status-mark.owned')).toBeVisible();
@@ -5543,7 +5543,7 @@ test('D2 edge: past its share, Refresh details, a lookup and the ranking say so 
   await page.goto('/lists/owned');
   await row(page, 'Hades').getByText('Hades').click();
   await mockApi(page, { states: ['client-limited'] }); // routes registered last take precedence
-  await page.locator('.panel-refresh-btn').click();
+  await page.locator('.btn--sm-refresh').click();
   const status = page.locator('.list-status');
   await expect(status.locator('.list-failed')).toHaveText(LIMITED);
   await expect(status).not.toContainText("didn't answer");
@@ -5576,7 +5576,7 @@ test("D2 edge: on the ranking, a later card's past-its-share reply doesn't hide 
   const third = names.find((name) => !shown.includes(name))!;
 
   await page.getByRole('button', { name: 'Details', exact: true }).first().click();
-  await page.locator('.panel-refresh-btn').click();
+  await page.locator('.btn--sm-refresh').click();
   const status = page.locator('.rank-route .list-status');
   await expect(status).toContainText('Refresh failed');
   await page.keyboard.press('Escape');
@@ -5602,7 +5602,7 @@ test('D2 edge: on the ranking, a retried Refresh details answered past its share
   await page.goto('/lists/owned');
   await rankChosen(page, ['Portal 2', 'Hades']);
   await page.getByRole('button', { name: 'Details', exact: true }).first().click();
-  const refresh = page.locator('.panel-refresh-btn');
+  const refresh = page.locator('.btn--sm-refresh');
   const status = page.locator('.rank-route .list-status');
   await refresh.click();
   await expect(status).toContainText('Refresh failed');
@@ -5628,7 +5628,7 @@ test("D2 edge: a Refresh details answered past its share after stepping to anoth
     const reply = respond(req.method(), new URL(req.url()), null, new Set(['client-limited']));
     await route.fulfill({ status: reply.status, contentType: reply.contentType, body: reply.body });
   });
-  await page.locator('.panel-refresh-btn').click();
+  await page.locator('.btn--sm-refresh').click();
   await requested;
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Next bundle' }).click();
@@ -5651,7 +5651,7 @@ test("D2 edge: a Refresh details that fails after stepping to another bundle doe
     route.fulfill({ status: 502, json: { error: 'Steam is down' } }),
   );
   const refresh = await gate(page, '**/api/game-details/1145360?refresh=1'); // registered last: runs first
-  await page.locator('.panel-refresh-btn').click();
+  await page.locator('.btn--sm-refresh').click();
   await refresh.requested;
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Next bundle' }).click();
@@ -5660,7 +5660,7 @@ test("D2 edge: a Refresh details that fails after stepping to another bundle doe
   refresh.release();
   // The button is disabled until the refresh has settled.
   await row(page, 'Hades').getByText('Hades').click();
-  await expect(page.locator('.panel-refresh-btn')).toBeEnabled();
+  await expect(page.locator('.btn--sm-refresh')).toBeEnabled();
   await expect(page.locator('.list-status')).not.toContainText('Refresh failed');
 });
 
@@ -5698,7 +5698,7 @@ test("D2.3: once the upstream is back, the panel's Refresh details fills in what
   await expect(hltb).toContainText("didn't answer");
 
   await mockApi(page); // the upstream is back: routes registered last take precedence
-  await page.locator('.panel-refresh-btn').click();
+  await page.locator('.btn--sm-refresh').click();
   await expect(hltb).not.toContainText("didn't answer");
   await expect(row(page, 'Hades').getByTitle(/HowLongToBeat didn't answer/)).toHaveCount(0);
 });
@@ -7359,8 +7359,7 @@ test(
 const holdTerrariaMedia = (page: Page) => gate(page, '**/api/game-meta/105600');
 
 // The panel's Refresh details sits behind the lightbox; clicked there, it refreshes the game the lightbox shows.
-const refreshBehindLightbox = (page: Page) =>
-  page.locator('.panel-refresh-btn').evaluate((b: HTMLElement) => b.click());
+const refreshBehindLightbox = (page: Page) => page.locator('.btn--sm-refresh').evaluate((b: HTMLElement) => b.click());
 
 test("F1 edge: a game's media landing under its banner keeps the banner until the first one is in, briefly", async ({
   page,
@@ -9012,7 +9011,7 @@ test('I1 edge: on a phone, small controls still take a 24px tap', async ({ page 
   await page.mouse.click(label.x + 4, cell.y + cell.height - 3);
   await expect(header).toHaveAttribute('aria-sort', /ascending|descending/);
   expect(await takes24pxTap(page.getByRole('link', { name: 'About' }))).toBe(true);
-  await page.locator('.account-chip-btn').click();
+  await page.locator('.btn--avatar-account').click();
   expect(await takes24pxTap(page.locator('.account-chip-panel').getByRole('link', { name: 'Wishlist' }))).toBe(true);
   await page.keyboard.press('Escape');
   await page.keyboard.press('?');
@@ -9028,7 +9027,7 @@ test('I1 edge: on a phone, small controls still take a 24px tap', async ({ page 
   await page.getByRole('button', { name: 'Edit', exact: true }).click();
   expect(await takes24pxTap(page.getByRole('button', { name: 'Remove Alice' }))).toBe(true);
   await friends.click();
-  expect(await takes24pxTap(page.locator('.account-friends-refresh'))).toBe(true);
+  expect(await takes24pxTap(page.locator('.btn--text-friends'))).toBe(true);
 
   await page.getByRole('button', { name: 'Add Steam Family account' }).click();
   const fields = page.getByPlaceholder('Steam name, profile URL, or 64-bit ID…');
@@ -9138,7 +9137,7 @@ const TAP_CASES: { name: string; url: string; player?: null; scope?: string; act
     name: 'account-chip',
     url: '/lists/owned',
     scope: '[popover]:popover-open',
-    act: (page) => page.locator('.account-chip-btn').click(),
+    act: (page) => page.locator('.btn--avatar-account').click(),
   },
   {
     name: 'shortcuts',
@@ -10543,7 +10542,7 @@ test(
   async ({ page }) => {
     await asPlayer(page, ALICE);
     await page.goto('/');
-    await expect(page.locator('.account-chip-btn')).toHaveAccessibleName(/Alice/);
+    await expect(page.locator('.btn--avatar-account')).toHaveAccessibleName(/Alice/);
     await page.getByRole('button', { name: 'New list' }).click();
     await page.getByRole('textbox', { name: 'List name' }).fill('Shortlist');
     await page.keyboard.press('Enter');
@@ -10638,7 +10637,7 @@ test('I2 edge: a click outside closes each nav popover, and opening one closes t
   };
   const triggers = [
     [prefs, () => page.getByLabel('Preferences').click()],
-    [account, () => page.locator('.account-chip-btn').click()],
+    [account, () => page.locator('.btn--avatar-account').click()],
     [rank, () => page.getByText(/Rank this list/).click()],
   ] as const;
   for (const [panel, open] of triggers) {

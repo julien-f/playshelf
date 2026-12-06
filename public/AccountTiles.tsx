@@ -142,7 +142,7 @@ export function AccountTiles(props: Props) {
               No account matches “{query().trim()}”.{' '}
               <button
                 type="button"
-                class="recents-clear"
+                class="btn--text btn--text-recents"
                 onClick={() => {
                   setQuery('');
                   filterField?.focus();
@@ -191,7 +191,7 @@ export function AccountTiles(props: Props) {
           </ul>
         </Show>
         <Show when={editing()}>
-          <button type="button" class="recents-clear" onClick={handleClear}>
+          <button type="button" class="btn--text btn--text-recents" onClick={handleClear}>
             Clear all
           </button>
         </Show>

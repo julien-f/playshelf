@@ -999,7 +999,7 @@ function LightboxDom() {
         <div class="lb-error lb-glass" style={{ display: 'none' }} role="alert">
           <TriangleAlert class="lb-error-icon" />
           <p class="lb-error-msg" />
-          <button class="lb-error-retry">Retry</button>
+          <button class="btn--on-media btn--on-media-retry">Retry</button>
         </div>
         <div class="lb-seek-flash lb-glass lb-seek-flash-left" aria-hidden="true">
           <Rewind /> <span class="lb-seek-flash-n" />
@@ -1014,7 +1014,7 @@ function LightboxDom() {
           <RotateCcw class="lb-bigplay-replay" />
           <span class="lb-bigplay-replay">Replay</span>
         </button>
-        <button class="lb-unmute lb-glass">
+        <button class="btn--glass btn--glass-unmute lb-unmute lb-glass">
           <VolumeX /> {lbTvTrailer() ? 'Click the TV for sound' : 'Unmute'}
         </button>
         {/* A linked trailer plays on the TV only: said over its poster, so it never looks stuck. */}
@@ -1122,7 +1122,7 @@ function wireButtons(lb: HTMLElement) {
     if (Math.hypot(e.clientX - downX, e.clientY - downY) < 5) closeLightbox();
   });
   lb.querySelector('.lb-close')!.addEventListener('click', closeLightbox);
-  lb.querySelector('.lb-error-retry')!.addEventListener('click', retryCurrentShot);
+  lb.querySelector('.btn--on-media-retry')!.addEventListener('click', retryCurrentShot);
   lb.querySelector('.lb-prev')!.addEventListener('click', () => stepLightbox(-1));
   lb.querySelector('.lb-next')!.addEventListener('click', () => stepLightbox(1));
   lb.querySelector('.lb-game-prev')!.addEventListener('click', () => stepGameNav(-1));

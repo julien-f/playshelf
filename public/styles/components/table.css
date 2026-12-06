@@ -24,23 +24,8 @@
   .unresolved-games {
     margin-bottom: var(--space-9);
   }
-  .unresolved-summary {
-    min-height: 24px;
-    padding: 0;
-    border: 0;
-    background: none;
-    color: var(--muted);
-    font-size: var(--fs-ui);
-    cursor: pointer;
-  }
-  .unresolved-summary:hover {
-    color: var(--text);
-  }
   .unresolved-chevron {
     transition: rotate var(--dur-2) var(--ease-out);
-  }
-  .unresolved-summary[aria-expanded='true'] .unresolved-chevron {
-    rotate: 90deg;
   }
   .unresolved-list {
     display: grid;

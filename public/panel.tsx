@@ -1771,7 +1771,11 @@ function DlcBody(props: { game: ReadonlyGame }): JSX.Element {
           when={panelData.dlc.loading}
           fallback={
             <Show when={notShown() > 0}>
-              <button type="button" class="panel-dlc-more" onClick={() => panelData.showMoreDlc(props.game.appid)}>
+              <button
+                type="button"
+                class="btn--default btn--default-dlc"
+                onClick={() => panelData.showMoreDlc(props.game.appid)}
+              >
                 {notShown() > DLC_PAGE ? `Show ${DLC_PAGE} more of ${notShown()}` : `Show ${notShown()} more`}
               </button>
             </Show>
@@ -1941,7 +1945,7 @@ function SimilarBody(props: {
       {/* A standalone lookup isn't a row, so the list has nothing to rank against it. */}
       <Show when={panelOptions.hasList() && !props.game.standalone && hasTags()}>
         <button
-          class="panel-similar-sort"
+          class="btn--default btn--default-similar"
           onClick={() =>
             panelOptions.setSimilarTo(panelOptions.similarTo() === props.game.appid ? null : props.game.appid)
           }
@@ -2184,7 +2188,7 @@ function ListsMenu(props: { appid: number }): JSX.Element {
     >
       <button
         type="button"
-        class="btn panel-lists-btn"
+        class="btn btn--default btn--default-lists"
         aria-expanded={openHeaderMenu() === 'lists' ? 'true' : 'false'}
         title={label()}
         aria-label={label()}
@@ -2276,7 +2280,7 @@ function RefreshButton(props: { game: ReadonlyGame }): JSX.Element {
     <Show when={!props.game.loading}>
       <button
         type="button"
-        class="panel-refresh-btn"
+        class="btn--sm btn--sm-refresh"
         disabled={panelRefreshing()}
         title={refreshTitle(props.game)}
         aria-label="Refresh details"
@@ -2406,7 +2410,7 @@ function PanelRest(props: { game: ReadonlyGame }): JSX.Element {
           {(prev) => (
             <button
               type="button"
-              class="panel-back-btn"
+              class="btn--text btn--text-back"
               title={`Back to ${prev().name}`}
               aria-label={`Back to ${prev().name}`}
               onClick={panelGoBack}
@@ -2462,7 +2466,7 @@ function PanelRest(props: { game: ReadonlyGame }): JSX.Element {
         </div>
         <div class="panel-actions">
           <a
-            class="btn btn-primary panel-store-btn"
+            class="btn btn-primary btn--default btn--default-store"
             href={`https://store.steampowered.com/app/${g.appid}`}
             target="_blank"
             rel="noopener"

@@ -60,26 +60,6 @@
     align-items: center;
     gap: var(--space-7);
   }
-  /* An identity, not a route: an outline button with the avatar, never the current route's underline. */
-  .account-chip-btn {
-    position: relative;
-    display: flex;
-    align-items: center;
-    gap: var(--space-4);
-    max-width: 180px;
-    height: var(--control-h);
-    padding: 0 var(--space-5) 0 3px;
-    border: 1px solid var(--line-control);
-    border-radius: var(--radius-3);
-    background: transparent;
-    color: var(--text);
-    font-size: var(--fs-ui);
-    cursor: pointer;
-  }
-  .account-chip-btn:hover,
-  .site-nav-popover:has(> :popover-open) > .account-chip-btn {
-    border-color: var(--muted);
-  }
   .account-chip-avatar {
     display: block;
     flex-shrink: 0;
@@ -118,9 +98,6 @@
   .account-chip-explore {
     flex-shrink: 0;
     font-size: var(--fs-label);
-  }
-  .account-chip-btn:not(:has(.account-chip-avatar)) {
-    padding-left: var(--space-5);
   }
 
   /* Nav popovers (⚙, account chip, rank menu), placed by navPopover.ts. Rise and fade in; a panel's
@@ -184,19 +161,6 @@
   .account-chip-note strong {
     color: var(--text);
   }
-  .account-chip-action {
-    display: block;
-    margin-top: var(--space-2);
-    padding: 0;
-    border: 0;
-    background: none;
-    color: var(--text);
-    font-size: var(--fs-meta);
-    text-align: left;
-    text-decoration: underline;
-    text-underline-offset: 2px;
-    cursor: pointer;
-  }
   .account-chip-expired {
     display: flex;
     flex-direction: column;
@@ -217,7 +181,7 @@
     align-items: center;
     gap: var(--space-3) 14px;
   }
-  .account-chip-expired-actions .account-chip-action {
+  .account-chip-expired-actions .btn--text-account {
     margin-top: 0;
     min-height: 24px;
   }
@@ -252,7 +216,7 @@
     font-size: var(--fs-meta);
   }
   .account-chip-mine .lucide {
-    fill: currentColor; /* as Home's .account-star-btn.is-mine: an outline star there means "not mine" */
+    fill: currentColor; /* as Home's .btn--sm-star.is-mine: an outline star there means "not mine" */
   }
   /* Owned/Wishlist sit in the header on desktop, in the popover on a phone: one pair at a time. */
   .account-chip-panel-links {
