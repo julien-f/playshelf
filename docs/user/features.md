@@ -226,7 +226,7 @@ Table layouts sync too, once saved (see [Table layouts](#table-layouts)). Unsave
 
 ## Keyboard shortcuts
 
-Press `?` for the full list. The essentials: `/` focuses search, `Esc` closes what's open, `↑`/`↓` move through the list, `←`/`→` through a game's media, and `R` picks a random game, even with no panel open, as does the dice button in the table's toolbar. The first Tab on a page is a **Skip to table** link.
+Press `?` for the full list. The essentials: `/` focuses search, `Esc` closes what's open, `↑`/`↓` move through the list, `←`/`→` through a game's media, and `R` picks a random game, even with no panel open, as does the dice button in the table's toolbar. The first Tab on a page is a **Skip to table** link (**Skip to content** where no table rows show).
 
 ## How fresh is this?
 
