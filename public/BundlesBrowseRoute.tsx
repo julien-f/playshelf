@@ -31,7 +31,6 @@ import { fadeInOnLoad, fmtAge, formatMoney, oldestFetchedAt, scoreColor } from '
 import {
   toBundleRow,
   bundleUrgency,
-  shopHue,
   bundleEndsIn,
   compareEndsIn,
   ENDS_IN,
@@ -110,9 +109,8 @@ function renderBundleTitle(value: unknown): Node {
   return span;
 }
 
-// Hue from the shop name itself (shopHue), so a shop ITAD adds tomorrow gets its own consistent
-// color with no code change; saturation/lightness live in `.chip--label-shop`'s own CSS so no hash can
-// produce an unreadable chip. Doubles as the group header when grouping by Shop — the table falls
+// A neutral label chip: a hue per shop could land on amber, which says owned or a warning. Doubles as
+// the group header when grouping by Shop — the table falls
 // back to a column's own `render` for a group with no `groupFormat`, which is what's wanted here.
 function renderShop(value: unknown): Node {
   const span = document.createElement('span');
@@ -122,7 +120,6 @@ function renderShop(value: unknown): Node {
   }
   const name = String(value);
   span.className = 'chip--label chip--label-shop';
-  span.style.setProperty('--shop-hue', String(shopHue(name)));
   span.textContent = name;
   return span;
 }

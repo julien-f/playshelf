@@ -228,7 +228,6 @@ import {
   bundleTierSummary,
   bundleUrgency,
   filterTiers,
-  shopHue,
   pickTiers,
   pickRate,
   selectionPicks,
@@ -578,7 +577,7 @@ const WISHLIST_DEFAULT_VISIBLE = [
 function renderAddonBadge(v: unknown): Node {
   if (v === undefined) return document.createTextNode('…');
   const span = document.createElement('span');
-  span.className = 'chip--status chip--status-pill chip--label-neutral';
+  span.className = 'chip--label chip--label-neutral';
   span.textContent = v ? 'Add-on' : 'Base';
   return span;
 }
@@ -4370,10 +4369,9 @@ export default function ListRoute() {
             <>
               {kind === 'bundle' && (
                 <Show when={bundleMeta()?.shop}>
-                  {/* Same shopHue/.chip--label-shop as the browse table's own cells, so a bundle reads
-                      the same here as in the picker you arrived from. */}
+                  {/* The browse table's own shop chip, so a bundle reads the same here as in the picker. */}
                   {(shop) => (
-                    <Chip kind="label" class="chip--label-shop" style={{ '--shop-hue': String(shopHue(shop())) }}>
+                    <Chip kind="label" class="chip--label-shop">
                       {shop()}
                     </Chip>
                   )}

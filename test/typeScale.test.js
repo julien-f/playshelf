@@ -58,8 +58,6 @@ test('styles: colours come from tokens.css (presentation.css may override a toke
       [...uncomment(css).matchAll(/([\w-]+)\s*:([^;{}]*)[;}]/g)]
         .filter(([, prop]) => !/^(-webkit-)?mask(-image)?$/.test(prop))
         .filter(([, prop]) => !(file === 'presentation.css' && prop.startsWith('--')))
-        // The shop chip's hashed hue. Remove once U177 gives shops token hues.
-        .filter(([decl]) => !decl.includes('hsl(var(--shop-hue)'))
         .flatMap((m) =>
           [...m[2].matchAll(COLOUR)].map(
             (c) => `${file}:${css.slice(0, m.index).split('\n').length}: ${m[1]}: ${c[0]}`,

@@ -134,25 +134,9 @@
   .list-stat-btn[aria-disabled='true'] {
     cursor: default;
   }
-  /* A filter toggle is an outline chip; pressed, its edge thickens in the accent: a shape forced
-     colors keep, unlike a shadow. */
+  /* A filter toggle: a filter chip's look (chip.css). */
   .list-stat-btn[aria-pressed] {
     padding: 3px var(--space-4);
-    border: 1px solid var(--line-control);
-    border-radius: var(--radius-2);
-    transition:
-      border-color var(--dur-1) var(--ease-out),
-      background-color var(--dur-1) var(--ease-out);
-  }
-  .list-stat-btn[aria-pressed]:hover:not([aria-disabled='true']) {
-    background: var(--line);
-  }
-  .list-stat-btn[aria-pressed='false']:hover:not([aria-disabled='true']) {
-    border-color: var(--muted);
-  }
-  .list-stat-btn[aria-pressed='true'] {
-    padding: var(--space-1) 7px;
-    border: 2px solid var(--accent);
   }
   /* The label answers its control: lit on hover, in the accent while pressed, which hover leaves
      alone so a click on a hovered toggle still shows its change. */

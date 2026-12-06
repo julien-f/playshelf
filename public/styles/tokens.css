@@ -112,6 +112,10 @@
     --ring-color: var(--text);
     --ring-on-media: var(--on-media);
     --ring-halo: var(--scrim-80);
+    /* A pressed filter's ground under --text (palette.test.js: 4.5:1), its 2px accent edge drawn inset. */
+    --pressed-tint: color-mix(in srgb, var(--accent) 12%, transparent);
+    --pressed-tint-hover: color-mix(in srgb, var(--accent) 20%, transparent);
+    --pressed-edge: inset 0 0 0 1px var(--accent);
     /* ProtonDB tier and status badges' text. */
     --on-tier: #ffffff;
     /* A room's pace, on the TV: a 250ms change reads there as a cut. */

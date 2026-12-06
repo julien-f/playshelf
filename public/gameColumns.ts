@@ -124,8 +124,7 @@ const compareProtonTier = compareMissingLast(
   isProtonMissing,
 );
 
-// The generic colored-pill treatment (`.chip--status-pill`, styles/components/chip.css) — shared with
-// renderDemoBadge below rather than each column inventing its own pill styling. `row.protondbPending`
+// The status pill (`.chip--status-pill`, styles/components/chip.css), in the tier's colour. `row.protondbPending`
 // (set from extractProtonDb's own `pending` flag — see PROTON_TIER_ORDER's comment above) marks a
 // provisional tier assigned from too few reports for ProtonDB itself to be confident in — faded and
 // suffixed with "?" rather than rendered identically to a confirmed tier of the same name.
@@ -144,17 +143,17 @@ function renderProtonBadge(v: unknown, row: Row): Node {
   return span;
 }
 
-// Neutral, not the accent: a fact about the game, neither state nor an action.
+// A label chip, not a status: a fact about the game, neither state nor an action.
 function renderDemoBadge(v: unknown): Node {
   if (v === undefined) return document.createTextNode('…');
   if (!v) return document.createTextNode('—');
   const span = document.createElement('span');
-  span.className = 'chip--status chip--status-pill chip--label-neutral';
+  span.className = 'chip--label chip--label-neutral';
   span.textContent = 'Demo';
   return span;
 }
 
-// Appends bare ✓/☆ markers after the name text when `row.inLibrary`/`row.onWishlist` are set,
+// Appends bare ✓/♥ markers after the name text when `row.inLibrary`/`row.onWishlist` are set,
 // and colors (+ bolds, for Wishlisted) the whole cell — name text included, not just the badge —
 // using the *exact same* `OWNERSHIP_STATUS_TIERS` (below) `OWNERSHIP_STATUS_COLUMN`'s own cell
 // derives its color/bold from, rather than a second, separately-maintained copy of "yellow+bold
