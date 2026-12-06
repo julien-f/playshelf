@@ -36,7 +36,7 @@ import {
 } from './utils.ts';
 import { registerRouteHandlers } from './AppShell.tsx';
 import Kbd from './Kbd.tsx';
-import { focusFirst, focusLost, handOffFocus } from './focusHandoff.ts';
+import { focusFirst, focusLost, handOffFocus, keepFocus } from './focusHandoff.ts';
 import type { Game, GameDetails, GameDetailsReply } from './types.ts';
 import { createStaleGuard } from './staleGuard.ts';
 
@@ -189,25 +189,43 @@ export default function RankRoute() {
     if (open && (!p || (open.appid !== p.candidate && open.appid !== p.opponent))) panelClose();
   }
 
+  // A new pair re-renders both cards, dropping focus held in one: the same side's pick takes it,
+  // else the first pick, else (the last answer) the done screen's heading.
+  let routeEl: HTMLDivElement | undefined;
+  function keepPairFocus(change: () => void): void {
+    const card = document.activeElement?.closest('.rank-card');
+    const side = card?.parentElement ? [...card.parentElement.children].indexOf(card) + 1 : 0;
+    void keepFocus(
+      routeEl,
+      change,
+      focusFirst(`.rank-card:nth-child(${side}) .rank-card-pick`),
+      focusFirst('.rank-card-pick'),
+      focusFirst('.rank-done-heading'),
+    );
+  }
+
+  function showAnswered(next: { state: RankingState; pair: RankingPair | null }, stack: RankingState[]): void {
+    // eslint-disable-next-line solid/reactivity -- runs at once inside the handler, not as a tracked scope
+    keepPairFocus(() => {
+      setUndoStack(stack);
+      showNext(next);
+      setArmed(null);
+      syncPanel();
+    });
+  }
+
   function respond(ans: RankingAnswer): void {
     const current = state();
     const src = source();
     if (!current || !src || !pair()) return;
-    setUndoStack((stack) => [...stack.slice(-(MAX_UNDO - 1)), current]);
-    showNext(answer(current, src, ans, opts()));
-    setArmed(null);
-    syncPanel();
+    showAnswered(answer(current, src, ans, opts()), [...undoStack().slice(-(MAX_UNDO - 1)), current]);
   }
 
   function undo(): void {
     const stack = undoStack();
     const src = source();
     if (!stack.length || !src) return;
-    const previous = stack[stack.length - 1];
-    setUndoStack(stack.slice(0, -1));
-    showNext(nextPair(previous, src, opts()));
-    setArmed(null);
-    syncPanel();
+    showAnswered(nextPair(stack[stack.length - 1], src, opts()), stack.slice(0, -1));
   }
 
   // Capture phase, so it runs before AppShell's own panel shortcuts: an armed I/X + ←/→ wins over
@@ -364,7 +382,7 @@ export default function RankRoute() {
   }
 
   return (
-    <div class="rank-route">
+    <div class="rank-route" ref={routeEl}>
       <header class="rank-header">
         <A href={listHref()} class="btn">
           <ArrowLeft /> Back to list
@@ -418,11 +436,18 @@ export default function RankRoute() {
         fallback={
           <Show when={source()}>
             <div class="rank-done">
+              {/* Headings by role only, so they keep the paragraph's look; the last answer's focus lands there. */}
               <Show
                 when={focus()}
-                fallback={<p>Every game in this list is ranked. New games added to its source will show up here.</p>}
+                fallback={
+                  <p class="rank-done-heading" role="heading" aria-level="2" tabindex="-1">
+                    Every game in this list is ranked. New games added to its source will show up here.
+                  </p>
+                }
               >
-                <p>Every chosen game is ranked.</p>
+                <p class="rank-done-heading" role="heading" aria-level="2" tabindex="-1">
+                  Every chosen game is ranked.
+                </p>
                 <Show when={source() && state() && progress(state()!, source()!).pending}>
                   <button type="button" class="btn" onClick={compareAll}>
                     Rank the rest

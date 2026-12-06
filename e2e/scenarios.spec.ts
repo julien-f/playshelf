@@ -5,6 +5,7 @@ import { HEARTBEAT_MS, PRESENTATION_CHANNEL } from '../public/presentationProtoc
 import { hookPresentation, type PresTest } from './presentationHooks.ts';
 import { asPlayer, cardButton, gate, openCard, shot, visibleBox } from './state.ts';
 import { row, rows } from './rows.ts';
+import { TAP_ALLOWLIST } from './tapAllowlist.ts';
 import {
   ALICE,
   BOB,
@@ -8465,7 +8466,7 @@ test(
 );
 
 test(
-  'F2 edge: on /search, ↓ moves from the box into the results, and an opened result keeps its row focused',
+  "F2 edge: on /search, ↓ moves from the box into the results, and an opened result focuses the panel's title",
   { tag: '@any-width' },
   async ({ page }) => {
     await page.goto('/search?q=hades');
@@ -8474,7 +8475,7 @@ test(
     await expect(rows(page).first()).toBeFocused();
     await rows(page).first().press('Enter');
     await expect(page.locator('#panel-title')).toHaveText('Hades');
-    await expect(rows(page).first()).toBeFocused();
+    await expect(page.locator('#panel-title')).toBeFocused();
   },
 );
 
@@ -9033,6 +9034,182 @@ test('I1 edge: on a phone, small controls still take a 24px tap', async ({ page 
   await page.getByRole('button', { name: 'Look up', exact: true }).click();
   expect(await takes24pxTap(page.locator('.account-members').getByRole('link', { name: 'Bob ↗' }))).toBe(true);
 });
+
+const TAP_PICKS = {
+  id: 'picks',
+  name: 'Picks',
+  kind: 'manual',
+  appids: [620, 105600, 1145360, 892970],
+  parentId: null,
+  order: 0,
+  createdAt: 0,
+  updatedAt: 0,
+};
+const TAP_CONTROLS =
+  'a[href], button, input:not([type="hidden"]), select, textarea, summary, [role="button"], [role="link"], [role="tab"], [role="menuitem"], [tabindex]:not([tabindex="-1"])';
+// The same hit test over every visible control in `scope`, each scrolled to the screen's middle;
+// returns the misses as `tag.class`, or `tag "name"` for a control with no class.
+async function tapMisses(page: Page, scope: string): Promise<{ checked: number; misses: string[] }> {
+  const all = page.locator(scope).first().locator(TAP_CONTROLS);
+  // Controls shown only on hover are measured once hovered (Playwright counts opacity 0 as visible).
+  const hidden = await all.evaluateAll((els) =>
+    els.flatMap((el, i) => (!el.checkVisibility({ opacityProperty: true }) && el.checkVisibility() ? [i] : [])),
+  );
+  const measure = (els: Element[]) =>
+    els.flatMap((el) => {
+      if (!el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return [];
+      if ((el as HTMLButtonElement).disabled) return [];
+      // A link in running text is exempt (WCAG 2.5.8).
+      const text = (el.textContent ?? '').trim();
+      if (
+        el.tagName === 'A' &&
+        getComputedStyle(el).display === 'inline' &&
+        (el.parentElement?.textContent ?? '').trim().length > text.length
+      )
+        return [];
+      el.scrollIntoView({ block: 'center', inline: 'center' });
+      const r = el.getBoundingClientRect();
+      // Visually hidden (a 1px input behind its label) or off screen until focused (the skip link).
+      if (r.width <= 1 || r.height <= 1 || r.bottom <= 0 || r.right <= 0) return [];
+      if (r.top >= innerHeight || r.left >= innerWidth) return [];
+      // A label takes its input's tap; a header cell sorts from anywhere (the test above).
+      const targets = [el, ...((el as HTMLInputElement).labels ?? [])];
+      if (el.matches('.dt-th-sort')) targets.push(el.closest('.dt-th')!);
+      const [x, y] = [r.left + r.width / 2, r.top + r.height / 2];
+      const d = 11.99;
+      const hit = [
+        [x, y - d],
+        [x, y + d],
+        [x - d, y],
+        [x + d, y],
+      ].every(([px, py]) => targets.some((t) => t.contains(document.elementFromPoint(px, py))));
+      // The router's own active/inactive mark says nothing about which link it is.
+      const cls = [...el.classList].find((c) => c !== 'active' && c !== 'inactive') ?? '';
+      const name =
+        el.getAttribute('aria-label') ||
+        text.slice(0, 40) ||
+        el.getAttribute('title') ||
+        el.getAttribute('placeholder') ||
+        el.getAttribute('type') ||
+        '';
+      return [{ ok: hit, key: `${el.tagName.toLowerCase()}${cls ? `.${cls}` : ` "${name}"`}` }];
+    });
+  const results = await all.evaluateAll(measure);
+  for (const i of hidden) {
+    // The same locator for both: a hover adding controls would shift a separate index.
+    const control = all.nth(i);
+    await control.hover({ force: true });
+    results.push(...(await control.evaluateAll(measure)));
+  }
+  return {
+    checked: results.length,
+    misses: [...new Set(results.filter((r) => !r.ok).map((r) => r.key))].sort(),
+  };
+}
+
+// Each main route at 390px, and what opens over it; `scope` limits the sweep to an overlay.
+const TAP_CASES: { name: string; url: string; player?: null; scope?: string; act?: (page: Page) => Promise<void> }[] = [
+  { name: 'home-first-visit', url: '/', player: null },
+  { name: 'home', url: '/' },
+  { name: 'home-editing', url: '/', act: (page) => page.getByRole('button', { name: 'Edit', exact: true }).click() },
+  {
+    name: 'home-tree-menu',
+    url: '/',
+    scope: '[popover]:popover-open',
+    act: (page) => page.getByRole('button', { name: 'More actions for Picks' }).click(),
+  },
+  { name: 'owned', url: '/lists/owned' },
+  {
+    name: 'owned-new-view',
+    url: '/lists/owned',
+    scope: '[popover]:popover-open',
+    act: (page) => page.getByRole('button', { name: 'New view' }).click(),
+  },
+  {
+    name: 'prefs',
+    url: '/lists/owned',
+    scope: '[popover]:popover-open',
+    act: (page) => page.getByRole('button', { name: 'Preferences' }).click(),
+  },
+  {
+    name: 'account-chip',
+    url: '/lists/owned',
+    scope: '[popover]:popover-open',
+    act: (page) => page.locator('.account-chip-btn').click(),
+  },
+  {
+    name: 'shortcuts',
+    url: '/lists/owned',
+    scope: 'dialog[open]',
+    act: (page) => page.keyboard.press('?'),
+  },
+  {
+    name: 'rank-menu',
+    url: '/lists/wishlist',
+    scope: '[popover]:popover-open',
+    // The menu shows once a ranking exists: the first click starts one.
+    act: async (page) => {
+      await page.getByRole('button', { name: /Rank this list/ }).click();
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('heading', { name: /^Ranking of/ })).toBeVisible();
+      await page.goto('/lists/wishlist');
+      await page.getByRole('button', { name: /Rank this list/ }).click();
+    },
+  },
+  { name: 'compare-form', url: '/lists/compare' },
+  { name: 'compare', url: '/lists/compare?u=alice&u=bob' },
+  {
+    name: 'compare-more',
+    url: '/lists/compare?u=alice&u=bob',
+    act: (page) => page.getByRole('button', { name: 'More actions' }).click(),
+  },
+  { name: 'bundle', url: `/lists/bundle/${PICK_BUNDLE.id}` },
+  { name: 'bundles', url: '/bundles' },
+  { name: 'user-list', url: '/lists/picks' },
+  {
+    name: 'rank',
+    url: '/lists/picks',
+    act: (page) => page.getByRole('button', { name: /Rank this list/ }).click(),
+  },
+  { name: 'search', url: '/search?q=hades', act: (page) => page.keyboard.press('Escape') },
+  { name: 'about', url: '/about' },
+  {
+    name: 'panel',
+    url: '/game/1145360',
+    scope: '#game-panel',
+    act: (page) => expect(page.locator('#panel-title')).toHaveText('Hades'),
+  },
+  {
+    name: 'panel-dlc',
+    url: '/lists/owned?game=620',
+    scope: '#game-panel',
+    act: (page) => expect(page.locator('#panel-title')).toHaveText('Portal 2'),
+  },
+  {
+    name: 'panel-more',
+    url: '/game/1145360',
+    scope: '.panel-icon-more-menu',
+    act: (page) => page.locator('#game-panel').getByRole('button', { name: 'More actions' }).click(),
+  },
+];
+
+test('I1 edge: the 24px tap allowlist names only swept cases', { tag: '@any-width' }, () => {
+  expect(Object.keys(TAP_ALLOWLIST).filter((k) => !TAP_CASES.some((c) => c.name === k))).toEqual([]);
+});
+
+for (const c of TAP_CASES)
+  test(`I1 edge: on a phone, every control takes a 24px tap or is allowlisted — ${c.name}`, async ({
+    page,
+  }, testInfo) => {
+    test.skip(testInfo.project.name !== 'phone', 'phone layout only');
+    if (c.player !== null) await asPlayer(page, ALICE, { lists: [TAP_PICKS] });
+    await page.goto(c.url);
+    await page.waitForLoadState('networkidle');
+    await c.act?.(page);
+    const { checked, misses } = await tapMisses(page, c.scope ?? 'body');
+    expect(checked, 'controls swept').toBeGreaterThan(0);
+    expect(misses).toEqual(TAP_ALLOWLIST[c.name] ?? []);
+  });
 
 test('I2 edge: the lightbox opens focused on its media, with no ring; Tab brings one to its controls', async ({
   page,
@@ -9682,7 +9859,7 @@ test.describe('with motion on', () => {
     expect(await ghosts()).toBe(0);
   });
 
-  test('I2 edge: the panel slides in to rest, focus on its hero', { tag: '@any-width' }, async ({ page }) => {
+  test('I2 edge: the panel slides in to rest, focus on its title', { tag: '@any-width' }, async ({ page }) => {
     await asPlayer(page, ALICE);
     await page.goto('/lists/owned');
     await row(page, 'Hades').getByText('Hades').click();
@@ -9690,12 +9867,12 @@ test.describe('with motion on', () => {
     await expect(panel).toHaveCSS('opacity', '1');
     await expect(panel).toHaveCSS('translate', 'none');
     await expect(page.locator('#panel-title')).toHaveText('Hades');
-    await expect(page.locator('.panel-hero-open')).toBeFocused();
+    await expect(page.locator('#panel-title')).toBeFocused();
     await expect(page.locator('.panel-hero-img')).toHaveCSS('opacity', '1');
   });
 
   for (const viewTransitions of [true, false]) {
-    test(`I2 edge: a row click opens the panel on its hero, focused, Back closing it (View Transitions ${viewTransitions ? 'on' : 'absent'})`, async ({
+    test(`I2 edge: a row click morphs into the panel's hero, focus on its title, Back closing it (View Transitions ${viewTransitions ? 'on' : 'absent'})`, async ({
       page,
     }) => {
       if (!viewTransitions)
@@ -9728,7 +9905,7 @@ test.describe('with motion on', () => {
       await row(page, 'Hades').getByText('Hades').click();
       expect(await started).toBe(viewTransitions && 'game-art');
       await expect(page.locator('#panel-title')).toHaveText('Hades');
-      await expect(page.locator('.panel-hero-open')).toBeFocused();
+      await expect(page.locator('#panel-title')).toBeFocused();
       await expect(page.locator('.panel-hero-img')).toHaveCSS('opacity', '1');
       await expect(page.locator('.game-panel')).toHaveCSS('translate', 'none');
       await expect(page.locator('[style*="view-transition-name"]')).toHaveCount(0);

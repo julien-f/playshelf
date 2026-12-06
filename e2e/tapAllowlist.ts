@@ -1,0 +1,35 @@
+// Controls that miss scenarios.spec.ts's 24px tap sweep at 390px, per case, until the UI
+// consolidation's restyle fixes them. A new miss or a stale entry fails the sweep.
+export const TAP_ALLOWLIST: Record<string, string[]> = {
+  about: ['a.site-brand'],
+  bundle: ['a.site-brand', 'button.dt-chip-x', 'button.dt-th-menu', 'button.list-stat-sub', 'button.list-stat-value'],
+  bundles: ['a.site-brand', 'button.dt-th-menu', 'input "checkbox"'],
+  compare: ['a "Alice"', 'a "Bob"', 'a.site-brand', 'button.dt-chip-x', 'button.dt-th-menu'],
+  'compare-form': ['a.site-brand'],
+  'compare-more': ['a "Alice"', 'a "Bob"', 'a.site-brand', 'button.dt-chip-x', 'button.dt-th-menu'],
+  home: ['a.site-brand'],
+  'home-editing': ['a.site-brand'],
+  'home-first-visit': ['a.site-brand'],
+  owned: ['a.site-brand', 'button.dt-chip-x', 'button.dt-th-menu'],
+  panel: [
+    'a "Fanatical ↗"',
+    'a "Humble Bundle ↗"',
+    'a.panel-bundle-title',
+    'a.panel-card-link',
+    'a.panel-ownership-badge',
+    'button.panel-refresh-btn',
+    'select.panel-status',
+  ],
+  'panel-dlc': [
+    'a "Fanatical ↗"',
+    'a "Humble Bundle ↗"',
+    'a.panel-bundle-title',
+    'a.panel-card-link',
+    'a.panel-ownership-badge',
+    'button.panel-refresh-btn',
+    'select.panel-status',
+  ],
+  rank: ['a.site-brand'],
+  search: ['a.site-brand'],
+  'user-list': ['a.site-brand', 'button.dt-chip-x', 'button.dt-th-menu'],
+};

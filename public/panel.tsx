@@ -114,7 +114,7 @@ import Sparkles from 'lucide-solid/icons/sparkles';
 import Wallet from 'lucide-solid/icons/wallet';
 import Wrench from 'lucide-solid/icons/wrench';
 import X from 'lucide-solid/icons/x';
-import { focusVisible, keepFocus } from './focusHandoff.ts';
+import { focusLost, focusVisible, keepFocus } from './focusHandoff.ts';
 
 // A pick-and-mix bundle has no tier price; its best quantity rate stands in, as on its own page.
 function bundleTierText(b: GameBundle): string {
@@ -679,11 +679,17 @@ export function panelOpen(game: ReadonlyGame) {
   if (!isMorphUpdating()) focusPanel();
 }
 
+// Every open lands on the title: it renders at once, announces the game, and Enter there triggers nothing.
 function focusPanel() {
-  (
-    (document.getElementById('panel-hero')?.querySelector('.panel-hero-open') ??
-      document.getElementById('panel-close')!) as HTMLElement
-  ).focus();
+  document.getElementById('panel-title')?.focus();
+  // Opened from inside an effect (a /game/:appid load), the body renders only once it ends;
+  // focus a caller moved meanwhile (Search's stepping, onto the row) stays where it put it.
+  const left = document.activeElement;
+  // eslint-disable-next-line solid/reactivity -- a one-off check after the render, not a tracked scope
+  queueMicrotask(() => {
+    if (isPanelOpen() && (document.activeElement === left || focusLost()))
+      document.getElementById('panel-title')?.focus();
+  });
 }
 
 // A pointer click on a row while the panel is closed morphs the row's thumbnail into the panel's
@@ -2414,7 +2420,7 @@ function PanelRest(props: { game: ReadonlyGame }): JSX.Element {
             {/* The `App <appid>` fallback is presentational only — a game looked up by bare appid
                 has no name at all until store metadata resolves one, and nothing persists this
                 string as if it were a real title (see ListRoute.tsx's recents mapping). */}
-            <h2 class="panel-title" id="panel-title">
+            <h2 class="panel-title" id="panel-title" tabindex="-1">
               {g.name || `App ${g.appid}`}
             </h2>
             {/* date · developer · base game · ownership · Status · the details' age, which is ↻ */}

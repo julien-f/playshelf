@@ -123,6 +123,8 @@ export function AppShell(props: RouteSectionProps): JSX.Element {
   // The `?` shortcuts dialog — see ShortcutsModal.tsx. State lives here because
   // bindPanelKeyboardShortcuts' `shortcuts` option needs it.
   const [shortcutsOpen, setShortcutsOpen] = createSignal(false);
+  const [skipToRows, setSkipToRows] = createSignal(false);
+  const skipTarget = () => document.querySelector<HTMLElement>('main .dt-tr[tabindex]');
   // Whether the page is scrolled far enough down to be worth offering the ↑ button — the nav bar
   // scrolls away with everything else, so this is the only way back up short of a long drag.
   const [scrolled, setScrolled] = createSignal(false);
@@ -308,14 +310,14 @@ export function AppShell(props: RouteSectionProps): JSX.Element {
         <a
           class="skip-link"
           href="#"
+          // Named from the rows shown, not the route: an empty or failed list has no table to skip to.
+          onFocus={() => setSkipToRows(!!skipTarget())}
           onClick={(e) => {
             e.preventDefault();
-            const target =
-              document.querySelector<HTMLElement>('main .dt-tr[tabindex]') ?? document.querySelector('main');
-            target?.focus();
+            (skipTarget() ?? document.querySelector<HTMLElement>('main'))?.focus();
           }}
         >
-          Skip to table
+          {skipToRows() ? 'Skip to table' : 'Skip to content'}
         </a>
         <header id="site-nav" class="site-nav">
           {/* A plain link: the router's <A> would mark it current on Home, beside the Home link. */}
