@@ -8,20 +8,7 @@
 // form below can pick any recent account's Owned/Wishlist, Recently Looked Up, or any existing
 // user list as a source. A bundle joins it only from its own page ("What does this add?" opens a
 // /lists/shared link, saved from there) — offering every bundle here would need a bundle picker.
-import {
-  createSignal,
-  createEffect,
-  createMemo,
-  on,
-  onCleanup,
-  onMount,
-  For,
-  Index,
-  Match,
-  Show,
-  Switch,
-  type JSX,
-} from 'solid-js';
+import { createSignal, createEffect, createMemo, on, For, Index, Match, Show, Switch, type JSX } from 'solid-js';
 import { A, useLocation, useNavigate } from '@solidjs/router';
 import {
   getMyAccount,
@@ -58,7 +45,8 @@ import {
   getRanking,
 } from './listsStore.ts';
 import { getListViews, type ViewKind } from './listViews.ts';
-import { bindNavPopover } from './navPopover.ts';
+import { Popover, type PopoverApi } from './Popover.tsx';
+import { focusVisible, type FocusCandidate } from './focusHandoff.ts';
 import { useBaseTitle } from './pageTitle.ts';
 import { createDefaultNaming, formatFormula, listDisplayName } from './listLabels.ts';
 import { CombineForm } from './CombineForm.tsx';
@@ -526,51 +514,62 @@ export default function HomeRoute() {
     );
   }
 
-  const menuTrigger = (id: string) => document.querySelector<HTMLElement>(`[data-menu-id="${id}"]`);
+  const menuTrigger = (id: string) => document.getElementById(`tree-more-${id}`);
 
   // A row's ⋯: Move, Rename and Delete in a popover, which hands focus back to ⋯ when it closes.
   function TreeMenu(props: { row: TreeRow }): JSX.Element {
-    let trigger!: HTMLButtonElement;
-    let panel!: HTMLDivElement;
-    onMount(() => onCleanup(bindNavPopover(trigger, panel)));
     // Hidden first, so focus is back on ⋯ before the name field takes it (its blur commits).
-    function rename(): void {
-      panel.hidePopover();
-      setNameTarget({ kind: props.row.type, id: props.row.item.id });
+    function rename(popover: PopoverApi): void {
+      void popover.close({ change: () => void setNameTarget({ kind: props.row.type, id: props.row.item.id }) });
     }
-    function remove(): void {
-      panel.hidePopover();
+    // A cancelled confirm leaves focus on ⋯; a deleted row hands it to the next row's ⋯, the last to the heading.
+    function remove(popover: PopoverApi): void {
       const index = treeRows().findIndex((r) => r.item.id === props.row.item.id);
-      const deleted =
-        props.row.type === 'folder' ? handleDeleteFolder(props.row.item) : handleDeleteList(props.row.item);
-      if (!deleted) return; // cancelled: focus is already back on ⋯
-      const rows = treeRows();
-      const next = rows[Math.min(index, rows.length - 1)];
-      (next ? menuTrigger(next.item.id) : treeHeading)?.focus();
+      const nextRow: FocusCandidate = () => {
+        const rows = treeRows();
+        const next = rows[Math.min(index, rows.length - 1)];
+        return !!next && focusVisible(menuTrigger(next.item.id));
+      };
+      void popover.close({
+        change: () => {
+          if (props.row.type === 'folder') handleDeleteFolder(props.row.item);
+          else handleDeleteList(props.row.item);
+        },
+        fallback: [nextRow, () => focusVisible(treeHeading)],
+      });
     }
     return (
-      <>
-        <button
-          ref={trigger}
-          type="button"
-          class="tree-more"
-          popovertarget={`tree-menu-${props.row.item.id}`}
-          aria-label={`More actions for ${rowName(props.row)}`}
-          title="More actions"
-          data-menu-id={props.row.item.id}
-        >
-          <Ellipsis />
-        </button>
-        <div ref={panel} id={`tree-menu-${props.row.item.id}`} class="site-nav-popover-panel tree-menu-panel" popover>
-          <MoveSelect row={props.row} name={rowName(props.row)} />
-          <button type="button" class="tree-menu-item" aria-label={`Rename ${rowName(props.row)}`} onClick={rename}>
-            Rename
-          </button>
-          <button type="button" class="tree-menu-item" aria-label={`Delete ${rowName(props.row)}`} onClick={remove}>
-            Delete
-          </button>
-        </div>
-      </>
+      <Popover
+        id={`tree-menu-${props.row.item.id}`}
+        triggerId={`tree-more-${props.row.item.id}`}
+        class="tree-more"
+        label={`More actions for ${rowName(props.row)}`}
+        title="More actions"
+        panelClass="tree-menu-panel"
+        trigger={<Ellipsis />}
+      >
+        {(popover) => (
+          <>
+            <MoveSelect row={props.row} name={rowName(props.row)} />
+            <button
+              type="button"
+              class="tree-menu-item"
+              aria-label={`Rename ${rowName(props.row)}`}
+              onClick={() => rename(popover)}
+            >
+              Rename
+            </button>
+            <button
+              type="button"
+              class="tree-menu-item"
+              aria-label={`Delete ${rowName(props.row)}`}
+              onClick={() => remove(popover)}
+            >
+              Delete
+            </button>
+          </>
+        )}
+      </Popover>
     );
   }
 

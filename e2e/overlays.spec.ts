@@ -1,0 +1,191 @@
+// The nav popovers (Popover.tsx): keyboard, focus return and placement.
+import { test, expect, type Locator, type Page } from '@playwright/test';
+import { mockApi } from './mockApi.ts';
+import { asPlayer, visibleBox } from './state.ts';
+import { rows } from './rows.ts';
+import { ALICE, BUNDLE } from './fixtures.ts';
+
+let pageErrors: string[];
+test.beforeEach(async ({ page }) => {
+  pageErrors = [];
+  page.on('pageerror', (err) => pageErrors.push(err.message));
+  await mockApi(page);
+});
+test.afterEach(() => {
+  expect(pageErrors, 'uncaught page errors').toEqual([]);
+});
+
+const SHORT_VIEW = { id: 'short', name: 'Short', tableView: { rangeFilters: { playtime: { min: '', max: '2' } } } };
+const list = (id: string, name: string, order: number) => ({
+  id,
+  name,
+  kind: 'manual',
+  appids: [620],
+  parentId: null,
+  order,
+  createdAt: 0,
+  updatedAt: 0,
+});
+const LISTS = ['Picks', 'Co-op', 'Later', 'Maybe', 'Gifts', 'Retro'].map((name, i) => list(`l${i}`, name, i));
+
+// A list with a ranking shows the rank menu in place of the Rank button.
+async function rankOnce(page: Page, url: string, reveal: () => Promise<void>) {
+  await page.goto(url);
+  await expect(rows(page).first()).toBeVisible();
+  await reveal();
+  await page.getByRole('button', { name: /Rank this list/ }).click();
+  await page.keyboard.press('Escape');
+  await page.goto(url);
+  await expect(rows(page).first()).toBeVisible();
+  await reveal();
+}
+
+// The bundle's rank menu sits behind the hero's ⋯ on a phone.
+const revealHeroMore = (page: Page) => async () => {
+  const more = page.locator('.list-hero-more');
+  if (await more.isVisible()) await more.click();
+};
+
+interface Case {
+  name: string;
+  open: (page: Page) => Promise<{ trigger: Locator; panel: Locator }>;
+}
+
+const CASES: Case[] = [
+  {
+    name: 'Preferences',
+    open: async (page) => {
+      await page.goto('/lists/owned');
+      return { trigger: page.getByRole('button', { name: 'Preferences' }), panel: page.locator('#nav-prefs-panel') };
+    },
+  },
+  {
+    name: 'the account chip, with recents',
+    open: async (page) => {
+      await page.goto('/lists/owned');
+      return { trigger: page.locator('.account-chip-btn'), panel: page.locator('#account-chip-panel') };
+    },
+  },
+  {
+    name: 'Manage view',
+    open: async (page) => {
+      await page.goto('/lists/owned?view=short');
+      return { trigger: page.getByRole('button', { name: 'Manage Short' }), panel: page.locator('#view-manage-panel') };
+    },
+  },
+  {
+    name: 'New view',
+    open: async (page) => {
+      await page.goto('/lists/owned');
+      return { trigger: page.getByRole('button', { name: 'New view' }), panel: page.locator('#new-view-panel') };
+    },
+  },
+  {
+    name: "the last tree row's ⋯",
+    open: async (page) => {
+      await page.goto('/');
+      const trigger = page.getByRole('button', { name: 'More actions for Retro' });
+      // At the window's bottom edge, where its menu flips above it.
+      await trigger.evaluate((el) => el.scrollIntoView({ block: 'end' }));
+      return { trigger, panel: page.locator('#tree-menu-l5') };
+    },
+  },
+  {
+    name: 'the rank menu',
+    open: async (page) => {
+      await rankOnce(page, '/lists/wishlist', async () => {});
+      return { trigger: page.getByRole('button', { name: /Rank this list/ }), panel: page.locator('#rank-menu-panel') };
+    },
+  },
+  {
+    name: "a bundle's rank menu",
+    open: async (page) => {
+      await rankOnce(page, `/lists/bundle/${BUNDLE.id}`, revealHeroMore(page));
+      return { trigger: page.getByRole('button', { name: /Rank this list/ }), panel: page.locator('#rank-menu-panel') };
+    },
+  },
+];
+
+async function expectInViewport(page: Page, el: Locator) {
+  const box = await visibleBox(el);
+  const { width, height } = page.viewportSize()!;
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.y).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(width);
+  expect(box.y + box.height).toBeLessThanOrEqual(height);
+}
+
+for (const c of CASES) {
+  test(`I2 edge: ${c.name} takes Tab into its panel, and Esc hands focus back`, async ({ page }) => {
+    await asPlayer(page, ALICE, { listViews: { owned: [SHORT_VIEW] }, lists: LISTS, otherAccounts: ['Bob', 'Carol'] });
+    const { trigger, panel } = await c.open(page);
+    await trigger.focus();
+    await page.keyboard.press('Enter');
+    await expectInViewport(page, panel);
+    // A native popover doesn't move focus on open: Tab from its trigger goes into it.
+    await page.keyboard.press('Tab');
+    expect(
+      await panel.evaluate((p) => {
+        const first = [...p.querySelectorAll<HTMLElement>('a[href], button, input, select')].find((el) =>
+          el.checkVisibility(),
+        );
+        return !!first && first === document.activeElement;
+      }),
+    ).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(panel).toBeHidden();
+    await expect(trigger).toBeFocused();
+  });
+}
+
+test('I2 edge: deleting the last view hands focus to New view', async ({ page }) => {
+  await asPlayer(page, ALICE, { listViews: { owned: [SHORT_VIEW] } });
+  await page.goto('/lists/owned?view=short');
+  page.once('dialog', (d) => d.accept());
+  await page.getByRole('button', { name: 'Manage Short' }).click();
+  await page.getByRole('button', { name: 'Delete view' }).click();
+  await expect(page.getByRole('navigation', { name: 'Views' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'New view' })).toBeFocused();
+});
+
+test("I2 edge: deleting Home's last list hands focus to the section's heading", async ({ page }) => {
+  await asPlayer(page, ALICE, { lists: [list('l0', 'Picks', 0)] });
+  await page.goto('/');
+  page.once('dialog', (d) => d.accept());
+  await page.getByRole('button', { name: 'More actions for Picks' }).click();
+  await page.getByRole('button', { name: 'Delete Picks' }).click();
+  await expect(page.getByRole('heading', { name: 'Your lists' })).toBeFocused();
+});
+
+test("I3 edge: a popover trigger's name follows an account switch and a rename", async ({ page }) => {
+  await asPlayer(page, ALICE, { listViews: { owned: [SHORT_VIEW] }, otherAccounts: ['Bob'] });
+  await page.goto('/lists/owned?view=short');
+  const chip = page.locator('.account-chip-btn');
+  await expect(chip).toHaveAccessibleName(/Alice/);
+  await chip.click();
+  await page.locator('#account-chip-panel').getByRole('button', { name: /Bob/ }).first().click();
+  await expect(chip).toHaveAccessibleName(/Bob/);
+
+  await page.getByRole('button', { name: 'Manage Short' }).click();
+  await page.getByRole('textbox', { name: 'View name' }).fill('Quick ones');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Manage Quick ones' })).toBeFocused();
+});
+
+test('I2 edge: Esc closes a nav popover over an open game, then Back closes the game', async ({ page }, info) => {
+  test.skip(info.project.name === 'phone', "a phone's game panel covers the nav");
+  await asPlayer(page, ALICE);
+  await page.goto('/lists/owned');
+  await expect(rows(page)).toHaveCount(6);
+  await rows(page).filter({ hasText: 'Hades' }).getByText('Hades').click();
+  await expect(page.locator('#panel-title')).toHaveText('Hades');
+  await page.getByRole('button', { name: 'Preferences' }).click();
+  const panel = page.locator('#nav-prefs-panel');
+  await expect(panel).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(panel).toBeHidden();
+  await expect(page.locator('#panel-title')).toHaveText('Hades');
+  await page.goBack();
+  await expect(page.locator('#game-panel')).toBeHidden();
+  await expect(page).toHaveURL(/\/lists\/owned$/);
+});

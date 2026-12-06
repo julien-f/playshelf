@@ -7,13 +7,12 @@
 // This is the app's one nav bar/shell now that the legacy pages (app.tsx/library.tsx/
 // bundles.tsx) and the two modules that existed purely to bootstrap them per-page
 // (pageShell.ts's `initPageShell`, and nav.tsx's own `initNav`/cross-page `<nav>`) are all
-// deleted (see docs/dev/frontend.md). The ⚙ Preferences popover's own
-// open/close/position mechanics used to live here as a deliberate, temporary duplicate of
-// nav.tsx's identically-named pair for exactly that transition period; they're now navPopover.ts's
-// `bindNavPopover`, shared with the account chip's own popover (AccountChip.tsx).
+// deleted (see docs/dev/frontend.md). The ⚙ Preferences popover is a <Popover> (Popover.tsx),
+// like the account chip's (AccountChip.tsx).
 import { onMount, onCleanup, createEffect, createRoot, createSignal, on, For, Show, type JSX } from 'solid-js';
 import { A, useNavigate, useLocation, type RouteSectionProps } from '@solidjs/router';
-import { PrefsPanel } from './prefsPopover.tsx';
+import { PREFS_PANEL_ID, PrefsPanel } from './prefsPopover.tsx';
+import { Popover } from './Popover.tsx';
 import { initLightbox, openLightbox, repointLightboxGame } from './lightbox.tsx';
 import { gameMediaItems, preferredShotIndex } from './mediaItems.ts';
 import { presented, setPrivateMode } from './presentation.ts';
@@ -30,7 +29,6 @@ import { ShortcutsModal } from './ShortcutsModal.tsx';
 import { AccountChip } from './AccountChip.tsx';
 import { PresentationChip } from './PresentationChip.tsx';
 import { initAuth } from './authStore.ts';
-import { bindNavPopover } from './navPopover.ts';
 import { SearchClearButton } from './SearchClearButton.tsx';
 import { StorageFullBanner } from './StorageFullBanner.tsx';
 import { prefsWriteFailed } from './prefs.ts';
@@ -122,8 +120,6 @@ const TO_TOP_AFTER_PX = 600;
 export function AppShell(props: RouteSectionProps): JSX.Element {
   let searchInputEl!: HTMLInputElement;
   let scrollEl!: HTMLDivElement;
-  let prefsBtnEl!: HTMLButtonElement;
-  let prefsPanelEl!: HTMLDivElement;
   // The `?` shortcuts dialog — see ShortcutsModal.tsx. State lives here because
   // bindPanelKeyboardShortcuts' `shortcuts` option needs it.
   const [shortcutsOpen, setShortcutsOpen] = createSignal(false);
@@ -303,8 +299,6 @@ export function AppShell(props: RouteSectionProps): JSX.Element {
         close: () => setShortcutsOpen(false),
       },
     });
-
-    onCleanup(bindNavPopover(prefsBtnEl, prefsPanelEl));
   });
 
   return (
@@ -363,16 +357,15 @@ export function AppShell(props: RouteSectionProps): JSX.Element {
           <PresentationChip onOpen={() => void rejoinTv()} />
           <AccountChip />
           <div class="site-nav-prefs site-nav-popover">
-            <button
-              type="button"
+            <Popover
+              id={PREFS_PANEL_ID}
               class="site-nav-link site-nav-prefs-btn"
-              aria-label="Preferences"
-              popovertarget="nav-prefs-panel"
-              ref={prefsBtnEl}
+              label="Preferences"
+              panelClass="site-nav-prefs-panel"
+              trigger={<Settings />}
             >
-              <Settings />
-            </button>
-            <PrefsPanel ref={prefsPanelEl} />
+              <PrefsPanel />
+            </Popover>
           </div>
         </header>
 

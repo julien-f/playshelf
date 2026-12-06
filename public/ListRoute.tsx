@@ -145,7 +145,7 @@ import { KIND_LAYOUTS, PICK_BUNDLE_LAYOUT, type ListKind } from './tableViewKeys
 import { createRowStore } from './rowStore.ts';
 import { createStaleGuard } from './staleGuard.ts';
 import { createStreamBatcher } from './streamBatcher.ts';
-import { bindNavPopover } from './navPopover.ts';
+import { Popover } from './Popover.tsx';
 import { openLightbox, isLightboxOpen, lightboxOpen } from './lightbox.tsx';
 import {
   panelOpen,
@@ -1114,16 +1114,19 @@ export default function ListRoute() {
     );
   }
   function RankMenu(): JSX.Element {
-    let trigger!: HTMLButtonElement;
-    let panel!: HTMLDivElement;
     let criterion!: HTMLInputElement;
-    onMount(() => onCleanup(bindNavPopover(trigger, panel)));
     return (
       <div class={`rank-menu${kind === 'bundle' ? ' hero-secondary' : ''}`}>
-        <button ref={trigger} type="button" class="btn" popovertarget="rank-menu-panel">
-          <Trophy /> {rankThisListLabel()} <ChevronDown />
-        </button>
-        <div ref={panel} id="rank-menu-panel" class="site-nav-popover-panel rank-menu-panel" popover>
+        <Popover
+          id="rank-menu-panel"
+          class="btn"
+          panelClass="rank-menu-panel"
+          trigger={
+            <>
+              <Trophy /> {rankThisListLabel()} <ChevronDown />
+            </>
+          }
+        >
           <h2 class="rank-menu-heading">Continue</h2>
           <For each={existingRankings()}>
             {(list) => (
@@ -1166,7 +1169,7 @@ export default function ListRoute() {
               </span>
             </Show>
           </form>
-        </div>
+        </Popover>
       </div>
     );
   }
