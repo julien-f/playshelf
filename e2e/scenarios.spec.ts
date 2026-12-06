@@ -7920,6 +7920,32 @@ test('I2 edge: Space on a focused lightbox button presses that button, not play/
 });
 
 test(
+  "F3 edge: Tab onto a control behind the panel's ↑/↓ bar scrolls it clear",
+  { tag: '@any-width' },
+  async ({ page }) => {
+    await asPlayer(page, ALICE);
+    await page.goto('/lists/owned?game=1145360');
+    const nav = page.locator('#panel-nav');
+    await expect(page.locator('.panel-nav-pos')).toHaveText(/ \/ 6$/);
+    const target = page.locator('#panel-body').getByRole('button', { name: /^About/ });
+    await page.waitForLoadState('networkidle'); // tiles still filling in would move it after the Tab
+    // Scroll About's tile under the bar, focus the control before it without scrolling, then Tab.
+    await target.evaluate((el) => {
+      const body = document.getElementById('panel-body')!;
+      const navTop = document.getElementById('panel-nav')!.getBoundingClientRect().top;
+      body.scrollTop += el.getBoundingClientRect().top - navTop + 8;
+      const all = [...body.querySelectorAll<HTMLElement>('a[href], button, select, [tabindex="0"]')];
+      all[all.indexOf(el as HTMLElement) - 1].focus({ preventScroll: true });
+    });
+    await page.keyboard.press('Tab');
+    await expect(target).toBeFocused();
+    const navTop = (await nav.boundingBox())!.y;
+    const box = (await target.boundingBox())!;
+    expect(box.y + box.height).toBeLessThanOrEqual(navTop);
+  },
+);
+
+test(
   "F3 edge: the panel's ↑/↓ follow the table's current search, and hide once the game is out of it",
   { tag: '@any-width' },
   async ({ page }) => {

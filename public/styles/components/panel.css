@@ -561,8 +561,10 @@
   .panel-nav:empty {
     display: none;
   }
+  /* The scroll padding keeps a control Tab reaches from landing under the bar. */
   .panel-nav:not(:empty) ~ .panel-body {
     padding-bottom: 84px;
+    scroll-padding-bottom: 84px;
   }
   .panel-nav-btn {
     position: relative;
