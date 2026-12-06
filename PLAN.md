@@ -2,41 +2,50 @@
 
 Branch `list-arrivals`, worktree `.claude/worktrees/list-arrivals`. Deleted before the merge.
 
-## Goal
+## Problem
 
-A user often wants to see what's new in a list. Each recorded list remembers the day each game first appeared in it and the day one left. The list says "N new since <date>" and "N left", and a **Mark as seen** button clears them (the user chose this over clearing on the next visit or after 7 days, so a quick look on the phone clears nothing).
+A user often wants to see what's new in a list. Owned, Wishlist and PC Game Pass now remember when each game arrived in them and when one left. The hero says "New N" and "Gone N" since you last marked them seen; **Mark as seen** clears both. The user chose this over clearing on the next visit or after 7 days, so a quick look on the phone clears nothing.
 
 ## Decisions
 
-- **One record per source**, pref key `arrivals:<source>`: `account-owned:<accountId>`, `account-wishlist:<accountId>`, `game-pass:<region>`. Value: `{ since, seenAt, added: { <ISO time>: appids[] }, removed: { <ISO time>: appids[] } }`. Current members = every added appid not removed after its last addition.
-- **Synced**, as a debounced key (`DEBOUNCED_PUSH_PREFIXES`), added to `syncedPrefKeys.ts` and `lib/auth.js`'s copy as a pattern like `ranking:`. It's written only when membership changes or on Mark as seen, so pushes stay rare.
-- **Size**: about 7 bytes per appid, so 4,000 owned games is about 28 KB, within `PREFS_MAX_BYTES` (2 MB) for some 30 records. Keep at most `ARRIVALS_MAX` (20) records; evict the least recently written, never the ★ or current account's.
-- **First load silently sets the baseline**: every game gets `since`, nothing reads as new. The Arrived column shows "before <since>" for them, sorted after dated ones.
+- **One record per source**, pref key `arrivals:<source>`: `account-owned:<accountId>`, `account-wishlist:<accountId>`, `game-pass:<region>` (account ids are member ids joined with `+`, `accountsStore.ts:22`). Value: `{ since, seenAt, added: { <ISO time>: appids[] }, removed: { <ISO time>: appids[] } }`; the baseline's appids sit under `since`. Members = every added appid not removed after its last addition. Keyed by load time, not day, so a game arriving later the same day as a Mark as seen still counts (strict `> seenAt`). A load with no change writes nothing.
+- **Synced** (F5): one strict, length-bounded regex covering `arrivals:` and `arrivals-seen:` in `public/syncedPrefKeys.ts:18` and `lib/auth.js:255`; both prefixes in `DEBOUNCED_PUSH_PREFIXES` (`public/prefs.ts:158`).
+- **Recording waits for the sign-in merge** (F2): `authStore.ts` exposes a "prefs synced" promise (resolved at once when signed out); recording and Mark as seen await it, else a load finishing before the merge (`initAuth` is fire-and-forget, `AppShell.tsx:218`) overwrites the other device's Mark as seen. Mark as seen keeps the later `seenAt`. Chosen over merging records per key on pull (U8): one gate instead of a custom merge.
 - **Recorded only when trustworthy**:
-  - for accounts the viewer looked up (in `recentAccounts`), never a `?u=` link's (`showingMyAccount`/`exploringSomeoneElse`);
-  - only from a complete, successful load; an empty list is never recorded (Steam answers a private library or wishlist with an empty one), nor a failed or partial one.
-- **"New"** = arrived after `seenAt` (an ISO time; Mark as seen sets it to now). So `added`/`removed` are keyed by the ISO time of the load that saw the change, not a day: a game arriving later the same day still counts as new. A load with no change writes nothing.
-- **Compare lists**: a game reaches "everyone owns it" when its last player got it, so its arrival = the latest of the players' Owned arrivals; new = after the ★ viewer's Mark as seen on that comparison (its own `seenAt`, key `arrivals-seen:compare:<sorted ids>`).
-- **Wishlist** keeps Steam's own Added column; it gets no Arrived column, only the New/Left tiles from its record.
+  - for an account in `recentAccounts`, with no `?u=` override (F4: `!getAccountOverride()`, not `exploringSomeoneElse` or `showingMyAccount`), or a player Compare loaded (U1: the viewer picked them, though Compare doesn't add to recents);
+  - the account id captured when the load starts, recorded only if it still matches (F3, `ListRoute.tsx:3926`);
+  - only a complete, successful load: never an empty list (Steam answers a private wishlist with one), a failed fetch, a wishlist with a failed chunk, or Game Pass with `failures`.
+- **Bounded** (F1, F6): at most `ARRIVALS_MAX` (12) records; evict the least recently written, never the ★ or current account's, by writing `null` (the tombstone `ranking:<id>` uses, `lists-and-accounts.md:67`), so a sign-in merge doesn't bring it back. Readers treat `null` as absent. Records live in the prefs blob (they must sync); item 1 measures a `setPref` with 12 Owned-sized records and the plan is revisited if it costs over 5 ms.
+- **First load sets a silent baseline**: nothing reads as new.
+- **What shows** (U2, U3, U4, U9):
+  - **New N** tile, sub "since <date>", a toggle filtering to them; **Gone N** tile opening a popover of the departed games (name, when, each opening its panel). Each hidden at 0, on a `?u=` link, and on a list with no record yet.
+  - **Mark as seen** shows while the New filter is on and in the Gone popover; it clears both.
+  - On the ★ account's own Wishlist only Gone shows: its New would be the games you just added.
+  - **Arrived** column (ISO date, "before <since>" for the baseline, sorted after dated rows) on Owned and PC Game Pass, hidden by default, turned on with the New filter (U5).
+- **Names** (U3, U6): New, Arrived, Gone in `docs/dev/glossary.md`; New to you's Avoid entry points to them.
+- **Compare** (F7, U1): only the "everyone owns it" view (intersect) gets Arrived and New: a row's arrival = the latest of its players' Owned arrivals. A row with a player lacking a record counts as "before" (T5). Seen state per comparison, `arrivals-seen:compare:<sorted ids>`; with no ★ account it's still this browser's. Other ops show nothing.
 
 ## Items
 
-Each one commit, test first. CHANGELOG entry at the merge.
+Each one commit, test first; e2e titles name a `docs/dev/journeys.md` step added in the same commit (T2). CHANGELOG entry at the merge.
 
-1. **Record store** (`public/arrivals.ts`): diff a loaded appid set against the record, baseline, eviction, Mark as seen, new/left since `seenAt`; sync key registration (client and `lib/auth.js`). Proven by: `test/arrivals.test.js` (baseline silent; a new game dated now; a removed then re-added game; an empty set ignored; eviction keeps ★/current) and the synced-keys check in `test/server.test.js`.
-2. **Record on Owned, Wishlist and PC Game Pass** after a complete load, under the rules above; **Arrived** column (date, `Play Time & Dates`) on Owned and PC Game Pass. Proven by: an e2e scenario loading Owned twice with the mocked API adding a game between loads (its Arrived is today, the others "before …"), plus a `?u=` link and an empty (private) load recording nothing.
-3. **New tile and Mark as seen**: hero tile "New N", sub "since <date>", a toggle filtering to the new games (like `/bundles`' New); the Arrived cell highlighted for new rows; **Mark as seen** beside it. Proven by: e2e — tile counts 1, filters to it, Mark as seen zeroes it and survives a reload.
-4. **Left tile**: "Left N" opening a popover listing the departed games (name, when it left), each opening its panel. Proven by: e2e with the mock dropping a game between loads.
-5. **Compare lists**: arrival per row from its players' records, New tile and Mark as seen. Proven by: e2e with two players, one gaining a game the other owns.
-6. **Docs**: `docs/user/features.md` (Lists), `docs/dev/lists-and-accounts.md` (storage schema, sync), `docs/dev/glossary.md` (Arrived, New, Left), `docs/dev/journeys.md`. Proven by: `npm run check` (doc-refs, doc-lint, journeys).
+1. **Record store** (`public/arrivals.ts`, taking `now` as a parameter), sync key registration (client and server), the "prefs synced" promise. Proven by: `test/arrivals.test.js` — baseline silent; a new game; Mark as seen then a later load the same day still new; an arrival exactly at `seenAt` not new; removed then re-added leaves Gone; a departure before `seenAt` not in Gone; empty set ignored; no change writes nothing; eviction at 12 vs 13 keeps ★/current and writes a tombstone; a `setPref` timing with 12 Owned-sized records (T6, F8). A test feeding sample keys through the client's `isSyncedPrefKey` and the server's PUT, valid and malformed (T1, F5); a debounce test in `test/prefs.test.js` (T1); a merge test: a server record with a later `seenAt` survives a load finishing before the merge, and a tombstoned key isn't re-adopted (F1, F2).
+2. **Record on Owned, Wishlist and PC Game Pass**, with the Arrived column. Proven by: e2e with `page.clock` fixed then advanced 2 days between loads (T3): Owned gains a game, its Arrived is that day, the others "before …"; nothing recorded (checked in `localStorage`, T4) for a `?u=` link, a failed Owned fetch (the mock's 400), `games: []`, Carol's empty wishlist, Game Pass with `failed > 0`; a region switch starts a fresh record; an account switch mid-load records nothing (F3).
+3. **New tile and Mark as seen**. Proven by: e2e — tile counts 1, filters to it with Arrived shown, Mark as seen zeroes it in place without a reload (F8) and after a reload, a third unchanged load keeps 0 (T7); no tiles on a first visit, a `?u=` link, at 0 (U2); the ★ Wishlist shows no New, a friend's does (U9, T8).
+4. **Gone tile**. Proven by: e2e with the mock dropping a game: Gone 1, popover lists it and opens its panel; re-added, it leaves Gone (T7).
+5. **Compare**. Proven by: e2e with an `arrivals` seeding option added to `e2e/state.ts`'s `asPlayer` (T5): two players, one gaining a game the other owns, New 1 on "everyone owns it"; a player with no record reads "before"; group-by-membership shows nothing.
+6. **Docs**: `docs/user/features.md` (Lists; a Family gaining a member starts a fresh record, U7), `docs/dev/lists-and-accounts.md` (storage schema, sync gate, tombstones, an adopted record reloads the page, F9), `docs/dev/glossary.md`. Proven by: `npm run check` (doc-refs, doc-lint, journeys).
 
 ## Dropped
 
 - Clearing "new" on the next visit, or after 7 days: the user chose Mark as seen.
-- Manual lists (you add the games yourself), dynamic lists, bundles.
+- Merging records per key on pull (U8): the sync gate (F2) covers the case with less code.
+- Records outside the prefs blob (F6): they wouldn't sync; kept in it, measured in item 1.
+- Manual lists (you add the games yourself), dynamic lists, bundles, Compare's other ops.
 - A purchase date for Owned: no Steam API we call returns one.
+- "Who bought it" on a Family's New rows (U7): later, if Owned shows owners.
 - The Home summary (U251): it can read these records later.
-- A threshold for floods (a friend's library going public): it reads as "N new", which is true.
+- A threshold for floods (a friend's library going public): "N new" is true.
 
 ## Open questions
 
