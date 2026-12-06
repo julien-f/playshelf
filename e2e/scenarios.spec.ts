@@ -6145,7 +6145,25 @@ test("F1 edge: a tile with nothing to show says why, and doesn't open", { tag: '
   await expect(dlc).toHaveAttribute('aria-disabled', 'true');
   await expect(dlc).not.toHaveAttribute('aria-expanded', /.*/);
   await expect(dlc).not.toHaveAttribute('aria-controls', /.*/);
-  await dlc.click({ force: true }); // aria-disabled reads as not enabled to Playwright, not to a user
+  // aria-disabled reads as not enabled to Playwright, not to a user, and force would also skip
+  // the stable-and-hit check: the tile moves as data lands and can sit under the panel's foot nav.
+  await dlc.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await expect
+    .poll(() =>
+      dlc.evaluate(
+        (el) =>
+          new Promise((done) => {
+            const before = el.getBoundingClientRect();
+            requestAnimationFrame(() => {
+              const r = el.getBoundingClientRect();
+              const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+              done(r.x === before.x && r.y === before.y && !!hit && el.contains(hit));
+            });
+          }),
+      ),
+    )
+    .toBe(true);
+  await dlc.click({ force: true });
   await expect(dlc).toBeFocused();
   await expect(page.locator('.panel-drawer')).toHaveCount(0);
 });
