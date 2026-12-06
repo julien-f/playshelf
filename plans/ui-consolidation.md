@@ -56,4 +56,4 @@ Baseline (a28e9231, 2026-12-06): 6,208 lines of CSS, 5,424 in `components.css`; 
 
 ## Open questions
 
-- None open. Decided by the user on 2026-12-06: U224 focuses the panel's title; the mockup is approved with neutral shop chips; Back closes the shortcuts dialog (item 11). Lane C stays after O and F (round 1).
+- None open. Decided by the user on 2026-12-06: U224 focuses the panel's title; the mockup is approved with neutral shop chips; Back closes the shortcuts dialog (item 11). Lane C stays after O and F (round 1). Also on 2026-12-06, for speed: item 9 runs in three parallel lanes split by file (B1 spacing/radius scale and the new typeScale rule; B2 chips: neutral shops, roles, the wishlist heart; B3 placeholders and 24px targets, emptying the allowlist), merged into this branch, then the pixel references retaken once and the diffs compared with the mockup as one difference; no per-step pixel runs inside B; the harness's load re-check dropped. Item 11 runs in parallel with lane C.
