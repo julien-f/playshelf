@@ -16,5 +16,9 @@ export const SYNCED_PREF_KEYS: readonly string[] = [
   ...TABLE_VIEW_PREF_KEYS,
 ];
 const RANKING_KEY_RE = /^ranking:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+// arrivals.ts's records and seen times: an account (up to a 10-member Family) or a Game Pass region.
+const ARRIVALS_KEY_RE =
+  /^arrivals(?::account-owned|-seen:account-(?:owned|wishlist)):\d{17}(?:\+\d{17}){0,9}$|^arrivals(?:-seen)?:game-pass:[A-Z]{2}$/;
 
-export const isSyncedPrefKey = (key: string) => SYNCED_PREF_KEYS.includes(key) || RANKING_KEY_RE.test(key);
+export const isSyncedPrefKey = (key: string) =>
+  SYNCED_PREF_KEYS.includes(key) || RANKING_KEY_RE.test(key) || ARRIVALS_KEY_RE.test(key);

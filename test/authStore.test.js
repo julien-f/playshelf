@@ -290,6 +290,20 @@ test("syncPrefsWithServer: a table view stored before Save existed (v2) loses to
 
 // ── autoPopulateAccountFromLogin ─────────────────────────────────────────────
 
+test("syncPrefsWithServer (ongoing): an evicted arrivals record's tombstone wins over the server's older record", async (t) => {
+  markAlreadySynced();
+  const key = 'arrivals:account-owned:76561198000000001';
+  prefs().setPref(key, null);
+  withFetch(t, async () => ({ ok: true, json: async () => ({ ok: true }) }));
+
+  const adopted = await auth().syncPrefsWithServer(STEAMID, {
+    [key]: { value: { since: 'x', at: {} }, updatedAt: 500 },
+  });
+
+  assert.equal(adopted, false);
+  assert.equal(prefs().getPref(key), null);
+});
+
 test('autoPopulateAccountFromLogin: sets both myAccount and currentAccount when neither is set', async (t) => {
   withFetch(t, mockResolveFetch());
   await auth().autoPopulateAccountFromLogin('76561198000000201');
@@ -609,4 +623,31 @@ test('getAuthUser is reactive: an effect follows sign-in and sign-out', async (t
   await auth().signOut();
 
   assert.deepEqual(users, [null, STEAMID, null]);
+});
+
+test("whenPrefsSynced: settles only once initAuth has merged the account's prefs, so a list load records after it", async (t) => {
+  withBrowser(t);
+  auth()._resetPrefsSynced();
+  let settled = false;
+  auth()
+    .whenPrefsSynced()
+    .then(() => (settled = true));
+  mockMeFetch(t, { steamid: STEAMID, prefs: null });
+  await new Promise((r) => setImmediate(r));
+  assert.equal(settled, false);
+
+  await auth().initAuth();
+  await new Promise((r) => setImmediate(r));
+  assert.equal(settled, true);
+});
+
+test('whenPrefsSynced: settles when signed out or /api/me fails, with nothing to merge', async (t) => {
+  withBrowser(t);
+  auth()._resetPrefsSynced();
+  t.mock.method(console, 'error', () => {});
+  withFetch(t, async () => {
+    throw new Error('network down');
+  });
+  await auth().initAuth();
+  await auth().whenPrefsSynced();
 });

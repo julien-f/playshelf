@@ -157,6 +157,14 @@ export async function autoPopulateAccountFromLogin(steamid: string): Promise<voi
   }
 }
 
+// Settles once this page's first sign-in check has merged the account's prefs (or found none to merge):
+// arrivals.ts records wait for it, or a load finishing first would overwrite the account's record.
+let prefsSynced = Promise.withResolvers<void>();
+export const whenPrefsSynced = (): Promise<void> => prefsSynced.promise;
+export function _resetPrefsSynced(): void {
+  prefsSynced = Promise.withResolvers<void>();
+}
+
 // Fire-and-forget from AppShell's onMount — checks whether a session cookie is already signed
 // in (e.g. returning from /auth/steam/callback, or just a normal page load while signed in) and
 // merges prefs with the server every time, not just the first.
@@ -190,6 +198,8 @@ export async function initAuth(): Promise<void> {
   } catch (err) {
     console.error('[auth] failed to check sign-in status', err);
     setCurrentUser(null);
+  } finally {
+    prefsSynced.resolve();
   }
 }
 

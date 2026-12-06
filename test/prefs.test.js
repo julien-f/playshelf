@@ -273,6 +273,27 @@ test('setPref: debounces the push of a ranking: key and sends only the latest va
   );
 });
 
+test('setPref: debounces the push of an arrivals: record, written on each list load that changes it', async (t) => {
+  const restore = globalThis.fetch;
+  const seen = [];
+  globalThis.fetch = async (url) => {
+    seen.push(url);
+    return { ok: true, json: async () => ({}) };
+  };
+  t.after(() => {
+    globalThis.fetch = restore;
+  });
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+
+  const { setPref, setSignedInSteamid } = require('../public/prefs.ts');
+  setSignedInSteamid('76561198000000001');
+  setPref('arrivals:game-pass:US', { since: 'a', at: {} });
+  setPref('arrivals:game-pass:US', { since: 'b', at: {} });
+  assert.equal(seen.length, 0);
+  t.mock.timers.tick(3000);
+  assert.deepEqual(seen, ['/api/me/prefs/arrivals%3Agame-pass%3AUS']);
+});
+
 test('flushPendingPushes: pushes a pending ranking: key immediately', async (t) => {
   const restore = globalThis.fetch;
   const seen = [];
