@@ -55,7 +55,7 @@ How the UI should behave where [journeys.md](journeys.md) and the feature docs a
 
 ## Colour
 
-- Tokens only, from `styles/tokens.css` (shared by the app and the presentation window); `test/palette.test.js` checks their contrast pairs. Glass over media: `--glass-bg`/`-blur`/`-edge` (the TV darkens `--glass-bg` for reading from a room).
+- Tokens only, from `styles/tokens.css` (shared by the app and the presentation window): `test/typeScale.test.js` fails on a colour literal anywhere else (`presentation.css` may override a token; a mask's alpha and a colour computed from data are not literals), `test/palette.test.js` checks their contrast pairs. Over media: `--on-media` marks on `--media-ground`, `--veil-*` (white) and `--scrim-*` (black) by alpha, glass as `--glass-bg`/`-blur`/`-edge` (the TV darkens `--glass-bg` for reading from a room).
 - The accent marks state (the current page or game, a pressed toggle, the active tab), a view's one primary action (`.btn-primary`) and the brand mark; never decoration. A second primary in a view drops to a secondary button.
 - Amber (`--warn`, `--owned`) warns: a source that didn't answer, a middling score, a game already owned.
 

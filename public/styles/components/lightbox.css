@@ -76,7 +76,7 @@
     position: absolute;
     inset: 0;
     /* Opaque: at 88 % the page behind showed through around the media. */
-    background: #000;
+    background: var(--media-ground);
     cursor: zoom-out;
   }
   /* The media gets the whole viewport, fullscreen or not; the chrome floats over it on scrims and glass. */
@@ -110,7 +110,7 @@
   /* The picture's box while it loads (lightbox.tsx's loadLbImage), left under it so a fade never dips to black. */
   .lb-frame {
     position: absolute;
-    background: rgb(255 255 255 / 0.06);
+    background: var(--veil-06);
     pointer-events: none;
   }
   /* Behind the opaque lightbox, the panel follows each step unseen: not styled or laid out until it closes. */
@@ -147,7 +147,7 @@
     background: var(--glass-bg);
     backdrop-filter: var(--glass-blur);
     box-shadow: var(--glass-edge);
-    color: #fff;
+    color: var(--on-media);
   }
   /* Firefox for Android draws a video under a blur a few pixels lower: it jumped as the chrome showed and hid.
      Remove once https://bugzilla.mozilla.org/show_bug.cgi?id=2087749 is fixed. */
@@ -155,16 +155,16 @@
     backdrop-filter: none;
   }
   :is(button.lb-glass, .lb-glass button):hover:not(:disabled) {
-    background-color: rgb(0 0 0 / 0.7);
+    background-color: var(--scrim-70);
   }
   #screenshot-lightbox .lucide {
     stroke-width: 1.75;
   }
   /* Two-tone, so it shows over any picture: white, with dark on both sides. */
   #screenshot-lightbox :is(button, input):focus-visible {
-    outline: 2px solid #fff;
+    outline: 2px solid var(--on-media);
     outline-offset: 2px;
-    box-shadow: 0 0 0 6px rgb(0 0 0 / 0.8);
+    box-shadow: 0 0 0 6px var(--scrim-80);
   }
 
   /* Top and bottom scrims, fading with the chrome they back. */
@@ -179,12 +179,12 @@
   .lb-toolbar::before {
     top: 0;
     height: 112px;
-    background: linear-gradient(rgb(0 0 0 / 0.55), rgb(0 0 0 / 0.25) 50%, transparent);
+    background: linear-gradient(var(--glass-bg), var(--scrim-25) 50%, transparent);
   }
   .lb-vctrls::before {
     bottom: 0;
     height: 136px;
-    background: linear-gradient(transparent, rgb(0 0 0 / 0.25) 50%, rgb(0 0 0 / 0.55));
+    background: linear-gradient(transparent, var(--scrim-25) 50%, var(--glass-bg));
   }
 
   .lb-vctrls {
@@ -286,11 +286,7 @@
     width: 160px;
     height: 3px;
     border-radius: 2px;
-    background: linear-gradient(
-      to right,
-      var(--accent) calc(var(--lb-osd-progress, 0) * 100%),
-      rgb(255 255 255 / 0.3) 0
-    );
+    background: linear-gradient(to right, var(--accent) calc(var(--lb-osd-progress, 0) * 100%), var(--veil-30) 0);
   }
   .lb-osd :is(.lb-osd-play, .lb-osd-pause) {
     fill: currentColor;
@@ -377,14 +373,14 @@
     width: 0;
     height: 14px;
     border-radius: 50%;
-    background: #fff;
+    background: var(--on-media);
     cursor: pointer;
   }
   .lb-vc-scrub::-moz-range-thumb {
     width: 0;
     height: 14px;
     border-radius: 50%;
-    background: #fff;
+    background: var(--on-media);
     border: none;
     cursor: pointer;
   }
@@ -528,7 +524,7 @@
     border: none;
     border-radius: 50%;
     background: none;
-    color: #fff;
+    color: var(--on-media);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -536,7 +532,7 @@
     cursor: pointer;
   }
   .lb-caption button:hover {
-    background: rgb(255 255 255 / 0.15);
+    background: var(--veil-15);
   }
   .lb-counter {
     flex: none;
@@ -567,7 +563,7 @@
     padding: 0 10px 0 12px;
     border-radius: 20px 0 0 20px;
     background: none;
-    color: #fff;
+    color: var(--on-media);
     font: inherit;
     font-size: var(--fs-ui);
     white-space: nowrap;
@@ -578,16 +574,16 @@
     color: var(--accent);
   }
   .lb-tv--private .lb-tv-toggle .lucide {
-    color: rgb(255 255 255 / 0.6);
+    color: var(--veil-60);
   }
   .lb-tv .lb-tv-stop {
     width: 28px;
     height: 28px;
     margin-right: 6px;
-    border-left: 1px solid rgb(255 255 255 / 0.18);
+    border-left: 1px solid var(--veil-18);
     border-radius: 0 14px 14px 0;
     background: none;
-    color: #fff;
+    color: var(--on-media);
     font-size: var(--fs-title);
   }
   /* "· On TV" after the counter: only in a keyboard step's flash, the chrome having the pill. */
@@ -613,11 +609,11 @@
     position: absolute;
     width: 24px;
     height: 24px;
-    border: 2px solid rgb(255 255 255 / 0.25);
-    border-top-color: #fff;
+    border: 2px solid var(--veil-25);
+    border-top-color: var(--on-media);
     border-radius: 50%;
-    box-shadow: 0 0 0 8px rgb(0 0 0 / 0.55);
-    background: rgb(0 0 0 / 0.55);
+    box-shadow: 0 0 0 8px var(--glass-bg);
+    background: var(--glass-bg);
     opacity: 0;
     animation:
       spin 0.75s linear infinite,
@@ -655,15 +651,15 @@
   .lb-error-retry {
     min-height: var(--control-h);
     padding: 0 16px;
-    border: 1px solid rgb(255 255 255 / 0.6);
+    border: 1px solid var(--veil-60);
     border-radius: var(--radius-3);
     background: transparent;
-    color: #fff;
+    color: var(--on-media);
     font-size: var(--fs-ui);
     cursor: pointer;
   }
   .lb-error-retry:hover {
-    background: rgb(255 255 255 / 0.15);
+    background: var(--veil-15);
   }
   .lb-seek-flash {
     position: absolute;
@@ -867,7 +863,7 @@
     position: fixed;
     inset: 0;
     z-index: 200;
-    background: rgb(0 0 0 / 0.6);
+    background: var(--scrim-60);
     opacity: 0;
     pointer-events: none;
     transition: opacity var(--dur-2) var(--ease-out);

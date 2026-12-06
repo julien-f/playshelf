@@ -5,7 +5,7 @@ html,
 body {
   margin: 0;
   height: 100%;
-  background: #000;
+  background: var(--media-ground);
   color: var(--text);
   font-family: var(--font-sans);
   overflow: hidden;
@@ -18,7 +18,7 @@ body {
   inset: 0;
   display: grid;
   place-items: center;
-  background: #000;
+  background: var(--media-ground);
   cursor: none;
 }
 .pres--awake {
@@ -47,7 +47,7 @@ body {
   background: var(--glass-bg);
   backdrop-filter: var(--glass-blur);
   box-shadow: var(--glass-edge);
-  color: #fff;
+  color: var(--on-media);
 }
 
 /* A new media fades in over the old one fading out (PresentationView's fadeOut). */
@@ -74,8 +74,8 @@ body {
   grid-area: 1 / 1;
   width: 48px;
   height: 48px;
-  border: 3px solid rgb(255 255 255 / 0.25);
-  border-top-color: #fff;
+  border: 3px solid var(--veil-25);
+  border-top-color: var(--on-media);
   border-radius: 50%;
   background: var(--glass-bg);
   box-shadow: 0 0 0 12px var(--glass-bg);
@@ -124,7 +124,7 @@ body {
 .pres-caption-media {
   font-size: clamp(16px, 1.6vw, 32px);
   font-weight: 400;
-  color: rgb(255 255 255 / 0.85);
+  color: var(--veil-85);
 }
 
 /* Over the picture, dimmed, until something else is presented (the host's chip retries it). */
@@ -202,19 +202,19 @@ body {
 .pres-place {
   margin-top: 0.3em;
   padding: 0.5em 1.1em;
-  border: 1px solid rgb(255 255 255 / 0.6);
+  border: 1px solid var(--veil-60);
   border-radius: 999px;
   background: transparent;
-  color: #fff;
+  color: var(--on-media);
   font: inherit;
   font-weight: 400;
   cursor: pointer;
 }
 .pres-place:hover {
-  background: rgb(255 255 255 / 0.15);
+  background: var(--veil-15);
 }
 .pres-place:focus-visible {
-  outline: 2px solid #fff;
+  outline: 2px solid var(--on-media);
   outline-offset: 2px;
 }
 .pres-card .lucide {

@@ -809,7 +809,7 @@ function flashSeek(side: 'left' | 'right', seconds: number) {
 }
 
 function lbScrubGradient(pct: number) {
-  return `linear-gradient(to right, var(--accent) ${pct}%, rgb(255 255 255 / 0.3) ${pct}%)`;
+  return `linear-gradient(to right, var(--accent) ${pct}%, var(--veil-30) ${pct}%)`;
 }
 
 // Zeroes out the scrubber/time labels immediately so a newly-loaded video

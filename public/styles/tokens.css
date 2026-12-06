@@ -69,6 +69,28 @@
     --glass-bg: rgb(0 0 0 / 0.55);
     --glass-blur: blur(12px) saturate(1.4);
     --glass-edge: inset 0 0 0 1px rgb(255 255 255 / 0.12);
+    /* Over media and glass (hero, lightbox, TV): white marks on a black ground, white veils for
+       tracks and hovers, black scrims for backdrops and halos (named by alpha). */
+    --media-ground: #000000;
+    --on-media: #ffffff;
+    --veil-06: rgb(255 255 255 / 0.06);
+    --veil-15: rgb(255 255 255 / 0.15);
+    --veil-18: rgb(255 255 255 / 0.18);
+    --veil-25: rgb(255 255 255 / 0.25);
+    --veil-30: rgb(255 255 255 / 0.3);
+    --veil-60: rgb(255 255 255 / 0.6);
+    --veil-85: rgb(255 255 255 / 0.85);
+    --scrim-25: rgb(0 0 0 / 0.25);
+    --scrim-35: rgb(0 0 0 / 0.35);
+    --scrim-60: rgb(0 0 0 / 0.6);
+    --scrim-70: rgb(0 0 0 / 0.7);
+    --scrim-80: rgb(0 0 0 / 0.8);
+    --scrim-85: rgb(0 0 0 / 0.85);
+    /* A hovered link; the primary button hovered (--bg text on it: palette.test.js). */
+    --text-strong: #ffffff;
+    --accent-hover: color-mix(in srgb, var(--accent) 85%, #fff);
+    /* ProtonDB tier and status badges' text. */
+    --on-tier: #ffffff;
     /* A room's pace, on the TV: a 250ms change reads there as a cut. */
     --dur-4: 400ms;
   }

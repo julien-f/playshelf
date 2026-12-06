@@ -30,8 +30,7 @@ html:root {
 .dt-table-wrap {
   background-image:
     linear-gradient(to right, var(--bg) 0%, var(--bg) 100%), linear-gradient(to left, var(--bg) 0%, var(--bg) 100%),
-    linear-gradient(to right, rgba(0, 0, 0, 0.35), rgba(0, 0, 0, 0)),
-    linear-gradient(to left, rgba(0, 0, 0, 0.35), rgba(0, 0, 0, 0));
+    linear-gradient(to right, var(--scrim-35), transparent), linear-gradient(to left, var(--scrim-35), transparent);
   background-repeat: no-repeat;
   background-size:
     20px 100%,

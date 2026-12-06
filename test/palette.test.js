@@ -9,7 +9,8 @@ const read = (file) => fs.readFileSync(path.join(__dirname, '../public/styles', 
 const base = read('base.css');
 const vendor = read('vendor-data-table.css');
 
-const rootBlock = read('tokens.css').match(/:root\s*{([^}]*)}/)[1];
+const tokensCss = read('tokens.css');
+const rootBlock = tokensCss.match(/:root\s*{([^}]*)}/)[1];
 const tokens = Object.fromEntries([...rootBlock.matchAll(/--([\w-]+):\s*(#[0-9a-f]{6});/gi)].map((m) => [m[1], m[2]]));
 
 const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
@@ -74,7 +75,8 @@ test("palette: a control's edge and the focus ring reach 3:1 on every ground", (
 });
 
 test('palette: the primary button keeps --bg text at 4.5:1, hovered too', () => {
-  assert.match(base, /\.btn-primary:hover[^{]*{[^}]*background: color-mix\(in srgb, var\(--accent\) 85%, #fff\);/);
+  assert.match(base, /\.btn-primary:hover[^{]*{[^}]*background: var\(--accent-hover\);/);
+  assert.match(tokensCss, /--accent-hover: color-mix\(in srgb, var\(--accent\) 85%, #fff\);/);
   assert.ok(ratio(rgb(tokens.bg), rgb(tokens.accent)) >= 4.5);
   assert.ok(ratio(rgb(tokens.bg), mix(tokens.accent, 85, '#ffffff')) >= 4.5);
 });
@@ -85,6 +87,24 @@ test("palette: the panel's tag-kind dots reach 3:1 on every ground", () => {
 
 test('palette: each ProtonDB tier keeps white badge text at 4.5:1', () => {
   const tiers = ['borked', 'bronze', 'silver', 'gold', 'platinum', 'native'];
-  const low = tiers.filter((t) => !(ratio(rgb(tokens[`tier-${t}`]), rgb('#ffffff')) >= 4.5));
+  const low = tiers.filter((t) => !(ratio(rgb(tokens[`tier-${t}`]), rgb(tokens['on-tier'])) >= 4.5));
   assert.deepEqual(low, []);
+});
+
+// A black scrim of alpha a over a ground, as the browser composites it.
+const alphaOf = (name, css = tokensCss) => Number(css.match(new RegExp(`--${name}: rgb\\(0 0 0 / ([\\d.]+)\\)`))[1]);
+const over = (a, ground) => rgb(ground).map((v) => Math.round(v * (1 - a)));
+
+test("palette: text on glass reaches 4.5:1 over a pure-white picture, the TV's glass too", () => {
+  const tv = alphaOf('glass-bg', fs.readFileSync(path.join(__dirname, '../public/presentation.css'), 'utf8'));
+  for (const a of [alphaOf('glass-bg'), tv])
+    assert.ok(ratio(rgb(tokens['on-media']), over(a, '#ffffff')) >= 4.5, `alpha ${a}`);
+});
+
+test("palette: the lightbox's focus ring reaches 3:1 on its halo over a white picture", () => {
+  assert.ok(ratio(rgb(tokens['on-media']), over(alphaOf('scrim-80'), '#ffffff')) >= 3);
+});
+
+test('palette: a hovered link reaches 4.5:1 on every ground', () => {
+  assert.deepEqual(below(['text-strong'], 4.5), []);
 });

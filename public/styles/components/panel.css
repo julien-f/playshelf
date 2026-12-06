@@ -90,14 +90,14 @@
     padding: 0;
     border: 0;
     border-radius: var(--radius-3);
-    background: rgb(0 0 0 / 0.55);
-    color: #fff;
+    background: var(--glass-bg);
+    color: var(--on-media);
     font-size: var(--fs-title);
     line-height: 1;
     cursor: pointer;
   }
   .panel-close:hover {
-    background: rgb(0 0 0 / 0.8);
+    background: var(--scrim-80);
   }
   @media (max-width: 768px) {
     .panel-close {
@@ -233,8 +233,8 @@
     height: 48px;
     padding: 0;
     border: 0;
-    background: rgb(0 0 0 / 0.55);
-    color: #fff;
+    background: var(--glass-bg);
+    color: var(--on-media);
     font-size: 26px;
     line-height: 1;
     translate: 0 -50%;
@@ -249,7 +249,7 @@
     opacity: 1;
   }
   .panel-hero-btn:hover {
-    background: rgb(0 0 0 / 0.8);
+    background: var(--scrim-80);
   }
   .panel-hero-btn:disabled {
     visibility: hidden;
@@ -271,8 +271,8 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    color: #fff;
-    text-shadow: 0 1px 6px rgb(0 0 0 / 0.85);
+    color: var(--on-media);
+    text-shadow: 0 1px 6px var(--scrim-85);
     pointer-events: none;
   }
   .panel-hero-main.is-video::before {
@@ -618,7 +618,7 @@
     border-radius: 999px;
     font-size: var(--fs-ui);
     font-weight: 600;
-    color: #fff;
+    color: var(--on-tier);
     line-height: 1.4;
   }
   /* Outlined like a tag: a plain fact (a demo, a base game), not the accent's state or action. */
