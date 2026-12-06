@@ -389,7 +389,7 @@ export default function HomeRoute() {
     return listDisplayName(list, createDefaultNaming());
   }
 
-  // Each returns whether the row went away (a folder always does: Cancel moves its contents up).
+  // A folder always goes: Cancel moves its contents up.
   function handleDeleteFolder(folder: Folder): void {
     const hasChildren =
       folders().some((f) => f.parentId === folder.id) || lists().some((l) => l.parentId === folder.id);
