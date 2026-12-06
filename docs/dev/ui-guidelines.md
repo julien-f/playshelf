@@ -54,6 +54,14 @@ How the UI should behave where [journeys.md](journeys.md) and the feature docs a
 - Numbers read as the user thinks of them: rounded, with units ("10.5 h to beat", "€5.99"), never raw floats or timestamps; filters, chips and group headers format values as their column does.
 - Dates: ISO everywhere (`YYYY-MM-DD`, plus `HH:MM` where the time matters), so one date reads the same in a table, a card and the panel; a coarse Steam release ("Q4 2026") stays as Steam wrote it.
 
+## Controls and spacing
+
+- Buttons: one primary per view (`.btn-primary`, the accent's fill), the rest secondary (`.btn`, an outline); `.btn--sm` beside a value, `.btn--text` (no edge) in running text.
+- A chip says by its look whether it acts (`<Chip kind>`, `Chip.tsx`): a border and a hover mean it can be pressed (a filter, `aria-pressed`, pressed drawn as the accent's edge inside over its tint; an action); no border, no hover, default cursor means a label; a tinted pill is a status. A chip that can't act where it shows is a label, never an inert filter.
+- One focus ring, on `:focus-visible`, from the `--ring-*` tokens; over media and glass it turns white on a dark halo.
+- Only what floats over the page casts a shadow (`--shadow-1`): menus, popovers, a lifted card on hover.
+- Spacing and corners come from the `--space-*` and `--radius-*` scales in `styles/tokens.css`: `test/typeScale.test.js` fails on px padding, margin, gap, inset or radius off them in the app's sheets (0 and 1–3px strokes pass); an exception ends its line with `/* off-scale: <why> */`.
+
 ## Colour
 
 - Tokens only, from `styles/tokens.css` (shared by the app and the presentation window): `test/typeScale.test.js` fails on a colour literal anywhere else (`presentation.css` may override a token; a mask's alpha and a colour computed from data are not literals), `test/palette.test.js` checks their contrast pairs. Over media: `--on-media` marks on `--media-ground`, `--veil-*` (white) and `--scrim-*` (black) by alpha, glass as `--glass-bg`/`-blur`/`-edge` (the TV darkens `--glass-bg` for reading from a room).
