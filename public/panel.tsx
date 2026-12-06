@@ -961,10 +961,7 @@ function PriceBody(props: { game: ReadonlyGame }): JSX.Element {
     // file's own comment, preserved in git history, for the full reasoning).
     return (
       <>
-        <span
-          class="panel-price-amount"
-          style={{ ...(rec() ? { color: rec()!.color } : {}), ...(rec()?.bold ? { 'font-weight': 600 } : {}) }}
-        >
+        <span class="panel-price-amount" style={rec() ? { color: rec()!.color } : {}}>
           {formatMoney(d.bestDealPrice, d.priceCurrency)}
           {rec() ? ' ' + rec()!.icon : ''}
         </span>

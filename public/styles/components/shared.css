@@ -57,4 +57,15 @@
     pointer-events: none;
     animation: shimmer var(--dur-loop) ease-in-out infinite;
   }
+
+  /* A figure's verdict in a token colour (a saving or an overpay, a count of owned games). */
+  .tone-good {
+    color: var(--good);
+  }
+  .tone-bad {
+    color: var(--bad);
+  }
+  .tone-owned {
+    color: var(--owned);
+  }
 }

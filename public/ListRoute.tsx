@@ -3311,7 +3311,7 @@ export default function ListRoute() {
                   <>
                     <span
                       class="bundle-tier-saving"
-                      style={{ color: s().overpays ? 'var(--bad)' : 'var(--good)' }}
+                      classList={{ 'tone-bad': s().overpays, 'tone-good': !s().overpays }}
                       title="Against the Steam games' best deals; games not on Steam aren't counted"
                     >
                       {s().text}
@@ -4629,7 +4629,7 @@ export default function ListRoute() {
                   {(saving) => (
                     <span
                       class="selection-pick-savings"
-                      style={{ color: saving().overpays ? 'var(--bad)' : 'var(--good)' }}
+                      classList={{ 'tone-bad': saving().overpays, 'tone-good': !saving().overpays }}
                       title={`vs ${formatMoney(saving().amount, plan().currency)} for the games you don't own at their best deals`}
                     >
                       {saving().text}
@@ -4638,9 +4638,7 @@ export default function ListRoute() {
                 </Show>
                 <Show when={selectedOwnedGids().size}>
                   {(owned) => (
-                    <span class="selection-pick-owned" style={{ color: 'var(--owned)' }}>
-                      {owned()} you own · not in the saving
-                    </span>
+                    <span class="selection-pick-owned tone-owned">{owned()} you own · not in the saving</span>
                   )}
                 </Show>
                 <Show when={fanaticalPicks()}>
