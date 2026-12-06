@@ -35,6 +35,12 @@ Each one commit, test first; e2e titles name a `docs/dev/journeys.md` step added
 5. ~~**Compare**~~ — dropped for now: its own rules (latest player's arrival, per-comparison seen state, shared links) for one view; can come back on these records.
 6. **Docs**: `docs/user/features.md` (Lists; a Family gaining a member starts a fresh record, U7), `docs/dev/lists-and-accounts.md` (storage schema, sync gate, tombstones, an adopted record reloads the page (F9), the stale-tab restamp limit, eviction dropping a baseline), `docs/dev/glossary.md`. Proven by: `npm run check` (doc-refs, doc-lint, journeys).
 
+## Amended in implementation
+
+- A friend's Wishlist writes its seen key on the first visit, as its baseline: without one, New never shows and Mark as seen can't be reached.
+- The current region's Game Pass record is kept from eviction too, like the ★ and current account's.
+- An account switch mid-load needs no test: the record's source is taken from the account the load started with.
+
 ## Dropped
 
 - Clearing "new" on the next visit, or after 7 days: the user chose Mark as seen.

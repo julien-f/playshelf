@@ -651,3 +651,25 @@ test('whenPrefsSynced: settles when signed out or /api/me fails, with nothing to
   await auth().initAuth();
   await auth().whenPrefsSynced();
 });
+
+test("recordArrivalsWhenSynced: a load finishing before the sign-in merge diffs against the account's record, not this device's stale one", async (t) => {
+  withBrowser(t);
+  auth()._resetPrefsSynced();
+  markAlreadySynced();
+  const source = 'account-owned:76561198000000001';
+  const since = '2026-11-01T00:00:00.000Z';
+  const later = '2026-11-02T00:00:00.000Z';
+  // This device last saw games 1 and 2; another device has since recorded 3's arrival.
+  prefs().adoptPrefEntry(`arrivals:${source}`, { since, at: { [since]: [1, 2] } }, 100);
+  const recorded = require('../public/arrivals.ts').recordArrivalsWhenSynced(source, [1, 2, 3, 4], []);
+  mockMeFetch(t, {
+    steamid: STEAMID,
+    prefs: { [`arrivals:${source}`]: { value: { since, at: { [since]: [1, 2], [later]: [3] } }, updatedAt: 500 } },
+  });
+
+  await auth().initAuth();
+  const times = require('../public/arrivals.ts').arrivalTimes(await recorded);
+
+  assert.equal(times.get(3), later, "3 keeps the other device's arrival time");
+  assert.ok(times.get(4) > later);
+});

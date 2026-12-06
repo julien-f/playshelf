@@ -1,5 +1,6 @@
 // When each game arrived in a list, and when the viewer last marked them seen (docs/dev/lists-and-accounts.md#arrivals).
 import { getAllPrefEntries, getPref, setPref } from './prefs.ts';
+import { whenPrefsSynced } from './authStore.ts';
 
 // `account-owned:<accountId>` or `game-pass:<region>`; seen keys also take `account-wishlist:<accountId>`.
 export type ArrivalsSource = string;
@@ -82,4 +83,16 @@ export function recordArrivals(
   const evictable = live.filter(({ key }) => !spared.has(key)).sort((a, b) => (a.last < b.last ? -1 : 1));
   // null, not deleted: the sign-in merge would bring a missing key back from the server.
   for (const { key } of evictable.slice(0, Math.max(0, live.length - ARRIVALS_MAX))) setPref(key, null);
+}
+
+// A list load's recording: after the sign-in merge, else it would diff against this device's stale record and
+// overwrite the account's. Returns the record as it now stands.
+export async function recordArrivalsWhenSynced(
+  source: ArrivalsSource,
+  appids: readonly number[],
+  keep: readonly ArrivalsSource[],
+): Promise<ArrivalsRecord | undefined> {
+  await whenPrefsSynced();
+  recordArrivals(source, appids, new Date(), keep);
+  return getArrivals(source);
 }

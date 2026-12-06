@@ -207,7 +207,7 @@ import {
   getSeenAt,
   markSeen,
   newAppids,
-  recordArrivals,
+  recordArrivalsWhenSynced,
   type ArrivalsRecord,
 } from './arrivals.ts';
 import { whenPrefsSynced } from './authStore.ts';
@@ -2397,13 +2397,11 @@ export default function ListRoute() {
     markSeen(source);
     setNewOnly(false);
   }
-  // Records a complete load once the sign-in merge is in, so it diffs against the account's record, not a stale one.
-  async function recordedArrivals(source: string | null, appids: number[]): Promise<ArrivalsRecord | undefined> {
-    if (!source) return undefined;
-    await whenPrefsSynced();
+  // Records a complete load; the ★ and current account's records, and the region's catalog, are never evicted.
+  function recordedArrivals(source: string | null, appids: number[]): Promise<ArrivalsRecord | undefined> {
+    if (!source) return Promise.resolve(undefined);
     const keep = [getMyAccount(), getCurrentAccount()].flatMap((a) => (a ? [`account-owned:${a.id}`] : []));
-    recordArrivals(source, appids, new Date(), [...keep, `game-pass:${currentRegion()}`]);
-    return getArrivals(source);
+    return recordArrivalsWhenSynced(source, appids, [...keep, `game-pass:${currentRegion()}`]);
   }
 
   // Disarms the ‹/› focus hand-back for a load stepBundle didn't start, and for one ending with no
@@ -2780,12 +2778,13 @@ export default function ListRoute() {
       setListTitle(GAME_PASS_TITLE);
       setStatusText('Reading the PC Game Pass catalog…');
       try {
-        const data = await fetchGamePass(currentRegion(), { refresh });
+        const region = currentRegion();
+        const data = await fetchGamePass(region, { refresh });
         if (loadGuard.isStale(gen)) return;
         noteFetchedAt(data.fetchedAt);
         setGamePass(data);
         // A catalog with failed lookups is partial: its record is read, not updated.
-        const source = `game-pass:${currentRegion()}`;
+        const source = `game-pass:${region}`;
         const recorded = data.failed ? getArrivals(source) : await recordedArrivals(source, data.appids);
         if (loadGuard.isStale(gen)) return;
         arrivals = recorded;

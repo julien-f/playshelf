@@ -11082,6 +11082,13 @@ test("L6 edge: PC Game Pass records its region's catalog, never one with failed 
   failed = 0;
   await page.getByRole('button', { name: /^Updated\b/ }).click();
   await expect.poll(() => arrivalsKeys(page)).toEqual([expect.stringMatching(/^arrivals:game-pass:[A-Z]{2}$/)]);
+  const [first] = await arrivalsKeys(page);
+  const other = first.endsWith(':US') ? 'United Kingdom (GBP)' : 'United States (USD)';
+  await page.getByTitle('Preferences').click();
+  await page.locator('#nav-region-select').selectOption({ label: other });
+  await expect
+    .poll(async () => (await arrivalsKeys(page)).sort())
+    .toEqual([first, first.endsWith(':US') ? 'arrivals:game-pass:GB' : 'arrivals:game-pass:US'].sort());
 });
 
 const newTile = (page: Page) => page.locator('.list-stat', { hasText: /^New/ });
