@@ -1,4 +1,4 @@
-// One history entry per open overlay (the side panel, then the lightbox over it), so Back closes
+// One history entry per open overlay (the side panel, the lightbox over it, the shortcuts dialog), so Back closes
 // the innermost one instead of leaving the page. Stepping games or shots inside an overlay still
 // only rewrites the URL (urlState.ts), so Back never walks through every game looked at.
 // Entries are told apart by the `_depth` @solidjs/router stamps on each one (its index in the
@@ -7,15 +7,20 @@
 // of ours beside it does not, so it only serves to reuse an entry.
 // The entry an overlay closes back onto holds the address from when it opened, so a close rewrites
 // it to the current one with the overlay stripped: a game stepped to in the lightbox stays open.
-type Overlay = 'panel' | 'lightbox';
+type Overlay = 'panel' | 'lightbox' | 'shortcuts';
 
 // `toBase`: the given address with this overlay closed.
 type ToBase = (url: Location | URL) => string;
 
-// `ownPage`: opened on the entry a lookup pushed (AppShell's openGameGlobally), so closing leaves for the page below.
-const opened: { name: Overlay; depth: number; close: () => void; toBase: ToBase; ownPage: boolean }[] = [];
+// `ownPage`: the panel opened on the entry a lookup pushed (AppShell's openGameGlobally), so closing leaves for the page below.
+type Opened = { name: Overlay; depth: number; close: () => void; toBase: ToBase; ownPage: boolean };
+const opened: Opened[] = [];
 // A self-close's landing entry and the address to give it, applied once Back lands there.
 let landing: { depth: number; url: string | null } | null = null;
+// A reopen (a held `?` repeats) before the self-close stepped back keeps the topmost entry; one
+// while it steps back pushes a new entry once Back has landed.
+let pendingPop: { entry: Opened; timer: ReturnType<typeof setTimeout> } | null = null;
+let pendingPush: { name: Overlay; push: () => void } | null = null;
 // The address of the entry Back just left. The Navigation API is the only way to read it, as
 // popstate fires once the address has already changed; without it, a Back keeps the stale one.
 let leftUrl: URL | null = null;
@@ -32,7 +37,17 @@ function currentDepth(): number {
 // A deep link arrives with the overlay already in the address, hence `toBase` for the entry below.
 export function pushOverlayEntry(name: Overlay, close: () => void, toBase: ToBase): void {
   if (opened.some((o) => o.name === name)) return;
-  const ownPage = !opened.length && !!(history.state as { lookup?: boolean } | null)?.lookup;
+  if (pendingPop?.entry.name === name) {
+    clearTimeout(pendingPop.timer);
+    opened.push({ ...pendingPop.entry, close, toBase });
+    pendingPop = null;
+    return;
+  }
+  if (landing) {
+    pendingPush = { name, push: () => pushOverlayEntry(name, close, toBase) };
+    return;
+  }
+  const ownPage = name === 'panel' && !opened.length && !!(history.state as { lookup?: boolean } | null)?.lookup;
   // Back onto an entry pushed earlier (from a page a link led to, or across a reload) reopens the
   // overlay there: reuse that entry, or the page would need a second Back to leave.
   if (!ownPage && (history.state as { overlay?: Overlay } | null)?.overlay !== name) {
@@ -56,17 +71,21 @@ export function overlayClosesPage(name: Overlay): boolean {
 // a navigation (a link out of the panel unmounts the route): stepping back would undo it. The
 // router pushes the new page only after unmounting, hence checking on the next task.
 export function popOverlayEntry(name: Overlay): void {
+  if (pendingPush?.name === name) pendingPush = null;
   const i = opened.findIndex((o) => o.name === name);
   if (i < 0) return;
-  const below = opened[i].depth - 1;
+  const entry = opened[i];
+  const below = entry.depth - 1;
   const top = opened[opened.length - 1].depth;
-  const url = opened[i].ownPage ? null : opened[i].toBase(location);
+  const url = entry.ownPage ? null : entry.toBase(location);
   opened.length = i;
-  setTimeout(() => {
+  const timer = setTimeout(() => {
+    pendingPop = null;
     if (currentDepth() !== top) return;
     landing = { depth: below, url };
     history.go(below - top);
   });
+  pendingPop = entry.depth === top ? { entry, timer } : null;
 }
 
 // Registered at import, before the router's own listener, so the router reads the rewritten address.
@@ -81,4 +100,7 @@ window.addEventListener('popstate', () => {
     if (!o.ownPage) o.close();
   }
   if (url) history.replaceState(history.state, '', url);
+  const push = pendingPush?.push;
+  pendingPush = null;
+  push?.();
 });

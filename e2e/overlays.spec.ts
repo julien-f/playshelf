@@ -225,3 +225,108 @@ test('I2 edge: the shortcuts dialog whose opener went meanwhile hands focus to t
   await expect(dialog).toBeHidden();
   await expect(page.locator('main.app-content')).toBeFocused();
 });
+
+async function openHadesFromList(page: Page) {
+  await asPlayer(page, ALICE);
+  await page.goto('/about');
+  await page.goto('/lists/owned');
+  await rows(page).filter({ hasText: 'Hades' }).getByText('Hades').click();
+  await expect(page.locator('#panel-title')).toHaveText('Hades');
+}
+
+test('I2 edge: Back closes the shortcuts dialog, then the lightbox, then the game', async ({ page }) => {
+  await openHadesFromList(page);
+  await page.getByRole('button', { name: 'Open in lightbox' }).click();
+  const lb = page.locator('#screenshot-lightbox');
+  await expect(lb).toHaveAttribute('open');
+  await page.keyboard.press('?');
+  const dialog = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
+  await expect(dialog).toBeVisible();
+  await page.goBack();
+  await expect(dialog).toBeHidden();
+  await expect(lb).toHaveAttribute('open');
+  await page.goBack();
+  await expect(lb).not.toHaveAttribute('open');
+  await expect(page.locator('#game-panel')).toBeVisible();
+  await expect(page).toHaveURL(/\?game=1145360$/);
+  await page.goBack();
+  await expect(page.locator('#game-panel')).toBeHidden();
+  await expect(page).toHaveURL(/\/lists\/owned$/);
+});
+
+test('I2 edge: Esc on the shortcuts dialog over no overlay stays on the page', async ({ page }) => {
+  await asPlayer(page, ALICE);
+  await page.goto('/about');
+  await page.goto('/lists/owned');
+  await expect(rows(page)).toHaveCount(6);
+  // As a lookup leaves it (AppShell's openGameGlobally): the entry a panel would take as its own page.
+  await page.evaluate(() => history.replaceState({ ...history.state, lookup: true }, ''));
+  await page.keyboard.press('?');
+  const dialog = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect.poll(() => page.evaluate(() => history.state?.overlay ?? null)).toBeNull();
+  await expect(page).toHaveURL(/\/lists\/owned$/);
+  await expect(rows(page)).toHaveCount(6);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/about$/);
+});
+
+for (const [how, close] of [
+  ['?', (page: Page) => page.keyboard.press('?')],
+  ['the backdrop', (page: Page) => page.locator('.shortcuts-backdrop').click({ position: { x: 4, y: 4 } })],
+] as const) {
+  test(`I2 edge: after closing the shortcuts dialog with ${how}, Back closes the game`, async ({ page }) => {
+    await openHadesFromList(page);
+    await page.locator('#panel-title').click();
+    await page.keyboard.press('?');
+    const dialog = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
+    await expect(dialog).toBeVisible();
+    await close(page);
+    await expect(dialog).toBeHidden();
+    await expect.poll(() => page.evaluate(() => history.state?.overlay)).toBe('panel');
+    await page.goBack();
+    await expect(page.locator('#game-panel')).toBeHidden();
+    await expect(page).toHaveURL(/\/lists\/owned$/);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/about$/);
+  });
+}
+
+const pressQuestionMark = () => document.dispatchEvent(new KeyboardEvent('keydown', { key: '?', bubbles: true }));
+
+test('I2 edge: Forward after Back reopens the shortcuts dialog', async ({ page }) => {
+  await openHadesFromList(page);
+  await page.keyboard.press('?');
+  const dialog = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
+  await expect(dialog).toBeVisible();
+  await page.goBack();
+  await expect(dialog).toBeHidden();
+  await page.goForward();
+  await expect(dialog).toBeVisible();
+  await page.goBack();
+  await expect(dialog).toBeHidden();
+  await expect(page.locator('#panel-title')).toHaveText('Hades');
+});
+
+// A held `?` repeats: the dialog can reopen while its close is still stepping back over its entry.
+for (const [when, reopen] of [
+  ['before its close steps back', `(${pressQuestionMark})(); (${pressQuestionMark})(); (${pressQuestionMark})();`],
+  [
+    'while its close steps back',
+    `(${pressQuestionMark})(); (${pressQuestionMark})(); setTimeout(${pressQuestionMark});
+     await new Promise((r) => addEventListener('popstate', r, { once: true }));`,
+  ],
+] as const) {
+  test(`I2 edge: the shortcuts dialog reopened ${when} stays open, and Back closes it`, async ({ page }) => {
+    await openHadesFromList(page);
+    await page.evaluate(`(async () => { ${reopen} })()`);
+    const dialog = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
+    await expect(dialog).toBeVisible();
+    await page.goBack();
+    await expect(dialog).toBeHidden();
+    await expect(page.locator('#panel-title')).toHaveText('Hades');
+    await expect(page).toHaveURL(/\?game=1145360$/);
+  });
+}
