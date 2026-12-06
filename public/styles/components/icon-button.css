@@ -102,8 +102,10 @@
   .icon-btn--ghost-nav:hover {
     background: var(--line);
   }
-  /* 28px: inside the 34px chip, over the 24px minimum (only shown with a fine pointer). */
-  .icon-btn--ghost-present {
+  /* 28px: inside the 34px chip, over the 24px minimum (only shown with a fine pointer). Its text
+     Retry (.btn--ghost-present) shares the look until phase B gives text buttons theirs. */
+  .icon-btn--ghost-present,
+  .btn--ghost-present {
     flex: none;
     display: flex;
     align-items: center;
@@ -118,7 +120,8 @@
     font-size: var(--fs-ui);
     cursor: pointer;
   }
-  .icon-btn--ghost-present:hover {
+  .icon-btn--ghost-present:hover,
+  .btn--ghost-present:hover {
     background: var(--line);
   }
   .icon-btn--ghost-present .lucide {

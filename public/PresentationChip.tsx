@@ -54,7 +54,7 @@ export function PresentationChip(props: { onOpen: () => void }): JSX.Element {
             <span class="visually-hidden">: open what's on the TV</span>
           </button>
           <Show when={failed()}>
-            <button type="button" class="icon-btn--ghost icon-btn--ghost-present" onClick={() => control('retry')}>
+            <button type="button" class="btn--ghost btn--ghost-present" onClick={() => control('retry')}>
               Retry
             </button>
           </Show>

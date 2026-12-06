@@ -161,7 +161,7 @@ function renderDemoBadge(v: unknown): Node {
 // for wishlisted, green for owned" (a first draft of this function did exactly that, as a CSS
 // class, and the bold weight quietly went missing from it — the tier list didn't exist yet for
 // this function to share). Just inline rather than a labeled pill, unlike the panel's own
-// `.chip--status-owner` — a table row has even less room
+// `.chip--status-owner` and the search dropdown's `.status-mark` — a table row has even less room
 // than a dropdown row. Wishlisted wins over Owned when both are true (only one color/weight can
 // apply to the cell, unlike the two badges below, which both still show) — matching
 // `OWNERSHIP_STATUS_TIERS`'s own "Owned & Wishlisted" tier already being bold, not some third
