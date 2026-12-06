@@ -162,9 +162,9 @@
   }
   /* Two-tone, so it shows over any picture: white, with dark on both sides. */
   #screenshot-lightbox :is(button, input):focus-visible {
-    outline: 2px solid var(--on-media);
-    outline-offset: 2px;
-    box-shadow: 0 0 0 6px var(--scrim-80);
+    outline: var(--ring-w) solid var(--ring-on-media);
+    outline-offset: var(--ring-offset);
+    box-shadow: 0 0 0 calc(var(--ring-w) + var(--ring-offset) + 2px) var(--ring-halo);
   }
 
   /* Top and bottom scrims, fading with the chrome they back. */
@@ -398,14 +398,6 @@
     bottom: 120px;
     z-index: 2;
     display: none;
-    align-items: center;
-    gap: var(--space-3);
-    height: 40px;
-    padding: 0 14px;
-    border: none;
-    border-radius: 20px;
-    font-size: var(--fs-ui);
-    cursor: pointer;
   }
   #screenshot-lightbox.lb--automuted .lb-unmute {
     display: flex;
@@ -418,19 +410,8 @@
     transform: translate(-50%, -50%);
     z-index: 2;
     display: none;
-    align-items: center;
-    gap: var(--space-4);
-    height: 40px;
     margin: 0;
-    padding: 0 var(--space-7);
-    border-radius: 20px;
-    font-size: var(--fs-body);
     pointer-events: none;
-  }
-  .lb-tvplaying .lucide {
-    width: 18px;
-    height: 18px;
-    color: var(--accent);
   }
   #screenshot-lightbox.lb--tv.lb--tv-playing:not(.lb--tv-failed) .lb-tvplaying {
     display: flex;
@@ -647,19 +628,6 @@
   .lb-error-msg {
     margin: 0;
     font-size: var(--fs-body);
-  }
-  .lb-error-retry {
-    min-height: var(--control-h);
-    padding: 0 var(--space-7);
-    border: 1px solid var(--veil-60);
-    border-radius: var(--radius-3);
-    background: transparent;
-    color: var(--on-media);
-    font-size: var(--fs-ui);
-    cursor: pointer;
-  }
-  .lb-error-retry:hover {
-    background: var(--veil-15);
   }
   .lb-seek-flash {
     position: absolute;
@@ -920,25 +888,6 @@
   .shortcuts-title {
     color: var(--text);
     font-size: var(--fs-title);
-  }
-  .shortcuts-close {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 32px;
-    height: 32px;
-    padding: 0;
-    border: 0;
-    border-radius: var(--radius-2);
-    background: none;
-    color: var(--muted);
-    font-size: var(--fs-title);
-    line-height: 1;
-    cursor: pointer;
-  }
-  .shortcuts-close:hover {
-    background: var(--line);
-    color: var(--text);
   }
   /* One grid down to each row (subgrid): the keys column fits the widest keys in any font, and every
      description starts at the same x, across sections too. */

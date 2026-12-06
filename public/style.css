@@ -6,6 +6,10 @@
 @import './styles/base.css';
 @import './styles/layout.css';
 @import './styles/components/shared.css';
+@import './styles/components/button.css';
+@import './styles/components/icon-button.css';
+@import './styles/components/chip.css';
+@import './styles/components/menu.css';
 @import './styles/components/shell.css';
 @import './styles/components/hero.css';
 @import './styles/components/table.css';

@@ -12,6 +12,10 @@ const vendor = read('vendor-data-table.css');
 const tokensCss = read('tokens.css');
 const rootBlock = tokensCss.match(/:root\s*{([^}]*)}/)[1];
 const tokens = Object.fromEntries([...rootBlock.matchAll(/--([\w-]+):\s*(#[0-9a-f]{6});/gi)].map((m) => [m[1], m[2]]));
+// A token naming another (`--ring-color: var(--text)`).
+const aliasOf = (name) => rootBlock.match(new RegExp(`--${name}:\\s*var\\(--([\\w-]+)\\);`))?.[1];
+for (const [, name, to] of rootBlock.matchAll(/--([\w-]+):\s*var\(--([\w-]+)\);/g))
+  if (tokens[to]) tokens[name] = tokens[to];
 
 const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 // color-mix(in srgb, a p%, b): a per-channel blend of the gamma-encoded values.
@@ -71,7 +75,7 @@ test('palette: text colours reach 4.5:1 on every ground', () => {
 });
 
 test("palette: a control's edge and the focus ring reach 3:1 on every ground", () => {
-  assert.deepEqual(below(['line-control', 'text'], 3), []);
+  assert.deepEqual(below(['line-control', 'ring-color'], 3), []);
 });
 
 test('palette: the primary button keeps --bg text at 4.5:1, hovered too', () => {
@@ -102,7 +106,7 @@ test("palette: text on glass reaches 4.5:1 over a pure-white picture, the TV's g
 });
 
 test("palette: the lightbox's focus ring reaches 3:1 on its halo over a white picture", () => {
-  assert.ok(ratio(rgb(tokens['on-media']), over(alphaOf('scrim-80'), '#ffffff')) >= 3);
+  assert.ok(ratio(rgb(tokens['ring-on-media']), over(alphaOf(aliasOf('ring-halo')), '#ffffff')) >= 3);
 });
 
 test('palette: a hovered link reaches 4.5:1 on every ground', () => {

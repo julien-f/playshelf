@@ -89,7 +89,7 @@ export function AccountFriends(props: {
           <p class="account-friends-meta">
             <button
               type="button"
-              class="account-friends-refresh"
+              class="btn--text btn--text-friends"
               disabled={explored.loading}
               title="How old the server's cached copy of this friends list is — click to re-fetch it from Steam"
               onClick={() => void refetchExplored()}

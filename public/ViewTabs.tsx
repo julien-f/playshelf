@@ -97,7 +97,7 @@ function ManageView(props: { kind: ViewKind; view: SavedView; fallback: FocusCan
   return (
     <Popover
       id="view-manage-panel"
-      class="view-tab-more"
+      class="icon-btn--ghost icon-btn--ghost-tab"
       label={`Manage ${props.view.name}`}
       title="Rename or delete this view"
       panelClass="view-menu-panel"
@@ -117,7 +117,7 @@ function ManageView(props: { kind: ViewKind; view: SavedView; fallback: FocusCan
             </label>
             <input ref={name} id="view-manage-name" type="text" value={props.view.name} onChange={rename} />
           </form>
-          <button type="button" class="tree-menu-item" onClick={() => remove(popover)}>
+          <button type="button" class="menu-item menu-item--tree" onClick={() => remove(popover)}>
             Delete view
           </button>
         </>
@@ -163,7 +163,7 @@ export function NewViewMenu(props: {
               {(template) => (
                 <button
                   type="button"
-                  class="tree-menu-item"
+                  class="menu-item menu-item--tree"
                   onClick={() => opened(popover, createFromTemplate(template))}
                 >
                   {template.name}

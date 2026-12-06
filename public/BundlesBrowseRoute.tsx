@@ -111,7 +111,7 @@ function renderBundleTitle(value: unknown): Node {
 }
 
 // Hue from the shop name itself (shopHue), so a shop ITAD adds tomorrow gets its own consistent
-// color with no code change; saturation/lightness live in `.shop-chip`'s own CSS so no hash can
+// color with no code change; saturation/lightness live in `.chip--label-shop`'s own CSS so no hash can
 // produce an unreadable chip. Doubles as the group header when grouping by Shop — the table falls
 // back to a column's own `render` for a group with no `groupFormat`, which is what's wanted here.
 function renderShop(value: unknown): Node {
@@ -121,7 +121,7 @@ function renderShop(value: unknown): Node {
     return span;
   }
   const name = String(value);
-  span.className = 'shop-chip';
+  span.className = 'chip--label chip--label-shop';
   span.style.setProperty('--shop-hue', String(shopHue(name)));
   span.textContent = name;
   return span;

@@ -53,8 +53,8 @@ export function parseDirectAppid(raw: string): number | null {
 export function ownershipMarkersHtml(status: OwnershipStatus | null): string {
   if (!status) return '';
   const marks: string[] = [];
-  if (status.inLibrary) marks.push('<span class="game-search-badge owned" title="Owned">✓</span>');
-  if (status.onWishlist) marks.push('<span class="game-search-badge wishlisted" title="On wishlist">☆</span>');
+  if (status.inLibrary) marks.push('<span class="status-mark owned" title="Owned">✓</span>');
+  if (status.onWishlist) marks.push('<span class="status-mark wishlisted" title="On wishlist">☆</span>');
   return marks.join('');
 }
 

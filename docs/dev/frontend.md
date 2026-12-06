@@ -132,6 +132,7 @@ Above [phone width](ui-guidelines.md#touch-and-phone) the shell is locked to the
 - `announce.ts` — the app's one polite live region, for a change shown only visually.
 - `motion.ts` — JS animations (`animate`), skipped under reduced motion like the CSS ones.
 - `Kbd.tsx` / `SearchClearButton.tsx` — a key cap; the × emptying a search field.
+- `Chip.tsx` / `IconButton.tsx` — a chip by role (`kind`: a filter is a button with `aria-pressed`, an action a button, a label or status a span); a button drawn as an icon alone, its required `label` its accessible name. Their looks: `styles/components/chip.css`, `icon-button.css`.
 - `pageTitle.ts` — the two-layer `document.title` (route context, overridden by an open game).
 - `types.ts` — `Game`, `ReadonlyGame`, and the account/list interfaces; the single source of truth for row shape.
 - `SteamPrivacyLink.tsx` — the link to Steam's privacy settings, beside a private-profile message.
@@ -139,7 +140,7 @@ Above [phone width](ui-guidelines.md#touch-and-phone) the shell is locked to the
 - `focusHandoff.ts` — hands focus on when the element holding it goes (`keepFocus`), per ui-guidelines.md's Keyboard rule.
 - `utils.ts` — shared formatting/scoring helpers (`scoreColor`, `formatMoney`, `computeSteamdbRating`, `dealRecordTier`, `discountPct`, …).
 - `currency.ts` — approximate fixed exchange rates, for ordering and summing mixed-currency prices and their "≈" hint.
-- `style.css` — the stylesheet entry: declares the cascade layer order and imports `styles/*.css`, each partial wrapped in its own `@layer` (`reset` and `base`: elements, and the tokens in `tokens.css`, which `presentation.css` imports too; `layout`: the shell; `components`: everything else, one partial per screen or shared piece under `styles/components/`, imported in their original section order since equal specificity resolves by order), except `styles/vendor-data-table.css` (the table library's overrides and its `html:root { --color-* }` theme, unlayered and imported last: the library injects an unlayered `<style>`, which beats any layered rule whatever its specificity, so a `.dt-*` override in a layer has no effect).
+- `style.css` — the stylesheet entry: declares the cascade layer order and imports `styles/*.css`, each partial wrapped in its own `@layer` (`reset` and `base`: elements, and the tokens in `tokens.css`, which `presentation.css` imports too; `layout`: the shell; `components`: everything else, one partial per screen or shared piece under `styles/components/`, the shared ones (`shared.css`, then the control variants `button.css`, `icon-button.css`, `chip.css`, `menu.css`) before the screens', in their original section order: equal specificity resolves by order, so a screen's single-class rule on the same element beats a shared variant, which then restates the value on a two-class selector), except `styles/vendor-data-table.css` (the table library's overrides and its `html:root { --color-* }` theme, unlayered and imported last: the library injects an unlayered `<style>`, which beats any layered rule whatever its specificity, so a `.dt-*` override in a layer has no effect).
 
 ## Icons
 

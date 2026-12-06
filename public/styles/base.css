@@ -172,8 +172,8 @@
   }
 
   :focus-visible {
-    outline: 2px solid var(--text);
-    outline-offset: 2px;
+    outline: var(--ring-w) solid var(--ring-color);
+    outline-offset: var(--ring-offset);
   }
 
   @media (forced-colors: active) {

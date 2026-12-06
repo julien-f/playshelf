@@ -25,17 +25,6 @@
     object-fit: cover;
     background: var(--surface);
   }
-  /* The hue from the shop's name (bundleRows.ts's shopHue); saturation and lightness fixed, so no
-     hash lands on an unreadable colour. Shared with a bundle's hero. */
-  .shop-chip {
-    display: inline-block;
-    padding: var(--space-1) var(--space-4);
-    border: 1px solid hsl(var(--shop-hue) 45% 72% / 0.4);
-    border-radius: var(--radius-1);
-    color: hsl(var(--shop-hue) 60% 75%);
-    font-size: var(--fs-meta);
-    white-space: nowrap;
-  }
   /* A date-time cell (dateTime.ts): the date, its time under it, so the column costs only the date's width. */
   .datetime {
     display: flex;

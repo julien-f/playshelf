@@ -24,23 +24,8 @@
   .unresolved-games {
     margin-bottom: var(--space-9);
   }
-  .unresolved-summary {
-    min-height: 24px;
-    padding: 0;
-    border: 0;
-    background: none;
-    color: var(--muted);
-    font-size: var(--fs-ui);
-    cursor: pointer;
-  }
-  .unresolved-summary:hover {
-    color: var(--text);
-  }
   .unresolved-chevron {
     transition: rotate var(--dur-2) var(--ease-out);
-  }
-  .unresolved-summary[aria-expanded='true'] .unresolved-chevron {
-    rotate: 90deg;
   }
   .unresolved-list {
     display: grid;
@@ -142,22 +127,6 @@
   }
   .view-tab[aria-current='page'] {
     border-bottom-color: var(--accent);
-    color: var(--text);
-  }
-  .view-tab-more {
-    display: inline-flex;
-    flex: none;
-    justify-content: center;
-    align-items: center;
-    min-width: 28px;
-    min-height: 28px;
-    border: 0;
-    border-radius: var(--radius-2);
-    background: none;
-    color: var(--muted);
-  }
-  .view-tab-more:hover {
-    background: var(--line);
     color: var(--text);
   }
   /* Phone: icon only, so it fits beside the title with Rank this list. */

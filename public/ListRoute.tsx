@@ -265,6 +265,7 @@ import { currentRegion, regionCurrency, regionLabel } from './region.ts';
 import { openPrefsPopover } from './prefsPopover.tsx';
 import { registerRouteHandlers } from './AppShell.tsx';
 import { ListHero, refreshTileValue, type HeroTile } from './ListHero.tsx';
+import Chip from './Chip.tsx';
 import { ComparePlayersForm } from './ComparePlayersForm.tsx';
 import {
   describeSources,
@@ -577,7 +578,7 @@ const WISHLIST_DEFAULT_VISIBLE = [
 function renderAddonBadge(v: unknown): Node {
   if (v === undefined) return document.createTextNode('…');
   const span = document.createElement('span');
-  span.className = 'status-badge status-badge-neutral';
+  span.className = 'chip--status chip--status-pill chip--label-neutral';
   span.textContent = v ? 'Add-on' : 'Base';
   return span;
 }
@@ -1132,7 +1133,7 @@ export default function ListRoute() {
             {(list) => (
               <button
                 type="button"
-                class="rank-menu-item"
+                class="menu-item menu-item--rank"
                 disabled={rankThisListFocus()?.length === 0}
                 onClick={() => openRanking(list.id)}
               >
@@ -3726,10 +3727,10 @@ export default function ListRoute() {
     return row?.thumb ?? row?.capsule ?? null;
   };
   const tagButton = (tag: string) => (
-    <button
-      type="button"
-      class="list-plays-mostly-tag"
-      aria-pressed={tableReady() && isTagActive('tags', tag)}
+    <Chip
+      kind="filter"
+      class="chip--filter-plays"
+      pressed={tableReady() && isTagActive('tags', tag)}
       title={`Filter by ${tag}`}
       onClick={() => {
         onTagClick('tags', tag);
@@ -3740,7 +3741,7 @@ export default function ListRoute() {
       }}
     >
       {tag}
-    </button>
+    </Chip>
   );
   const [playersOpen, setPlayersOpen] = createSignal(window.matchMedia('(min-width: 768px)').matches);
   function playersSection(): JSX.Element | undefined {
@@ -4369,16 +4370,22 @@ export default function ListRoute() {
             <>
               {kind === 'bundle' && (
                 <Show when={bundleMeta()?.shop}>
-                  {/* Same shopHue/.shop-chip as the browse table's own cells, so a bundle reads
+                  {/* Same shopHue/.chip--label-shop as the browse table's own cells, so a bundle reads
                       the same here as in the picker you arrived from. */}
                   {(shop) => (
-                    <span class="shop-chip" style={{ '--shop-hue': String(shopHue(shop())) }}>
+                    <Chip kind="label" class="chip--label-shop" style={{ '--shop-hue': String(shopHue(shop())) }}>
                       {shop()}
-                    </span>
+                    </Chip>
                   )}
                 </Show>
               )}
-              <Show when={heroKindLabel()}>{(label) => <span class="list-hero-chip">{label()}</span>}</Show>
+              <Show when={heroKindLabel()}>
+                {(label) => (
+                  <Chip kind="label" class="chip--label-kind">
+                    {label()}
+                  </Chip>
+                )}
+              </Show>
               <Show when={heroAccount()}>
                 {(account) => (
                   <span class="list-hero-account">
@@ -4588,7 +4595,7 @@ export default function ListRoute() {
         <div class="unresolved-games">
           <button
             type="button"
-            class="unresolved-summary"
+            class="btn--text btn--text-unresolved"
             aria-expanded={unresolvedOpen()}
             onClick={() => setUnresolvedOpen(!unresolvedOpen())}
           >

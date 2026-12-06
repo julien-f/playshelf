@@ -1,0 +1,268 @@
+@layer components {
+  /* Icon buttons, by role: ghost (no edge until hovered), outline, scrim (dark over a picture), glass
+     (over media) and filled. Each role's sub-variants keep their own values until phase B aligns them. */
+  .icon-btn--outline-panel {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-3);
+    min-width: 32px;
+    height: 32px;
+    padding: 0;
+    border: 1px solid var(--line-control);
+    border-radius: var(--radius-2);
+    background: transparent;
+    color: var(--text);
+    font-size: var(--fs-ui);
+    line-height: 1;
+    text-decoration: none;
+    cursor: pointer;
+    transition:
+      border-color var(--dur-1) var(--ease-out),
+      background-color var(--dur-1) var(--ease-out);
+  }
+  .icon-btn--outline-panel > .lucide {
+    font-size: var(--fs-title);
+  }
+  .icon-btn--outline-panel:hover {
+    border-color: var(--muted);
+    background: var(--line);
+    color: var(--text);
+  }
+  .icon-btn--outline-panel[aria-expanded='true'] {
+    border-color: var(--text);
+  }
+  .icon-btn--outline-nav {
+    position: relative;
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 1px solid var(--line-control);
+    border-radius: var(--radius-3);
+    background: transparent;
+    color: var(--text);
+    font-size: var(--fs-page);
+    line-height: 1;
+    cursor: pointer;
+    transition:
+      border-color var(--dur-1) var(--ease-out),
+      background-color var(--dur-1) var(--ease-out);
+  }
+  .icon-btn--outline-nav:hover:not(:disabled) {
+    border-color: var(--muted);
+    background: var(--line);
+  }
+  /* Back to top: inside the content column's bottom-right corner, under the panel's z-index so the
+     phone's full-screen panel covers it. */
+  .icon-btn--outline-top {
+    position: fixed;
+    right: var(--gutter);
+    bottom: var(--gutter);
+    z-index: 50;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--control-h);
+    height: var(--control-h);
+    padding: 0;
+    border: 1px solid var(--line-control);
+    border-radius: var(--radius-3);
+    background: var(--surface);
+    color: var(--text);
+    font-size: var(--fs-title);
+    line-height: 1;
+    cursor: pointer;
+    transition: border-color var(--dur-1) var(--ease-out);
+  }
+  .icon-btn--outline-top:hover {
+    border-color: var(--muted);
+  }
+  /* ⚙ Preferences: a square icon button. */
+  .icon-btn--ghost-nav {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--control-h);
+    height: var(--control-h);
+    border: 0;
+    border-radius: var(--radius-3);
+    background: transparent;
+    font-size: var(--fs-title);
+    line-height: 1;
+    cursor: pointer;
+  }
+  /* Restated over .site-nav-link's text size (shell.css), which comes later. */
+  .icon-btn--ghost-nav.site-nav-link {
+    font-size: var(--fs-title);
+  }
+  .icon-btn--ghost-nav:hover {
+    background: var(--line);
+  }
+  /* 28px: inside the 34px chip, over the 24px minimum (only shown with a fine pointer). Its text
+     Retry (.btn--ghost-present) shares the look until phase B gives text buttons theirs. */
+  .icon-btn--ghost-present,
+  .btn--ghost-present {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 28px;
+    height: 28px;
+    padding: 0 var(--space-2);
+    border: 0;
+    border-radius: var(--radius-2);
+    background: transparent;
+    color: var(--text);
+    font-size: var(--fs-ui);
+    cursor: pointer;
+  }
+  .icon-btn--ghost-present:hover,
+  .btn--ghost-present:hover {
+    background: var(--line);
+  }
+  .icon-btn--ghost-present .lucide {
+    width: 16px;
+    height: 16px;
+  }
+  .icon-btn--ghost-tab {
+    display: inline-flex;
+    flex: none;
+    justify-content: center;
+    align-items: center;
+    min-width: 28px;
+    min-height: 28px;
+    border: 0;
+    border-radius: var(--radius-2);
+    background: none;
+    color: var(--muted);
+  }
+  .icon-btn--ghost-tab:hover {
+    background: var(--line);
+    color: var(--text);
+  }
+  .icon-btn--ghost-dialog {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-2);
+    background: none;
+    color: var(--muted);
+    font-size: var(--fs-title);
+    line-height: 1;
+    cursor: pointer;
+  }
+  .icon-btn--ghost-dialog:hover {
+    background: var(--line);
+    color: var(--text);
+  }
+  .icon-btn--ghost-tree {
+    display: grid;
+    flex-shrink: 0;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: var(--radius-2);
+    background: none;
+    color: var(--muted);
+    font-size: var(--fs-title);
+    cursor: pointer;
+  }
+  .icon-btn--ghost-tree:hover,
+  .icon-btn--ghost-tree:has(+ :popover-open) {
+    border-color: var(--line-control);
+    color: var(--text);
+  }
+  .icon-btn--ghost-token {
+    /* Over 24px: its x follows the label's fractional width, and hit-testing snaps edges to whole pixels. */
+    width: 26px;
+    height: 24px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-1);
+    background: none;
+    color: var(--muted);
+    font-size: var(--fs-body);
+    line-height: 1;
+    cursor: pointer;
+  }
+  .icon-btn--ghost-token:hover {
+    background: var(--line);
+    color: var(--text);
+  }
+  /* Hidden but focusable (focus reveals it); no pointer events while hidden, so a tap on the corner picks the tile. */
+  .icon-btn--filled-remove {
+    position: absolute;
+    top: var(--space-2);
+    right: var(--space-2);
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-pill);
+    background: var(--line);
+    color: var(--text);
+    font-size: var(--fs-body);
+    cursor: pointer;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--dur-1) var(--ease-out);
+  }
+  .icon-btn--filled-remove:hover {
+    background: var(--line-strong);
+  }
+
+  /* Dark over the panel's hero: its close and its ‹ › (placed by panel.css). */
+  .icon-btn--scrim-close {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-3);
+    background: var(--glass-bg);
+    color: var(--on-media);
+    font-size: var(--fs-title);
+    line-height: 1;
+    cursor: pointer;
+  }
+  .icon-btn--scrim-close:hover {
+    background: var(--scrim-80);
+  }
+  @media (max-width: 768px) {
+    .icon-btn--scrim-close {
+      width: 40px;
+      height: 40px;
+    }
+  }
+  .icon-btn--scrim-hero {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 48px;
+    padding: 0;
+    border: 0;
+    background: var(--glass-bg);
+    color: var(--on-media);
+    font-size: 26px;
+    line-height: 1;
+    cursor: pointer;
+  }
+  .icon-btn--scrim-hero:hover {
+    background: var(--scrim-80);
+  }
+}

@@ -106,6 +106,12 @@
     /* A hovered link; the primary button hovered (--bg text on it: palette.test.js). */
     --text-strong: #ffffff;
     --accent-hover: color-mix(in srgb, var(--accent) 85%, #fff);
+    /* The focus ring; over media and glass it turns white on a dark halo (palette.test.js: 3:1). */
+    --ring-w: 2px;
+    --ring-offset: 2px;
+    --ring-color: var(--text);
+    --ring-on-media: var(--on-media);
+    --ring-halo: var(--scrim-80);
     /* ProtonDB tier and status badges' text. */
     --on-tier: #ffffff;
     /* A room's pace, on the TV: a 250ms change reads there as a cut. */

@@ -10,6 +10,7 @@ import VolumeX from 'lucide-solid/icons/volume-x';
 import X from 'lucide-solid/icons/x';
 import { announce } from './announce.ts';
 import { control, playback, presented, stopPresenting } from './presentation.ts';
+import IconButton from './IconButton.tsx';
 
 export function PresentationChip(props: { onOpen: () => void }): JSX.Element {
   const failed = () => !!playback()?.failed;
@@ -53,26 +54,26 @@ export function PresentationChip(props: { onOpen: () => void }): JSX.Element {
             <span class="visually-hidden">: open what's on the TV</span>
           </button>
           <Show when={failed()}>
-            <button type="button" class="present-chip-btn" onClick={() => control('retry')}>
+            <button type="button" class="btn--ghost btn--ghost-present" onClick={() => control('retry')}>
               Retry
             </button>
           </Show>
           <Show when={isVideo() && !failed()}>
-            <button
-              type="button"
-              class="present-chip-btn"
-              aria-label={ended() ? 'Replay on the TV' : paused() ? 'Play on the TV' : 'Pause the TV'}
+            <IconButton
+              kind="ghost"
+              class="icon-btn--ghost-present"
+              label={ended() ? 'Replay on the TV' : paused() ? 'Play on the TV' : 'Pause the TV'}
               title={ended() ? 'Replay' : paused() ? 'Play' : 'Pause'}
               onClick={playPause}
             >
               <Show when={ended()} fallback={paused() ? <Play /> : <Pause />}>
                 <RotateCcw />
               </Show>
-            </button>
-            <button
-              type="button"
-              class="present-chip-btn"
-              aria-label={muted() || needsClick() ? 'Unmute the TV' : 'Mute the TV'}
+            </IconButton>
+            <IconButton
+              kind="ghost"
+              class="icon-btn--ghost-present"
+              label={muted() || needsClick() ? 'Unmute the TV' : 'Mute the TV'}
               aria-disabled={needsClick()}
               title={needsClick() ? 'Click the TV for sound' : muted() ? 'Unmute' : 'Mute'}
               onClick={muteToggle}
@@ -80,17 +81,17 @@ export function PresentationChip(props: { onOpen: () => void }): JSX.Element {
               <Show when={muted()} fallback={<Volume2 />}>
                 <VolumeX />
               </Show>
-            </button>
+            </IconButton>
           </Show>
-          <button
-            type="button"
-            class="present-chip-btn"
-            aria-label={`Stop presenting ${onAir().name}`}
+          <IconButton
+            kind="ghost"
+            class="icon-btn--ghost-present"
+            label={`Stop presenting ${onAir().name}`}
             title="Stop presenting"
             onClick={stopPresenting}
           >
             <X />
-          </button>
+          </IconButton>
           <Show when={isVideo() && (playback()?.dur ?? 0) > 0}>
             <span
               class="present-chip-progress"

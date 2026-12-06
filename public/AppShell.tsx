@@ -361,7 +361,7 @@ export function AppShell(props: RouteSectionProps): JSX.Element {
           <div class="site-nav-prefs site-nav-popover">
             <Popover
               id={PREFS_PANEL_ID}
-              class="site-nav-link site-nav-prefs-btn"
+              class="site-nav-link icon-btn--ghost icon-btn--ghost-nav"
               label="Preferences"
               panelClass="site-nav-prefs-panel"
               trigger={<Settings />}
@@ -390,7 +390,7 @@ export function AppShell(props: RouteSectionProps): JSX.Element {
           comment and docs/dev/panel-and-lightbox.md). Fixed and full-height, so it sits outside the
           scrolling column entirely (see style.css's .app-shell). */}
       <aside id="game-panel" class="game-panel" aria-labelledby="panel-title">
-        <button id="panel-close" class="panel-close" aria-label="Close">
+        <button id="panel-close" class="icon-btn--scrim icon-btn--scrim-close panel-close" aria-label="Close">
           <X />
         </button>
         <div id="panel-nav" class="panel-nav" />
@@ -399,7 +399,7 @@ export function AppShell(props: RouteSectionProps): JSX.Element {
 
       <Show when={scrolled()}>
         <button
-          class="app-to-top"
+          class="icon-btn--outline icon-btn--outline-top"
           title="Back to top"
           aria-label="Back to top"
           onClick={() => scrollPageToTop(smoothScroll())}

@@ -97,7 +97,7 @@ test('A1 edge: Home, then Owned, then a game download the library and wishlist o
   await page.getByRole('main').getByRole('link', { name: 'Owned', exact: true }).click();
   await expect(rows(page)).toHaveCount(6);
   await row(page, 'Hades').getByText('Hades').click();
-  await expect(page.locator('.panel-ownership-badge.owned')).toBeVisible();
+  await expect(page.locator('.chip--status-owner.owned')).toBeVisible();
   expect(asked.sort()).toEqual(['/api/common-games', '/api/wishlist']);
 });
 
@@ -310,7 +310,7 @@ test('A2.1-2,4: explore a friend, then switch back to my ★ account from the na
 test('A2 edge: the nav chip reads as an account, not as a second selected route', async ({ page }) => {
   await asPlayer(page, CAROL);
   await page.goto('/lists/owned');
-  const chip = page.locator('.account-chip-btn');
+  const chip = page.locator('.btn--avatar-account');
   await expect(chip.locator('.account-chip-initial')).toHaveText('C'); // Carol has no avatar
   await chip.hover();
   await expect(chip).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
@@ -414,13 +414,13 @@ test(
     await page.getByRole('button', { name: 'Look up', exact: true }).click();
     await expect(page.getByRole('banner')).toContainText('Bob');
 
-    await page.locator('.account-chip-btn').click();
+    await page.locator('.btn--avatar-account').click();
     await page
       .getByRole('button', { name: /Alice/ })
       .filter({ has: page.getByTitle(/Your account/) })
       .click();
     await expect(page.getByRole('banner')).toContainText('Alice');
-    await expect(page.locator('.account-chip-btn')).toBeFocused();
+    await expect(page.locator('.btn--avatar-account')).toBeFocused();
   },
 );
 
@@ -434,7 +434,7 @@ test("A2 edge: the nav chip marks my account with Home's filled star", async ({ 
   await page.getByPlaceholder('Steam name, profile URL, or 64-bit ID…').fill('bob');
   await page.getByRole('button', { name: 'Look up', exact: true }).click();
   await expect(page.getByRole('banner')).toContainText('Bob');
-  await page.locator('.account-chip-btn').click();
+  await page.locator('.btn--avatar-account').click();
   const mine = page.getByTitle('Your account', { exact: true });
   await expect(mine).toBeVisible();
   expect(await mine.locator('svg').evaluate((el) => getComputedStyle(el).fill)).toBe(homeFill);
@@ -464,7 +464,7 @@ test(
       if (body.includes(ALICE.steamid) || body.includes(BOB.steamid)) await held;
       await route.fallback();
     });
-    const updated = page.locator('.account-updated-btn');
+    const updated = page.locator('.btn--text-updated');
     await updated.click();
     await expect(updated).toContainText('Refreshing');
 
@@ -485,7 +485,7 @@ test(
     // A stored account, so no resolve brings its library along.
     await asPlayer(page, ALICE, { otherAccounts: ['Bob'] });
     await page.goto('/');
-    const updated = page.locator('.account-updated-btn');
+    const updated = page.locator('.btn--text-updated');
     await expect(updated).toContainText('12 days ago');
     await page.route('**/api/common-games', (route) =>
       route.request().postData()?.includes('9000') // otherAccounts' id
@@ -898,11 +898,11 @@ test('A4.5-7: select friends, then compare them with the current account, which 
   await expect(page).toHaveURL(/\/lists\/compare\?/);
   expect(new URL(page.url()).searchParams.getAll('u')).toHaveLength(3);
   await expect(groupRows(page).first()).toBeVisible();
-  await expect(page.locator('.account-chip-btn')).toContainText('Alice');
+  await expect(page.locator('.btn--avatar-account')).toContainText('Alice');
 
   await page.goBack();
   await expect(page).toHaveURL(/\/$/);
-  await expect(page.locator('.account-chip-btn')).toContainText('Alice');
+  await expect(page.locator('.btn--avatar-account')).toContainText('Alice');
 });
 
 test('A4 edge: past five friends the others are disabled, and the list says why', async ({ page }) => {
@@ -973,7 +973,7 @@ test('A5: Favourite studios names the studios behind 2+ played games, each filte
 
   await page.locator('.profile').getByRole('button', { name: 'Why these?' }).click();
   const supergiant = developers.getByRole('listitem').nth(1);
-  await expect(supergiant.locator('.profile-chip')).toHaveCount(2);
+  await expect(supergiant.locator('.chip--action-game')).toHaveCount(2);
 
   const filter = supergiant.getByRole('button', { name: 'Supergiant Games', exact: true });
   await filter.click();
@@ -2073,7 +2073,7 @@ test.describe(() => {
     // Unmuted before any click there: the TV waits for one.
     await chip.getByRole('button', { name: 'Mute the TV' }).click();
     await chip.getByRole('button', { name: /Unmute the TV/ }).click();
-    await expect(chip.locator('.present-chip-btn[title="Click the TV for sound"]')).toBeVisible();
+    await expect(chip.locator('.icon-btn--ghost-present[title="Click the TV for sound"]')).toBeVisible();
     const place = shown.getByRole('button', { name: 'Fullscreen on “LG TV”' });
     await expect(place).toBeVisible();
     await shown.keyboard.press('Tab');
@@ -2994,7 +2994,7 @@ test('C1 edge: the comparison states its mode once, in its select', { tag: '@any
   await page.goto('/lists/compare?u=alice&u=bob');
   await expect(page.getByRole('heading', { name: 'Alice vs. Bob' })).toBeVisible();
   await expect(page.getByLabel("How to combine these players' libraries")).toHaveValue('group-by-membership');
-  await expect(page.locator('.list-hero-chip', { hasText: 'Grouped by membership' })).toHaveCount(0);
+  await expect(page.locator('.chip--label-kind', { hasText: 'Grouped by membership' })).toHaveCount(0);
 });
 
 // A phone folds the hero's secondary actions behind More actions; a wider screen shows them.
@@ -4184,7 +4184,7 @@ test("R1 edge: the ranking's side panel shows tags as plain pills and its Refres
   await page.getByRole('button', { name: 'Details', exact: true }).first().click();
 
   const panel = page.locator('.panel-tags');
-  await expect(panel.locator('.panel-tag').first()).toBeVisible();
+  await expect(panel.locator(':is(.chip--label-tag, .chip--filter-tag)').first()).toBeVisible();
   await expect(panel.getByRole('button')).toHaveCount(0);
 
   // The refreshed game updates in place: no reopen, so no jump to the top or focus move to the hero.
@@ -4550,8 +4550,8 @@ test('B1.4: a tier shows what paying it gets, and what of that is new to me', as
   await page.getByRole('button', { name: 'Next bundle' }).click();
   await expect(page.getByRole('heading', { name: PICK_BUNDLE.title })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Clear filters' })).toHaveCount(0);
-  await expect(hero.locator('.bundle-tier-chip')).toHaveCount(2);
-  await expect(hero.locator('button.bundle-tier-chip')).toHaveCount(0);
+  await expect(hero.locator(':is(.chip--label-tier, .chip--filter-tier)')).toHaveCount(2);
+  await expect(hero.locator('button.chip--filter-tier')).toHaveCount(0);
   await expect(hero).toContainText('Pick & mix');
   await expect(hero).toContainText('the more you pick, the less each');
 });
@@ -4597,7 +4597,7 @@ test("B1 edge: a pressed tier is this bundle's view, not the layout every bundle
   // Not kept as a draft either: the next bundle, or this one again, opens whole.
   await page.reload();
   await expect(rows(page)).toHaveCount(4);
-  await expect(page.locator('.list-hero button.bundle-tier-chip[aria-pressed="true"]')).toHaveCount(0);
+  await expect(page.locator('.list-hero button.chip--filter-tier[aria-pressed="true"]')).toHaveCount(0);
 });
 
 test("B1 edge: a bundle's hero keeps All bundles by its previous/next buttons, and one primary action among ghost ones", async ({
@@ -4975,7 +4975,10 @@ test('B1 edge: a pick-and-mix bundle prices the selected games', { tag: '@any-wi
   await page.getByRole('cell', { name: 'Test Build Your Own Bundle' }).click();
   await expect(rows(page)).toHaveCount(5);
   // USD-only on a EUR region, so each price carries its estimate, as in the bundle list.
-  await expect(page.locator('.bundle-tier-chip')).toHaveText([/^1 for \$2\.00 \(≈ €[\d.]+\)$/, /^3 for \$3\.50 \(≈ €/]);
+  await expect(page.locator(':is(.chip--label-tier, .chip--filter-tier)')).toHaveText([
+    /^1 for \$2\.00 \(≈ €[\d.]+\)$/,
+    /^3 for \$3\.50 \(≈ €/,
+  ]);
   // Grouped by what to pick first, the rate (the same on every row) left to the hero and the selection.
   await expect(page.locator('thead th').filter({ hasText: /^Per pick/ })).toHaveCount(0);
   // Alice owns all but Don't Starve Together (Hades, owned and wishlisted, goes with the owned).
@@ -4992,7 +4995,7 @@ test('B1 edge: a pick-and-mix bundle prices the selected games', { tag: '@any-wi
   await row(page, 'Hades').getByRole('checkbox').check();
   await expect(page.locator('.selection-pick-total')).toHaveText(/^\$4\.00 \(≈ €/);
   await expect(page.locator('.selection-pick-detail')).toHaveText('2 picks · $2.00/game · 1 more: $3.50 in all');
-  await expect(page.locator('.bundle-tier-chip--active')).toHaveText(/^1 for \$2\.00/);
+  await expect(page.locator('.chip--status-tier')).toHaveText(/^1 for \$2\.00/);
   // The saving, in USD like the rate, carries its estimate too.
   await expect(page.locator('.selection-pick-savings')).toHaveText(/\$[\d.]+ \(≈ €[\d.]+\)/);
 
@@ -5142,9 +5145,9 @@ test(
       await route.fallback();
     });
     await page.goto(`/lists/bundle/${BUNDLE.id}?u=bob&game=728880`);
-    await expect(row(page, 'Overcooked! 2').locator('.name-status-badge.owned')).toBeVisible();
-    await expect(row(page, 'Hades').locator('.name-status-badge.owned')).toHaveCount(0);
-    await expect(page.locator('#game-panel .panel-ownership-badge.owned')).toBeVisible();
+    await expect(row(page, 'Overcooked! 2').locator('.status-mark.owned')).toBeVisible();
+    await expect(row(page, 'Hades').locator('.status-mark.owned')).toHaveCount(0);
+    await expect(page.locator('#game-panel .chip--status-owner.owned')).toBeVisible();
     await expect(page.getByRole('link', { name: 'What does this add?' })).toHaveAttribute(
       'href',
       new RegExp(BOB.steamid),
@@ -5413,7 +5416,7 @@ test("D1 edge: Home's ↻ updates the ✓ marks shown elsewhere", { tag: '@any-w
   const option = page.getByRole('option', { name: /Overcooked! 2/ });
   await box.focus();
   await expect(option).toBeVisible();
-  await expect(option.locator('.game-search-badge.owned')).toHaveCount(0);
+  await expect(option.locator('.status-mark.owned')).toHaveCount(0);
   await page.keyboard.press('Escape');
 
   // Bought since: the refreshed library has it.
@@ -5424,10 +5427,10 @@ test("D1 edge: Home's ↻ updates the ✓ marks shown elsewhere", { tag: '@any-w
     body.playtime[728880] = { [ALICE.steamid]: 0 };
     return route.fulfill({ json: body });
   });
-  await page.locator('.account-updated-btn').click();
+  await page.locator('.btn--text-updated').click();
   await expect(page.locator('.account-counts')).toContainText('Owned: 7');
   await box.focus();
-  await expect(option.locator('.game-search-badge.owned')).toBeVisible();
+  await expect(option.locator('.status-mark.owned')).toBeVisible();
 });
 
 test("D1 edge: an open panel's In library badge follows a ↻ of the account", async ({ page }, testInfo) => {
@@ -5437,7 +5440,7 @@ test("D1 edge: an open panel's In library badge follows a ↻ of the account", a
   await expect(groupRows(page)).toHaveCount(3);
   await row(page, 'Overcooked! 2').getByText('Overcooked! 2').click(); // Bob's, not Alice's
   await expect(page.locator('.game-panel')).toContainText('Overcooked! 2');
-  const badge = page.locator('.panel-ownership-badge.owned');
+  const badge = page.locator('.chip--status-owner.owned');
   await expect(badge).toHaveCount(0);
 
   // Bought since: Alice's refreshed library has it.
@@ -5540,7 +5543,7 @@ test('D2 edge: past its share, Refresh details, a lookup and the ranking say so 
   await page.goto('/lists/owned');
   await row(page, 'Hades').getByText('Hades').click();
   await mockApi(page, { states: ['client-limited'] }); // routes registered last take precedence
-  await page.locator('.panel-refresh-btn').click();
+  await page.locator('.btn--sm-refresh').click();
   const status = page.locator('.list-status');
   await expect(status.locator('.list-failed')).toHaveText(LIMITED);
   await expect(status).not.toContainText("didn't answer");
@@ -5573,7 +5576,7 @@ test("D2 edge: on the ranking, a later card's past-its-share reply doesn't hide 
   const third = names.find((name) => !shown.includes(name))!;
 
   await page.getByRole('button', { name: 'Details', exact: true }).first().click();
-  await page.locator('.panel-refresh-btn').click();
+  await page.locator('.btn--sm-refresh').click();
   const status = page.locator('.rank-route .list-status');
   await expect(status).toContainText('Refresh failed');
   await page.keyboard.press('Escape');
@@ -5599,7 +5602,7 @@ test('D2 edge: on the ranking, a retried Refresh details answered past its share
   await page.goto('/lists/owned');
   await rankChosen(page, ['Portal 2', 'Hades']);
   await page.getByRole('button', { name: 'Details', exact: true }).first().click();
-  const refresh = page.locator('.panel-refresh-btn');
+  const refresh = page.locator('.btn--sm-refresh');
   const status = page.locator('.rank-route .list-status');
   await refresh.click();
   await expect(status).toContainText('Refresh failed');
@@ -5625,7 +5628,7 @@ test("D2 edge: a Refresh details answered past its share after stepping to anoth
     const reply = respond(req.method(), new URL(req.url()), null, new Set(['client-limited']));
     await route.fulfill({ status: reply.status, contentType: reply.contentType, body: reply.body });
   });
-  await page.locator('.panel-refresh-btn').click();
+  await page.locator('.btn--sm-refresh').click();
   await requested;
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Next bundle' }).click();
@@ -5648,7 +5651,7 @@ test("D2 edge: a Refresh details that fails after stepping to another bundle doe
     route.fulfill({ status: 502, json: { error: 'Steam is down' } }),
   );
   const refresh = await gate(page, '**/api/game-details/1145360?refresh=1'); // registered last: runs first
-  await page.locator('.panel-refresh-btn').click();
+  await page.locator('.btn--sm-refresh').click();
   await refresh.requested;
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Next bundle' }).click();
@@ -5657,7 +5660,7 @@ test("D2 edge: a Refresh details that fails after stepping to another bundle doe
   refresh.release();
   // The button is disabled until the refresh has settled.
   await row(page, 'Hades').getByText('Hades').click();
-  await expect(page.locator('.panel-refresh-btn')).toBeEnabled();
+  await expect(page.locator('.btn--sm-refresh')).toBeEnabled();
   await expect(page.locator('.list-status')).not.toContainText('Refresh failed');
 });
 
@@ -5695,7 +5698,7 @@ test("D2.3: once the upstream is back, the panel's Refresh details fills in what
   await expect(hltb).toContainText("didn't answer");
 
   await mockApi(page); // the upstream is back: routes registered last take precedence
-  await page.locator('.panel-refresh-btn').click();
+  await page.locator('.btn--sm-refresh').click();
   await expect(hltb).not.toContainText("didn't answer");
   await expect(row(page, 'Hades').getByTitle(/HowLongToBeat didn't answer/)).toHaveCount(0);
 });
@@ -5998,7 +6001,7 @@ test("B1 edge: a bundle's Add-on and Base pills are outlined alike, a fact rathe
     .click();
   await page.locator('.dt-dd').getByRole('button', { name: 'Add-on' }).click();
   await page.keyboard.press('Escape');
-  const pill = (name: string) => row(page, name).locator('.status-badge');
+  const pill = (name: string) => row(page, name).locator('.chip--status-pill');
   await expect(pill('Overcooked! 2')).toHaveText('Add-on');
   await expect(pill('Portal 2')).toHaveText('Base');
   for (const name of ['Overcooked! 2', 'Portal 2']) {
@@ -6010,10 +6013,10 @@ test("B1 edge: a bundle's Add-on and Base pills are outlined alike, a fact rathe
 test('F1 edge: a free demo shows as a neutral Demo pill and a Try the Free Demo button', async ({ page }) => {
   await asPlayer(page, ALICE);
   await page.goto('/lists/wishlist');
-  const pill = row(page, 'It Takes Two').locator('.status-badge');
+  const pill = row(page, 'It Takes Two').locator('.chip--status-pill');
   await expect(pill).toHaveText('Demo');
   await expect(pill).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)'); // outlined, not the accent
-  await expect(row(page, 'Overcooked! 2').locator('.status-badge')).toHaveCount(0);
+  await expect(row(page, 'Overcooked! 2').locator('.chip--status-pill')).toHaveCount(0);
   await row(page, 'It Takes Two').getByText('It Takes Two').click();
   const demo = page.getByRole('link', { name: 'Try the Free Demo' });
   await expect(demo).toHaveAttribute('href', `https://store.steampowered.com/app/${DEMO_OF[1426210]}`);
@@ -7374,8 +7377,7 @@ test(
 const holdTerrariaMedia = (page: Page) => gate(page, '**/api/game-meta/105600');
 
 // The panel's Refresh details sits behind the lightbox; clicked there, it refreshes the game the lightbox shows.
-const refreshBehindLightbox = (page: Page) =>
-  page.locator('.panel-refresh-btn').evaluate((b: HTMLElement) => b.click());
+const refreshBehindLightbox = (page: Page) => page.locator('.btn--sm-refresh').evaluate((b: HTMLElement) => b.click());
 
 test("F1 edge: a game's media landing under its banner keeps the banner until the first one is in, briefly", async ({
   page,
@@ -8634,7 +8636,7 @@ test(
     });
     await page.goto('/search?q=hollow');
     await expect(rows(page)).toHaveCount(1);
-    await expect(row(page, 'Hollow Knight').locator('.game-search-badge.owned')).toBeVisible();
+    await expect(row(page, 'Hollow Knight').locator('.status-mark.owned')).toBeVisible();
   },
 );
 
@@ -8683,9 +8685,9 @@ test(
     await page.getByPlaceholder('Look up any game…').focus();
     const option = page.getByRole('option', { name: /Overcooked! 2/ });
     await expect(option).toBeVisible();
-    await expect(option.locator('.game-search-badge.owned')).toHaveCount(0);
+    await expect(option.locator('.status-mark.owned')).toHaveCount(0);
     release();
-    await expect(option.locator('.game-search-badge.owned')).toBeVisible();
+    await expect(option.locator('.status-mark.owned')).toBeVisible();
   },
 );
 
@@ -8944,7 +8946,7 @@ test('C1 edge: a wrapped game name keeps its ✓/☆ badge right after the last 
       const range = document.createRange();
       range.selectNodeContents(text);
       const lines = [...range.getClientRects()];
-      const badge = cell.querySelector('.name-status-badge')?.getBoundingClientRect();
+      const badge = cell.querySelector('.status-mark')?.getBoundingClientRect();
       if (lines.length < 2 || !badge) return [];
       return [Math.round(badge.left - lines.at(-1)!.right)];
     }),
@@ -9053,7 +9055,7 @@ test('I1 edge: on a phone, small controls still take a 24px tap', async ({ page 
   await page.mouse.click(label.x + 4, cell.y + cell.height - 3);
   await expect(header).toHaveAttribute('aria-sort', /ascending|descending/);
   expect(await takes24pxTap(page.getByRole('link', { name: 'About' }))).toBe(true);
-  await page.locator('.account-chip-btn').click();
+  await page.locator('.btn--avatar-account').click();
   expect(await takes24pxTap(page.locator('.account-chip-panel').getByRole('link', { name: 'Wishlist' }))).toBe(true);
   await page.keyboard.press('Escape');
   await page.keyboard.press('?');
@@ -9069,7 +9071,7 @@ test('I1 edge: on a phone, small controls still take a 24px tap', async ({ page 
   await page.getByRole('button', { name: 'Edit', exact: true }).click();
   expect(await takes24pxTap(page.getByRole('button', { name: 'Remove Alice' }))).toBe(true);
   await friends.click();
-  expect(await takes24pxTap(page.locator('.account-friends-refresh'))).toBe(true);
+  expect(await takes24pxTap(page.locator('.btn--text-friends'))).toBe(true);
 
   await page.getByRole('button', { name: 'Add Steam Family account' }).click();
   const fields = page.getByPlaceholder('Steam name, profile URL, or 64-bit ID…');
@@ -9179,7 +9181,7 @@ const TAP_CASES: { name: string; url: string; player?: null; scope?: string; act
     name: 'account-chip',
     url: '/lists/owned',
     scope: '[popover]:popover-open',
-    act: (page) => page.locator('.account-chip-btn').click(),
+    act: (page) => page.locator('.btn--avatar-account').click(),
   },
   {
     name: 'shortcuts',
@@ -10584,7 +10586,7 @@ test(
   async ({ page }) => {
     await asPlayer(page, ALICE);
     await page.goto('/');
-    await expect(page.locator('.account-chip-btn')).toHaveAccessibleName(/Alice/);
+    await expect(page.locator('.btn--avatar-account')).toHaveAccessibleName(/Alice/);
     await page.getByRole('button', { name: 'New list' }).click();
     await page.getByRole('textbox', { name: 'List name' }).fill('Shortlist');
     await page.keyboard.press('Enter');
@@ -10679,7 +10681,7 @@ test('I2 edge: a click outside closes each nav popover, and opening one closes t
   };
   const triggers = [
     [prefs, () => page.getByLabel('Preferences').click()],
-    [account, () => page.locator('.account-chip-btn').click()],
+    [account, () => page.locator('.btn--avatar-account').click()],
     [rank, () => page.getByText(/Rank this list/).click()],
   ] as const;
   for (const [panel, open] of triggers) {

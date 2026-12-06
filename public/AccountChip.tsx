@@ -96,7 +96,7 @@ export function AccountChip(): JSX.Element {
         {/* Always rendered, even with no account at all: the popover still has recents to switch to and a way to Home. */}
         <Popover
           id="account-chip-panel"
-          class="site-nav-link account-chip-btn"
+          class="site-nav-link btn--avatar btn--avatar-account"
           label={(account() ? `Account: ${chipLabel()}` : chipLabel()) + (isSessionExpired() ? EXPIRED_HINT : '')}
           title={isSessionExpired() ? "Steam sign-in expired: changes aren't syncing" : undefined}
           panelClass="account-chip-panel"
@@ -139,7 +139,7 @@ export function AccountChip(): JSX.Element {
                 {(acc) => (
                   <p class="account-chip-note">
                     Exploring <strong>{accountDisplayLabel(acc())}</strong> from a link — your own account is unchanged.
-                    <button type="button" class="account-chip-action" onClick={() => pick(popover, acc())}>
+                    <button type="button" class="btn--text btn--text-account" onClick={() => pick(popover, acc())}>
                       Set as my current account
                     </button>
                   </p>
@@ -181,7 +181,7 @@ export function AccountChip(): JSX.Element {
                   <For each={otherRecents()}>
                     {(acc) => (
                       <li>
-                        <button type="button" class="account-chip-recent" onClick={() => pick(popover, acc)}>
+                        <button type="button" class="menu-item menu-item--account" onClick={() => pick(popover, acc)}>
                           <Show
                             when={acc.avatarUrl}
                             fallback={<span class="account-chip-avatar account-chip-avatar--empty" />}
@@ -235,7 +235,7 @@ export function AccountChip(): JSX.Element {
                       <a href="/auth/steam/login" rel="external" class="btn btn-primary">
                         Sign in again
                       </a>
-                      <button type="button" class="account-chip-action" onClick={() => dismissSessionExpired()}>
+                      <button type="button" class="btn--text btn--text-account" onClick={() => dismissSessionExpired()}>
                         Stay signed out
                       </button>
                     </div>
@@ -244,7 +244,7 @@ export function AccountChip(): JSX.Element {
                 <Match when={getAuthUser()}>
                   <p class="account-chip-note">
                     Signed in — your accounts/lists/settings sync to your Steam account.
-                    <button type="button" class="account-chip-action" onClick={() => signOut()}>
+                    <button type="button" class="btn--text btn--text-account" onClick={() => signOut()}>
                       Sign out
                     </button>
                   </p>

@@ -92,7 +92,7 @@ export function AccountTiles(props: Props) {
     removeRecentAccount(id);
     stopEditingIfEmpty();
     const neighbour =
-      neighbourId && document.querySelector<HTMLElement>(`[data-account-id="${neighbourId}"] .account-tile-remove`);
+      neighbourId && document.querySelector<HTMLElement>(`[data-account-id="${neighbourId}"] .icon-btn--filled-remove`);
     (neighbour || (filterShown() && filterField) || props.emptyFocus()).focus();
   }
 
@@ -142,7 +142,7 @@ export function AccountTiles(props: Props) {
               No account matches “{query().trim()}”.{' '}
               <button
                 type="button"
-                class="recents-clear"
+                class="btn--text btn--text-recents"
                 onClick={() => {
                   setQuery('');
                   filterField?.focus();
@@ -178,7 +178,7 @@ export function AccountTiles(props: Props) {
                   </button>
                   <button
                     type="button"
-                    class="account-tile-remove"
+                    class="icon-btn--filled icon-btn--filled-remove"
                     title="Remove"
                     aria-label={`Remove ${accountDisplayLabel(account)}`}
                     onClick={[handleRemove, account.id]}
@@ -191,7 +191,7 @@ export function AccountTiles(props: Props) {
           </ul>
         </Show>
         <Show when={editing()}>
-          <button type="button" class="recents-clear" onClick={handleClear}>
+          <button type="button" class="btn--text btn--text-recents" onClick={handleClear}>
             Clear all
           </button>
         </Show>

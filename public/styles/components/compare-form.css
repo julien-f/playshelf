@@ -33,8 +33,8 @@
     background: var(--surface);
   }
   .compare-tokens:has(input:focus-visible) {
-    outline: 2px solid var(--text);
-    outline-offset: 2px;
+    outline: var(--ring-w) solid var(--ring-color);
+    outline-offset: var(--ring-offset);
   }
   .compare-tokens input[type='text'] {
     flex: 1 1 160px;
@@ -72,23 +72,6 @@
   .compare-token.is-invalid {
     border-color: var(--bad);
     text-decoration: line-through var(--bad);
-  }
-  .compare-token-remove {
-    /* Over 24px: its x follows the label's fractional width, and hit-testing snaps edges to whole pixels. */
-    width: 26px;
-    height: 24px;
-    padding: 0;
-    border: 0;
-    border-radius: var(--radius-1);
-    background: none;
-    color: var(--muted);
-    font-size: var(--fs-body);
-    line-height: 1;
-    cursor: pointer;
-  }
-  .compare-token-remove:hover {
-    background: var(--line);
-    color: var(--text);
   }
   .compare-options {
     position: absolute;

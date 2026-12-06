@@ -30,15 +30,6 @@
   .list-hero-title {
     color: var(--text);
   }
-  /* What kind of list this is; a bundle's shop chip is .shop-chip, shared with /bundles' cells. */
-  .list-hero-chip {
-    padding: var(--space-1) var(--space-4);
-    border: 1px solid var(--line-strong);
-    border-radius: var(--radius-1);
-    color: var(--muted);
-    font-size: var(--fs-meta);
-    white-space: nowrap;
-  }
   .list-hero-account {
     display: flex;
     align-items: center;
@@ -183,22 +174,6 @@
     flex-wrap: wrap;
     gap: var(--space-2);
   }
-  .bundle-tier-chip {
-    padding: 1px var(--space-4);
-    border: 1px solid var(--line-strong);
-    border-radius: var(--radius-1);
-    font-size: var(--fs-meta);
-    white-space: nowrap;
-  }
-  /* A classic bundle's tier as a filter toggle: the tile toggles' outline chip, centered at 24px. */
-  .bundle-tier-chip.list-stat-btn {
-    justify-content: center;
-  }
-  /* The pick-and-mix tier the selection would be bought at. */
-  .bundle-tier-chip--active {
-    padding: 0 7px;
-    border: 2px solid var(--accent);
-  }
 
   /* Prose under the facts: ITAD's bundle note, or a dynamic list's formula. */
   .list-hero-note {
@@ -208,26 +183,6 @@
   }
   .list-hero-note:empty {
     display: none;
-  }
-  .list-plays-mostly-tag {
-    position: relative;
-    overflow: hidden;
-    min-height: 24px;
-    padding: var(--space-1) var(--space-4);
-    border: 1px solid var(--line-control);
-    border-radius: var(--radius-1);
-    background: none;
-    color: var(--text);
-    font: inherit;
-    cursor: pointer;
-  }
-  .list-plays-mostly-tag:hover {
-    border-color: var(--muted);
-    background: var(--line);
-  }
-  .list-plays-mostly-tag.active {
-    border-color: var(--accent);
-    color: var(--accent);
   }
   /* Owned's profile: the main card beside its tiles, stacked from 768 px down (PlayerProfile.tsx). */
   .profile {
@@ -403,23 +358,6 @@
   }
   .profile-creators .profile-bar-games {
     flex-basis: 100%;
-  }
-  .profile-creator {
-    min-height: 24px;
-    padding: var(--space-1) var(--space-3);
-    border: 1px solid transparent;
-    border-radius: var(--radius-1);
-    background: none;
-    color: var(--text);
-    font: inherit;
-    cursor: pointer;
-  }
-  .profile-creator:hover {
-    background: var(--line);
-  }
-  .profile-creator.active {
-    border-color: var(--accent);
-    color: var(--accent);
   }
   .profile-creator-count {
     color: var(--muted);
@@ -661,16 +599,6 @@
     margin: var(--space-4) 0 0;
     font-size: var(--fs-label);
   }
-  .list-plays-mostly-why {
-    min-height: 24px;
-    padding: var(--space-1) var(--space-2);
-    border: 0;
-    background: none;
-    color: var(--accent);
-    font: inherit;
-    text-decoration: underline;
-    cursor: pointer;
-  }
   /* Why these?: each figure's evidence opened in its own card (PlayerProfile.tsx). */
   .profile-bar-games {
     display: flex;
@@ -679,7 +607,6 @@
     gap: var(--space-3);
     margin: var(--space-1) 0 var(--space-4) var(--space-3);
   }
-  .profile-chip,
   .profile-story-game {
     border: 1px solid var(--line);
     border-radius: var(--radius-1);
@@ -689,18 +616,9 @@
     font-size: var(--fs-meta);
     cursor: pointer;
   }
-  .profile-chip {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-3);
-    min-height: 24px;
-    padding: var(--space-1) var(--space-4) var(--space-1) var(--space-1);
-  }
-  .profile-chip:hover,
   .profile-story-game:hover {
     border-color: var(--line-control);
   }
-  .profile-chip img,
   .profile-story-name img {
     flex: none;
     width: 46px;

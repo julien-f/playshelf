@@ -175,29 +175,6 @@
     color: var(--muted);
     font-size: var(--fs-meta);
   }
-  .rank-menu-item {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: var(--space-4);
-    min-height: 32px;
-    padding: 3px var(--space-3);
-    border: 0;
-    border-radius: var(--radius-2);
-    background: none;
-    color: var(--text);
-    font-size: var(--fs-ui);
-    text-align: left;
-    cursor: pointer;
-  }
-  .rank-menu-item:hover:not(:disabled) {
-    background: var(--line);
-  }
-  .rank-menu-item small {
-    color: var(--muted);
-    font-size: var(--fs-meta);
-    white-space: nowrap;
-  }
   .rank-menu-new {
     display: flex;
     flex-wrap: wrap;

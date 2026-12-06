@@ -77,7 +77,12 @@ export function ShortcutsModal(props: { open: boolean; onClose: () => void }): J
           <h2 class="shortcuts-title" id="shortcuts-title">
             Keyboard shortcuts
           </h2>
-          <button type="button" class="shortcuts-close" aria-label="Close" onClick={() => props.onClose()}>
+          <button
+            type="button"
+            class="icon-btn--ghost icon-btn--ghost-dialog"
+            aria-label="Close"
+            onClick={() => props.onClose()}
+          >
             <X />
           </button>
         </div>

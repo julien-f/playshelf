@@ -60,26 +60,6 @@
     align-items: center;
     gap: var(--space-7);
   }
-  /* An identity, not a route: an outline button with the avatar, never the current route's underline. */
-  .account-chip-btn {
-    position: relative;
-    display: flex;
-    align-items: center;
-    gap: var(--space-4);
-    max-width: 180px;
-    height: var(--control-h);
-    padding: 0 var(--space-5) 0 3px;
-    border: 1px solid var(--line-control);
-    border-radius: var(--radius-3);
-    background: transparent;
-    color: var(--text);
-    font-size: var(--fs-ui);
-    cursor: pointer;
-  }
-  .account-chip-btn:hover,
-  .site-nav-popover:has(> :popover-open) > .account-chip-btn {
-    border-color: var(--muted);
-  }
   .account-chip-avatar {
     display: block;
     flex-shrink: 0;
@@ -118,27 +98,6 @@
   .account-chip-explore {
     flex-shrink: 0;
     font-size: var(--fs-label);
-  }
-  .account-chip-btn:not(:has(.account-chip-avatar)) {
-    padding-left: var(--space-5);
-  }
-
-  /* ⚙ Preferences: a square icon button. */
-  .site-nav-prefs-btn {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: var(--control-h);
-    height: var(--control-h);
-    border: 0;
-    border-radius: var(--radius-3);
-    background: transparent;
-    font-size: var(--fs-title);
-    line-height: 1;
-    cursor: pointer;
-  }
-  .site-nav-prefs-btn:hover {
-    background: var(--line);
   }
 
   /* Nav popovers (⚙, account chip, rank menu), placed by navPopover.ts. Rise and fade in; a panel's
@@ -202,19 +161,6 @@
   .account-chip-note strong {
     color: var(--text);
   }
-  .account-chip-action {
-    display: block;
-    margin-top: var(--space-2);
-    padding: 0;
-    border: 0;
-    background: none;
-    color: var(--text);
-    font-size: var(--fs-meta);
-    text-align: left;
-    text-decoration: underline;
-    text-underline-offset: 2px;
-    cursor: pointer;
-  }
   .account-chip-expired {
     display: flex;
     flex-direction: column;
@@ -235,7 +181,7 @@
     align-items: center;
     gap: var(--space-3) 14px;
   }
-  .account-chip-expired-actions .account-chip-action {
+  .account-chip-expired-actions .btn--text-account {
     margin-top: 0;
     min-height: 24px;
   }
@@ -265,31 +211,12 @@
     align-items: center;
     gap: var(--space-2);
   }
-  .account-chip-recent {
-    display: flex;
-    flex: 1;
-    align-items: center;
-    gap: var(--space-4);
-    min-width: 0;
-    min-height: 32px;
-    padding: 3px var(--space-3);
-    border: 0;
-    border-radius: var(--radius-2);
-    background: none;
-    color: var(--text);
-    font-size: var(--fs-ui);
-    text-align: left;
-    cursor: pointer;
-  }
-  .account-chip-recent:hover {
-    background: var(--line);
-  }
   .account-chip-mine {
     color: var(--accent);
     font-size: var(--fs-meta);
   }
   .account-chip-mine .lucide {
-    fill: currentColor; /* as Home's .account-star-btn.is-mine: an outline star there means "not mine" */
+    fill: currentColor; /* as Home's .btn--sm-star.is-mine: an outline star there means "not mine" */
   }
   /* Owned/Wishlist sit in the header on desktop, in the popover on a phone: one pair at a time. */
   .account-chip-panel-links {
@@ -323,8 +250,8 @@
     background: color-mix(in srgb, var(--accent) 12%, transparent);
   }
   .present-chip:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
+    outline: var(--ring-w) solid var(--accent);
+    outline-offset: var(--ring-offset);
   }
   /* What's on the TV: a click opens it in the lightbox, steering the TV. */
   .present-chip-open {
@@ -370,29 +297,6 @@
     color: var(--muted);
     font-size: var(--fs-meta);
     white-space: nowrap;
-  }
-  /* 28px: inside the 34px chip, over the 24px minimum (only shown with a fine pointer). */
-  .present-chip-btn {
-    flex: none;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 28px;
-    height: 28px;
-    padding: 0 var(--space-2);
-    border: 0;
-    border-radius: var(--radius-2);
-    background: transparent;
-    color: var(--text);
-    font-size: var(--fs-ui);
-    cursor: pointer;
-  }
-  .present-chip-btn:hover {
-    background: var(--line);
-  }
-  .present-chip-btn .lucide {
-    width: 16px;
-    height: 16px;
   }
   /* Along the chip's inside bottom edge, its corners rounded with it (the chip itself clips nothing: focus rings). */
   .present-chip-progress {
@@ -442,33 +346,8 @@
     transform: translate(-50%, -50%);
   }
 
-  /* Back to top: inside the content column's bottom-right corner, under the panel's z-index so the
-     phone's full-screen panel covers it. */
-  .app-to-top {
-    position: fixed;
-    right: var(--gutter);
-    bottom: var(--gutter);
-    z-index: 50;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: var(--control-h);
-    height: var(--control-h);
-    padding: 0;
-    border: 1px solid var(--line-control);
-    border-radius: var(--radius-3);
-    background: var(--surface);
-    color: var(--text);
-    font-size: var(--fs-title);
-    line-height: 1;
-    cursor: pointer;
-    transition: border-color var(--dur-1) var(--ease-out);
-  }
-  .app-to-top:hover {
-    border-color: var(--muted);
-  }
   @media (min-width: 769px) {
-    .app-shell.panel-open .app-to-top {
+    .app-shell.panel-open .icon-btn--outline-top {
       right: calc(var(--panel-w) + var(--gutter));
     }
   }

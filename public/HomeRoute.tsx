@@ -539,7 +539,7 @@ export default function HomeRoute() {
     return (
       <Popover
         id={`tree-menu-${props.row.item.id}`}
-        class="tree-more"
+        class="icon-btn--ghost icon-btn--ghost-tree"
         label={`More actions for ${rowName(props.row)}`}
         title="More actions"
         panelClass="tree-menu-panel"
@@ -550,7 +550,7 @@ export default function HomeRoute() {
             <MoveSelect row={props.row} name={rowName(props.row)} />
             <button
               type="button"
-              class="tree-menu-item"
+              class="menu-item menu-item--tree"
               aria-label={`Rename ${rowName(props.row)}`}
               onClick={() => rename(popover)}
             >
@@ -558,7 +558,7 @@ export default function HomeRoute() {
             </button>
             <button
               type="button"
-              class="tree-menu-item"
+              class="menu-item menu-item--tree"
               aria-label={`Delete ${rowName(props.row)}`}
               onClick={() => remove(popover)}
             >
@@ -650,7 +650,7 @@ export default function HomeRoute() {
                   <Show when={overrideState().state === 'none'}>
                     <button
                       type="button"
-                      class="account-star-btn"
+                      class="btn--sm btn--sm-star"
                       classList={{ 'is-mine': myAccount()?.id === account().id }}
                       title={starLabel(account())}
                       aria-label={starLabel(account())}
@@ -692,7 +692,7 @@ export default function HomeRoute() {
                 <div class="account-updated">
                   <button
                     type="button"
-                    class="account-updated-btn"
+                    class="btn--text btn--text-updated"
                     disabled={refreshing()}
                     title="How old the server's cached copy of this account is — click to re-fetch its games, wishlist and profile from Steam"
                     onClick={() => loadAccountData(account(), { refresh: true })}
