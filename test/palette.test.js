@@ -148,3 +148,24 @@ test("palette: a label chip's text reads on its --line ground", () => {
   );
   assert.ok(ratio(rgb(tokens['text-body']), rgb(tokens.line)) >= 4.5);
 });
+
+const presentationCss = fs.readFileSync(path.join(__dirname, '../public/presentation.css'), 'utf8');
+
+test("palette: the on-media ring's halo is the lightbox's, the panel's and the TV's", () => {
+  for (const [file, css] of [
+    ['lightbox.css', read('components/lightbox.css')],
+    ['icon-button.css', read('components/icon-button.css')],
+    ['presentation.css', presentationCss],
+  ])
+    assert.match(css, /box-shadow: var\(--ring-halo-shadow\);/, file);
+});
+
+test('presentation.css sets only custom properties tokens.css defines', () => {
+  const defined = new Set([...rootBlock.matchAll(/(--[\w-]+):/g)].map((m) => m[1]));
+  const set = [...presentationCss.matchAll(/(?:^|[;{])\s*(--[\w-]+)\s*:/gm)].map((m) => m[1]);
+  assert.ok(set.length > 0);
+  assert.deepEqual(
+    set.filter((p) => !defined.has(p)),
+    [],
+  );
+});

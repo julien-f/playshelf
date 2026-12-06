@@ -80,6 +80,11 @@ html:root {
   scale: 0.995;
   transition: scale var(--dur-1) var(--ease-out);
 }
+/* Elevation 1, as the app's own menus (tokens.css). */
+.dt-dd,
+.dt-dd-submenu {
+  box-shadow: var(--shadow-1);
+}
 /* Grow rather than rise like the nav popovers: the library flips a menu upward only after its first
    style. `scale` composes with its inline `transform`; it unmounts them on close, so no exit. */
 .dt-dd {

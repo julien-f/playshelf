@@ -1,6 +1,6 @@
 @layer components {
-  /* Icon buttons, by role: ghost (no edge until hovered), outline, scrim (dark over a picture), glass
-     (over media) and filled. Each role's sub-variants keep their own values until phase B aligns them. */
+  /* Icon buttons, by role: outline in toolbars, ghost (no edge, a hover ground) in the nav and menus,
+     scrim (the glass over a picture: the panel's hero) and filled. */
   .icon-btn--outline-panel {
     display: flex;
     align-items: center;
@@ -76,10 +76,13 @@
     font-size: var(--fs-title);
     line-height: 1;
     cursor: pointer;
-    transition: border-color var(--dur-1) var(--ease-out);
+    transition:
+      border-color var(--dur-1) var(--ease-out),
+      background-color var(--dur-1) var(--ease-out);
   }
   .icon-btn--outline-top:hover {
     border-color: var(--muted);
+    background: var(--line);
   }
   /* ⚙ Preferences: a square icon button. */
   .icon-btn--ghost-nav {
@@ -102,10 +105,8 @@
   .icon-btn--ghost-nav:hover {
     background: var(--line);
   }
-  /* 28px: inside the 34px chip, over the 24px minimum (only shown with a fine pointer). Its text
-     Retry (.btn--ghost-present) shares the look until phase B gives text buttons theirs. */
-  .icon-btn--ghost-present,
-  .btn--ghost-present {
+  /* 28px: inside the 34px chip, over the 24px minimum (only shown with a fine pointer). */
+  .icon-btn--ghost-present {
     flex: none;
     display: flex;
     align-items: center;
@@ -120,8 +121,7 @@
     font-size: var(--fs-ui);
     cursor: pointer;
   }
-  .icon-btn--ghost-present:hover,
-  .btn--ghost-present:hover {
+  .icon-btn--ghost-present:hover {
     background: var(--line);
   }
   .icon-btn--ghost-present .lucide {
@@ -170,7 +170,7 @@
     width: 32px;
     height: 32px;
     padding: 0;
-    border: 1px solid transparent;
+    border: 0;
     border-radius: var(--radius-2);
     background: none;
     color: var(--muted);
@@ -179,7 +179,7 @@
   }
   .icon-btn--ghost-tree:hover,
   .icon-btn--ghost-tree:has(+ :popover-open) {
-    border-color: var(--line-control);
+    background: var(--line);
     color: var(--text);
   }
   .icon-btn--ghost-token {
@@ -223,7 +223,35 @@
     background: var(--line-strong);
   }
 
-  /* Dark over the panel's hero: its close and its ‹ › (placed by panel.css). */
+  /* The lightbox's glass over the panel's hero: its close and its ‹ › (placed by panel.css), with the
+     on-media ring. */
+  .icon-btn--scrim-close,
+  .icon-btn--scrim-hero {
+    background: var(--glass-bg);
+    backdrop-filter: var(--glass-blur);
+    box-shadow: var(--glass-edge);
+    color: var(--on-media);
+  }
+  .icon-btn--scrim-close:hover,
+  .icon-btn--scrim-hero:hover {
+    background: var(--scrim-70);
+  }
+  .icon-btn--scrim-close:focus-visible {
+    outline-color: var(--ring-on-media);
+    box-shadow: var(--ring-halo-shadow);
+  }
+  /* Inside the hero, which clips: ring and halo drawn inward. */
+  .icon-btn--scrim-hero:focus-visible {
+    outline-color: var(--ring-on-media);
+    outline-offset: -4px;
+    box-shadow: inset 0 0 0 calc(var(--ring-w) + 4px) var(--ring-halo);
+  }
+  @media (forced-colors: active) {
+    .icon-btn--scrim-close:focus-visible,
+    .icon-btn--scrim-hero:focus-visible {
+      outline-color: Highlight;
+    }
+  }
   .icon-btn--scrim-close {
     display: flex;
     align-items: center;
@@ -232,15 +260,10 @@
     height: 32px;
     padding: 0;
     border: 0;
-    border-radius: var(--radius-3);
-    background: var(--glass-bg);
-    color: var(--on-media);
+    border-radius: var(--radius-round);
     font-size: var(--fs-title);
     line-height: 1;
     cursor: pointer;
-  }
-  .icon-btn--scrim-close:hover {
-    background: var(--scrim-80);
   }
   @media (max-width: 768px) {
     .icon-btn--scrim-close {
@@ -256,13 +279,8 @@
     height: 48px;
     padding: 0;
     border: 0;
-    background: var(--glass-bg);
-    color: var(--on-media);
     font-size: 26px;
     line-height: 1;
     cursor: pointer;
-  }
-  .icon-btn--scrim-hero:hover {
-    background: var(--scrim-80);
   }
 }

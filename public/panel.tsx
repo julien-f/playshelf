@@ -1773,7 +1773,7 @@ function DlcBody(props: { game: ReadonlyGame }): JSX.Element {
             <Show when={notShown() > 0}>
               <button
                 type="button"
-                class="btn--default btn--default-dlc"
+                class="btn btn--default btn--default-dlc"
                 onClick={() => panelData.showMoreDlc(props.game.appid)}
               >
                 {notShown() > DLC_PAGE ? `Show ${DLC_PAGE} more of ${notShown()}` : `Show ${notShown()} more`}
@@ -1945,7 +1945,7 @@ function SimilarBody(props: {
       {/* A standalone lookup isn't a row, so the list has nothing to rank against it. */}
       <Show when={panelOptions.hasList() && !props.game.standalone && hasTags()}>
         <button
-          class="btn--default btn--default-similar"
+          class="btn btn--default btn--default-similar"
           onClick={() =>
             panelOptions.setSimilarTo(panelOptions.similarTo() === props.game.appid ? null : props.game.appid)
           }
