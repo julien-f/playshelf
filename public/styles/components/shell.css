@@ -323,8 +323,8 @@
     background: color-mix(in srgb, var(--accent) 12%, transparent);
   }
   .present-chip:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
+    outline: var(--ring-w) solid var(--accent);
+    outline-offset: var(--ring-offset);
   }
   /* What's on the TV: a click opens it in the lightbox, steering the TV. */
   .present-chip-open {

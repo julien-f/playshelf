@@ -214,8 +214,8 @@ body {
   background: var(--veil-15);
 }
 .pres-place:focus-visible {
-  outline: 2px solid var(--on-media);
-  outline-offset: 2px;
+  outline: var(--ring-w) solid var(--ring-on-media);
+  outline-offset: var(--ring-offset);
 }
 .pres-card .lucide {
   width: 1.6em;

@@ -162,9 +162,9 @@
   }
   /* Two-tone, so it shows over any picture: white, with dark on both sides. */
   #screenshot-lightbox :is(button, input):focus-visible {
-    outline: 2px solid var(--on-media);
-    outline-offset: 2px;
-    box-shadow: 0 0 0 6px var(--scrim-80);
+    outline: var(--ring-w) solid var(--ring-on-media);
+    outline-offset: var(--ring-offset);
+    box-shadow: 0 0 0 6px var(--ring-halo);
   }
 
   /* Top and bottom scrims, fading with the chrome they back. */
