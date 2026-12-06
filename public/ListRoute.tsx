@@ -199,7 +199,10 @@ import {
   getCurrentAccount,
   keepAccountForLists,
   refreshAccountInfo,
+  getRecentAccounts,
 } from './accountsStore.ts';
+import { arrivalTimes, getArrivals, recordArrivals, type ArrivalsRecord } from './arrivals.ts';
+import { whenPrefsSynced } from './authStore.ts';
 import { getAccountOverrideState, accountOverrideStatusText } from './accountOverride.ts';
 import {
   accountInfoFrom,
@@ -543,6 +546,24 @@ const LOOKED_UP_COLUMN: ColumnDef<Record<string, any>> = {
   ...datePartGroup('day', undefined, '—'),
 };
 const LOOKED_UP_COLUMNS = insertColumnsAfter(RECENT_COLUMNS, 'capsule', LOOKED_UP_COLUMN);
+// When each game appeared in Owned or PC Game Pass (arrivals.ts); the baseline's games read "before" its date.
+const ARRIVED_COLUMN: ColumnDef<Record<string, any>> = {
+  ...LOOKED_UP_COLUMN,
+  key: 'arrived',
+  label: 'Arrived',
+  format: (v, row) => (v ? fmtDateTime(v as string) : arrivedBefore(row)),
+  render: (v, row) => (v ? renderDateTime(v) : document.createTextNode(arrivedBefore(row))),
+  category: 'Play Time & Dates',
+};
+function arrivedBefore(row: Record<string, any> | undefined): string {
+  return row?.arrivedBefore ? `before ${fmtDatePart(row.arrivedBefore)}` : '—';
+}
+// A row's Arrived fields from its list's record: null for the baseline's games, sorted after dated ones.
+function arrivedFields(record: ArrivalsRecord | undefined, times: Map<number, string>, appid: number) {
+  if (!record) return {};
+  const time = times.get(appid);
+  return { arrived: time && time > record.since ? time : null, arrivedBefore: record.since };
+}
 const LOOKED_UP_DEFAULT_VISIBLE = ['lookedUp', ...RECENT_DEFAULT_VISIBLE];
 const LOOKED_UP_DEFAULT_SORT: SortEntry[] = [{ key: 'lookedUp', dir: 'desc' }];
 // A user list also gets the current account's Played/Last Played (stamped from myOwnership.ts,
@@ -2301,6 +2322,22 @@ export default function ListRoute() {
     );
   }
 
+  // The last load's arrivals record (Owned, PC Game Pass), when it has one: gates the Arrived column.
+  let arrivals: ArrivalsRecord | undefined;
+  // Owned's arrivals source: an account looked up on this browser, never a `?u=` link's.
+  function ownedArrivalsSource(account: AccountSlot): string | null {
+    if (getAccountOverride() || !getRecentAccounts().some((a) => a.id === account.id)) return null;
+    return `account-owned:${account.id}`;
+  }
+  // Records a complete load once the sign-in merge is in, so it diffs against the account's record, not a stale one.
+  async function recordedArrivals(source: string | null, appids: number[]): Promise<ArrivalsRecord | undefined> {
+    if (!source) return undefined;
+    await whenPrefsSynced();
+    const keep = [getMyAccount(), getCurrentAccount()].flatMap((a) => (a ? [`account-owned:${a.id}`] : []));
+    recordArrivals(source, appids, new Date(), [...keep, `game-pass:${currentRegion()}`]);
+    return getArrivals(source);
+  }
+
   // Disarms the ‹/› focus hand-back for a load stepBundle didn't start, and for one ending with no
   // title, else a later load (Back) would pull focus to the button.
   async function load(opts: { refresh?: boolean } = {}): Promise<void> {
@@ -2391,6 +2428,7 @@ export default function ListRoute() {
     }
 
     let initialRows: Game[];
+    arrivals = undefined;
     let tiered = false; // rows carry a bundle source's Tier Price
     const tiers: ReturnType<typeof bundleTierFields> = new Map();
     const collectTiers = (games: ResolvedGame[]) => {
@@ -2677,7 +2715,19 @@ export default function ListRoute() {
         if (loadGuard.isStale(gen)) return;
         noteFetchedAt(data.fetchedAt);
         setGamePass(data);
-        initialRows = data.appids.map((appid) => ({ appid, name: '', loading: true, details: null }));
+        // A catalog with failed lookups is partial: its record is read, not updated.
+        const source = `game-pass:${currentRegion()}`;
+        const recorded = data.failed ? getArrivals(source) : await recordedArrivals(source, data.appids);
+        if (loadGuard.isStale(gen)) return;
+        arrivals = recorded;
+        const times = recorded ? arrivalTimes(recorded) : new Map<number, string>();
+        initialRows = data.appids.map((appid) => ({
+          appid,
+          ...arrivedFields(recorded, times, appid),
+          name: '',
+          loading: true,
+          details: null,
+        }));
       } catch (err) {
         if (loadGuard.isStale(gen)) return;
         setStatusText(
@@ -2774,7 +2824,15 @@ export default function ListRoute() {
           const { games, fetchedAt: at } = await fetchAccountOverview(account.members, { refresh });
           if (loadGuard.isStale(gen)) return;
           setFetchedAt(at);
+          const recorded = await recordedArrivals(
+            ownedArrivalsSource(account),
+            games.map((g) => g.appid),
+          );
+          if (loadGuard.isStale(gen)) return;
+          arrivals = recorded;
+          const times = recorded ? arrivalTimes(recorded) : new Map<number, string>();
           initialRows = games.map((g) => ({
+            ...arrivedFields(recorded, times, g.appid),
             appid: g.appid,
             name: g.name,
             playtime: hoursFromMinutes(g.playtimeMinutes),
@@ -2837,45 +2895,46 @@ export default function ListRoute() {
       const priced = kind === 'user' && pricesShown;
       const sharedPriced = (kind === 'shared' || kind === 'creator' || kind === 'game-pass') && pricesShown;
       const pickBundle = kind === 'bundle' && untrack(bundleMeta)?.model === 'pick';
+      const kindColumns = isRanked
+        ? priced
+          ? RANKED_PRICED_COLUMNS
+          : RANKED_COLUMNS
+        : kind === 'wishlist'
+          ? pricesShown
+            ? WISHLIST_COLUMNS
+            : WISHLIST_NOPRICE_COLUMNS
+          : kind === 'bundle'
+            ? pickBundle
+              ? PICK_BUNDLE_COLUMNS
+              : bundleColumns(untrack(bundleMeta)!, resolvedBundleGames ?? [], tierValueMap)
+            : kind === 'user'
+              ? priced
+                ? tiered
+                  ? USER_TIERED_COLUMNS
+                  : USER_PRICED_COLUMNS
+                : USER_COLUMNS
+              : kind === 'recent'
+                ? LOOKED_UP_COLUMNS
+                : kind === 'compare'
+                  ? insertColumnsAfter(
+                      RECENT_COLUMNS,
+                      'hltbCompletionist',
+                      ...comparePlayers.map(playedByColumn),
+                      ...comparePlayers.map(recentPlayedByColumn),
+                      groupFitColumn(
+                        groupFits,
+                        comparePlayers.map((p) => p.label),
+                      ),
+                    )
+                  : kind === 'shared' || kind === 'creator' || kind === 'game-pass'
+                    ? sharedPriced
+                      ? tiered
+                        ? SHARED_TIERED_COLUMNS
+                        : SHARED_PRICED_COLUMNS
+                      : RECENT_COLUMNS
+                    : OWNED_COLUMNS;
       const columns = insertColumnsAfter(
-        isRanked
-          ? priced
-            ? RANKED_PRICED_COLUMNS
-            : RANKED_COLUMNS
-          : kind === 'wishlist'
-            ? pricesShown
-              ? WISHLIST_COLUMNS
-              : WISHLIST_NOPRICE_COLUMNS
-            : kind === 'bundle'
-              ? pickBundle
-                ? PICK_BUNDLE_COLUMNS
-                : bundleColumns(untrack(bundleMeta)!, resolvedBundleGames ?? [], tierValueMap)
-              : kind === 'user'
-                ? priced
-                  ? tiered
-                    ? USER_TIERED_COLUMNS
-                    : USER_PRICED_COLUMNS
-                  : USER_COLUMNS
-                : kind === 'recent'
-                  ? LOOKED_UP_COLUMNS
-                  : kind === 'compare'
-                    ? insertColumnsAfter(
-                        RECENT_COLUMNS,
-                        'hltbCompletionist',
-                        ...comparePlayers.map(playedByColumn),
-                        ...comparePlayers.map(recentPlayedByColumn),
-                        groupFitColumn(
-                          groupFits,
-                          comparePlayers.map((p) => p.label),
-                        ),
-                      )
-                    : kind === 'shared' || kind === 'creator' || kind === 'game-pass'
-                      ? sharedPriced
-                        ? tiered
-                          ? SHARED_TIERED_COLUMNS
-                          : SHARED_PRICED_COLUMNS
-                        : RECENT_COLUMNS
-                      : OWNED_COLUMNS,
+        arrivals ? insertColumnsAfter(kindColumns, 'releaseDate', ARRIVED_COLUMN) : kindColumns,
         'tags',
         tagMatchColumn(
           // eslint-disable-next-line solid/reactivity -- read inside the table's own processData memo

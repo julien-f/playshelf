@@ -10998,3 +10998,88 @@ test(
     );
   },
 );
+
+// arrivals.ts's records, as stored in the prefs blob.
+const arrivalsKeys = (page: Page) =>
+  page.evaluate(() =>
+    Object.entries(JSON.parse(localStorage.getItem('steam.isonoe.net:prefs') ?? '{}'))
+      .filter(([key, entry]) => key.startsWith('arrivals:') && (entry as { value: unknown }).value)
+      .map(([key]) => key),
+  );
+
+async function showArrived(page: Page) {
+  await page.getByRole('button', { name: 'Columns', exact: true }).click();
+  await page
+    .locator('.dt-dd')
+    .getByRole('button', { name: /^Play Time & Dates/ })
+    .click();
+  await page.locator('.dt-dd').getByRole('button', { name: 'Arrived' }).click();
+  await page.keyboard.press('Escape');
+}
+
+test('L6.1-2: Owned dates a game that arrived since my first visit; the others read "before" it', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-11-01T10:00:00') });
+  await asPlayer(page, ALICE);
+  let bought = false;
+  await page.route(/\/api\/common-games(\?refresh=1)?$/, (route) => {
+    const req = route.request();
+    const body = JSON.parse(respond(req.method(), new URL(req.url()), req.postData()).body);
+    if (bought) {
+      body.games.push({ appid: 322330, name: "Don't Starve Together" });
+      body.playtime[322330] = { [ALICE.steamid]: 0 };
+    }
+    return route.fulfill({ json: body });
+  });
+  await page.goto('/lists/owned');
+  await expect(rows(page)).toHaveCount(ALICE.owned.length);
+  await expect.poll(() => arrivalsKeys(page)).toEqual([`arrivals:account-owned:${ALICE.steamid}`]);
+
+  await page.clock.setSystemTime(new Date('2026-11-03T10:00:00'));
+  bought = true;
+  await page.getByRole('button', { name: /^Updated\b/ }).click();
+  await expect(rows(page)).toHaveCount(ALICE.owned.length + 1);
+  await showArrived(page);
+  const arrived = page.getByRole('columnheader', { name: /Arrived/ });
+  await expect(arrived).toBeVisible();
+  const column = await arrived.evaluate((th) => [...th.parentElement!.children].indexOf(th));
+  await expect(row(page, "Don't Starve Together").locator('td').nth(column)).toContainText('2026-11-03');
+  await expect(row(page, 'Portal 2').locator('td').nth(column)).toHaveText('before 2026-11-01');
+});
+
+test('L6 edge: a `?u=` link, a private or empty library and a failed fetch record nothing', async ({ page }) => {
+  await asPlayer(page, ALICE);
+  await page.goto('/lists/owned?u=bob');
+  await expect(rows(page)).toHaveCount(4);
+  expect(await arrivalsKeys(page)).toEqual([]);
+
+  let answer: 'empty' | 'error' = 'empty';
+  await page.route(/\/api\/common-games(\?refresh=1)?$/, (route) => {
+    const req = route.request();
+    const body = JSON.parse(respond(req.method(), new URL(req.url()), req.postData()).body);
+    return answer === 'error'
+      ? route.fulfill({ status: 502, json: { error: 'Steam did not answer' } })
+      : route.fulfill({ json: { ...body, games: [] } });
+  });
+  await page.goto('/lists/owned');
+  await expect(page.getByText("Alice's library is empty, or private on Steam.")).toBeVisible();
+  answer = 'error';
+  await page.getByRole('button', { name: /^Updated\b/ }).click();
+  await expect(page.getByText(/Error: /)).toBeVisible();
+  expect(await arrivalsKeys(page)).toEqual([]);
+});
+
+test("L6 edge: PC Game Pass records its region's catalog, never one with failed lookups", async ({ page }) => {
+  await asPlayer(page, ALICE);
+  let failed = 1;
+  await page.route(/\/api\/game-pass\?/, (route) => {
+    const req = route.request();
+    const body = JSON.parse(respond(req.method(), new URL(req.url()), req.postData()).body);
+    return route.fulfill({ json: { ...body, failed } });
+  });
+  await page.goto('/lists/game-pass');
+  await expect(rows(page)).toHaveCount(4);
+  expect(await arrivalsKeys(page)).toEqual([]);
+  failed = 0;
+  await page.getByRole('button', { name: /^Updated\b/ }).click();
+  await expect.poll(() => arrivalsKeys(page)).toEqual([expect.stringMatching(/^arrivals:game-pass:[A-Z]{2}$/)]);
+});
