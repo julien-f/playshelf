@@ -625,7 +625,9 @@ test("F3 edge: the table's digits all have one width, so numbers line up", async
   await expect(row(page, 'Hades').locator('td', { hasText: '44.5' })).toHaveCSS('font-variant-numeric', 'tabular-nums');
 });
 
-test("F3 edge: a game's thumbnail falls back to its smaller capsule, then hides", async ({ page }, testInfo) => {
+test("F3 edge: a game's thumbnail falls back to its smaller capsule, then to its initial", async ({
+  page,
+}, testInfo) => {
   await page.route('**/capsule_231x87.jpg', (route) => route.fulfill({ status: 404 }));
   await page.route('**/capsule_184x69.jpg', (route) =>
     route.request().url().includes('/620/')
@@ -644,7 +646,13 @@ test("F3 edge: a game's thumbnail falls back to its smaller capsule, then hides"
   expect(await visibleBox(thumb)).toMatchObject(
     testInfo.project.name === 'phone' ? { width: 64, height: 26 } : { width: 164, height: 64 },
   );
-  await expect(row(page, 'Portal 2').locator('img.game-thumb')).toHaveCSS('visibility', 'hidden');
+  // U39: a quiet box with the game's initial, in the image's own visible box.
+  const placeholder = row(page, 'Portal 2').locator('.game-thumb');
+  await expect(placeholder).toHaveAttribute('data-initial', 'P');
+  await expect(placeholder).toHaveAttribute('aria-hidden', 'true');
+  expect(await visibleBox(placeholder)).toMatchObject(
+    testInfo.project.name === 'phone' ? { width: 60, height: 22 } : { width: 160, height: 60 },
+  );
 });
 
 test("F3 edge: the open game's row keeps its bar under forced colors, where a tint or shadow is dropped", async ({
@@ -883,6 +891,15 @@ test('A4: explore a friend from my friends list, who shows our mutual friends', 
   await expect(page.getByRole('banner')).toContainText('Bob');
   await page.getByText('Friends (2)').click();
   await expect(page.locator('.account-friends-list li').filter({ hasText: 'Carol' })).toContainText('Mutual');
+});
+
+test("A4 edge: a friend without an avatar shows their initial, as Compare's Players do", async ({ page }) => {
+  await asPlayer(page, ALICE);
+  await openFriends(page);
+  const carol = page.locator('.account-friends-list li').filter({ hasText: 'Carol' });
+  await expect(carol.locator('.player-avatar')).toHaveText('C');
+  await expect(carol.locator('.player-avatar')).toHaveCSS('border-radius', '50%');
+  await expect(page.locator('.account-friends-list li').filter({ hasText: 'Bob' }).locator('img')).toHaveCount(1);
 });
 
 test('A4.5-7: select friends, then compare them with the current account, which stays current', async ({ page }) => {
@@ -6366,7 +6383,7 @@ for (const failing of ['health', 'prices']) {
   });
 }
 
-test("F1 edge: a DLC's capsule that fails to load hides, keeping its box", async ({ page }) => {
+test("F1 edge: a DLC's capsule that fails to load draws its initial, keeping its box", async ({ page }) => {
   await page.route('**/900001/capsule_231x87.jpg', (route) =>
     route.fulfill({
       contentType: 'image/svg+xml',
@@ -6377,10 +6394,10 @@ test("F1 edge: a DLC's capsule that fails to load hides, keeping its box", async
   await page.goto('/lists/owned?game=1145360');
   const card = await openCard(page, 'DLC');
   const capsule = (name: string) =>
-    card.locator('.panel-dlc-item', { hasText: new RegExp(`^${name}$`) }).locator('img');
-  await expect(capsule('Expansion 1')).toHaveCSS('visibility', 'visible');
-  await expect(capsule('Expansion 2')).toHaveCSS('visibility', 'hidden');
-  expect(await capsule('Expansion 2').boundingBox()).toMatchObject({ width: 80, height: 30 });
+    card.locator('.panel-dlc-item', { hasText: new RegExp(`^${name}$`) }).locator('.panel-dlc-capsule');
+  await expect(capsule('Expansion 1')).toHaveJSProperty('tagName', 'IMG');
+  await expect(capsule('Expansion 2')).toHaveAttribute('data-initial', 'E');
+  expect(await visibleBox(capsule('Expansion 2'))).toMatchObject({ width: 80, height: 30 });
 });
 
 test("F1 edge: a loading video's ▶ stays put while the hero shimmers", async ({ page }) => {

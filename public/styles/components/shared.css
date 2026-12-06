@@ -29,6 +29,32 @@
     opacity: 0;
   }
 
+  /* A missing game thumbnail (utils.ts's thumbPlaceholder), sized by its slot's class; the doubled
+     class wins over that slot's own image look, set later in this layer. */
+  .thumb-placeholder.thumb-placeholder {
+    display: grid;
+    place-items: center;
+    box-sizing: border-box;
+    margin: 0;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-0);
+    background: var(--surface-2);
+    clip-path: none;
+    color: var(--muted);
+    font-size: var(--fs-meta);
+    font-weight: 600;
+    line-height: 1;
+  }
+  /* Drawn, not text: a copied row or a name read off the row stays the name alone. */
+  .thumb-placeholder::before {
+    content: attr(data-initial);
+  }
+  .game-art.thumb-placeholder {
+    flex: none;
+    width: 46px;
+    height: 17px;
+  }
+
   /* Skeleton: a faint band sweeping slowly; reduced motion stops it (styles/base.css). */
   @keyframes shimmer {
     from {

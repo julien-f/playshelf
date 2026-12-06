@@ -566,6 +566,10 @@
     text-align: left;
     cursor: pointer;
   }
+  .players-game .thumb-placeholder {
+    width: 150px;
+    height: 56px;
+  }
   .players-game img {
     width: 150px;
     height: 56px;
@@ -588,7 +592,8 @@
       margin-top: var(--space-4);
     }
     .players-game,
-    .players-game img {
+    .players-game img,
+    .players-game .thumb-placeholder {
       width: 140px;
     }
   }

@@ -48,6 +48,7 @@ import {
   PROTON_TIER_COLORS,
   PROTON_TIER_UNKNOWN,
   fadeInOnLoad,
+  gameThumb,
   fmtReleaseDate,
   type DetailSource,
 } from './utils.ts';
@@ -211,21 +212,13 @@ export function renderNameCell(v: unknown, row: Row): Node {
 // Ignores `value` and reads `row.thumb`/`row.capsule` directly — `value` is forced to null on this column
 // (see CORE_COLUMNS below) so the raw image URL never surfaces in full-text search matches.
 export function renderThumb(_value: unknown, row: Row): Node {
-  const img = document.createElement('img');
-  img.className = 'game-thumb';
-  img.alt = '';
-  img.loading = 'lazy';
-  img.width = 160;
-  img.height = 60;
-  const fallback = row.thumb && row.capsule !== row.thumb ? row.capsule : null;
-  const src = row.thumb || row.capsule;
-  if (src) img.src = src;
-  fadeInOnLoad(img);
-  img.addEventListener('error', () => {
-    if (fallback && img.src !== fallback) img.src = fallback;
-    else img.style.visibility = 'hidden';
-  });
-  return img;
+  const thumb = gameThumb('game-thumb', row.name, [row.thumb, row.capsule]);
+  if (thumb instanceof HTMLImageElement) {
+    thumb.width = 160;
+    thumb.height = 60;
+    fadeInOnLoad(thumb);
+  }
+  return thumb;
 }
 
 // Friendly labels for Steam's raw appdetails `type` enum (see the `type` comment in

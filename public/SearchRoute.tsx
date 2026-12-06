@@ -21,23 +21,13 @@ import { peekMyOwnershipStatus } from './myOwnership.ts';
 import { GAME_SEARCH_DEBOUNCE_MS, GAME_SEARCH_MIN_CHARS, ownershipMarkersHtml, searchGames } from './gameSearch.ts';
 import type { GameSearchResult } from './gameSearch.ts';
 import type { Game } from './types.ts';
-import { detailsFields, failedLookupFields, fetchGameDetails } from './utils.ts';
+import { detailsFields, failedLookupFields, fetchGameDetails, gameThumb } from './utils.ts';
 import { SearchClearButton } from './SearchClearButton.tsx';
 import { createStaleGuard } from './staleGuard.ts';
 
 // CORE_COLUMNS' thumb + Name pair over a bare GameSearchResult; a cell is a tracked scope, so renderName's badge follows ownership landing.
 function renderThumb(_value: unknown, row: GameSearchResult): Node {
-  if (!row.tinyImage) {
-    const span = document.createElement('span');
-    span.className = 'game-search-thumb game-search-thumb--empty';
-    return span;
-  }
-  const img = document.createElement('img');
-  img.className = 'game-search-thumb';
-  img.alt = '';
-  img.loading = 'lazy';
-  img.src = row.tinyImage;
-  return img;
+  return gameThumb('game-search-thumb', row.name, [row.tinyImage]);
 }
 
 function renderName(_value: unknown, row: GameSearchResult): Node {

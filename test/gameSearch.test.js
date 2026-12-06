@@ -58,9 +58,11 @@ test('gameSearchResultHtml: escapes the appid too (a cached result from upstream
   assert.ok(html.includes('data-appid="&quot;&gt;&lt;img src=x&gt;"'));
 });
 
-test('gameSearchResultHtml: renders a placeholder thumb when tinyImage is absent', () => {
-  const html = gameSearchResultHtml({ appid: 620, name: 'Portal 2' }, false);
-  assert.ok(html.includes('game-search-thumb--empty'));
+test("gameSearchResultHtml: renders a placeholder thumb with the game's initial when tinyImage is absent", () => {
+  const html = gameSearchResultHtml({ appid: 620, name: 'portal 2' }, false);
+  assert.ok(
+    html.includes('<span class="game-search-thumb thumb-placeholder" aria-hidden="true" data-initial="P"></span>'),
+  );
   assert.ok(!html.includes('<img'));
 });
 

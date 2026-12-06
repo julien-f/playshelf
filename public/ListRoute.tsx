@@ -3716,7 +3716,7 @@ export default function ListRoute() {
   // A game as its store art, name and caption, opening its panel.
   const gameArt = (appid: number, caption: string) => (
     <button type="button" class="players-game" onClick={() => openGame(rowStore.getRow(appid)!)}>
-      <GameArt art={artOf(appid)} large />
+      <GameArt art={artOf(appid)} name={rowStore.getRow(appid)?.name ?? ''} large />
       <span class="players-game-name">{rowStore.getRow(appid)?.name}</span>
       <span class="players-game-caption">{caption}</span>
     </button>

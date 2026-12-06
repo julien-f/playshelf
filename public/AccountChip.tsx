@@ -41,6 +41,7 @@ import {
   SESSION_EXPIRED_DETAIL,
 } from './authStore.ts';
 import type { AccountSlot } from './types.ts';
+import { initialOf } from './utils.ts';
 
 const EXPIRED_HINT = " — Steam sign-in expired, changes aren't syncing";
 
@@ -107,7 +108,7 @@ export function AccountChip(): JSX.Element {
                 fallback={
                   <Show when={account()}>
                     <span class="account-chip-avatar account-chip-initial" aria-hidden="true">
-                      {Array.from(chipLabel())[0]?.toUpperCase()}
+                      {initialOf(chipLabel())}
                     </span>
                   </Show>
                 }

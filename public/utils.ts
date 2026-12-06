@@ -145,6 +145,39 @@ export function fadeInOnLoad(img: HTMLImageElement): void {
   img.addEventListener('error', done, { once: true });
 }
 
+// A name's first character, capitalised: what stands in for a missing avatar or thumbnail.
+export const initialOf = (name: string): string => Array.from(name.trim())[0]?.toUpperCase() ?? '';
+
+// A missing game thumbnail: a quiet box with the game's initial, sized by `className`'s slot.
+export function thumbPlaceholder(className: string, name: string): HTMLSpanElement {
+  const span = document.createElement('span');
+  span.className = `${className} thumb-placeholder`;
+  span.setAttribute('aria-hidden', 'true');
+  span.dataset.initial = initialOf(name);
+  return span;
+}
+
+// A game's thumbnail trying each source in turn, then its placeholder; never a broken-image icon.
+export function gameThumb(
+  className: string,
+  name: string,
+  sources: (string | null | undefined)[],
+): HTMLImageElement | HTMLSpanElement {
+  const urls = [...new Set(sources.filter((url) => !!url))] as string[];
+  if (!urls.length) return thumbPlaceholder(className, name);
+  const img = document.createElement('img');
+  img.className = className;
+  img.alt = '';
+  img.loading = 'lazy';
+  img.src = urls[0];
+  let tried = 0;
+  img.addEventListener('error', () => {
+    if (++tried < urls.length) img.src = urls[tried];
+    else img.replaceWith(thumbPlaceholder(className, name));
+  });
+  return img;
+}
+
 export function scoreColor(n: number | null): string {
   if (n == null) return 'var(--muted)';
   if (n >= 80) return 'var(--good)';

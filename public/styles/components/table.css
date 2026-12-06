@@ -12,11 +12,20 @@
     clip-path: inset(2px round var(--radius-1));
     background: var(--surface);
   }
+  /* Its image's visible box: no frame to clip off. */
+  .game-thumb.thumb-placeholder {
+    width: 160px;
+    height: 60px;
+  }
   /* Small enough on a phone that Best Deal, past Name, stays in view at 390 px. */
   @media (max-width: 600px) {
     .game-thumb {
       width: 64px;
       height: 26px;
+    }
+    .game-thumb.thumb-placeholder {
+      width: 60px;
+      height: 22px;
     }
   }
 
