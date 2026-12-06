@@ -175,6 +175,11 @@ test('F1 edge: Enter on a search result focuses the panel title', async ({ page 
   await page.keyboard.press('Enter');
   await expect(title(page)).toHaveText('Left 4 Dead 2');
   await expect(title(page)).toBeFocused();
+  // Stepping moves the row's focus along instead, so its ring walks the results.
+  await page.keyboard.press('ArrowDown');
+  await expect(title(page)).not.toHaveText('Left 4 Dead 2');
+  const shown = (await title(page).textContent())!;
+  await expect(row(page, shown)).toBeFocused();
 });
 
 test('I1 edge: on a phone, the panel fills the screen', async ({ page }, testInfo) => {

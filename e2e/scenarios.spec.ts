@@ -9055,9 +9055,8 @@ async function tapMisses(page: Page, scope: string): Promise<{ checked: number; 
   const hidden = await all.evaluateAll((els) =>
     els.flatMap((el, i) => (!el.checkVisibility({ opacityProperty: true }) && el.checkVisibility() ? [i] : [])),
   );
-  const measure = (els: Element[], only: number[] | null) =>
-    els.flatMap((el, i) => {
-      if (only && !only.includes(i)) return [];
+  const measure = (els: Element[]) =>
+    els.flatMap((el) => {
       if (!el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return [];
       if ((el as HTMLButtonElement).disabled) return [];
       // A link in running text is exempt (WCAG 2.5.8).
@@ -9095,10 +9094,12 @@ async function tapMisses(page: Page, scope: string): Promise<{ checked: number; 
         '';
       return [{ ok: hit, key: `${el.tagName.toLowerCase()}${cls ? `.${cls}` : ` "${name}"`}` }];
     });
-  const results = await all.evaluateAll(measure, null);
+  const results = await all.evaluateAll(measure);
   for (const i of hidden) {
-    await all.nth(i).hover({ force: true });
-    results.push(...(await all.evaluateAll(measure, [i])));
+    // The same locator for both: a hover adding controls would shift a separate index.
+    const control = all.nth(i);
+    await control.hover({ force: true });
+    results.push(...(await control.evaluateAll(measure)));
   }
   return {
     checked: results.length,

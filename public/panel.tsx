@@ -114,7 +114,7 @@ import Sparkles from 'lucide-solid/icons/sparkles';
 import Wallet from 'lucide-solid/icons/wallet';
 import Wrench from 'lucide-solid/icons/wrench';
 import X from 'lucide-solid/icons/x';
-import { focusVisible, keepFocus } from './focusHandoff.ts';
+import { focusLost, focusVisible, keepFocus } from './focusHandoff.ts';
 
 // A pick-and-mix bundle has no tier price; its best quantity rate stands in, as on its own page.
 function bundleTierText(b: GameBundle): string {
@@ -682,10 +682,12 @@ export function panelOpen(game: ReadonlyGame) {
 // Every open lands on the title: it renders at once, announces the game, and Enter there triggers nothing.
 function focusPanel() {
   document.getElementById('panel-title')?.focus();
-  // Opened from inside an effect (a /game/:appid load), the body renders only once it ends.
+  // Opened from inside an effect (a /game/:appid load), the body renders only once it ends;
+  // focus a caller moved meanwhile (Search's stepping, onto the row) stays where it put it.
+  const left = document.activeElement;
   // eslint-disable-next-line solid/reactivity -- a one-off check after the render, not a tracked scope
   queueMicrotask(() => {
-    if (isPanelOpen() && !document.getElementById('game-panel')!.contains(document.activeElement))
+    if (isPanelOpen() && (document.activeElement === left || focusLost()))
       document.getElementById('panel-title')?.focus();
   });
 }

@@ -387,7 +387,7 @@ function syncLbTv(lb: HTMLElement, onTv: boolean, trailer: boolean) {
 
 // Every game step from inside the lightbox (↑/↓, R, the caption's own buttons) goes through
 // here. The host's step opens the panel *behind* the overlay, and `panelOpen` focuses that
-// panel's hero image — which drops focus straight out of the lightbox's own trap onto an element
+// panel's title — which drops focus straight out of the lightbox's own trap onto an element
 // the lightbox is covering. Whatever had focus in here keeps it, so holding ↓ on the caption
 // button doesn't walk focus away mid-click; the surface is the fallback, as on a real open.
 // `dir` only drives the enter animation's direction — 0 (R, which has no direction) skips it.
