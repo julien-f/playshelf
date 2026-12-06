@@ -201,7 +201,15 @@ import {
   refreshAccountInfo,
   getRecentAccounts,
 } from './accountsStore.ts';
-import { arrivalTimes, getArrivals, recordArrivals, type ArrivalsRecord } from './arrivals.ts';
+import {
+  arrivalTimes,
+  getArrivals,
+  getSeenAt,
+  markSeen,
+  newAppids,
+  recordArrivals,
+  type ArrivalsRecord,
+} from './arrivals.ts';
 import { whenPrefsSynced } from './authStore.ts';
 import { getAccountOverrideState, accountOverrideStatusText } from './accountOverride.ts';
 import {
@@ -555,6 +563,20 @@ const ARRIVED_COLUMN: ColumnDef<Record<string, any>> = {
   render: (v, row) => (v ? renderDateTime(v) : document.createTextNode(arrivedBefore(row))),
   category: 'Play Time & Dates',
 };
+// Hidden: the New tile's filter (newOnly), read in the table's own memo as newGames changes.
+const NEW_KEY = 'arrivalNew';
+const NEW_VALUE = 'New';
+function newColumn(newGames: () => ReadonlySet<number> | null): ColumnDef<Record<string, any>> {
+  return {
+    key: NEW_KEY,
+    label: 'Arrival',
+    type: 'string',
+    value: (row) => (newGames()?.has(row.appid) ? NEW_VALUE : 'Seen'),
+    format: fmt.str,
+    searchable: false,
+    category: 'Play Time & Dates',
+  };
+}
 function arrivedBefore(row: Record<string, any> | undefined): string {
   return row?.arrivedBefore ? `before ${fmtDatePart(row.arrivedBefore)}` : '—';
 }
@@ -2329,6 +2351,52 @@ export default function ListRoute() {
     if (getAccountOverride() || !getRecentAccounts().some((a) => a.id === account.id)) return null;
     return `account-owned:${account.id}`;
   }
+  // A friend's Wishlist counts New from Steam's Added dates: the ★ account's own would list what you just added.
+  function wishlistNewSource(account: AccountSlot): string | null {
+    if (account.id === getMyAccount()?.id) return null;
+    return ownedArrivalsSource(account)?.replace('account-owned:', 'account-wishlist:') ?? null;
+  }
+  // Where this list's New count reads from (arrivals.ts), once its load set one.
+  const [newSource, setNewSource] = createSignal<string | null>(null);
+  const newGames = createMemo((): Set<number> | null => {
+    const source = newSource();
+    if (!source) return null;
+    const seenAt = getSeenAt(source);
+    // Steam's Added is a UTC day, so a game added the day of a Mark as seen waits for the next one.
+    if (kind === 'wishlist')
+      return seenAt
+        ? new Set(rowsStore.filter((r) => r.dateAdded && r.dateAdded > seenAt.slice(0, 10)).map((r) => r.appid))
+        : null;
+    const record = getArrivals(source);
+    return record ? newAppids(record, seenAt) : null;
+  });
+  // The time New counts from: the last Mark as seen, else the first visit.
+  const newSince = (): string | undefined => {
+    const source = newSource();
+    return source ? (getSeenAt(source) ?? getArrivals(source)?.since) : undefined;
+  };
+  const newOnly = () => filterTable()?.filter.include()[NEW_KEY]?.has(NEW_VALUE) ?? false;
+  // Arrived shows with the New filter, and goes with it if that's what showed it: no layout change left behind.
+  let arrivedShownByNew = false;
+  function setNewOnly(on: boolean): void {
+    const t = filterTable();
+    if (!t) return;
+    t.filter.setValues(NEW_KEY, [NEW_VALUE], on);
+    const hasArrived = t.columns.list().some((c) => c.key === 'arrived');
+    if (on && hasArrived && !t.columns.visible().has('arrived')) {
+      t.columns.toggleVisibility('arrived');
+      arrivedShownByNew = true;
+    } else if (!on && arrivedShownByNew) {
+      if (t.columns.visible().has('arrived')) t.columns.toggleVisibility('arrived');
+      arrivedShownByNew = false;
+    }
+  }
+  function markArrivalsSeen(): void {
+    const source = newSource();
+    if (!source) return;
+    markSeen(source);
+    setNewOnly(false);
+  }
   // Records a complete load once the sign-in merge is in, so it diffs against the account's record, not a stale one.
   async function recordedArrivals(source: string | null, appids: number[]): Promise<ArrivalsRecord | undefined> {
     if (!source) return undefined;
@@ -2429,6 +2497,7 @@ export default function ListRoute() {
 
     let initialRows: Game[];
     arrivals = undefined;
+    setNewSource(null);
     let tiered = false; // rows carry a bundle source's Tier Price
     const tiers: ReturnType<typeof bundleTierFields> = new Map();
     const collectTiers = (games: ResolvedGame[]) => {
@@ -2720,6 +2789,7 @@ export default function ListRoute() {
         const recorded = data.failed ? getArrivals(source) : await recordedArrivals(source, data.appids);
         if (loadGuard.isStale(gen)) return;
         arrivals = recorded;
+        if (recorded) setNewSource(source);
         const times = recorded ? arrivalTimes(recorded) : new Map<number, string>();
         initialRows = data.appids.map((appid) => ({
           appid,
@@ -2830,6 +2900,7 @@ export default function ListRoute() {
           );
           if (loadGuard.isStale(gen)) return;
           arrivals = recorded;
+          if (recorded) setNewSource(ownedArrivalsSource(account));
           const times = recorded ? arrivalTimes(recorded) : new Map<number, string>();
           initialRows = games.map((g) => ({
             ...arrivedFields(recorded, times, g.appid),
@@ -2844,6 +2915,14 @@ export default function ListRoute() {
           const { items, fetchedAt: at } = await fetchAccountWishlist(account.members, { refresh });
           if (loadGuard.isStale(gen)) return;
           setFetchedAt(at);
+          const source = wishlistNewSource(account);
+          if (source && items.length) {
+            await whenPrefsSynced();
+            if (loadGuard.isStale(gen)) return;
+            // The first visit is the baseline: nothing reads as new until something is added after it.
+            if (!getSeenAt(source)) markSeen(source);
+            setNewSource(source);
+          }
           initialRows = items.map((item) => ({
             appid: item.appid,
             name: '',
@@ -2934,7 +3013,11 @@ export default function ListRoute() {
                       : RECENT_COLUMNS
                     : OWNED_COLUMNS;
       const columns = insertColumnsAfter(
-        arrivals ? insertColumnsAfter(kindColumns, 'releaseDate', ARRIVED_COLUMN) : kindColumns,
+        insertColumnsAfter(
+          arrivals ? insertColumnsAfter(kindColumns, 'releaseDate', ARRIVED_COLUMN) : kindColumns,
+          'releaseDate',
+          ...(untrack(newSource) ? [newColumn(newGames)] : []),
+        ),
         'tags',
         tagMatchColumn(
           // eslint-disable-next-line solid/reactivity -- read inside the table's own processData memo
@@ -3451,6 +3534,18 @@ export default function ListRoute() {
     if (kind === 'compare' && !compareList()) return [];
     if (needsAccount()) return [];
     const tiles: HeroTile[] = [{ label: 'Games', value: rowsStore.length }];
+    // Kept while its filter is on even at zero, so Mark as seen doesn't take its own control away.
+    const fresh = newGames()?.size ?? 0;
+    if (fresh > 0 || newOnly())
+      tiles.push({
+        label: 'New',
+        value: fresh,
+        valueColor: scoreColor(80),
+        sub: `since ${fmtDatePart(newSince())}${newOnly() ? ' · only these' : ''}`,
+        title: newOnly() ? 'Showing only these — click to clear' : 'Show only the games that arrived since',
+        onClick: () => setNewOnly(!newOnly()),
+        active: newOnly(),
+      });
     // Owned/wishlist state their own fetch's age; a comparison or a dynamic list states the
     // oldest of the account fetches it was built from (noteFetchedAt), which is why this is
     // gated on there *being* an age rather than on the kind — a manual list is assembled from
@@ -4125,6 +4220,11 @@ export default function ListRoute() {
   const heroActions: JSX.Element | undefined =
     kind === 'recent' ? undefined : (
       <>
+        <Show when={newOnly()}>
+          <button type="button" class="btn" onClick={markArrivalsSeen}>
+            Mark as seen
+          </button>
+        </Show>
         {/* userList() is still null at mount (set once load() resolves it below), so this has to be
           a reactive Show: heroActions itself is only built once. */}
         <Show when={isDynamicList()}>

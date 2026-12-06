@@ -266,8 +266,10 @@ Tests map to journeys by title ([testing.md](testing.md#end-to-end-tests)).
 - **Steps**:
   1. Owned (or PC Game Pass): the first visit starts recording, silently
   2. a later visit: **Columns** → **Arrived** dates each game that arrived since; the others read "before" the first visit
-- **Done when**: an arrival is dated by the load that saw it, on every device signed in.
-- **Edges**: a `?u=` link, a private (empty) library or a failed fetch record nothing; a PC Game Pass catalog with failed lookups records nothing, and each region has its own record.
+  3. the **New** tile counts them since my last look; clicking it shows only them, with Arrived
+  4. **Mark as seen** clears it
+- **Done when**: an arrival is dated by the load that saw it; Mark as seen holds across reloads and on every device signed in.
+- **Edges**: a `?u=` link, a private (empty) library or a failed fetch record nothing; a PC Game Pass catalog with failed lookups records nothing, and each region has its own record; no New on a first visit, a `?u=` link or my own Wishlist; a friend's Wishlist counts what they added after my last look.
 
 ## Ranking
 

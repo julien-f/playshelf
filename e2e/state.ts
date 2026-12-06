@@ -7,6 +7,7 @@ import { game, type Player } from './fixtures.ts';
 // `otherAccounts`: names of extra known accounts (display only: they resolve to nothing).
 // `listViews`: the listViews.ts pref, saved views per kind. `lists`: the user's lists (listsStore.ts).
 // `openCards`: the panel cards open (panelOpenCards.ts), for a test that reads one rather than opening it.
+// `current`: a friend looked up and current instead of `player`, who stays ★.
 export async function asPlayer(
   page: Page,
   player: Player,
@@ -18,21 +19,24 @@ export async function asPlayer(
     listViews = undefined as object | undefined,
     lists = undefined as object[] | undefined,
     openCards = undefined as string[] | undefined,
+    current = undefined as Player | undefined,
   } = {},
 ): Promise<void> {
-  const slot = {
-    id: player.steamid,
-    members: [player.steamid],
-    rawInputs: [player.vanity],
-    ...(withLabel ? { label: player.personaname } : {}),
-  };
+  const slotOf = (p: Player) => ({
+    id: p.steamid,
+    members: [p.steamid],
+    rawInputs: [p.vanity],
+    ...(withLabel ? { label: p.personaname } : {}),
+  });
+  const slot = slotOf(player);
   const entry = (value: unknown) => ({ value, updatedAt });
   const prefs = {
     schemaVersion: 2,
     myAccount: entry(slot),
-    currentAccount: entry(slot),
+    currentAccount: entry(current ? slotOf(current) : slot),
     recentAccounts: entry([
       slot,
+      ...(current ? [slotOf(current)] : []),
       ...otherAccounts.map((label, i) => ({ id: `${9000 + i}`, members: [`${9000 + i}`], rawInputs: [label], label })),
     ]),
     ...(recentGames.length

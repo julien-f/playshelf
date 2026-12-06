@@ -11083,3 +11083,82 @@ test("L6 edge: PC Game Pass records its region's catalog, never one with failed 
   await page.getByRole('button', { name: /^Updated\b/ }).click();
   await expect.poll(() => arrivalsKeys(page)).toEqual([expect.stringMatching(/^arrivals:game-pass:[A-Z]{2}$/)]);
 });
+
+const newTile = (page: Page) => page.locator('.list-stat', { hasText: /^New/ });
+
+test('L6.3-4: New counts what arrived since my last look, shows only those, and Mark as seen clears it', async ({
+  page,
+}) => {
+  await page.clock.install({ time: new Date('2026-11-01T10:00:00') });
+  await asPlayer(page, ALICE);
+  let bought = false;
+  await page.route(/\/api\/common-games(\?refresh=1)?$/, (route) => {
+    const req = route.request();
+    const body = JSON.parse(respond(req.method(), new URL(req.url()), req.postData()).body);
+    if (bought) {
+      body.games.push({ appid: 322330, name: "Don't Starve Together" });
+      body.playtime[322330] = { [ALICE.steamid]: 0 };
+    }
+    return route.fulfill({ json: body });
+  });
+  await page.goto('/lists/owned');
+  await expect(rows(page)).toHaveCount(ALICE.owned.length);
+  await expect(newTile(page)).toHaveCount(0);
+
+  await page.clock.setSystemTime(new Date('2026-11-03T10:00:00'));
+  bought = true;
+  await page.getByRole('button', { name: /^Updated\b/ }).click();
+  await expect(newTile(page)).toContainText('1');
+  await expect(newTile(page)).toContainText('since 2026-11-01');
+  await newTile(page).getByRole('button').click();
+  await expect(rows(page)).toHaveCount(1);
+  await expect(row(page, "Don't Starve Together")).toBeVisible();
+  await expect(page.getByRole('columnheader', { name: /Arrived/ })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Mark as seen' }).click();
+  await expect(newTile(page)).toHaveCount(0);
+  await expect(rows(page)).toHaveCount(ALICE.owned.length + 1);
+  await expect(page.getByRole('columnheader', { name: /Arrived/ })).toHaveCount(0);
+  await expect(page.getByText(/Unsaved changes/)).toHaveCount(0);
+  await page.reload();
+  await expect(rows(page)).toHaveCount(ALICE.owned.length + 1);
+  await expect(newTile(page)).toHaveCount(0);
+  await page.getByRole('button', { name: /^Updated\b/ }).click();
+  await expect(page.locator('.list-stat', { hasText: 'Updated' })).not.toContainText('Refreshing');
+  await expect(newTile(page)).toHaveCount(0);
+});
+
+test('L6 edge: no New on a `?u=` link or my own Wishlist', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-11-01T10:00:00') });
+  await asPlayer(page, ALICE);
+  await page.goto('/lists/owned?u=bob');
+  await expect(rows(page)).toHaveCount(4);
+  await page.goto('/lists/wishlist');
+  await expect(rows(page)).toHaveCount(ALICE.wishlist!.length);
+  await page.clock.setSystemTime(new Date('2026-11-03T10:00:00'));
+  await page.getByRole('button', { name: /^Updated\b/ }).click();
+  await expect(page.locator('.list-stat', { hasText: /^Updated/ })).not.toContainText('Refreshing');
+  await expect(newTile(page)).toHaveCount(0);
+  expect(
+    await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('steam.isonoe.net:prefs')!))),
+  ).not.toContain(`arrivals-seen:account-wishlist:${ALICE.steamid}`);
+});
+
+test("L6 edge: a friend's Wishlist counts what they added after my last look", async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-11-01T10:00:00') });
+  await asPlayer(page, ALICE, { current: BOB });
+  let added = false;
+  await page.route(/\/api\/wishlist(\?refresh=1)?$/, (route) => {
+    const req = route.request();
+    const body = JSON.parse(respond(req.method(), new URL(req.url()), req.postData()).body);
+    if (added) body.items.push({ appid: 892970, priority: 0, dateAdded: '2026-11-02' });
+    return route.fulfill({ json: body });
+  });
+  await page.goto('/lists/wishlist');
+  await expect(rows(page)).toHaveCount(BOB.wishlist!.length);
+  await expect(newTile(page)).toHaveCount(0);
+  await page.clock.setSystemTime(new Date('2026-11-03T10:00:00'));
+  added = true;
+  await page.getByRole('button', { name: /^Updated\b/ }).click();
+  await expect(newTile(page)).toContainText('1');
+});
