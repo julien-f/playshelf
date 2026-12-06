@@ -82,28 +82,6 @@
     right: var(--space-4);
     /* Over the sticky header, which keeps room for it. */
     z-index: 3;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 32px;
-    height: 32px;
-    padding: 0;
-    border: 0;
-    border-radius: var(--radius-3);
-    background: var(--glass-bg);
-    color: var(--on-media);
-    font-size: var(--fs-title);
-    line-height: 1;
-    cursor: pointer;
-  }
-  .panel-close:hover {
-    background: var(--scrim-80);
-  }
-  @media (max-width: 768px) {
-    .panel-close {
-      width: 40px;
-      height: 40px;
-    }
   }
 
   .panel-body {
@@ -213,20 +191,8 @@
     position: absolute;
     top: 50%;
     z-index: 1;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 32px;
-    height: 48px;
-    padding: 0;
-    border: 0;
-    background: var(--glass-bg);
-    color: var(--on-media);
-    font-size: 26px;
-    line-height: 1;
     translate: 0 -50%;
     opacity: 0;
-    cursor: pointer;
     transition:
       opacity var(--dur-1) var(--ease-out),
       background-color var(--dur-1) var(--ease-out);
@@ -234,9 +200,6 @@
   .panel-hero-main:hover .panel-hero-btn,
   .panel-hero-btn:focus-visible {
     opacity: 1;
-  }
-  .panel-hero-btn:hover {
-    background: var(--scrim-80);
   }
   .panel-hero-btn:disabled {
     visibility: hidden;

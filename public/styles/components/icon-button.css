@@ -219,4 +219,47 @@
   .icon-btn--filled-remove:hover {
     background: var(--line-strong);
   }
+
+  /* Dark over the panel's hero: its close and its ‹ › (placed by panel.css). */
+  .icon-btn--scrim-close {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-3);
+    background: var(--glass-bg);
+    color: var(--on-media);
+    font-size: var(--fs-title);
+    line-height: 1;
+    cursor: pointer;
+  }
+  .icon-btn--scrim-close:hover {
+    background: var(--scrim-80);
+  }
+  @media (max-width: 768px) {
+    .icon-btn--scrim-close {
+      width: 40px;
+      height: 40px;
+    }
+  }
+  .icon-btn--scrim-hero {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 48px;
+    padding: 0;
+    border: 0;
+    background: var(--glass-bg);
+    color: var(--on-media);
+    font-size: 26px;
+    line-height: 1;
+    cursor: pointer;
+  }
+  .icon-btn--scrim-hero:hover {
+    background: var(--scrim-80);
+  }
 }

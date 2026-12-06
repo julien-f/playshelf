@@ -1334,7 +1334,7 @@ function HeroMain(props: { items: MediaItem[]; idx: number }): JSX.Element {
       </button>
       <Show when={hasMany()}>
         <button
-          class="panel-hero-btn panel-hero-prev"
+          class="icon-btn--scrim icon-btn--scrim-hero panel-hero-btn panel-hero-prev"
           disabled={idx() <= 0}
           aria-label="Previous"
           onClick={() => panelStepHero(-1)}
@@ -1342,7 +1342,7 @@ function HeroMain(props: { items: MediaItem[]; idx: number }): JSX.Element {
           &#8249;
         </button>
         <button
-          class="panel-hero-btn panel-hero-next"
+          class="icon-btn--scrim icon-btn--scrim-hero panel-hero-btn panel-hero-next"
           disabled={idx() >= props.items.length - 1}
           aria-label="Next"
           onClick={() => panelStepHero(1)}

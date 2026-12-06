@@ -390,7 +390,7 @@ export function AppShell(props: RouteSectionProps): JSX.Element {
           comment and docs/dev/panel-and-lightbox.md). Fixed and full-height, so it sits outside the
           scrolling column entirely (see style.css's .app-shell). */}
       <aside id="game-panel" class="game-panel" aria-labelledby="panel-title">
-        <button id="panel-close" class="panel-close" aria-label="Close">
+        <button id="panel-close" class="icon-btn--scrim icon-btn--scrim-close panel-close" aria-label="Close">
           <X />
         </button>
         <div id="panel-nav" class="panel-nav" />
