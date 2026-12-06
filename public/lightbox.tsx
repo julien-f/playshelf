@@ -13,6 +13,7 @@ import {
 } from './presentation.ts';
 import type { HlsVideo } from './hlsPlayer.ts';
 import { urlWithoutShot } from './urlState.ts';
+import { focusFirst, focusVisible, handOffFocus } from './focusHandoff.ts';
 import { gameMediaItems, resolveShotIndex, preferredShotIndex, mediaLabel } from './mediaItems.ts';
 import type { MediaItem, ShotKind } from './mediaItems.ts';
 import type { Game, ReadonlyGame } from './types.ts';
@@ -1938,8 +1939,8 @@ function closeLightboxNow() {
   if (isFullscreen()) exitFullscreen();
   _onLightboxParamChange(null);
   popOverlayEntry('lightbox');
-  if (_lbPrevFocus?.isConnected) (_lbPrevFocus as HTMLElement).focus();
-  else document.querySelector<HTMLElement>('#panel-hero .panel-hero-open')?.focus();
+  const prev = _lbPrevFocus as HTMLElement | null;
+  handOffFocus(() => focusVisible(prev), focusFirst('#panel-hero .panel-hero-open'));
   _lbPrevFocus = null;
 }
 

@@ -1,4 +1,4 @@
-// The nav popovers (Popover.tsx): keyboard, focus return and placement.
+// The nav popovers (Popover.tsx) and the shortcuts dialog (Dialog.tsx): keyboard, focus return and placement.
 import { test, expect, type Locator, type Page } from '@playwright/test';
 import { mockApi } from './mockApi.ts';
 import { asPlayer, visibleBox } from './state.ts';
@@ -188,4 +188,22 @@ test('I2 edge: Esc closes a nav popover over an open game, then Back closes the 
   await page.goBack();
   await expect(page.locator('#game-panel')).toBeHidden();
   await expect(page).toHaveURL(/\/lists\/owned$/);
+});
+
+test('I2 edge: the shortcuts dialog whose opener went meanwhile hands focus to the page', async ({ page }) => {
+  await asPlayer(page, ALICE);
+  await page.goto('/lists/owned?game=1145360&shot=s1');
+  const lb = page.locator('#screenshot-lightbox');
+  await expect(page.locator('.lb-status')).toContainText('Screenshot 1 of 3');
+  await page.keyboard.press('?');
+  const dialog = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
+  await expect(dialog.getByRole('button', { name: 'Close' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(dialog.getByRole('button', { name: 'Close' })).toBeFocused();
+  // As the browser does when it closes a dialog itself: the `?` pressed in the lightbox is gone.
+  await lb.evaluate((d) => (d as HTMLDialogElement).close());
+  await expect(page).toHaveURL(/\?game=1145360$/);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(page.locator('main.app-content')).toBeFocused();
 });
