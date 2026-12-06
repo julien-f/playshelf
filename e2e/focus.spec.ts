@@ -2,7 +2,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { mockApi } from './mockApi.ts';
 import { asPlayer } from './state.ts';
-import { rows } from './rows.ts';
+import { row, rows } from './rows.ts';
 import { ALICE } from './fixtures.ts';
 
 let pageErrors: string[];
@@ -120,4 +120,59 @@ test('R1 edge: excluding a game from the keyboard keeps focus on its side', asyn
   await page.keyboard.press('Enter');
   await expect(page.getByText(/· 2 excluded/)).toBeVisible();
   await expect(pick(page, 1)).toBeFocused();
+});
+
+const title = (page: Page) => page.locator('#panel-title');
+
+test('F1 edge: opening the panel from a row focuses its title', async ({ page }) => {
+  await asPlayer(page, ALICE);
+  await page.goto('/lists/owned');
+  await row(page, 'Hades').getByText('Hades').click();
+  await expect(title(page)).toHaveText('Hades');
+  await expect(title(page)).toBeFocused();
+  // A game with no media: no hero ever renders, the same rule.
+  await page.keyboard.press('Escape');
+  await row(page, 'Portal 2').focus();
+  await page.keyboard.press('Enter');
+  await expect(title(page)).toHaveText('Portal 2');
+  await expect(title(page)).toBeFocused();
+  // Enter on the title triggers nothing.
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#screenshot-lightbox')).toBeHidden();
+  await expect(title(page)).toBeFocused();
+});
+
+test("F1 edge: opening the panel from a ranking card's Details focuses its title", async ({ page }) => {
+  await startRanking(page);
+  await page.getByRole('button', { name: 'Details', exact: true }).first().click();
+  await expect(title(page)).not.toBeEmpty();
+  await expect(title(page)).toBeFocused();
+});
+
+test('F1 edge: a deep link opens the panel focused on its title', async ({ page }) => {
+  await asPlayer(page, ALICE);
+  for (const url of ['/lists/owned?game=1145360', '/game/1145360', '/game/620']) {
+    await page.goto(url);
+    await expect(title(page), url).not.toBeEmpty();
+    await expect(title(page), url).toBeFocused();
+  }
+});
+
+test('F1 edge: with slow media, focus stays on the title once the hero renders', async ({ page }) => {
+  await mockApi(page, { states: ['slow-media'] });
+  await asPlayer(page, ALICE);
+  await page.goto('/game/1145360');
+  await expect(title(page)).toBeFocused();
+  await expect(page.locator('.panel-hero-img')).not.toHaveClass(/loading/, { timeout: 10_000 });
+  await expect(title(page)).toBeFocused();
+});
+
+test('F1 edge: Enter on a search result focuses the panel title', async ({ page }) => {
+  await asPlayer(page, ALICE);
+  await page.goto('/search?q=dead');
+  await expect(title(page)).not.toBeEmpty();
+  await row(page, 'Left 4 Dead 2').focus();
+  await page.keyboard.press('Enter');
+  await expect(title(page)).toHaveText('Left 4 Dead 2');
+  await expect(title(page)).toBeFocused();
 });

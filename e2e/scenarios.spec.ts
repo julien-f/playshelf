@@ -8465,7 +8465,7 @@ test(
 );
 
 test(
-  'F2 edge: on /search, ↓ moves from the box into the results, and an opened result keeps its row focused',
+  "F2 edge: on /search, ↓ moves from the box into the results, and an opened result focuses the panel's title",
   { tag: '@any-width' },
   async ({ page }) => {
     await page.goto('/search?q=hades');
@@ -8474,7 +8474,7 @@ test(
     await expect(rows(page).first()).toBeFocused();
     await rows(page).first().press('Enter');
     await expect(page.locator('#panel-title')).toHaveText('Hades');
-    await expect(rows(page).first()).toBeFocused();
+    await expect(page.locator('#panel-title')).toBeFocused();
   },
 );
 
@@ -9682,7 +9682,7 @@ test.describe('with motion on', () => {
     expect(await ghosts()).toBe(0);
   });
 
-  test('I2 edge: the panel slides in to rest, focus on its hero', { tag: '@any-width' }, async ({ page }) => {
+  test('I2 edge: the panel slides in to rest, focus on its title', { tag: '@any-width' }, async ({ page }) => {
     await asPlayer(page, ALICE);
     await page.goto('/lists/owned');
     await row(page, 'Hades').getByText('Hades').click();
@@ -9690,12 +9690,12 @@ test.describe('with motion on', () => {
     await expect(panel).toHaveCSS('opacity', '1');
     await expect(panel).toHaveCSS('translate', 'none');
     await expect(page.locator('#panel-title')).toHaveText('Hades');
-    await expect(page.locator('.panel-hero-open')).toBeFocused();
+    await expect(page.locator('#panel-title')).toBeFocused();
     await expect(page.locator('.panel-hero-img')).toHaveCSS('opacity', '1');
   });
 
   for (const viewTransitions of [true, false]) {
-    test(`I2 edge: a row click opens the panel on its hero, focused, Back closing it (View Transitions ${viewTransitions ? 'on' : 'absent'})`, async ({
+    test(`I2 edge: a row click morphs into the panel's hero, focus on its title, Back closing it (View Transitions ${viewTransitions ? 'on' : 'absent'})`, async ({
       page,
     }) => {
       if (!viewTransitions)
@@ -9728,7 +9728,7 @@ test.describe('with motion on', () => {
       await row(page, 'Hades').getByText('Hades').click();
       expect(await started).toBe(viewTransitions && 'game-art');
       await expect(page.locator('#panel-title')).toHaveText('Hades');
-      await expect(page.locator('.panel-hero-open')).toBeFocused();
+      await expect(page.locator('#panel-title')).toBeFocused();
       await expect(page.locator('.panel-hero-img')).toHaveCSS('opacity', '1');
       await expect(page.locator('.game-panel')).toHaveCSS('translate', 'none');
       await expect(page.locator('[style*="view-transition-name"]')).toHaveCount(0);

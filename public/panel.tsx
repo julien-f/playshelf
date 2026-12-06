@@ -679,11 +679,15 @@ export function panelOpen(game: ReadonlyGame) {
   if (!isMorphUpdating()) focusPanel();
 }
 
+// Every open lands on the title: it renders at once, announces the game, and Enter there triggers nothing.
 function focusPanel() {
-  (
-    (document.getElementById('panel-hero')?.querySelector('.panel-hero-open') ??
-      document.getElementById('panel-close')!) as HTMLElement
-  ).focus();
+  document.getElementById('panel-title')?.focus();
+  // Opened from inside an effect (a /game/:appid load), the body renders only once it ends.
+  // eslint-disable-next-line solid/reactivity -- a one-off check after the render, not a tracked scope
+  queueMicrotask(() => {
+    if (isPanelOpen() && !document.getElementById('game-panel')!.contains(document.activeElement))
+      document.getElementById('panel-title')?.focus();
+  });
 }
 
 // A pointer click on a row while the panel is closed morphs the row's thumbnail into the panel's
@@ -2414,7 +2418,7 @@ function PanelRest(props: { game: ReadonlyGame }): JSX.Element {
             {/* The `App <appid>` fallback is presentational only — a game looked up by bare appid
                 has no name at all until store metadata resolves one, and nothing persists this
                 string as if it were a real title (see ListRoute.tsx's recents mapping). */}
-            <h2 class="panel-title" id="panel-title">
+            <h2 class="panel-title" id="panel-title" tabindex="-1">
               {g.name || `App ${g.appid}`}
             </h2>
             {/* date · developer · base game · ownership · Status · the details' age, which is ↻ */}

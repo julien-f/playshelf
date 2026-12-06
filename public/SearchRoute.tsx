@@ -146,17 +146,23 @@ export default function SearchRoute() {
     return results().map((r) => ({ appid: r.appid, name: r.name, loading: true, details: null }) as Game);
   }
 
-  // `focus: true` moves real DOM focus too, so the row shows its ring while the panel is open.
-  function focusRow(appid: number): void {
+  // Stepping (↑/↓, R) moves real DOM focus too, so the row ring walks the results; any other open
+  // leaves focus on the panel's title (panel.tsx's focusPanel), the row only marked current.
+  function focusRow(appid: number, stepping: boolean): void {
     const row = results().find((r) => r.appid === appid);
-    if (row) table.focus.moveTo(row, { focus: true });
+    if (row) table.focus.moveTo(row, { focus: stepping });
   }
 
   // Store-backed, so the panel updates in place when details land rather than reopening (which drops its DLC trail).
   const [games, setGames] = createStore<Record<number, Game>>({});
   const [statusText, setStatusText] = createSignal('');
   const lookupGuard = createStaleGuard();
-  async function openResult(appid: number, name: string, tinyImage: string | null, standalone = false): Promise<void> {
+  async function openResult(
+    appid: number,
+    name: string,
+    tinyImage: string | null,
+    { standalone = false, stepping = false } = {},
+  ): Promise<void> {
     const token = lookupGuard.next();
     setStatusText('');
     setGames(appid, { appid, name, loading: true, details: null, standalone });
@@ -170,7 +176,7 @@ export default function SearchRoute() {
       onStep: stepGame,
       onReroll: pickRandomGame,
     });
-    focusRow(appid);
+    focusRow(appid, stepping);
     try {
       const data = await fetchGameDetails(appid);
       if (lookupGuard.isStale(token)) return; // a newer pick has since taken over
@@ -202,7 +208,7 @@ export default function SearchRoute() {
   function stepGame(dir: 1 | -1): boolean {
     const next = stepGameList(getGameList(), getPanelGame(), dir);
     if (!next) return false;
-    openResult(next.appid, next.name, null);
+    openResult(next.appid, next.name, null, { stepping: true });
     return true;
   }
 
@@ -212,7 +218,7 @@ export default function SearchRoute() {
     if (!list.length) return false;
     const pick = pickRandomFrom(list, RANDOM_QUEUE_KEY, getPanelGame()?.appid ?? 0) as Game | null;
     if (!pick) return false;
-    openResult(pick.appid, pick.name, null);
+    openResult(pick.appid, pick.name, null, { stepping: true });
     return true;
   }
 
@@ -245,7 +251,7 @@ export default function SearchRoute() {
     const unregister = registerRouteHandlers({
       // A game from the panel (a DLC, a similar game) or the nav box, outside the results: no list nav, as on a list page.
       openGame: (appid) => {
-        openResult(appid, '', null, !results().some((r) => r.appid === appid));
+        openResult(appid, '', null, { standalone: !results().some((r) => r.appid === appid) });
         return true;
       },
       stepGame,
