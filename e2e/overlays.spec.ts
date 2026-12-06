@@ -172,6 +172,24 @@ test("I3 edge: a popover trigger's name follows an account switch and a rename",
   await expect(page.getByRole('button', { name: 'Manage Quick ones' })).toBeFocused();
 });
 
+test('I2 edge: a pick whose click left focus on the page still hands it to the trigger', async ({ page }) => {
+  await asPlayer(page, ALICE, { otherAccounts: ['Bob'] });
+  await page.goto('/lists/owned');
+  const chip = page.locator('.account-chip-btn');
+  await chip.click();
+  // As Safari clicks: the button clicked doesn't take focus.
+  await page
+    .locator('#account-chip-panel')
+    .getByRole('button', { name: /Bob/ })
+    .first()
+    .evaluate((b: HTMLElement) => {
+      (document.activeElement as HTMLElement | null)?.blur();
+      b.click();
+    });
+  await expect(chip).toHaveAccessibleName(/Bob/);
+  await expect(chip).toBeFocused();
+});
+
 test('I2 edge: Esc closes a nav popover over an open game, then Back closes the game', async ({ page }, info) => {
   test.skip(info.project.name === 'phone', "a phone's game panel covers the nav");
   await asPlayer(page, ALICE);

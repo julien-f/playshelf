@@ -1,10 +1,10 @@
 // A trigger button and its native `popover` panel, placed and closed on Esc by bindNavPopover; the browser opens and light-dismisses it.
 import { onCleanup, onMount, untrack, type JSX } from 'solid-js';
 import { bindNavPopover } from './navPopover.ts';
-import { focusVisible, keepFocus, type FocusCandidate } from './focusHandoff.ts';
+import { focusLost, focusVisible, keepFocus, type FocusCandidate } from './focusHandoff.ts';
 
 export interface PopoverApi {
-  // Hides the panel, then runs `change`: focus that was inside goes back to the trigger, else to the first `fallback` taking it.
+  // Hides the panel, then runs `change`: focus that was inside (or on <body>) goes back to the trigger, else to the first `fallback` taking it.
   close(opts?: { change?: () => void | Promise<void>; fallback?: FocusCandidate[] }): void | Promise<void>;
 }
 
@@ -24,7 +24,8 @@ export function Popover(props: {
   const api: PopoverApi = {
     close: ({ change, fallback = [] } = {}) =>
       keepFocus(
-        panel,
+        // Focus on <body> counts as held: a click there (Safari) doesn't focus the item clicked.
+        focusLost() ? document.body : panel,
         () => {
           panel.hidePopover();
           return change?.();
