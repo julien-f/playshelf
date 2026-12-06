@@ -5142,8 +5142,8 @@ test(
       await route.fallback();
     });
     await page.goto(`/lists/bundle/${BUNDLE.id}?u=bob&game=728880`);
-    await expect(row(page, 'Overcooked! 2').locator('.name-status-badge.owned')).toBeVisible();
-    await expect(row(page, 'Hades').locator('.name-status-badge.owned')).toHaveCount(0);
+    await expect(row(page, 'Overcooked! 2').locator('.status-mark.owned')).toBeVisible();
+    await expect(row(page, 'Hades').locator('.status-mark.owned')).toHaveCount(0);
     await expect(page.locator('#game-panel .panel-ownership-badge.owned')).toBeVisible();
     await expect(page.getByRole('link', { name: 'What does this add?' })).toHaveAttribute(
       'href',
@@ -5413,7 +5413,7 @@ test("D1 edge: Home's ↻ updates the ✓ marks shown elsewhere", { tag: '@any-w
   const option = page.getByRole('option', { name: /Overcooked! 2/ });
   await box.focus();
   await expect(option).toBeVisible();
-  await expect(option.locator('.game-search-badge.owned')).toHaveCount(0);
+  await expect(option.locator('.status-mark.owned')).toHaveCount(0);
   await page.keyboard.press('Escape');
 
   // Bought since: the refreshed library has it.
@@ -5427,7 +5427,7 @@ test("D1 edge: Home's ↻ updates the ✓ marks shown elsewhere", { tag: '@any-w
   await page.locator('.account-updated-btn').click();
   await expect(page.locator('.account-counts')).toContainText('Owned: 7');
   await box.focus();
-  await expect(option.locator('.game-search-badge.owned')).toBeVisible();
+  await expect(option.locator('.status-mark.owned')).toBeVisible();
 });
 
 test("D1 edge: an open panel's In library badge follows a ↻ of the account", async ({ page }, testInfo) => {
@@ -8590,7 +8590,7 @@ test(
     });
     await page.goto('/search?q=hollow');
     await expect(rows(page)).toHaveCount(1);
-    await expect(row(page, 'Hollow Knight').locator('.game-search-badge.owned')).toBeVisible();
+    await expect(row(page, 'Hollow Knight').locator('.status-mark.owned')).toBeVisible();
   },
 );
 
@@ -8639,9 +8639,9 @@ test(
     await page.getByPlaceholder('Look up any game…').focus();
     const option = page.getByRole('option', { name: /Overcooked! 2/ });
     await expect(option).toBeVisible();
-    await expect(option.locator('.game-search-badge.owned')).toHaveCount(0);
+    await expect(option.locator('.status-mark.owned')).toHaveCount(0);
     release();
-    await expect(option.locator('.game-search-badge.owned')).toBeVisible();
+    await expect(option.locator('.status-mark.owned')).toBeVisible();
   },
 );
 
@@ -8900,7 +8900,7 @@ test('C1 edge: a wrapped game name keeps its ✓/☆ badge right after the last 
       const range = document.createRange();
       range.selectNodeContents(text);
       const lines = [...range.getClientRects()];
-      const badge = cell.querySelector('.name-status-badge')?.getBoundingClientRect();
+      const badge = cell.querySelector('.status-mark')?.getBoundingClientRect();
       if (lines.length < 2 || !badge) return [];
       return [Math.round(badge.left - lines.at(-1)!.right)];
     }),

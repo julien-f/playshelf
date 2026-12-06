@@ -158,8 +158,8 @@
     fill: currentColor;
   }
   /* A confirmation, not a hover. */
-  .copy-btn--copied,
-  .copy-btn--copied:hover {
+  .copy-btn.is-copied,
+  .copy-btn.is-copied:hover {
     border-color: var(--good);
     color: var(--good);
   }

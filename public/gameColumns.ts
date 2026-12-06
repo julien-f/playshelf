@@ -161,7 +161,7 @@ function renderDemoBadge(v: unknown): Node {
 // for wishlisted, green for owned" (a first draft of this function did exactly that, as a CSS
 // class, and the bold weight quietly went missing from it — the tier list didn't exist yet for
 // this function to share). Just inline rather than a labeled pill, unlike the panel's own
-// `.panel-ownership-badge`/gameSearch.ts's `.game-search-badge` — a table row has even less room
+// `.panel-ownership-badge` — a table row has even less room
 // than a dropdown row. Wishlisted wins over Owned when both are true (only one color/weight can
 // apply to the cell, unlike the two badges below, which both still show) — matching
 // `OWNERSHIP_STATUS_TIERS`'s own "Owned & Wishlisted" tier already being bold, not some third
@@ -185,14 +185,14 @@ export function renderNameCell(v: unknown, row: Row): Node {
   wrap.appendChild(document.createTextNode(nameText));
   if (row.inLibrary) {
     const b = document.createElement('span');
-    b.className = 'name-status-badge owned';
+    b.className = 'status-mark owned';
     b.title = 'In library'; // not "In your library" — see panel.tsx's own ownership badge/git history for why
     b.textContent = '✓';
     wrap.appendChild(b);
   }
   if (row.onWishlist) {
     const b = document.createElement('span');
-    b.className = 'name-status-badge wishlisted';
+    b.className = 'status-mark wishlisted';
     b.title = 'On wishlist'; // not "On your wishlist" — ditto
     b.textContent = '☆';
     wrap.appendChild(b);
@@ -671,7 +671,7 @@ export function computeOwnershipStatus(row: Row): string | null {
 // wishlisted pairing this app used everywhere before (checkmark reading as green/affirmative,
 // star reading as yellow/aspirational is the more natural pairing in isolation, e.g. a profile
 // summary), which stopped fitting once the context became specifically "should I buy this".
-// `.game-search-badge`/`.name-status-badge`/`.panel-ownership-badge` (the --owned/--wishlisted tokens) and
+// `.status-mark`/`.panel-ownership-badge` (the --owned/--wishlisted tokens) and
 // gameSearch.ts's dropdown all follow this same swapped pairing now too, rather than leaving
 // those standalone badges on the old colors — the checkmark right next to this tier's own
 // yellow-highlighted name text is the same fact and needs to read the same color, and the other

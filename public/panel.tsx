@@ -380,10 +380,7 @@ async function handlePanelRefresh() {
 function copyPanelLink(e: MouseEvent, copied: Node) {
   const game = panelGame();
   if (!game) return;
-  copyWithFeedback(e.currentTarget as HTMLElement, `${location.origin}/game/${game.appid}`, {
-    copied,
-    copiedClass: 'panel-copy-link-btn--copied',
-  });
+  copyWithFeedback(e.currentTarget as HTMLElement, `${location.origin}/game/${game.appid}`, { copied });
 }
 
 // Which hidden achievements have been click-revealed (keyed `${appid}:${apiname}`), for the session.
@@ -2131,7 +2128,7 @@ function MoreActions(props: { game: ReadonlyGame; copied: Node }): JSX.Element {
           <li class="panel-present-item">
             <button
               type="button"
-              class="panel-icon-more-item panel-present-btn"
+              class="panel-icon-more-item"
               classList={{ 'panel-present-btn--on': heroOnTv() }}
               aria-keyshortcuts={heroOnTv() ? undefined : 'P'}
               onClick={() => (heroOnTv() ? stopPresenting() : presentHero())}
@@ -2145,7 +2142,7 @@ function MoreActions(props: { game: ReadonlyGame; copied: Node }): JSX.Element {
           <li>
             <button
               type="button"
-              class="panel-icon-more-item panel-copy-link-btn"
+              class="panel-icon-more-item"
               aria-label="Copy link to this game"
               onClick={(e) => copyPanelLink(e, props.copied)}
             >

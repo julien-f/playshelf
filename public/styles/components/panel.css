@@ -168,9 +168,6 @@
     border-radius: var(--radius-round);
     background: var(--accent);
   }
-  .panel-icon-link.panel-present-btn--on {
-    color: var(--accent);
-  }
   .panel-hero-img {
     display: block;
     width: 100%;
@@ -466,9 +463,7 @@
       transform: rotate(360deg);
     }
   }
-  .panel-copy-link-btn--copied,
-  .panel-copy-link-btn--copied:hover {
-    border-color: var(--good);
+  .panel-icon-more-item.is-copied {
     color: var(--good);
   }
   .panel-icon-more {
@@ -629,22 +624,19 @@
   }
 
   /* Owned / wishlisted marks: table name cells (gameColumns.ts), the search dropdown, the panel. */
-  .name-status-badge {
-    margin-left: var(--space-2);
+  .status-mark {
+    flex-shrink: 0;
     font-size: var(--fs-meta);
     white-space: nowrap;
   }
-  .game-search-badge {
-    flex-shrink: 0;
-    font-size: var(--fs-meta);
+  .game-name-cell .status-mark {
+    margin-left: var(--space-2);
   }
-  .name-status-badge.owned,
-  .game-search-badge.owned,
+  .status-mark.owned,
   .panel-ownership-badge.owned {
     color: var(--owned);
   }
-  .name-status-badge.wishlisted,
-  .game-search-badge.wishlisted,
+  .status-mark.wishlisted,
   .panel-ownership-badge.wishlisted {
     color: var(--wishlisted);
   }

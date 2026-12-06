@@ -23,7 +23,8 @@ export function CopyButton(props: { text: string; title: string }): JSX.Element 
   return (
     <button
       type="button"
-      class={`copy-btn${copied() ? ' copy-btn--copied' : ''}`}
+      class="copy-btn"
+      classList={{ 'is-copied': copied() }}
       title={copied() ? 'Copied!' : props.title}
       aria-label={props.title}
       onClick={copy}
