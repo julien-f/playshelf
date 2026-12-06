@@ -6,9 +6,10 @@
 //
 // Open state lives in AppShell (it has to reach bindPanelKeyboardShortcuts' `shortcuts` option
 // and the `?` key handler), so this component is pure presentation plus its close paths.
-import { createEffect, For, onCleanup, on, type JSX } from 'solid-js';
+import { For, type JSX } from 'solid-js';
 import X from 'lucide-solid/icons/x';
 import Kbd from './Kbd.tsx';
+import { Dialog } from './Dialog.tsx';
 
 interface Section {
   title: string;
@@ -67,59 +68,16 @@ const SHORTCUT_SECTIONS: Section[] = [
 ];
 
 export function ShortcutsModal(props: { open: boolean; onClose: () => void }): JSX.Element {
-  let dialogEl!: HTMLDialogElement;
-  let closeEl!: HTMLButtonElement;
-  let opener: HTMLElement | null = null;
-  // A modal <dialog> lets Tab leave for the browser's UI, so it still wraps here. On the document:
-  // a click on the dialog's text drops focus to <body>, past a listener on the dialog.
-  const keepTab = (e: KeyboardEvent) => {
-    if (e.key !== 'Tab') return;
-    e.preventDefault();
-    closeEl.focus();
-  };
-  onCleanup(() => document.removeEventListener('keydown', keepTab));
-  createEffect(
-    on(
-      () => props.open,
-      (open) => {
-        if (open) {
-          opener = document.activeElement as HTMLElement | null;
-          dialogEl.showModal();
-          document.addEventListener('keydown', keepTab);
-          closeEl.focus();
-        } else {
-          document.removeEventListener('keydown', keepTab);
-          dialogEl.close();
-          if (opener?.isConnected) opener.focus();
-        }
-      },
-      { defer: true },
-    ),
-  );
   return (
     // A transparent full-viewport shell: the backdrop and the box inside it keep their own fades.
-    <dialog
-      class="shortcuts-dialog"
-      aria-labelledby="shortcuts-title"
-      ref={dialogEl}
-      onCancel={(e) => {
-        e.preventDefault();
-        props.onClose();
-      }}
-    >
+    <Dialog class="shortcuts-dialog" labelledBy="shortcuts-title" open={props.open} onClose={() => props.onClose()}>
       <div class={`shortcuts-backdrop${props.open ? ' open' : ''}`} onClick={() => props.onClose()} />
       <div class={`shortcuts-modal${props.open ? ' open' : ''}`}>
         <div class="shortcuts-header">
           <h2 class="shortcuts-title" id="shortcuts-title">
             Keyboard shortcuts
           </h2>
-          <button
-            type="button"
-            class="shortcuts-close"
-            aria-label="Close"
-            ref={closeEl}
-            onClick={() => props.onClose()}
-          >
+          <button type="button" class="shortcuts-close" aria-label="Close" onClick={() => props.onClose()}>
             <X />
           </button>
         </div>
@@ -145,6 +103,6 @@ export function ShortcutsModal(props: { open: boolean; onClose: () => void }): J
           </For>
         </div>
       </div>
-    </dialog>
+    </Dialog>
   );
 }

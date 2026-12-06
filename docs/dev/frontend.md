@@ -68,7 +68,7 @@ Above [phone width](ui-guidelines.md#touch-and-phone) the shell is locked to the
 - `ListRoute.tsx` — the generic list viewer (table + docked panel) behind every `/lists/*` and `/game/*` route; owns per-kind loading, columns, price loading, and the hero's contents.
 - `RankRoute.tsx` — `/lists/:listId/rank`, a ranked list's compare screen (see [lists-and-accounts.md](lists-and-accounts.md#ranked-lists)).
 - `listShare.ts` — encode/decode for `/lists/shared?f=` (see Routes).
-- `HomeRoute.tsx` — the account card (header, lookup form, a Family's members, its Accounts tiles via `AccountTiles.tsx`, friends), the Explore cards (one stretched link each) and the folder/list tree with its combine form. Each tree row has one ⋯ popover (`bindNavPopover`) of Move, Rename and Delete; focus goes back to the row's ⋯ (`data-menu-id`, since every refresh rebuilds the rows) after Esc, a rename (the popover is hidden before the name field takes focus, as the field commits on blur), a move or a cancelled delete, and to the next row's ⋯ (else the heading) after a delete. Also forwards `/?u=alice&u=bob` to `/lists/compare`.
+- `HomeRoute.tsx` — the account card (header, lookup form, a Family's members, its Accounts tiles via `AccountTiles.tsx`, friends), the Explore cards (one stretched link each) and the folder/list tree with its combine form. Each tree row has one ⋯ `<Popover>` of Move, Rename and Delete; focus goes back to the row's ⋯ (by its `popovertarget`, since every refresh rebuilds the rows) after Esc, a rename (the popover is hidden before the name field takes focus, as the field commits on blur), a move or a cancelled delete, and to the next row's ⋯ (else the heading) after a delete. Also forwards `/?u=alice&u=bob` to `/lists/compare`.
 - `AccountFriends.tsx` — the home account card's friends list, marking friends shared with the starred "My account" (`myAccountId`), not the signed-in one.
 - `CombineForm.tsx` — the source/op picker shared by Home (create a dynamic list) and `ListRoute` (Edit sources); it only assembles `{ name, op, sources }` for its `onSubmit`.
 - `ComparePlayersForm.tsx` — the "who is being compared" form (`/lists/compare`'s empty state and "Edit players").
@@ -80,7 +80,7 @@ Above [phone width](ui-guidelines.md#touch-and-phone) the shell is locked to the
   - Not a `ListRoute` kind (results have no ratings/HLTB/price), but renders through `@vates/data-table-solid`'s `DataTableView` with a two-column config (thumb + name); `showSearch={false}` and `showColumns={false}` leave no toolbar control, so none renders.
   - Opening a result reuses `ListRoute.tsx`'s `openStandaloneInPlace`-style placeholder-then-fetch, and registers `stepGame`/`pickRandom`/`gamePosition` with the shell (via `panelNav.ts`'s `stepGameList`/`renderPanelNav` and `panel.tsx`'s `pickRandomFrom`), so ↑/↓/R, the panel nav and lightbox game-stepping work here too.
   - A debounced on-page search box keeps `?q=` in sync, auto-opening the closest match only on the initial landing. The nav-bar box's "See all results for …" row (`gameSearch.ts`) is the other way in.
-- `AboutRoute.tsx`, `NotFoundRoute.tsx`, `ShortcutsModal.tsx`, `ListHero.tsx` — static about page; unknown-path page; the `?` shortcuts dialog (rendered once by the shell); the hero every list route opens with.
+- `AboutRoute.tsx`, `NotFoundRoute.tsx`, `ShortcutsModal.tsx`, `ListHero.tsx` — static about page; unknown-path page; the `?` shortcuts dialog (a `<Dialog>`, rendered once by the shell); the hero every list route opens with.
 
 **Account and list model** (modules over `prefs.ts`, some owning a signal of their own — see [Reactivity](#reactivity) and [lists-and-accounts.md](lists-and-accounts.md))
 
@@ -135,6 +135,7 @@ Above [phone width](ui-guidelines.md#touch-and-phone) the shell is locked to the
 - `pageTitle.ts` — the two-layer `document.title` (route context, overridden by an open game).
 - `types.ts` — `Game`, `ReadonlyGame`, and the account/list interfaces; the single source of truth for row shape.
 - `SteamPrivacyLink.tsx` — the link to Steam's privacy settings, beside a private-profile message.
+- `Popover.tsx` / `Dialog.tsx` — a trigger and its nav popover panel (`navPopover.ts`'s Esc and placement, `close()` handing focus back through `keepFocus`); a modal `<dialog>` with Esc, a Tab wrap and focus back to its opener (`handOffFocus`).
 - `focusHandoff.ts` — hands focus on when the element holding it goes (`keepFocus`), per ui-guidelines.md's Keyboard rule.
 - `utils.ts` — shared formatting/scoring helpers (`scoreColor`, `formatMoney`, `computeSteamdbRating`, `dealRecordTier`, `discountPct`, …).
 - `currency.ts` — approximate fixed exchange rates, for ordering and summing mixed-currency prices and their "≈" hint.
@@ -215,7 +216,7 @@ The "look up any game" box is one nav-bar search in the shell, not one per route
 
 `AccountChip.tsx` says who the app is showing, following a `?u=` link that resolves after mount, with a link icon (named "from a link") when a link's account is showing.
 
-- The popover menus (this chip, Preferences, the rank menu, Home's tree rows, the view tabs' menus) are native popovers (`button[popovertarget]` + `[popover]`: the browser opens, closes and dismisses them on an outside click) sharing `navPopover.ts`: it closes them on Esc ahead of the page's own Esc handlers, and positions the panel in JS because `.site-nav`'s flex-wrap moves its triggers with viewport width (seen off-screen on a real Galaxy S10, ruling out CSS-only anchoring).
+- The popover menus (this chip, Preferences, the rank menu, Home's tree rows, the view tabs' menus) are native popovers (`button[popovertarget]` + `[popover]`: the browser opens, closes and dismisses them on an outside click), each a `<Popover>` (`Popover.tsx`) over `navPopover.ts`: it closes them on Esc ahead of the page's own Esc handlers, and positions the panel in JS because `.site-nav`'s flex-wrap moves its triggers with viewport width (seen off-screen on a real Galaxy S10, ruling out CSS-only anchoring).
   - A panel's `display` is set only while open (`:popover-open { display: flex }`, as `.account-chip-panel` in `styles/components/shell.css`): any `display` in the app's CSS overrides the user-agent `display: none` that hides a closed popover, leaving it in flow under its button (`toBeHidden()` on it fails).
 - It carries **copyable Steam identifiers** (`accountsStore.ts`'s `accountIdentifiers`: the stored custom-URL name, else the steam64 id), read from the slot since the chip fetches nothing: one for the current account, one per member beside each recents row (outside its switch button, which can't nest one).
 
@@ -233,7 +234,7 @@ The "look up any game" box is one nav-bar search in the shell, not one per route
 
 `prefs.ts` is one flat `{key: value}` JSON blob under a single localStorage key, so the whole set is enumerable at once; `setPref`'s sync hook is per-key so two preferences changing in different tabs can't race each other's server writes.
 
-Region is the only user-facing preference, in the nav bar's Preferences popover (`prefsPopover.tsx` owns the panel, `AppShell.tsx` only its button). `region.ts` holds a curated list of major Steam pricing regions and `detectCountry()`; price-showing routes re-price from an effect on `currentRegion()`.
+Region is the only user-facing preference, in the nav bar's Preferences popover (`AppShell.tsx` owns the `<Popover>`, `prefsPopover.tsx` its contents). `region.ts` holds a curated list of major Steam pricing regions and `detectCountry()`; price-showing routes re-price from an effect on `currentRegion()`.
 
 - The first entry is always "Auto-detect (⟨what it resolves to now⟩)", and `currentRegion` consults `detectCountry()` live on every upstream call.
 - `detectCountry` tries the OS timezone (`Intl.DateTimeFormat().resolvedOptions().timeZone`, via a curated map including Eurozone→`DE`) before `navigator.language` — language is a UI preference and often stays "en-US" anywhere (e.g. `LANG=en_US.UTF-8` in `Europe/Paris`).
