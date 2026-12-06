@@ -51,6 +51,7 @@ Baseline (a28e9231, 2026-12-06): 6,208 lines of CSS, 5,424 in `components.css`; 
 - CSS anchor positioning: rejected before (frontend.md): the nav's flex-wrap pushed a popover off screen on Galaxy S10 / Firefox Android.
 - stylelint: the existing test covers it.
 - Kobalte/Ark UI, `@axe-core/playwright`: only for a named accessibility gap the existing tests miss, asked first (new dependency).
+- A slow-media pixel case: its held images race their own failure (8% of pixels differed in 2 of 10 runs under load), so the panel's loading state rests on the slow-meta case.
 - Mapping the lightbox's 14–24px pill radii to `--radius-pill` in item 3: the matrix doesn't show the video controls or the TV pill, so identity there was unproven; left to item 9.
 
 ## Open questions
