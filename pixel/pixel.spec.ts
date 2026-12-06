@@ -1,9 +1,13 @@
 import { FIXED } from './clock.ts';
+import fs from 'node:fs';
+import path from 'node:path';
 import { test, expect, type Page } from '@playwright/test';
 import { mockApi } from '../e2e/mockApi.ts';
 import { asPlayer, gate } from '../e2e/state.ts';
 import { hookPresentation } from '../e2e/presentationHooks.ts';
 import { ALICE, CAROL } from '../e2e/fixtures.ts';
+
+const REFS = process.env.PIXEL_REFS ?? path.resolve(__dirname, '../../pixel-refs');
 
 // Pixel identity of the UI across the consolidation's phase A: run with
 // `npx playwright test -c pixel/playwright.config.ts` (add --update-snapshots on the merge-base only).
@@ -30,6 +34,127 @@ interface Case {
   before?: (page: Page) => Promise<void>;
   only?: 'desktop' | 'phone';
   viewportOnly?: boolean;
+  // The page's timers stop 1 s in: the lightbox's idle hide and CopyButton's reset are real timeouts.
+  paused?: boolean;
+  // Seeds a saved view on Owned.
+  views?: boolean;
+}
+
+const SHORT_VIEW = { id: 'short', name: 'Short', tableView: { rangeFilters: { playtime: { min: '', max: '2' } } } };
+
+// Pixels show resting states only; the computed styles of every element, and of each control
+// under a forced :hover, :active and :focus-visible, must match the reference too (dumped beside the PNGs).
+const PROPS = [
+  'color',
+  'background-color',
+  'background-image',
+  'border-top-color',
+  'border-right-color',
+  'border-bottom-color',
+  'border-left-color',
+  'border-top-width',
+  'border-right-width',
+  'border-bottom-width',
+  'border-left-width',
+  'border-top-style',
+  'border-top-left-radius',
+  'border-top-right-radius',
+  'border-bottom-right-radius',
+  'border-bottom-left-radius',
+  'padding-top',
+  'padding-right',
+  'padding-bottom',
+  'padding-left',
+  'margin-top',
+  'margin-right',
+  'margin-bottom',
+  'margin-left',
+  'row-gap',
+  'column-gap',
+  'outline-color',
+  'outline-style',
+  'outline-width',
+  'outline-offset',
+  'box-shadow',
+  'font-size',
+  'font-weight',
+  'opacity',
+  'cursor',
+  'width',
+  'height',
+  'text-decoration-line',
+  'scale',
+  'translate',
+  'display',
+  'visibility',
+];
+const STATES = ['hover', 'active', 'focus-visible'];
+const CONTROLS = 'button, a[href], input, select, summary, [role="button"], [tabindex]';
+
+async function dumpStyles(page: Page) {
+  const read = (props: string[]) =>
+    function (this: Element) {
+      const cs = getComputedStyle(this);
+      return props.map((p) => cs.getPropertyValue(p)).join('|');
+    };
+  const all = await page.evaluate((props) => {
+    const path = (el: Element) => {
+      const parts: string[] = [];
+      for (let e: Element | null = el; e && e !== document.documentElement; e = e.parentElement)
+        parts.unshift(
+          `${e.tagName.toLowerCase()}${e.id ? '#' + e.id : ''}:${[...(e.parentElement?.children ?? [])].indexOf(e)}`, // no classes: lane C renames them
+        );
+      return parts.join('>');
+    };
+    return Object.fromEntries(
+      [...document.querySelectorAll('body *')].map((el) => {
+        const cs = getComputedStyle(el);
+        return [path(el), props.map((p) => cs.getPropertyValue(p)).join('|')];
+      }),
+    );
+  }, PROPS);
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('DOM.enable');
+  await cdp.send('CSS.enable');
+  const { root } = await cdp.send('DOM.getDocument', { depth: -1 });
+  const { nodeIds } = await cdp.send('DOM.querySelectorAll', { nodeId: root.nodeId, selector: CONTROLS });
+  const forced: Record<string, string> = {};
+  for (const [i, nodeId] of nodeIds.entries()) {
+    const { object } = await cdp.send('DOM.resolveNode', { nodeId });
+    for (const state of STATES) {
+      await cdp.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: [state] });
+      const { result } = await cdp.send('Runtime.callFunctionOn', {
+        objectId: object.objectId,
+        functionDeclaration: read(PROPS).toString(),
+        returnByValue: true,
+      });
+      forced[`${i}:${state}`] = result.value;
+    }
+    await cdp.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: [] });
+  }
+  await cdp.detach();
+  return { all, forced };
+}
+
+async function expectStyles(page: Page, name: string, project: string) {
+  const file = path.join(REFS, project, `${name}.styles.json`);
+  // Like toHaveScreenshot: two dumps in a row must agree (a late reflow under load once moved a margin).
+  let now = await dumpStyles(page);
+  for (let i = 0, prev = ''; i < 5 && JSON.stringify(now) !== prev; i++) {
+    prev = JSON.stringify(now);
+    now = await dumpStyles(page);
+  }
+  const mode = test.info().config.updateSnapshots;
+  if (mode === 'all' || mode === 'changed' || !fs.existsSync(file)) {
+    if (mode !== 'none') return fs.writeFileSync(file, JSON.stringify(now));
+  }
+  const ref = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const diff = (a: Record<string, string>, b: Record<string, string>) =>
+    [...new Set([...Object.keys(a), ...Object.keys(b)])]
+      .filter((k) => a[k] !== b[k])
+      .slice(0, 10)
+      .map((k) => ({ k, ref: a[k], now: b[k] }));
+  expect([...diff(ref.all, now.all), ...diff(ref.forced, now.forced)], `${name}: computed styles`).toEqual([]);
 }
 
 const panelReady = (page: Page) => expect(page.locator('#panel-title')).not.toBeEmpty();
@@ -115,8 +240,20 @@ const CASES: Case[] = [
     },
     viewportOnly: true,
   },
-  { name: 'lightbox-shot', url: '/lists/owned?game=1145360&shot=s1', act: lightboxReady, viewportOnly: true },
-  { name: 'lightbox-video', url: '/lists/owned?game=1145360&shot=v1', act: lightboxReady, viewportOnly: true },
+  {
+    name: 'lightbox-shot',
+    url: '/lists/owned?game=1145360&shot=s1',
+    act: lightboxReady,
+    viewportOnly: true,
+    paused: true,
+  },
+  {
+    name: 'lightbox-video',
+    url: '/lists/owned?game=1145360&shot=v1',
+    act: lightboxReady,
+    viewportOnly: true,
+    paused: true,
+  },
   {
     name: 'prefs-popover',
     url: '/lists/owned',
@@ -151,20 +288,93 @@ const CASES: Case[] = [
     viewportOnly: true,
   },
   { name: 'forced-colors', url: '/lists/owned?game=1145360', act: panelReady, viewportOnly: true },
+  {
+    name: 'forced-colors-dialog',
+    url: '/lists/owned',
+    only: 'desktop',
+    act: async (page) => {
+      await page.keyboard.press('?');
+    },
+    viewportOnly: true,
+  },
+  {
+    name: 'forced-colors-lightbox',
+    url: '/lists/owned?game=1145360&shot=s1',
+    act: lightboxReady,
+    viewportOnly: true,
+    paused: true,
+  },
+  {
+    name: 'view-manage-popover',
+    url: '/lists/owned?view=short',
+    views: true,
+    act: async (page) => {
+      await page.getByRole('button', { name: 'Manage Short' }).click();
+    },
+    viewportOnly: true,
+  },
+  {
+    name: 'view-new-popover',
+    url: '/lists/owned',
+    views: true,
+    act: async (page) => {
+      await page.getByRole('button', { name: 'New view' }).click();
+    },
+    viewportOnly: true,
+  },
+  {
+    name: 'tree-menu-popover',
+    url: '/',
+    act: async (page) => {
+      await page.getByRole('button', { name: 'More actions for Picks' }).click();
+    },
+    viewportOnly: true,
+  },
+  {
+    name: 'rank-menu-popover',
+    url: '/lists/wishlist',
+    act: async (page) => {
+      await page.getByRole('button', { name: /Rank this list/ }).click();
+      await page.keyboard.press('Escape');
+      await page.goto('/lists/wishlist');
+      await page.getByRole('button', { name: /Rank this list/ }).click();
+      await expect(page.locator('.rank-menu-panel')).toBeVisible();
+    },
+    viewportOnly: true,
+  },
+  {
+    name: 'copied',
+    url: '/lists/owned',
+    paused: true,
+    act: async (page) => {
+      await page.getByRole('banner').getByRole('button', { name: /Alice/ }).first().click();
+      await page.locator('.account-chip-panel').getByRole('button', { name: /Copy/ }).first().click();
+    },
+    viewportOnly: true,
+  },
 ];
 
 for (const c of CASES) {
   test(c.name, async ({ page }, info) => {
     test.skip(!!c.only && c.only !== info.project.name, `${c.only} only`);
-    await page.clock.setFixedTime(FIXED);
+    if (c.paused) {
+      await page.clock.install({ time: FIXED });
+      await page.clock.pauseAt(FIXED + 1000);
+    } else await page.clock.setFixedTime(FIXED);
     await mockApi(page, { states: c.states ?? [] });
-    if (c.player !== null) await asPlayer(page, c.player ?? ALICE, { lists: [picks] });
-    if (c.name === 'forced-colors') await page.emulateMedia({ forcedColors: 'active' });
+    if (c.player !== null)
+      await asPlayer(page, c.player ?? ALICE, {
+        lists: [picks],
+        ...(c.views && { listViews: { owned: [SHORT_VIEW] } }),
+      });
+    if (c.name.startsWith('forced-colors')) await page.emulateMedia({ forcedColors: 'active' });
     await c.before?.(page);
     await page.goto(c.url);
-    await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {});
+    // A held request (before) never lets the network idle: those cases wait on their own locator.
+    if (!c.before) await page.waitForLoadState('networkidle');
     await c.act?.(page);
     await expect(page).toHaveScreenshot(`${c.name}.png`, { fullPage: !c.viewportOnly, timeout: 15_000 });
+    await expectStyles(page, c.name, info.project.name);
   });
 }
 
