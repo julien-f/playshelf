@@ -389,7 +389,7 @@ export default function HomeRoute() {
   }
 
   // Each returns whether the row went away (a folder always does: Cancel moves its contents up).
-  function handleDeleteFolder(folder: Folder): boolean {
+  function handleDeleteFolder(folder: Folder): void {
     const hasChildren =
       folders().some((f) => f.parentId === folder.id) || lists().some((l) => l.parentId === folder.id);
     const mode = hasChildren
@@ -401,16 +401,14 @@ export default function HomeRoute() {
       : 'delete';
     deleteFolder(folder.id, mode);
     refreshTree();
-    return true;
   }
 
-  function handleDeleteList(list: GameList): boolean {
-    if (!window.confirm(`Delete "${listName(list)}"?`)) return false;
+  function handleDeleteList(list: GameList): void {
+    if (!window.confirm(`Delete "${listName(list)}"?`)) return;
     const result = deleteList(list.id);
     if (result.softDeleted)
       window.alert(`"${listName(list)}" is still referenced by another list, so it was hidden instead of deleted.`);
     refreshTree();
-    return true;
   }
 
   function childrenOf(parentId: string | null): (TreeEntry & { order: number })[] {
