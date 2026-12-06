@@ -52,6 +52,7 @@ import {
   type DetailSource,
 } from './utils.ts';
 import { convert } from './currency.ts';
+import { wishlistHeart } from './wishlistMark.ts';
 
 // Rows are assembled in the still-untyped library.js/bundles.js from several independent async
 // sources (the game-details stream, price lookups, ...), so `any`-valued access is the honest
@@ -193,7 +194,7 @@ export function renderNameCell(v: unknown, row: Row): Node {
     const b = document.createElement('span');
     b.className = 'status-mark wishlisted';
     b.title = 'On wishlist'; // not "On your wishlist" — ditto
-    b.textContent = '☆';
+    b.append(wishlistHeart('On wishlist'));
     wrap.appendChild(b);
   }
   // A bundle's Steam package (a game and its DLC sold as one): its rows are bought together.
@@ -587,6 +588,8 @@ interface StatusTier {
   label: string;
   color?: string;
   icon?: string;
+  // The wishlist's heart after the label, as an icon rather than text.
+  heart?: boolean;
   bold?: boolean;
 }
 
@@ -601,7 +604,8 @@ function renderTierLabel(tiers: readonly StatusTier[]): (v: unknown) => Node {
     const span = document.createElement('span');
     span.style.color = tier.color;
     if (tier.bold) span.style.fontWeight = '600';
-    span.textContent = sv + tier.icon!;
+    span.textContent = sv + (tier.icon ?? '');
+    if (tier.heart) span.append(' ', wishlistHeart());
     return span;
   };
 }
@@ -647,7 +651,7 @@ const PRICE_STATUS_COLUMN: ColumnDef<Row> = {
 // this only earns a place on ListRoute.tsx's BUNDLE_COLUMNS/RECENT_COLUMNS (which 'user' also
 // uses), where it's a genuine question — and even there it's hidden by default (not part of
 // either kind's own *_DEFAULT_VISIBLE list): renderNameCell below already surfaces the same
-// information (color + a ✓/☆ badge) right on the Name column everyone already looks at, so this
+// information (color + a ✓/♥ badge) right on the Name column everyone already looks at, so this
 // dedicated column is a secondary, sort/group/filter-only view onto the same fact rather than
 // something worth defaulting to visible.
 export function computeOwnershipStatus(row: Row): string | null {
@@ -681,7 +685,7 @@ export function computeOwnershipStatus(row: Row): string | null {
 // information any one status carries.
 const OWNERSHIP_STATUS_TIERS: StatusTier[] = [
   { label: 'Not Owned' },
-  { label: 'Wishlisted', color: 'var(--wishlisted)', icon: ' ☆', bold: true },
+  { label: 'Wishlisted', color: 'var(--wishlisted)', heart: true, bold: true },
   { label: 'Owned', color: 'var(--owned)', icon: ' ✓' },
   { label: 'Owned & Wishlisted', color: 'var(--owned)', icon: ' ✓', bold: true },
 ];

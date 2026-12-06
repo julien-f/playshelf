@@ -4875,7 +4875,12 @@ test("B1: /bundles counts each bundle's wishlisted and new games, and filters to
   await expect(row(page, BUNDLE.title)).toContainText('…');
   lookup.release();
   // Co-op Pack: 4 Steam games, Portal 2 and Hades owned, Overcooked! 2 and It Takes Two wishlisted.
-  await expect(row(page, BUNDLE.title).getByTitle('2 of 4 Steam games on the wishlist')).toHaveText('☆ 2');
+  await expect(row(page, BUNDLE.title).getByTitle('2 of 4 Steam games on the wishlist')).toHaveText('2');
+  await expect(
+    row(page, BUNDLE.title).getByTitle('2 of 4 Steam games on the wishlist').locator('.wishlist-heart'),
+  ).toBeVisible();
+  // A shop is a neutral label: no hue of its own to land on amber.
+  await expect(row(page, BUNDLE.title).locator('.chip--label-shop')).toHaveCSS('background-color', 'rgb(34, 44, 61)'); // --line
   await expect(row(page, BUNDLE.title).getByTitle('2 of 4 Steam games not owned')).toHaveText('2');
   // The pick-and-mix's Steam package counts per game in it, as the bundle's own New to you does.
   await expect(row(page, PICK_BUNDLE.title).getByTitle('1 of 5 Steam games not owned')).toBeVisible();
@@ -8951,7 +8956,18 @@ test("F1 edge: Esc goes to what's above the panel's More actions menu, and to no
   await expect(shortcuts).toBeHidden();
 });
 
-test('C1 edge: a wrapped game name keeps its ✓/☆ badge right after the last word', async ({ page }, testInfo) => {
+test("C1 edge: the wishlist's mark is a heart, so ☆ only ever says a deal's 3-month low", async ({ page }) => {
+  await asPlayer(page, ALICE);
+  await page.goto(`/lists/bundle/${BUNDLE.id}`);
+  const cell = row(page, 'It Takes Two').locator('.game-name-cell');
+  await expect(cell.getByRole('img', { name: 'On wishlist' })).toBeVisible();
+  await expect(cell).not.toContainText('☆');
+  await row(page, 'It Takes Two').getByText('It Takes Two').click();
+  const badge = page.locator('#game-panel').getByRole('link', { name: 'On wishlist' });
+  await expect(badge.locator('.wishlist-heart')).toBeVisible();
+});
+
+test('C1 edge: a wrapped game name keeps its ✓/♥ badge right after the last word', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'phone', 'names wrap at phone width');
   await asPlayer(page, ALICE);
   await page.goto('/lists/compare?u=alice&u=bob');

@@ -28,6 +28,7 @@ import type { ColumnDef } from '@vates/data-table-solid';
 import { fmt, compareDateMissingLast, compareNumMissingLast, priceTierGroup } from './gameColumns.ts';
 import { fmtDateTime, renderDateTime } from './dateTime.ts';
 import { fadeInOnLoad, fmtAge, formatMoney, oldestFetchedAt, scoreColor } from './utils.ts';
+import { wishlistHeart } from './wishlistMark.ts';
 import {
   toBundleRow,
   bundleUrgency,
@@ -260,6 +261,8 @@ function ownershipColumn(
   // Said on hover: the cell's base is the bundle's Steam games, not the Games column's count.
   what: string,
   color?: string,
+  // The wishlist's heart before a count, drawn rather than copied.
+  heart = false,
 ): ColumnDef<BundleRow> {
   const valueOf = (row: BundleRow) => {
     const o = ownershipOf(row);
@@ -287,6 +290,7 @@ function ownershipColumn(
       const n = valueOf(row);
       if (o && n != null) span.title = `${n} of ${o.steam} Steam games ${what}`;
       if (color && n) span.style.color = color;
+      if (heart && n) span.prepend(wishlistHeart(), ' ');
       return span;
     },
     compare: compareNumMissingLast,
@@ -369,9 +373,10 @@ export default function BundlesBrowseRoute() {
         'Wishlist',
         ownershipOf,
         (o) => o.wishlist,
-        (n) => (n ? `☆ ${n}` : ''),
+        (n) => (n ? String(n) : ''),
         'on the wishlist',
         'var(--wishlisted)',
+        true,
       ),
       ownershipColumn(
         'newToYou',

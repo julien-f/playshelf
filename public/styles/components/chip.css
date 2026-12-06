@@ -148,16 +148,17 @@
   .chip--status-owner.wishlisted {
     color: var(--wishlisted);
   }
+  /* The wishlist's heart (wishlistMark.ts), filled; ☆ is a deal's 3-month low. */
+  .wishlist-heart {
+    fill: currentColor;
+  }
   .chip--status-owner {
     display: inline-flex;
     align-items: center;
     gap: var(--space-2);
     min-height: 24px;
     padding: 0 var(--space-4);
-    border-radius: var(--radius-2);
-    background: color-mix(in srgb, currentColor 12%, transparent);
     font-size: var(--fs-meta);
-    font-weight: 600;
     text-decoration: none;
   }
   .chip--status-owner:hover {
