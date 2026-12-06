@@ -65,7 +65,7 @@
     flex-shrink: 0;
     width: 26px;
     height: 26px;
-    border-radius: var(--radius-2);
+    border-radius: var(--radius-1);
   }
   .account-chip-avatar--empty {
     background: var(--line-strong);
@@ -152,7 +152,7 @@
   .account-chip-panel:popover-open {
     display: flex;
     flex-direction: column;
-    gap: var(--space-5);
+    gap: var(--space-6);
   }
   .account-chip-note {
     color: var(--muted);
@@ -165,9 +165,9 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-3);
-    padding: var(--space-5);
+    padding: var(--space-4);
     border: 1px solid color-mix(in srgb, var(--warn) 45%, var(--surface));
-    border-radius: var(--radius-2);
+    border-radius: var(--radius-3);
     background: color-mix(in srgb, var(--warn) 8%, var(--surface));
   }
   .account-chip-expired-title {
@@ -179,7 +179,7 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-3) 14px;
+    gap: var(--space-3) var(--space-6);
   }
   .account-chip-expired-actions .btn--text-account {
     margin-top: 0;
@@ -262,7 +262,7 @@
     height: 28px;
     padding: 0 var(--space-2) 0 0;
     border: none;
-    border-radius: var(--radius-2);
+    border-radius: var(--radius-3);
     background: none;
     color: inherit;
     font: inherit;
@@ -363,7 +363,7 @@
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-4);
-    padding: var(--space-5) var(--space-7);
+    padding: var(--space-6) var(--space-7);
     border: 1px solid var(--warn);
     border-radius: var(--radius-3);
     background: var(--surface);

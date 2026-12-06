@@ -175,7 +175,7 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-4);
-    padding: var(--space-5) var(--space-6);
+    padding: var(--space-4) var(--space-6);
     border: 1px solid color-mix(in srgb, var(--warn) 45%, var(--bg));
     border-radius: var(--radius-3);
     background: color-mix(in srgb, var(--warn) 8%, var(--bg));
@@ -244,7 +244,7 @@
     gap: var(--space-3);
     width: 100%;
     height: 100%;
-    padding: var(--space-6) var(--space-3) var(--space-5);
+    padding: var(--space-6) var(--space-3) var(--space-6);
     border: 1px solid transparent;
     border-radius: var(--radius-3);
     background: none;
@@ -350,7 +350,7 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-2);
-    padding: 14px;
+    padding: var(--space-7);
     border: 1px solid var(--line);
     border-radius: var(--radius-4);
     background: var(--surface);
@@ -393,7 +393,7 @@
     width: 40px;
     height: 40px;
     margin-bottom: var(--space-4);
-    border-radius: 10px;
+    border-radius: var(--radius-4);
     background: var(--line);
     color: var(--text-body);
     font-size: var(--fs-figure);
@@ -444,7 +444,7 @@
       grid-template-columns: auto minmax(0, 1fr);
       align-items: center;
       gap: var(--space-1) var(--space-6);
-      padding: var(--space-5) var(--space-6);
+      padding: var(--space-4) var(--space-6);
     }
     .explore-icon {
       grid-row: span 2;
@@ -476,7 +476,7 @@
   }
   .tree-actions button {
     min-height: 30px;
-    padding: 0 var(--space-5);
+    padding: 0 var(--space-6);
   }
   .home-tree > p {
     color: var(--muted);
@@ -493,7 +493,7 @@
   .list-tree li {
     display: flex;
     align-items: center;
-    gap: var(--space-5);
+    gap: var(--space-4);
     min-height: 52px;
     border-bottom: 1px solid var(--line);
   }
@@ -505,7 +505,7 @@
     display: flex;
     flex: 1;
     align-items: baseline;
-    gap: var(--space-5);
+    gap: var(--space-4);
     min-width: 0;
   }
   .tree-name,
@@ -564,7 +564,7 @@
   .combine-form {
     display: flex;
     flex-direction: column;
-    gap: var(--space-5);
+    gap: var(--space-4);
     min-width: 0; /* a flex item on Home: else its select's longest option sets its width */
     margin-bottom: var(--space-7);
     padding: var(--space-7);
