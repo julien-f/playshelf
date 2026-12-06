@@ -151,16 +151,6 @@
     top: var(--space-4);
     left: var(--space-4);
     z-index: 1;
-    display: flex;
-    align-items: center;
-    gap: var(--space-3);
-    padding: var(--space-2) var(--space-5) var(--space-2) var(--space-4);
-    border-radius: var(--radius-pill);
-    font-size: var(--fs-meta);
-  }
-  .panel-hero-present .lucide {
-    width: 16px;
-    height: 16px;
   }
   .panel-hero-present-dot {
     width: 8px;
@@ -606,59 +596,10 @@
     line-height: 1.3;
   }
 
-  /* A categorical status pill in a table cell: the ProtonDB and Demo columns (gameColumns.ts), which colour it. */
-  .status-badge {
-    display: inline-block;
-    padding: var(--space-2) var(--space-6);
-    border-radius: var(--radius-pill);
-    font-size: var(--fs-ui);
-    font-weight: 600;
-    color: var(--on-tier);
-    line-height: 1.4;
-  }
-  /* Outlined like a tag: a plain fact (a demo, a base game), not the accent's state or action. */
-  .status-badge-neutral {
-    padding: 3px 11px;
-    border: 1px solid var(--line-strong);
-    color: var(--text-body);
-  }
-
-  /* Owned / wishlisted marks: table name cells (gameColumns.ts), the search dropdown, the panel. */
-  .status-mark {
-    flex-shrink: 0;
-    font-size: var(--fs-meta);
-    white-space: nowrap;
-  }
-  .game-name-cell .status-mark {
-    margin-left: var(--space-2);
-  }
-  .status-mark.owned,
-  .panel-ownership-badge.owned {
-    color: var(--owned);
-  }
-  .status-mark.wishlisted,
-  .panel-ownership-badge.wishlisted {
-    color: var(--wishlisted);
-  }
   .panel-ownership-row {
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-3);
-  }
-  .panel-ownership-badge {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-2);
-    min-height: 24px;
-    padding: 0 var(--space-4);
-    border-radius: var(--radius-2);
-    background: color-mix(in srgb, currentColor 12%, transparent);
-    font-size: var(--fs-meta);
-    font-weight: 600;
-    text-decoration: none;
-  }
-  .panel-ownership-badge:hover {
-    text-decoration: underline;
   }
   .panel-status {
     height: 24px;
@@ -1071,34 +1012,6 @@
     flex-wrap: wrap;
     gap: var(--space-3);
   }
-  .panel-tag {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-3);
-    min-height: 26px;
-    padding: var(--space-1) var(--space-4);
-    overflow: hidden;
-    border: 1px solid var(--line-strong);
-    border-radius: var(--radius-2);
-    background: none;
-    color: var(--text-body);
-    font-size: var(--fs-meta);
-  }
-  .panel-tag-btn {
-    cursor: pointer;
-    transition:
-      border-color var(--dur-1) var(--ease-out),
-      color var(--dur-1) var(--ease-out);
-  }
-  .panel-tag-btn:hover {
-    border-color: var(--muted);
-    color: var(--text);
-  }
-  .panel-tag-btn.active {
-    border-color: var(--accent);
-    color: var(--text);
-  }
   /* A Steam tag's weight, along the bottom edge of its pill in the panel. */
   .tag-weight {
     position: absolute;
@@ -1247,25 +1160,6 @@
     display: flex;
     gap: var(--space-3);
     padding-bottom: var(--space-4);
-  }
-  .panel-achievements-filter-btn {
-    min-height: 28px;
-    padding: 0 var(--space-5);
-    border: 1px solid var(--line-control);
-    border-radius: var(--radius-2);
-    background: transparent;
-    color: var(--muted);
-    font-size: var(--fs-meta);
-    cursor: pointer;
-  }
-  .panel-achievements-filter-btn:hover {
-    border-color: var(--muted);
-    color: var(--text);
-  }
-  .panel-achievements-filter-btn.active {
-    border-color: var(--text);
-    background: var(--line);
-    color: var(--text);
   }
   .panel-achievement-row {
     display: flex;

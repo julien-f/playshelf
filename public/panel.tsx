@@ -86,6 +86,7 @@ import { A, useLocation, useCurrentMatches } from '@solidjs/router';
 import { creatorListPath, type CreatorRole } from './creatorData.ts';
 import { present, presented, privateMode, stopPresenting } from './presentation.ts';
 import Kbd from './Kbd.tsx';
+import Chip from './Chip.tsx';
 import ArrowUpDown from 'lucide-solid/icons/arrow-up-down';
 import Check from 'lucide-solid/icons/check';
 import ChevronLeft from 'lucide-solid/icons/chevron-left';
@@ -822,14 +823,14 @@ function AchievementsBody(props: { game: ReadonlyGame }): JSX.Element {
         <div class="panel-achievements-filter">
           <For each={['all', 'unlocked', 'locked']}>
             {(opt) => (
-              <button
-                type="button"
-                class={`panel-achievements-filter-btn${filter() === opt ? ' active' : ''}`}
-                aria-pressed={filter() === opt}
+              <Chip
+                kind="filter"
+                class="chip--filter-achievements"
+                pressed={filter() === opt}
                 onClick={() => setAchievementsFilterFor(props.game.appid, opt)}
               >
                 {opt === 'all' ? 'All' : opt === 'unlocked' ? 'Unlocked' : 'Locked'}
-              </button>
+              </Chip>
             )}
           </For>
         </div>
@@ -1306,7 +1307,7 @@ function HeroMain(props: { items: MediaItem[]; idx: number }): JSX.Element {
       >
         {/* Said on the picture, not only in its label: a click presents it, or it's what the TV shows. */}
         <Show when={presented()}>
-          <span class="panel-hero-present lb-glass" aria-hidden="true">
+          <span class="chip--status chip--status-hero panel-hero-present lb-glass" aria-hidden="true">
             <Show when={isOnTv()} fallback={!privateMode() && <Cast />}>
               <span class="panel-hero-present-dot" />
             </Show>
@@ -1860,24 +1861,24 @@ function TagsBody(props: { game: ReadonlyGame }): JSX.Element {
                     <Show
                       when={panelOptions.tagsFilterable()}
                       fallback={
-                        <span class="panel-tag" title={title}>
+                        <Chip kind="label" class="chip--label-tag" title={title}>
                           <span aria-hidden="true">{v}</span>
                           <span class="visually-hidden">{name}</span>
                           {gauge}
-                        </span>
+                        </Chip>
                       }
                     >
-                      <button
-                        class="panel-tag panel-tag-btn"
-                        classList={{ active: panelOptions.isTagActive(group.key, v) }}
-                        aria-pressed={panelOptions.isTagActive(group.key, v)}
+                      <Chip
+                        kind="filter"
+                        class="chip--filter-tag"
+                        pressed={panelOptions.isTagActive(group.key, v)}
                         aria-label={name}
                         title={title}
                         onClick={() => panelOptions.onTagClick(group.key, v)}
                       >
                         {v}
                         {gauge}
-                      </button>
+                      </Chip>
                     </Show>
                   );
                 }}
@@ -2334,7 +2335,7 @@ function OwnershipRow(props: { game: ReadonlyGame }): JSX.Element {
       <div class="panel-ownership-row">
         <Show when={own()?.inLibrary}>
           <A
-            class="panel-ownership-badge owned"
+            class="chip--status chip--status-owner owned"
             href={withAccountParam(`/lists/owned?game=${props.game.appid}`)}
             aria-label="In library"
             title="In library"
@@ -2344,7 +2345,7 @@ function OwnershipRow(props: { game: ReadonlyGame }): JSX.Element {
         </Show>
         <Show when={own()?.onWishlist}>
           <A
-            class="panel-ownership-badge wishlisted"
+            class="chip--status chip--status-owner wishlisted"
             href={withAccountParam(`/lists/wishlist?game=${props.game.appid}`)}
             aria-label="On wishlist"
             title="On wishlist"

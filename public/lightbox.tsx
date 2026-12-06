@@ -1018,7 +1018,7 @@ function LightboxDom() {
           <VolumeX /> {lbTvTrailer() ? 'Click the TV for sound' : 'Unmute'}
         </button>
         {/* A linked trailer plays on the TV only: said over its poster, so it never looks stuck. */}
-        <p class="lb-tvplaying lb-glass" aria-hidden="true">
+        <p class="chip--status chip--status-tv lb-tvplaying lb-glass" aria-hidden="true">
           <Cast /> Playing on TV
         </p>
         {/* The seek line across the top, the buttons and time below it (YouTube's). */}

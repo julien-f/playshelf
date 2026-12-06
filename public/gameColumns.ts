@@ -124,7 +124,7 @@ const compareProtonTier = compareMissingLast(
   isProtonMissing,
 );
 
-// The generic colored-pill treatment (`.status-badge`, styles/components/panel.css) — shared with
+// The generic colored-pill treatment (`.chip--status-pill`, styles/components/chip.css) — shared with
 // renderDemoBadge below rather than each column inventing its own pill styling. `row.protondbPending`
 // (set from extractProtonDb's own `pending` flag — see PROTON_TIER_ORDER's comment above) marks a
 // provisional tier assigned from too few reports for ProtonDB itself to be confident in — faded and
@@ -133,7 +133,7 @@ function renderProtonBadge(v: unknown, row: Row): Node {
   if (v === undefined) return document.createTextNode('…');
   if (isProtonMissing(v)) return document.createTextNode('—');
   const span = document.createElement('span');
-  span.className = 'status-badge';
+  span.className = 'chip--status chip--status-pill';
   span.style.background = PROTON_TIER_COLORS[String(v).toLowerCase()] || PROTON_TIER_UNKNOWN;
   span.textContent = String(v);
   if (row?.protondbPending) {
@@ -149,7 +149,7 @@ function renderDemoBadge(v: unknown): Node {
   if (v === undefined) return document.createTextNode('…');
   if (!v) return document.createTextNode('—');
   const span = document.createElement('span');
-  span.className = 'status-badge status-badge-neutral';
+  span.className = 'chip--status chip--status-pill chip--label-neutral';
   span.textContent = 'Demo';
   return span;
 }
@@ -161,7 +161,7 @@ function renderDemoBadge(v: unknown): Node {
 // for wishlisted, green for owned" (a first draft of this function did exactly that, as a CSS
 // class, and the bold weight quietly went missing from it — the tier list didn't exist yet for
 // this function to share). Just inline rather than a labeled pill, unlike the panel's own
-// `.panel-ownership-badge` — a table row has even less room
+// `.chip--status-owner` — a table row has even less room
 // than a dropdown row. Wishlisted wins over Owned when both are true (only one color/weight can
 // apply to the cell, unlike the two badges below, which both still show) — matching
 // `OWNERSHIP_STATUS_TIERS`'s own "Owned & Wishlisted" tier already being bold, not some third
@@ -671,7 +671,7 @@ export function computeOwnershipStatus(row: Row): string | null {
 // wishlisted pairing this app used everywhere before (checkmark reading as green/affirmative,
 // star reading as yellow/aspirational is the more natural pairing in isolation, e.g. a profile
 // summary), which stopped fitting once the context became specifically "should I buy this".
-// `.status-mark`/`.panel-ownership-badge` (the --owned/--wishlisted tokens) and
+// `.status-mark`/`.chip--status-owner` (the --owned/--wishlisted tokens) and
 // gameSearch.ts's dropdown all follow this same swapped pairing now too, rather than leaving
 // those standalone badges on the old colors — the checkmark right next to this tier's own
 // yellow-highlighted name text is the same fact and needs to read the same color, and the other

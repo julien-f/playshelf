@@ -21,6 +21,7 @@
 // focus. `<Index>` keys by position and patches each tile's contents in place instead.
 import { createSignal, createUniqueId, Index, Show, type JSX } from 'solid-js';
 import { createCountUp } from './motion.ts';
+import Chip from './Chip.tsx';
 import Ellipsis from 'lucide-solid/icons/ellipsis';
 import RefreshCw from 'lucide-solid/icons/refresh-cw';
 
@@ -129,25 +130,26 @@ export function ListHero(props: ListHeroProps): JSX.Element {
                       <Show
                         when={chip().onClick}
                         fallback={
-                          <span
-                            class="bundle-tier-chip"
-                            classList={{ 'bundle-tier-chip--active': !!chip().active }}
+                          <Chip
+                            kind="label"
+                            class="chip--label-tier"
+                            classList={{ 'chip--status-tier': !!chip().active }}
                             title={chip().title}
                           >
                             {chip().text}
-                          </span>
+                          </Chip>
                         }
                       >
-                        <button
-                          type="button"
-                          class="bundle-tier-chip list-stat-btn"
+                        <Chip
+                          kind="filter"
+                          class="chip--filter-tier list-stat-btn"
                           title={chip().title}
                           aria-label={chip().ariaLabel}
-                          aria-pressed={!!chip().active}
+                          pressed={!!chip().active}
                           onClick={() => chip().onClick?.()}
                         >
                           {chip().text}
-                        </button>
+                        </Chip>
                       </Show>
                     )}
                   </Index>

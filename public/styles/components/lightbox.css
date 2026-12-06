@@ -418,19 +418,8 @@
     transform: translate(-50%, -50%);
     z-index: 2;
     display: none;
-    align-items: center;
-    gap: var(--space-4);
-    height: 40px;
     margin: 0;
-    padding: 0 var(--space-7);
-    border-radius: 20px;
-    font-size: var(--fs-body);
     pointer-events: none;
-  }
-  .lb-tvplaying .lucide {
-    width: 18px;
-    height: 18px;
-    color: var(--accent);
   }
   #screenshot-lightbox.lb--tv.lb--tv-playing:not(.lb--tv-failed) .lb-tvplaying {
     display: flex;

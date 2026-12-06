@@ -97,7 +97,7 @@ test('A1 edge: Home, then Owned, then a game download the library and wishlist o
   await page.getByRole('main').getByRole('link', { name: 'Owned', exact: true }).click();
   await expect(rows(page)).toHaveCount(6);
   await row(page, 'Hades').getByText('Hades').click();
-  await expect(page.locator('.panel-ownership-badge.owned')).toBeVisible();
+  await expect(page.locator('.chip--status-owner.owned')).toBeVisible();
   expect(asked.sort()).toEqual(['/api/common-games', '/api/wishlist']);
 });
 
@@ -973,7 +973,7 @@ test('A5: Favourite studios names the studios behind 2+ played games, each filte
 
   await page.locator('.profile').getByRole('button', { name: 'Why these?' }).click();
   const supergiant = developers.getByRole('listitem').nth(1);
-  await expect(supergiant.locator('.profile-chip')).toHaveCount(2);
+  await expect(supergiant.locator('.chip--action-game')).toHaveCount(2);
 
   const filter = supergiant.getByRole('button', { name: 'Supergiant Games', exact: true });
   await filter.click();
@@ -2994,7 +2994,7 @@ test('C1 edge: the comparison states its mode once, in its select', { tag: '@any
   await page.goto('/lists/compare?u=alice&u=bob');
   await expect(page.getByRole('heading', { name: 'Alice vs. Bob' })).toBeVisible();
   await expect(page.getByLabel("How to combine these players' libraries")).toHaveValue('group-by-membership');
-  await expect(page.locator('.list-hero-chip', { hasText: 'Grouped by membership' })).toHaveCount(0);
+  await expect(page.locator('.chip--label-kind', { hasText: 'Grouped by membership' })).toHaveCount(0);
 });
 
 // A phone folds the hero's secondary actions behind More actions; a wider screen shows them.
@@ -4184,7 +4184,7 @@ test("R1 edge: the ranking's side panel shows tags as plain pills and its Refres
   await page.getByRole('button', { name: 'Details', exact: true }).first().click();
 
   const panel = page.locator('.panel-tags');
-  await expect(panel.locator('.panel-tag').first()).toBeVisible();
+  await expect(panel.locator(':is(.chip--label-tag, .chip--filter-tag)').first()).toBeVisible();
   await expect(panel.getByRole('button')).toHaveCount(0);
 
   // The refreshed game updates in place: no reopen, so no jump to the top or focus move to the hero.
@@ -4550,8 +4550,8 @@ test('B1.4: a tier shows what paying it gets, and what of that is new to me', as
   await page.getByRole('button', { name: 'Next bundle' }).click();
   await expect(page.getByRole('heading', { name: PICK_BUNDLE.title })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Clear filters' })).toHaveCount(0);
-  await expect(hero.locator('.bundle-tier-chip')).toHaveCount(2);
-  await expect(hero.locator('button.bundle-tier-chip')).toHaveCount(0);
+  await expect(hero.locator(':is(.chip--label-tier, .chip--filter-tier)')).toHaveCount(2);
+  await expect(hero.locator('button.chip--filter-tier')).toHaveCount(0);
   await expect(hero).toContainText('Pick & mix');
   await expect(hero).toContainText('the more you pick, the less each');
 });
@@ -4597,7 +4597,7 @@ test("B1 edge: a pressed tier is this bundle's view, not the layout every bundle
   // Not kept as a draft either: the next bundle, or this one again, opens whole.
   await page.reload();
   await expect(rows(page)).toHaveCount(4);
-  await expect(page.locator('.list-hero button.bundle-tier-chip[aria-pressed="true"]')).toHaveCount(0);
+  await expect(page.locator('.list-hero button.chip--filter-tier[aria-pressed="true"]')).toHaveCount(0);
 });
 
 test("B1 edge: a bundle's hero keeps All bundles by its previous/next buttons, and one primary action among ghost ones", async ({
@@ -4975,7 +4975,10 @@ test('B1 edge: a pick-and-mix bundle prices the selected games', { tag: '@any-wi
   await page.getByRole('cell', { name: 'Test Build Your Own Bundle' }).click();
   await expect(rows(page)).toHaveCount(5);
   // USD-only on a EUR region, so each price carries its estimate, as in the bundle list.
-  await expect(page.locator('.bundle-tier-chip')).toHaveText([/^1 for \$2\.00 \(≈ €[\d.]+\)$/, /^3 for \$3\.50 \(≈ €/]);
+  await expect(page.locator(':is(.chip--label-tier, .chip--filter-tier)')).toHaveText([
+    /^1 for \$2\.00 \(≈ €[\d.]+\)$/,
+    /^3 for \$3\.50 \(≈ €/,
+  ]);
   // Grouped by what to pick first, the rate (the same on every row) left to the hero and the selection.
   await expect(page.locator('thead th').filter({ hasText: /^Per pick/ })).toHaveCount(0);
   // Alice owns all but Don't Starve Together (Hades, owned and wishlisted, goes with the owned).
@@ -4992,7 +4995,7 @@ test('B1 edge: a pick-and-mix bundle prices the selected games', { tag: '@any-wi
   await row(page, 'Hades').getByRole('checkbox').check();
   await expect(page.locator('.selection-pick-total')).toHaveText(/^\$4\.00 \(≈ €/);
   await expect(page.locator('.selection-pick-detail')).toHaveText('2 picks · $2.00/game · 1 more: $3.50 in all');
-  await expect(page.locator('.bundle-tier-chip--active')).toHaveText(/^1 for \$2\.00/);
+  await expect(page.locator('.chip--status-tier')).toHaveText(/^1 for \$2\.00/);
   // The saving, in USD like the rate, carries its estimate too.
   await expect(page.locator('.selection-pick-savings')).toHaveText(/\$[\d.]+ \(≈ €[\d.]+\)/);
 
@@ -5144,7 +5147,7 @@ test(
     await page.goto(`/lists/bundle/${BUNDLE.id}?u=bob&game=728880`);
     await expect(row(page, 'Overcooked! 2').locator('.status-mark.owned')).toBeVisible();
     await expect(row(page, 'Hades').locator('.status-mark.owned')).toHaveCount(0);
-    await expect(page.locator('#game-panel .panel-ownership-badge.owned')).toBeVisible();
+    await expect(page.locator('#game-panel .chip--status-owner.owned')).toBeVisible();
     await expect(page.getByRole('link', { name: 'What does this add?' })).toHaveAttribute(
       'href',
       new RegExp(BOB.steamid),
@@ -5437,7 +5440,7 @@ test("D1 edge: an open panel's In library badge follows a ↻ of the account", a
   await expect(groupRows(page)).toHaveCount(3);
   await row(page, 'Overcooked! 2').getByText('Overcooked! 2').click(); // Bob's, not Alice's
   await expect(page.locator('.game-panel')).toContainText('Overcooked! 2');
-  const badge = page.locator('.panel-ownership-badge.owned');
+  const badge = page.locator('.chip--status-owner.owned');
   await expect(badge).toHaveCount(0);
 
   // Bought since: Alice's refreshed library has it.
@@ -5998,7 +6001,7 @@ test("B1 edge: a bundle's Add-on and Base pills are outlined alike, a fact rathe
     .click();
   await page.locator('.dt-dd').getByRole('button', { name: 'Add-on' }).click();
   await page.keyboard.press('Escape');
-  const pill = (name: string) => row(page, name).locator('.status-badge');
+  const pill = (name: string) => row(page, name).locator('.chip--status-pill');
   await expect(pill('Overcooked! 2')).toHaveText('Add-on');
   await expect(pill('Portal 2')).toHaveText('Base');
   for (const name of ['Overcooked! 2', 'Portal 2']) {
@@ -6010,10 +6013,10 @@ test("B1 edge: a bundle's Add-on and Base pills are outlined alike, a fact rathe
 test('F1 edge: a free demo shows as a neutral Demo pill and a Try the Free Demo button', async ({ page }) => {
   await asPlayer(page, ALICE);
   await page.goto('/lists/wishlist');
-  const pill = row(page, 'It Takes Two').locator('.status-badge');
+  const pill = row(page, 'It Takes Two').locator('.chip--status-pill');
   await expect(pill).toHaveText('Demo');
   await expect(pill).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)'); // outlined, not the accent
-  await expect(row(page, 'Overcooked! 2').locator('.status-badge')).toHaveCount(0);
+  await expect(row(page, 'Overcooked! 2').locator('.chip--status-pill')).toHaveCount(0);
   await row(page, 'It Takes Two').getByText('It Takes Two').click();
   const demo = page.getByRole('link', { name: 'Try the Free Demo' });
   await expect(demo).toHaveAttribute('href', `https://store.steampowered.com/app/${DEMO_OF[1426210]}`);

@@ -13,6 +13,7 @@ import type { Archetype, Creator, StoryGames } from './playerProfile.ts';
 import type { PlayedTag } from './tagTaste.ts';
 import { fadeInOnLoad, fmtHours, roundHours } from './utils.ts';
 import { PLAY_NEXT_MAX_HOURS } from './listViews.ts';
+import Chip from './Chip.tsx';
 
 const ARCHETYPE_ICONS = { 'book-open': BookOpen, compass: Compass, handshake: Handshake, swords: Swords, users: Users };
 
@@ -141,10 +142,10 @@ function GameChip(props: {
   onGame: (appid: number) => void;
 }) {
   return (
-    <button type="button" class="profile-chip" onClick={() => props.onGame(props.appid)}>
+    <Chip kind="action" class="chip--action-game" onClick={() => props.onGame(props.appid)}>
       <GameArt art={props.art} />
       {props.name} <span class="profile-chip-hours">{fmtHours(props.hours)}</span>
-    </button>
+    </Chip>
   );
 }
 
@@ -182,16 +183,15 @@ function CreatorsTile(props: {
               <For each={props.creators[r.key]}>
                 {(creator) => (
                   <li>
-                    <button
-                      type="button"
-                      class="profile-creator"
-                      classList={{ active: props.isActive(r.role, creator.name) }}
-                      aria-pressed={props.isActive(r.role, creator.name)}
+                    <Chip
+                      kind="filter"
+                      class="chip--filter-creator"
+                      pressed={props.isActive(r.role, creator.name)}
                       title={`Filter Owned by ${creator.name}`}
                       onClick={() => props.onFilter(r.role, creator.name)}
                     >
                       {creator.name}
-                    </button>{' '}
+                    </Chip>{' '}
                     <span class="profile-creator-count">{creator.appids.length} games</span>{' '}
                     <a href={props.href(r.role, creator.name)} class="profile-creator-link">
                       {creatorTitle(r.role, creator.name)} →

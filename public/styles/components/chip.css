@@ -1,0 +1,239 @@
+@layer components {
+  /* Chips (Chip.tsx), by role: a filter toggles (aria-pressed), an action acts, a label or a status only
+     says. Each role's sub-variants keep their own values until phase B aligns them. */
+  .chip--filter {
+    cursor: pointer;
+  }
+
+  /* The panel's Steam tags, genres and features: a filter where the list can filter, else a label. */
+  .chip--filter-tag,
+  .chip--label-tag {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-height: 26px;
+    padding: var(--space-1) var(--space-4);
+    overflow: hidden;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-2);
+    background: none;
+    color: var(--text-body);
+    font-size: var(--fs-meta);
+  }
+  .chip--filter-tag {
+    transition:
+      border-color var(--dur-1) var(--ease-out),
+      color var(--dur-1) var(--ease-out);
+  }
+  .chip--filter-tag:hover {
+    border-color: var(--muted);
+    color: var(--text);
+  }
+  .chip--filter-tag[aria-pressed='true'] {
+    border-color: var(--accent);
+    color: var(--text);
+  }
+
+  /* Players' tags (ListRoute.tsx). Pressed draws nothing yet (U7, phase B). */
+  .chip--filter-plays {
+    position: relative;
+    overflow: hidden;
+    min-height: 24px;
+    padding: var(--space-1) var(--space-4);
+    border: 1px solid var(--line-control);
+    border-radius: var(--radius-1);
+    background: none;
+    color: var(--text);
+    font: inherit;
+  }
+  .chip--filter-plays:hover {
+    border-color: var(--muted);
+    background: var(--line);
+  }
+
+  /* Owned's profile: a developer or publisher. */
+  .chip--filter-creator {
+    min-height: 24px;
+    padding: var(--space-1) var(--space-3);
+    border: 1px solid transparent;
+    border-radius: var(--radius-1);
+    background: none;
+    color: var(--text);
+    font: inherit;
+  }
+  .chip--filter-creator:hover {
+    background: var(--line);
+  }
+  .chip--filter-creator[aria-pressed='true'] {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+  /* The panel's achievements: all, unlocked or locked. */
+  .chip--filter-achievements {
+    min-height: 28px;
+    padding: 0 var(--space-5);
+    border: 1px solid var(--line-control);
+    border-radius: var(--radius-2);
+    background: transparent;
+    color: var(--muted);
+    font-size: var(--fs-meta);
+  }
+  .chip--filter-achievements:hover {
+    border-color: var(--muted);
+    color: var(--text);
+  }
+  .chip--filter-achievements[aria-pressed='true'] {
+    border-color: var(--text);
+    background: var(--line);
+    color: var(--text);
+  }
+
+  /* A bundle's tier prices (ListHero.tsx), each chip's title saying what it unlocks. */
+  .chip--filter-tier,
+  .chip--label-tier {
+    padding: 1px var(--space-4);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-1);
+    font-size: var(--fs-meta);
+    white-space: nowrap;
+  }
+  /* A classic bundle's tier as a filter toggle: the tile toggles' outline chip (.list-stat-btn, which
+     wins on specificity), centered at 24px; the size restated over that button's `font: inherit`. */
+  .chip--filter-tier.list-stat-btn {
+    justify-content: center;
+    font-size: var(--fs-meta);
+  }
+  /* The pick-and-mix tier the selection would be bought at. */
+  .chip--status-tier {
+    padding: 0 7px;
+    border: 2px solid var(--accent);
+  }
+
+  /* A game in Owned's profile (PlayerProfile.tsx): opens its panel. */
+  .chip--action-game {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-height: 24px;
+    padding: var(--space-1) var(--space-4) var(--space-1) var(--space-1);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-1);
+    background: var(--bg);
+    color: var(--text);
+    font: inherit;
+    font-size: var(--fs-meta);
+    cursor: pointer;
+  }
+  .chip--action-game:hover {
+    border-color: var(--line-control);
+  }
+  .chip--action-game img {
+    flex: none;
+    width: 46px;
+    height: 17px;
+    border-radius: 3px;
+    background: var(--line);
+    object-fit: cover;
+  }
+
+  /* What kind of list this is (the list hero). */
+  .chip--label-kind {
+    padding: var(--space-1) var(--space-4);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-1);
+    color: var(--muted);
+    font-size: var(--fs-meta);
+    white-space: nowrap;
+  }
+  /* A bundle's shop, in /bundles' cells and a bundle's hero. The hue from the shop's name (bundleRows.ts's
+     shopHue); saturation and lightness fixed, so no hash lands on an unreadable colour. */
+  .chip--label-shop {
+    display: inline-block;
+    padding: var(--space-1) var(--space-4);
+    border: 1px solid hsl(var(--shop-hue) 45% 72% / 0.4);
+    border-radius: var(--radius-1);
+    color: hsl(var(--shop-hue) 60% 75%);
+    font-size: var(--fs-meta);
+    white-space: nowrap;
+  }
+
+  /* A categorical status pill in a table cell: the ProtonDB and Demo columns (gameColumns.ts), which colour it. */
+  .chip--status-pill {
+    display: inline-block;
+    padding: var(--space-2) var(--space-6);
+    border-radius: var(--radius-pill);
+    font-size: var(--fs-ui);
+    font-weight: 600;
+    color: var(--on-tier);
+    line-height: 1.4;
+  }
+  /* Outlined like a tag: a plain fact (a demo, a base game), not the accent's state or action. */
+  .chip--label-neutral {
+    padding: 3px 11px;
+    border: 1px solid var(--line-strong);
+    color: var(--text-body);
+  }
+
+  /* Owned / wishlisted: a mark after a name (table cells, the search dropdown), a link in the panel. */
+  .status-mark {
+    flex-shrink: 0;
+    font-size: var(--fs-meta);
+    white-space: nowrap;
+  }
+  .game-name-cell .status-mark {
+    margin-left: var(--space-2);
+  }
+  .status-mark.owned,
+  .chip--status-owner.owned {
+    color: var(--owned);
+  }
+  .status-mark.wishlisted,
+  .chip--status-owner.wishlisted {
+    color: var(--wishlisted);
+  }
+  .chip--status-owner {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: 24px;
+    padding: 0 var(--space-4);
+    border-radius: var(--radius-2);
+    background: color-mix(in srgb, currentColor 12%, transparent);
+    font-size: var(--fs-meta);
+    font-weight: 600;
+    text-decoration: none;
+  }
+  .chip--status-owner:hover {
+    text-decoration: underline;
+  }
+
+  /* On glass (.lb-glass): the hero's "presenting" mark and the lightbox's "playing on the TV". Placed
+     by panel.css and lightbox.css. */
+  .chip--status-hero {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-2) var(--space-5) var(--space-2) var(--space-4);
+    border-radius: var(--radius-pill);
+    font-size: var(--fs-meta);
+  }
+  .chip--status-hero .lucide {
+    width: 16px;
+    height: 16px;
+  }
+  .chip--status-tv {
+    align-items: center;
+    gap: var(--space-4);
+    height: 40px;
+    padding: 0 var(--space-7);
+    border-radius: 20px;
+    font-size: var(--fs-body);
+  }
+  .chip--status-tv .lucide {
+    width: 18px;
+    height: 18px;
+    color: var(--accent);
+  }
+}
