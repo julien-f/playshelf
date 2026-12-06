@@ -231,7 +231,7 @@ import {
   shopHue,
   pickTiers,
   pickRate,
-  cheapestPicks,
+  selectionPicks,
   pickPlanDetail,
   bundlePackages,
   wholePackages,
@@ -3160,7 +3160,7 @@ export default function ListRoute() {
   }
   function pickPlan(): PickPlan | null {
     const picks = bundleMeta()?.picks;
-    return kind === 'bundle' && picks?.length ? cheapestPicks(picks, selectedPickCount()) : null;
+    return kind === 'bundle' && picks?.length ? selectionPicks(picks, selectedPickCount()) : null;
   }
   createEffect(
     on(
@@ -4621,7 +4621,9 @@ export default function ListRoute() {
                   <output class="selection-pick-total" aria-live="polite">
                     {formatWithEstimate(plan().cost, plan().currency, regionCurrency())}
                   </output>
-                  <span class="selection-pick-detail">{pickPlanDetail(plan(), selectedPickCount())}</span>
+                  <span class="selection-pick-detail">
+                    {pickPlanDetail(bundleMeta()?.picks ?? [], selectedPickCount())}
+                  </span>
                 </span>
                 <Show when={pickSaving(plan())}>
                   {(saving) => (

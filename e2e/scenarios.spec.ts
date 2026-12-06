@@ -4987,11 +4987,11 @@ test('B1 edge: a pick-and-mix bundle prices the selected games', { tag: '@any-wi
   // Alice owns Portal 2: a pick that saves nothing.
   await expect(page.locator('.selection-pick-savings')).toHaveText(/^.+ more$/);
   await expect(page.locator('.selection-pick-owned')).toHaveText('1 you own · not in the saving');
-  // Two picks cost less at the 3-game tier than bought one at a time.
+  // Two picks cost what Fanatical charges for two; the 3-game tier, cheaper in all, is only a hint.
   await row(page, 'Hades').getByRole('checkbox').check();
-  await expect(page.locator('.selection-pick-total')).toHaveText(/^\$3\.50 \(≈ €/);
-  await expect(page.locator('.selection-pick-detail')).toHaveText('2 picks · 3-game tier · 1 more free');
-  await expect(page.locator('.bundle-tier-chip--active')).toHaveText(/^3 for \$3\.50/);
+  await expect(page.locator('.selection-pick-total')).toHaveText(/^\$4\.00 \(≈ €/);
+  await expect(page.locator('.selection-pick-detail')).toHaveText('2 picks · $2.00/game · 1 more: $3.50 in all');
+  await expect(page.locator('.bundle-tier-chip--active')).toHaveText(/^1 for \$2\.00/);
   // The saving, in USD like the rate, carries its estimate too.
   await expect(page.locator('.selection-pick-savings')).toHaveText(/\$[\d.]+ \(≈ €[\d.]+\)/);
 

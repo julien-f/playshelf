@@ -69,20 +69,30 @@ export interface PickPlan {
   spare: number;
 }
 
-// Fanatical charges every pick at the per-game rate of the largest tier reached (6 games at
-// "5 for €5.99" = 6 × €1.198); below the smallest tier, that tier is the minimum. The cheapest way
-// to take `n` picks is that, or a larger tier's own price with its unused picks free. On a cost
-// tie, more picks win.
+function planAt(tier: PickTier, n: number): PickPlan {
+  const taken = Math.max(n, tier.quantity);
+  const cost = Math.round((taken * Math.round(tier.price.amount * 100)) / tier.quantity) / 100;
+  return { cost, currency: tier.price.currency, tier, spare: taken - n };
+}
+
+// What Fanatical charges for exactly `n` picks: each at the per-game rate of the largest tier
+// reached (6 games at "5 for €5.99" = 6 × €1.198); below the smallest tier, that tier is the minimum.
+export function selectionPicks(tiers: PickTier[], n: number): PickPlan | null {
+  if (!tiers.length || n <= 0) return null;
+  const sorted = [...tiers].sort((a, b) => a.quantity - b.quantity);
+  return planAt(sorted.findLast((t) => t.quantity <= n) ?? sorted[0], n);
+}
+
+// The cheapest way to take `n` picks: the selection's own price, or a larger tier's with its
+// unused picks free. On a cost tie, more picks win.
 export function cheapestPicks(tiers: PickTier[], n: number): PickPlan | null {
   if (!tiers.length || n <= 0) return null;
   const sorted = [...tiers].sort((a, b) => a.quantity - b.quantity);
   let plan: PickPlan | null = null;
   sorted.forEach((tier, i) => {
-    const taken = Math.max(n, tier.quantity);
-    if (sorted[i + 1]?.quantity <= taken) return; // the larger tier's rate applies at `taken`
-    const cost = Math.round((taken * Math.round(tier.price.amount * 100)) / tier.quantity) / 100;
-    if (!plan || cost < plan.cost || (cost === plan.cost && taken - n > plan.spare))
-      plan = { cost, currency: tier.price.currency, tier, spare: taken - n };
+    const next = planAt(tier, n);
+    if (sorted[i + 1]?.quantity <= n + next.spare) return; // the larger tier's rate applies there
+    if (!plan || next.cost < plan.cost || (next.cost === plan.cost && next.spare > plan.spare)) plan = next;
   });
   return plan;
 }
@@ -97,19 +107,23 @@ export function bestPickRate(tiers: PickTier[]): PriceAmount | null {
 
 // The per-game rate `n` picks are charged at; the smallest tier's for none.
 export function pickRate(tiers: PickTier[], n: number): PriceAmount | null {
-  const plan = cheapestPicks(tiers, Math.max(n, 1));
+  const plan = selectionPicks(tiers, Math.max(n, 1));
   return plan && { amount: plan.tier.price.amount / plan.tier.quantity, currency: plan.currency };
 }
 
-// The line under the selection toolbar's cost: "7 picks · €1.20/game", or
-// "9 picks · 10-game tier · 1 more free" when the plan fills a tier.
-export function pickPlanDetail(plan: PickPlan, picks: number): string {
+// The line under the selection toolbar's cost: "7 picks · €1.20/game", "2 picks · 3-game tier ·
+// 1 more free" below the smallest tier, plus "1 more: €9.99 in all" when a larger tier costs less.
+export function pickPlanDetail(tiers: PickTier[], picks: number): string {
+  const plan = selectionPicks(tiers, picks);
+  if (!plan) return '';
   const how =
     picks + plan.spare === plan.tier.quantity
       ? `${plan.tier.quantity}-game tier`
       : `${formatMoney(plan.tier.price.amount / plan.tier.quantity, plan.currency)}/game`;
   const spare = plan.spare ? ` · ${plan.spare} more free` : '';
-  return `${picks} pick${picks === 1 ? '' : 's'} · ${how}${spare}`;
+  const best = cheapestPicks(tiers, picks)!;
+  const cheaper = best.cost < plan.cost ? ` · ${best.spare} more: ${formatMoney(best.cost, best.currency)} in all` : '';
+  return `${picks} pick${picks === 1 ? '' : 's'} · ${how}${spare}${cheaper}`;
 }
 
 // What paying `cost` saves over the same games at their best deals (`bestDeals`, in the same

@@ -23,6 +23,7 @@ const {
   pickTiers,
   pickRate,
   cheapestPicks,
+  selectionPicks,
   pickPlanDetail,
   savingsText,
   tierGroupKey,
@@ -403,7 +404,7 @@ test('pickTiers: the region currency when every tier has it, else USD, else noth
 test('pickRate: the rate the pick count reaches, the smallest tier for none', () => {
   assert.deepEqual(pickRate(PICKS, 0), { amount: 1.49, currency: 'USD' });
   assert.deepEqual(pickRate(PICKS, 7), { amount: 6.99 / 6, currency: 'USD' });
-  assert.deepEqual(pickRate(PICKS, 5), { amount: 6.99 / 6, currency: 'USD' });
+  assert.deepEqual(pickRate(PICKS, 5), { amount: 1.49, currency: 'USD' });
   assert.deepEqual(pickRate(PICKS, 12), { amount: 12.99 / 12, currency: 'USD' });
   assert.equal(pickRate([], 3), null);
 });
@@ -424,6 +425,14 @@ test('cheapestPicks: below the smallest tier, that tier is the minimum', () => {
   assert.deepEqual(cheapestPicks(tiers, 2), { cost: 3, currency: 'USD', tier: tiers[0], spare: 1 });
 });
 
+test('selectionPicks: exactly the selection, at the rate of the largest tier reached', () => {
+  assert.deepEqual(selectionPicks(PICKS, 5), { cost: 7.45, currency: 'USD', tier: PICKS[0], spare: 0 });
+  assert.deepEqual(selectionPicks(PICKS, 7), cheapestPicks(PICKS, 7));
+  const tiers = pickTiers([{ quantity: 3, prices: { USD: 3 } }], 'USD');
+  assert.deepEqual(selectionPicks(tiers, 2), { cost: 3, currency: 'USD', tier: tiers[0], spare: 1 });
+  assert.equal(selectionPicks(PICKS, 0), null);
+});
+
 test('cheapestPicks: nothing to plan without tiers or picks', () => {
   assert.equal(cheapestPicks([], 3), null);
   assert.equal(cheapestPicks(PICKS, 0), null);
@@ -442,10 +451,12 @@ test('toBundleRow: a pick-and-mix bundle lists its smallest tier, with its quant
   assert.equal(row.pickQuantity, 1);
 });
 
-test('pickPlanDetail: the rate, or the tier filled with its spare picks', () => {
-  assert.equal(pickPlanDetail(cheapestPicks(PICKS, 7), 7), '7 picks · $1.17/game');
-  assert.equal(pickPlanDetail(cheapestPicks(PICKS, 5), 5), '5 picks · 6-game tier · 1 more free');
-  assert.equal(pickPlanDetail(cheapestPicks(PICKS, 1), 1), '1 pick · 1-game tier');
+test('pickPlanDetail: the rate or tier, and a cheaper larger tier as a hint', () => {
+  assert.equal(pickPlanDetail(PICKS, 7), '7 picks · $1.17/game');
+  assert.equal(pickPlanDetail(PICKS, 5), '5 picks · $1.49/game · 1 more: $6.99 in all');
+  assert.equal(pickPlanDetail(PICKS, 1), '1 pick · 1-game tier');
+  const tiers = pickTiers([{ quantity: 3, prices: { USD: 3 } }], 'USD');
+  assert.equal(pickPlanDetail(tiers, 2), '2 picks · 3-game tier · 1 more free');
 });
 
 test('savingsText: saved, overpaid or even against the best deals, estimated in the region currency', () => {

@@ -130,7 +130,7 @@ Browse current Steam game bundles (sourced from IsThereAnyDeal, and only availab
 
 - Every game you pick costs the per-game rate of the largest tier you reach (6 games at 5 for €5.99 cost 6 × €1.198). The tiers show in the bundle's header.
 - The table is grouped by what to pick first: your wishlisted games, those you don't own, then those you do. The hidden **Per pick** column gives the rate for the current selection.
-- Selecting games shows what they'd cost: at that rate, or a larger tier when its price is lower (any picks left free), and, in green or red, what that saves or costs over the same games at their best deals. A game you already own costs a pick but saves nothing: it's left out of that saving, and the selection says how many you own.
+- Selecting games shows what Fanatical charges for exactly those games at that rate (with a hint when picking more reaches a tier that costs less in all, e.g. "1 more: €9.99 in all"), and, in green or red, what that saves or costs over the same games at their best deals. A game you already own costs a pick but saves nothing: it's left out of that saving, and the selection says how many you own.
 - A Steam package (a game plus its DLC sold as one) counts as one pick: its rows are marked **package · N games** under their names and ticking one ticks them all.
 
 To buy them, drag **Add to Fanatical** from the selection toolbar to your bookmarks bar once. Then click **Buy N on Fanatical ↗**: it opens the bundle on Fanatical through IsThereAnyDeal's link, so the referral is kept. Click the bookmark there and it adds your picks to the bundle, then says what it added and anything you'll need to pick by hand (a game listed under a different name on Fanatical; the toolbar shows how many in advance).
