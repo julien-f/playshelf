@@ -187,6 +187,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Merging a feature branch reinstalls dependencies when main changed the lockfile meanwhile.
 - node scripts/lightbox-measure.js measures lightbox stepping on a throttled phone and desktop, with a cdn-media mock state
 - Bash guard replaced by the shared command-guard hook, which also refuses skipping the git hooks and `git stash`
+- Update dependencies, clearing two npm audit warnings in the linter's tree
 
 ## [0.12.0] - 2026-10-30
 
