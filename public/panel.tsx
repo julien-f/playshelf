@@ -64,7 +64,7 @@ import {
   toBeatSummary,
   type OwnerPlayer,
 } from './panelSummaries.ts';
-import { PanelTileRow, PanelWideCard, type PanelCardDef } from './panelCards.tsx';
+import { PanelTileRow, PanelWideCard, SourceFailed, type PanelCardDef } from './panelCards.tsx';
 import { isPanelCardOpen } from './panelOpenCards.ts';
 import { fmtDateTime } from './dateTime.ts';
 import { formatWithEstimate } from './currency.ts';
@@ -1481,10 +1481,7 @@ function RatingBody(props: { game: ReadonlyGame }): JSX.Element {
     <>
       {/* Open with no Steam rating only for its Metacritic score (ratingSummary). */}
       <Show when={!r() && props.game.failedSources?.includes('rating')}>
-        <p class="panel-no-data">{failed().message}</p>
-        <button type="button" class="btn panel-card-retry" onClick={() => failed().retry()}>
-          Retry
-        </button>
+        <SourceFailed {...failed()} />
       </Show>
       <dl class="panel-figs">
         <Show when={r()}>
