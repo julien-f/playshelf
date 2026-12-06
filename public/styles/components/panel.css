@@ -449,12 +449,16 @@
     flex-wrap: wrap;
     gap: var(--space-3);
   }
+  /* Drawn 24px tall inside a 28px tap target (the transparent border; a select takes no pseudo-element). */
   .panel-status {
-    height: 24px;
+    box-sizing: border-box;
+    height: 28px;
+    margin-block: calc(-1 * var(--space-1));
     padding: 0 var(--space-1) 0 var(--space-3);
     border: 0;
+    border-block: 2px solid transparent;
     border-radius: var(--radius-2);
-    background: color-mix(in srgb, currentColor 12%, transparent);
+    background: color-mix(in srgb, currentColor 12%, transparent) padding-box;
     color: var(--muted);
     font-size: var(--fs-meta);
   }
@@ -804,7 +808,10 @@
     display: inline-flex;
     align-items: center;
     gap: var(--space-3);
-    min-height: 24px;
+    min-height: calc(24px + var(--space-3));
+    /* A 30px tap target grown upward only: the shop link right under it takes its own. */
+    margin-top: calc(-1 * var(--space-3));
+    padding-top: var(--space-3);
     color: var(--text);
     font-size: var(--fs-ui);
     font-weight: 600;

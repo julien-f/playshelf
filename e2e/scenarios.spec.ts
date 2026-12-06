@@ -5,7 +5,6 @@ import { HEARTBEAT_MS, PRESENTATION_CHANNEL } from '../public/presentationProtoc
 import { hookPresentation, type PresTest } from './presentationHooks.ts';
 import { asPlayer, cardButton, gate, openCard, shot, visibleBox } from './state.ts';
 import { row, rows } from './rows.ts';
-import { TAP_ALLOWLIST } from './tapAllowlist.ts';
 import {
   ALICE,
   BOB,
@@ -9256,14 +9255,8 @@ const TAP_CASES: { name: string; url: string; player?: null; scope?: string; act
   },
 ];
 
-test('I1 edge: the 24px tap allowlist names only swept cases', { tag: '@any-width' }, () => {
-  expect(Object.keys(TAP_ALLOWLIST).filter((k) => !TAP_CASES.some((c) => c.name === k))).toEqual([]);
-});
-
 for (const c of TAP_CASES)
-  test(`I1 edge: on a phone, every control takes a 24px tap or is allowlisted — ${c.name}`, async ({
-    page,
-  }, testInfo) => {
+  test(`I1 edge: on a phone, every control takes a 24px tap — ${c.name}`, async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== 'phone', 'phone layout only');
     if (c.player !== null) await asPlayer(page, ALICE, { lists: [TAP_PICKS] });
     await page.goto(c.url);
@@ -9271,7 +9264,7 @@ for (const c of TAP_CASES)
     await c.act?.(page);
     const { checked, misses } = await tapMisses(page, c.scope ?? 'body');
     expect(checked, 'controls swept').toBeGreaterThan(0);
-    expect(misses).toEqual(TAP_ALLOWLIST[c.name] ?? []);
+    expect(misses).toEqual([]);
   });
 
 test('I2 edge: the lightbox opens focused on its media, with no ring; Tab brings one to its controls', async ({

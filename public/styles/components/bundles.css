@@ -6,6 +6,9 @@
     align-items: center;
     gap: var(--space-4);
     min-height: var(--control-h);
+    /* The label takes the checkbox's tap, so it reaches 12px left of its centre too. */
+    margin-left: calc(-1 * var(--space-4));
+    padding-left: var(--space-4);
     color: var(--text-body);
     font-size: var(--fs-ui);
     cursor: pointer;

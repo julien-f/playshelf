@@ -116,20 +116,19 @@
   .list-stat-btn:not([aria-disabled='true']):is(:hover, :focus-visible) .list-stat-icon {
     color: var(--text);
   }
-  /* A tile carrying two actions has a button per line: 24px tap areas without moving the tile, the
-     value's grown up over the label, the sub-line's down. */
+  /* A tile carrying two actions has a button per line: tap targets over 24px without moving the tile,
+     the value's box grown up over the label, the sub-line's down. */
   .list-stat-value.list-stat-btn,
   .list-stat-sub.list-stat-btn {
     min-height: 0;
   }
-  .list-stat-value.list-stat-btn::after,
-  .list-stat-sub.list-stat-btn::after {
-    content: '';
-    position: absolute;
-    inset: -7px 0 0;
+  .list-stat-value.list-stat-btn {
+    margin-top: calc(-1 * var(--space-6));
+    padding-top: var(--space-6);
   }
-  .list-stat-sub.list-stat-btn::after {
-    inset: 0 0 -11px;
+  .list-stat-sub.list-stat-btn {
+    margin-bottom: calc(-1 * var(--space-6));
+    padding-bottom: var(--space-6);
   }
   .list-stat-btn[aria-disabled='true'] {
     cursor: default;
