@@ -2103,7 +2103,7 @@ function MoreActions(props: { game: ReadonlyGame; copied: Node }): JSX.Element {
     >
       <button
         type="button"
-        class="panel-icon-link panel-icon-more-btn"
+        class="icon-btn--outline icon-btn--outline-panel"
         aria-haspopup="true"
         aria-expanded={openHeaderMenu() === 'more' ? 'true' : 'false'}
         title="More actions"

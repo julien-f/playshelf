@@ -397,7 +397,6 @@
   .panel-lists-btn > .lucide {
     font-size: var(--fs-title);
   }
-  .panel-icon-link,
   .panel-refresh-btn {
     display: flex;
     align-items: center;
@@ -418,11 +417,9 @@
       border-color var(--dur-1) var(--ease-out),
       background-color var(--dur-1) var(--ease-out);
   }
-  .panel-icon-link > .lucide,
   .panel-refresh-icon {
     font-size: var(--fs-title);
   }
-  .panel-icon-link:hover,
   .panel-refresh-btn:hover:not(:disabled) {
     border-color: var(--muted);
     background: var(--line);
@@ -455,9 +452,6 @@
   }
   .panel-icon-more {
     position: relative;
-  }
-  .panel-icon-more-btn[aria-expanded='true'] {
-    border-color: var(--text);
   }
   .panel-icon-more-menu {
     position: absolute;
@@ -521,30 +515,6 @@
   }
   .panel-nav:not(:empty) ~ .panel-body {
     padding-bottom: 84px;
-  }
-  .panel-nav-btn {
-    position: relative;
-    display: flex;
-    flex: none;
-    align-items: center;
-    justify-content: center;
-    width: 44px;
-    height: 44px;
-    padding: 0;
-    border: 1px solid var(--line-control);
-    border-radius: var(--radius-3);
-    background: transparent;
-    color: var(--text);
-    font-size: var(--fs-page);
-    line-height: 1;
-    cursor: pointer;
-    transition:
-      border-color var(--dur-1) var(--ease-out),
-      background-color var(--dur-1) var(--ease-out);
-  }
-  .panel-nav-btn:hover:not(:disabled) {
-    border-color: var(--muted);
-    background: var(--line);
   }
   .panel-nav-pos {
     flex: 1;

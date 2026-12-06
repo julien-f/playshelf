@@ -2073,7 +2073,7 @@ test.describe(() => {
     // Unmuted before any click there: the TV waits for one.
     await chip.getByRole('button', { name: 'Mute the TV' }).click();
     await chip.getByRole('button', { name: /Unmute the TV/ }).click();
-    await expect(chip.locator('.present-chip-btn[title="Click the TV for sound"]')).toBeVisible();
+    await expect(chip.locator('.icon-btn--ghost-present[title="Click the TV for sound"]')).toBeVisible();
     const place = shown.getByRole('button', { name: 'Fullscreen on “LG TV”' });
     await expect(place).toBeVisible();
     await shown.keyboard.press('Tab');

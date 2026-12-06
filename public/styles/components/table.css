@@ -144,22 +144,6 @@
     border-bottom-color: var(--accent);
     color: var(--text);
   }
-  .view-tab-more {
-    display: inline-flex;
-    flex: none;
-    justify-content: center;
-    align-items: center;
-    min-width: 28px;
-    min-height: 28px;
-    border: 0;
-    border-radius: var(--radius-2);
-    background: none;
-    color: var(--muted);
-  }
-  .view-tab-more:hover {
-    background: var(--line);
-    color: var(--text);
-  }
   /* Phone: icon only, so it fits beside the title with Rank this list. */
   @media (max-width: 768px) {
     .new-view-label {

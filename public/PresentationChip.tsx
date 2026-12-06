@@ -53,14 +53,14 @@ export function PresentationChip(props: { onOpen: () => void }): JSX.Element {
             <span class="visually-hidden">: open what's on the TV</span>
           </button>
           <Show when={failed()}>
-            <button type="button" class="present-chip-btn" onClick={() => control('retry')}>
+            <button type="button" class="icon-btn--ghost icon-btn--ghost-present" onClick={() => control('retry')}>
               Retry
             </button>
           </Show>
           <Show when={isVideo() && !failed()}>
             <button
               type="button"
-              class="present-chip-btn"
+              class="icon-btn--ghost icon-btn--ghost-present"
               aria-label={ended() ? 'Replay on the TV' : paused() ? 'Play on the TV' : 'Pause the TV'}
               title={ended() ? 'Replay' : paused() ? 'Play' : 'Pause'}
               onClick={playPause}
@@ -71,7 +71,7 @@ export function PresentationChip(props: { onOpen: () => void }): JSX.Element {
             </button>
             <button
               type="button"
-              class="present-chip-btn"
+              class="icon-btn--ghost icon-btn--ghost-present"
               aria-label={muted() || needsClick() ? 'Unmute the TV' : 'Mute the TV'}
               aria-disabled={needsClick()}
               title={needsClick() ? 'Click the TV for sound' : muted() ? 'Unmute' : 'Mute'}
@@ -84,7 +84,7 @@ export function PresentationChip(props: { onOpen: () => void }): JSX.Element {
           </Show>
           <button
             type="button"
-            class="present-chip-btn"
+            class="icon-btn--ghost icon-btn--ghost-present"
             aria-label={`Stop presenting ${onAir().name}`}
             title="Stop presenting"
             onClick={stopPresenting}

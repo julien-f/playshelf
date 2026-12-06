@@ -97,7 +97,7 @@ function ManageView(props: { kind: ViewKind; view: SavedView; fallback: FocusCan
   return (
     <Popover
       id="view-manage-panel"
-      class="view-tab-more"
+      class="icon-btn--ghost icon-btn--ghost-tab"
       label={`Manage ${props.view.name}`}
       title="Rename or delete this view"
       panelClass="view-menu-panel"

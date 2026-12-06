@@ -910,25 +910,6 @@
     color: var(--text);
     font-size: var(--fs-title);
   }
-  .shortcuts-close {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 32px;
-    height: 32px;
-    padding: 0;
-    border: 0;
-    border-radius: var(--radius-2);
-    background: none;
-    color: var(--muted);
-    font-size: var(--fs-title);
-    line-height: 1;
-    cursor: pointer;
-  }
-  .shortcuts-close:hover {
-    background: var(--line);
-    color: var(--text);
-  }
   /* One grid down to each row (subgrid): the keys column fits the widest keys in any font, and every
      description starts at the same x, across sections too. */
   .shortcuts-body {

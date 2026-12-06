@@ -385,39 +385,16 @@
   .account-tile-mine .lucide {
     fill: currentColor;
   }
-  /* Hidden but focusable (focus reveals it); no pointer events while hidden, so a tap on the corner picks the tile. */
-  .account-tile-remove {
-    position: absolute;
-    top: var(--space-2);
-    right: var(--space-2);
-    display: grid;
-    place-items: center;
-    width: 28px;
-    height: 28px;
-    padding: 0;
-    border: 0;
-    border-radius: var(--radius-pill);
-    background: var(--line);
-    color: var(--text);
-    font-size: var(--fs-body);
-    cursor: pointer;
-    opacity: 0;
-    pointer-events: none;
-    transition: opacity var(--dur-1) var(--ease-out);
-  }
-  .account-tiles li:focus-within .account-tile-remove,
-  .account-tiles.is-editing .account-tile-remove {
+  .account-tiles li:focus-within .icon-btn--filled-remove,
+  .account-tiles.is-editing .icon-btn--filled-remove {
     opacity: 1;
     pointer-events: auto;
   }
   @media (hover: hover) {
-    .account-tiles li:hover .account-tile-remove {
+    .account-tiles li:hover .icon-btn--filled-remove {
       opacity: 1;
       pointer-events: auto;
     }
-  }
-  .account-tile-remove:hover {
-    background: var(--line-strong);
   }
   .recents-clear {
     min-height: 24px;
@@ -639,25 +616,6 @@
       align-items: stretch;
       gap: 0;
     }
-  }
-  .tree-more {
-    display: grid;
-    flex-shrink: 0;
-    place-items: center;
-    width: 32px;
-    height: 32px;
-    padding: 0;
-    border: 1px solid transparent;
-    border-radius: var(--radius-2);
-    background: none;
-    color: var(--muted);
-    font-size: var(--fs-title);
-    cursor: pointer;
-  }
-  .tree-more:hover,
-  .tree-more:has(+ :popover-open) {
-    border-color: var(--line-control);
-    color: var(--text);
   }
   .tree-menu-panel {
     width: 220px;

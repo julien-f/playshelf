@@ -123,24 +123,6 @@
     padding-left: var(--space-5);
   }
 
-  /* ⚙ Preferences: a square icon button. */
-  .site-nav-prefs-btn {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: var(--control-h);
-    height: var(--control-h);
-    border: 0;
-    border-radius: var(--radius-3);
-    background: transparent;
-    font-size: var(--fs-title);
-    line-height: 1;
-    cursor: pointer;
-  }
-  .site-nav-prefs-btn:hover {
-    background: var(--line);
-  }
-
   /* Nav popovers (⚙, account chip, rank menu), placed by navPopover.ts. Rise and fade in; a panel's
      display is set only while open, or a closed one shows (docs/dev/frontend.md). */
   .site-nav-popover-panel {
@@ -352,29 +334,6 @@
     font-size: var(--fs-meta);
     white-space: nowrap;
   }
-  /* 28px: inside the 34px chip, over the 24px minimum (only shown with a fine pointer). */
-  .present-chip-btn {
-    flex: none;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 28px;
-    height: 28px;
-    padding: 0 var(--space-2);
-    border: 0;
-    border-radius: var(--radius-2);
-    background: transparent;
-    color: var(--text);
-    font-size: var(--fs-ui);
-    cursor: pointer;
-  }
-  .present-chip-btn:hover {
-    background: var(--line);
-  }
-  .present-chip-btn .lucide {
-    width: 16px;
-    height: 16px;
-  }
   /* Along the chip's inside bottom edge, its corners rounded with it (the chip itself clips nothing: focus rings). */
   .present-chip-progress {
     position: absolute;
@@ -423,33 +382,8 @@
     transform: translate(-50%, -50%);
   }
 
-  /* Back to top: inside the content column's bottom-right corner, under the panel's z-index so the
-     phone's full-screen panel covers it. */
-  .app-to-top {
-    position: fixed;
-    right: var(--gutter);
-    bottom: var(--gutter);
-    z-index: 50;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: var(--control-h);
-    height: var(--control-h);
-    padding: 0;
-    border: 1px solid var(--line-control);
-    border-radius: var(--radius-3);
-    background: var(--surface);
-    color: var(--text);
-    font-size: var(--fs-title);
-    line-height: 1;
-    cursor: pointer;
-    transition: border-color var(--dur-1) var(--ease-out);
-  }
-  .app-to-top:hover {
-    border-color: var(--muted);
-  }
   @media (min-width: 769px) {
-    .app-shell.panel-open .app-to-top {
+    .app-shell.panel-open .icon-btn--outline-top {
       right: calc(var(--panel-w) + var(--gutter));
     }
   }

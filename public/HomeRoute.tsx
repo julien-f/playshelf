@@ -539,7 +539,7 @@ export default function HomeRoute() {
     return (
       <Popover
         id={`tree-menu-${props.row.item.id}`}
-        class="tree-more"
+        class="icon-btn--ghost icon-btn--ghost-tree"
         label={`More actions for ${rowName(props.row)}`}
         title="More actions"
         panelClass="tree-menu-panel"

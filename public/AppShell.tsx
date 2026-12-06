@@ -361,7 +361,7 @@ export function AppShell(props: RouteSectionProps): JSX.Element {
           <div class="site-nav-prefs site-nav-popover">
             <Popover
               id={PREFS_PANEL_ID}
-              class="site-nav-link site-nav-prefs-btn"
+              class="site-nav-link icon-btn--ghost icon-btn--ghost-nav"
               label="Preferences"
               panelClass="site-nav-prefs-panel"
               trigger={<Settings />}
@@ -399,7 +399,7 @@ export function AppShell(props: RouteSectionProps): JSX.Element {
 
       <Show when={scrolled()}>
         <button
-          class="app-to-top"
+          class="icon-btn--outline icon-btn--outline-top"
           title="Back to top"
           aria-label="Back to top"
           onClick={() => scrollPageToTop(smoothScroll())}
