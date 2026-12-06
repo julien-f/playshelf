@@ -1,4 +1,4 @@
-// One history entry per open overlay (the side panel, then the lightbox over it), so Back closes
+// One history entry per open overlay (the side panel, the lightbox over it, the shortcuts dialog), so Back closes
 // the innermost one instead of leaving the page. Stepping games or shots inside an overlay still
 // only rewrites the URL (urlState.ts), so Back never walks through every game looked at.
 // Entries are told apart by the `_depth` @solidjs/router stamps on each one (its index in the
@@ -7,12 +7,12 @@
 // of ours beside it does not, so it only serves to reuse an entry.
 // The entry an overlay closes back onto holds the address from when it opened, so a close rewrites
 // it to the current one with the overlay stripped: a game stepped to in the lightbox stays open.
-type Overlay = 'panel' | 'lightbox';
+type Overlay = 'panel' | 'lightbox' | 'shortcuts';
 
 // `toBase`: the given address with this overlay closed.
 type ToBase = (url: Location | URL) => string;
 
-// `ownPage`: opened on the entry a lookup pushed (AppShell's openGameGlobally), so closing leaves for the page below.
+// `ownPage`: the panel opened on the entry a lookup pushed (AppShell's openGameGlobally), so closing leaves for the page below.
 const opened: { name: Overlay; depth: number; close: () => void; toBase: ToBase; ownPage: boolean }[] = [];
 // A self-close's landing entry and the address to give it, applied once Back lands there.
 let landing: { depth: number; url: string | null } | null = null;
@@ -32,7 +32,7 @@ function currentDepth(): number {
 // A deep link arrives with the overlay already in the address, hence `toBase` for the entry below.
 export function pushOverlayEntry(name: Overlay, close: () => void, toBase: ToBase): void {
   if (opened.some((o) => o.name === name)) return;
-  const ownPage = !opened.length && !!(history.state as { lookup?: boolean } | null)?.lookup;
+  const ownPage = name === 'panel' && !opened.length && !!(history.state as { lookup?: boolean } | null)?.lookup;
   // Back onto an entry pushed earlier (from a page a link led to, or across a reload) reopens the
   // overlay there: reuse that entry, or the page would need a second Back to leave.
   if (!ownPage && (history.state as { overlay?: Overlay } | null)?.overlay !== name) {
