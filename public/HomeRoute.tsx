@@ -512,7 +512,7 @@ export default function HomeRoute() {
     );
   }
 
-  const menuTrigger = (id: string) => document.getElementById(`tree-more-${id}`);
+  const menuTrigger = (id: string) => document.querySelector<HTMLElement>(`[popovertarget="tree-menu-${id}"]`);
 
   // A row's ⋯: Move, Rename and Delete in a popover, which hands focus back to ⋯ when it closes.
   function TreeMenu(props: { row: TreeRow }): JSX.Element {
@@ -539,7 +539,6 @@ export default function HomeRoute() {
     return (
       <Popover
         id={`tree-menu-${props.row.item.id}`}
-        triggerId={`tree-more-${props.row.item.id}`}
         class="tree-more"
         label={`More actions for ${rowName(props.row)}`}
         title="More actions"
