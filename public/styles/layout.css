@@ -84,7 +84,7 @@
     align-items: center;
     column-gap: var(--space-7);
     min-height: 56px;
-    padding-inline: max(var(--gutter), calc((100% - 1600px) / 2 + var(--gutter)));
+    padding-inline: max(var(--gutter), calc((100% - 1600px) / 2 + var(--gutter))); /* off-scale: max width */
     border-bottom: 1px solid var(--line);
   }
   /* The Main landmark around the route links; its links stay items of the bar's flex row. */
@@ -129,7 +129,7 @@
   .bundles-browse-route {
     max-width: 1600px;
     margin: 0 auto;
-    padding-block: var(--space-9) 60px;
+    padding-block: var(--space-9) 60px; /* off-scale: room under the last row */
   }
   @media (max-width: 600px) {
     .list-route,
@@ -143,7 +143,7 @@
   .home-route {
     max-width: 1120px;
     margin: 0 auto;
-    padding-block: var(--space-9) 60px;
+    padding-block: var(--space-9) 60px; /* off-scale: room under the last row */
   }
   @media (max-width: 600px) {
     .container,
@@ -157,7 +157,7 @@
     gap: var(--space-7);
     max-width: 1000px;
     margin: 0 auto;
-    padding-block: var(--space-9) 60px;
+    padding-block: var(--space-9) 60px; /* off-scale: room under the last row */
   }
   @media (max-width: 600px) {
     .rank-route {
@@ -199,7 +199,7 @@
 
   /* About's sections, plain rather than boxed. */
   .container > section + section {
-    margin-top: 28px;
+    margin-top: var(--space-9);
   }
   .container > section > h2 {
     margin-bottom: var(--space-3);

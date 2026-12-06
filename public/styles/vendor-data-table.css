@@ -139,7 +139,7 @@ html:root {
   font-size: var(--fs-ui);
 }
 .dt-btn {
-  padding: 0 var(--space-5);
+  padding: 0 10px;
   border-radius: var(--radius-3);
 }
 .dt-btn--grouped {

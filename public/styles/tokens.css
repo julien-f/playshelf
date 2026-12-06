@@ -34,10 +34,10 @@
     --tier-gold: #8a6a00;
     --tier-platinum: #5b6b85;
     --tier-native: #15803d;
-    /* Corners: hairline bars and thumbnails, controls, cards; pills and circles whatever their size. */
+    /* Corners: -0 bars and thumbnails, -1 chips, -3 controls and menus, -4 cards; pill (status, glass), round. */
     --radius-0: 2px;
     --radius-1: 4px;
-    --radius-2: 6px;
+    /* No --radius-2 or --space-5: dropped from the scales, not renumbered, to keep the other names stable. */
     --radius-3: 8px;
     --radius-4: 12px;
     --radius-pill: 999px;
@@ -47,7 +47,6 @@
     --space-2: 4px;
     --space-3: 6px;
     --space-4: 8px;
-    --space-5: 10px;
     --space-6: 12px;
     --space-7: 16px;
     --space-8: 20px;

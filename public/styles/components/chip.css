@@ -16,7 +16,7 @@
     padding: var(--space-1) var(--space-4);
     overflow: hidden;
     border: 1px solid var(--line-strong);
-    border-radius: var(--radius-2);
+    border-radius: var(--radius-1);
     background: none;
     color: var(--text-body);
     font-size: var(--fs-meta);
@@ -73,9 +73,9 @@
   /* The panel's achievements: all, unlocked or locked. */
   .chip--filter-achievements {
     min-height: 28px;
-    padding: 0 var(--space-5);
+    padding: 0 var(--space-4);
     border: 1px solid var(--line-control);
-    border-radius: var(--radius-2);
+    border-radius: var(--radius-1);
     background: transparent;
     color: var(--muted);
     font-size: var(--fs-meta);
@@ -107,7 +107,7 @@
   }
   /* The pick-and-mix tier the selection would be bought at. */
   .chip--status-tier {
-    padding: 0 7px;
+    padding: 0 var(--space-3);
     border: 2px solid var(--accent);
   }
 
@@ -133,7 +133,7 @@
     flex: none;
     width: 46px;
     height: 17px;
-    border-radius: 3px;
+    border-radius: var(--radius-0);
     background: var(--line);
     object-fit: cover;
   }
@@ -171,7 +171,7 @@
   }
   /* Outlined like a tag: a plain fact (a demo, a base game), not the accent's state or action. */
   .chip--label-neutral {
-    padding: 3px 11px;
+    padding: 3px var(--space-6);
     border: 1px solid var(--line-strong);
     color: var(--text-body);
   }
@@ -199,7 +199,7 @@
     gap: var(--space-2);
     min-height: 24px;
     padding: 0 var(--space-4);
-    border-radius: var(--radius-2);
+    border-radius: var(--radius-1);
     background: color-mix(in srgb, currentColor 12%, transparent);
     font-size: var(--fs-meta);
     font-weight: 600;
@@ -215,7 +215,7 @@
     display: flex;
     align-items: center;
     gap: var(--space-3);
-    padding: var(--space-2) var(--space-5) var(--space-2) var(--space-4);
+    padding: var(--space-2) var(--space-4) var(--space-2) var(--space-4);
     border-radius: var(--radius-pill);
     font-size: var(--fs-meta);
   }
@@ -228,7 +228,7 @@
     gap: var(--space-4);
     height: 40px;
     padding: 0 var(--space-7);
-    border-radius: 20px;
+    border-radius: var(--radius-pill);
     font-size: var(--fs-body);
   }
   .chip--status-tv .lucide {

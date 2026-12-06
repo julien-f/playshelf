@@ -4,7 +4,7 @@
     min-height: 32px;
     padding: 0 var(--space-4);
     border: 0;
-    border-radius: var(--radius-2);
+    border-radius: var(--radius-3);
     background: none;
     color: var(--text);
     font-size: var(--fs-ui);
@@ -22,7 +22,7 @@
     min-height: 32px;
     padding: 3px var(--space-3);
     border: 0;
-    border-radius: var(--radius-2);
+    border-radius: var(--radius-3);
     background: none;
     color: var(--text);
     font-size: var(--fs-ui);
@@ -42,7 +42,7 @@
     align-items: center;
     gap: var(--space-4);
     min-height: 32px;
-    padding: 0 var(--space-5);
+    padding: 0 var(--space-6);
     border-radius: var(--radius-1);
     color: var(--text);
     font-size: var(--fs-ui);
@@ -73,7 +73,7 @@
     min-height: 32px;
     padding: 3px var(--space-3);
     border: 0;
-    border-radius: var(--radius-2);
+    border-radius: var(--radius-3);
     background: none;
     color: var(--text);
     font-size: var(--fs-ui);

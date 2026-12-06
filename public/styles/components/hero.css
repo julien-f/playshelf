@@ -20,7 +20,7 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-4) var(--space-5);
+    gap: var(--space-4) var(--space-6);
     min-width: 0;
   }
   .list-hero-nav {
@@ -126,10 +126,10 @@
   .list-stat-sub.list-stat-btn::after {
     content: '';
     position: absolute;
-    inset: -7px 0 0;
+    inset: -7px 0 0; /* off-scale: reaches up over the label */
   }
   .list-stat-sub.list-stat-btn::after {
-    inset: 0 0 -11px;
+    inset: 0 0 -11px; /* off-scale: reaches down over the sub-line */
   }
   .list-stat-btn[aria-disabled='true'] {
     cursor: default;
@@ -139,7 +139,7 @@
   .list-stat-btn[aria-pressed] {
     padding: 3px var(--space-4);
     border: 1px solid var(--line-control);
-    border-radius: var(--radius-2);
+    border-radius: var(--radius-3);
     transition:
       border-color var(--dur-1) var(--ease-out),
       background-color var(--dur-1) var(--ease-out);
@@ -151,7 +151,7 @@
     border-color: var(--muted);
   }
   .list-stat-btn[aria-pressed='true'] {
-    padding: var(--space-1) 7px;
+    padding: var(--space-1) var(--space-3);
     border: 2px solid var(--accent);
   }
   /* The label answers its control: lit on hover, in the accent while pressed, which hover leaves
@@ -199,7 +199,7 @@
     display: grid;
     gap: var(--space-4);
     align-content: start;
-    padding: var(--space-6) 14px;
+    padding: var(--space-6) var(--space-7);
     border: 1px solid var(--line);
     border-radius: var(--radius-4);
     background: var(--surface);
@@ -304,7 +304,7 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-3) var(--space-5);
+    gap: var(--space-3) var(--space-6);
     color: var(--text);
     font-size: var(--fs-meta);
   }
@@ -378,7 +378,7 @@
       gap: var(--space-4);
     }
     .profile-tile {
-      padding: var(--space-3) var(--space-5);
+      padding: var(--space-3) var(--space-6);
     }
     .profile-tile > .profile-label,
     .profile-label--bars,
@@ -427,7 +427,7 @@
   }
   .players-card,
   .players-ground {
-    padding: var(--space-6) 14px;
+    padding: var(--space-6) var(--space-7);
     border: 1px solid var(--line);
     border-radius: var(--radius-4);
     background: var(--surface);
@@ -440,7 +440,7 @@
   .players-card-head {
     display: flex;
     align-items: center;
-    gap: var(--space-5);
+    gap: var(--space-4);
   }
   .players-card-head > div {
     display: grid;
@@ -467,7 +467,7 @@
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
-    gap: var(--space-1) var(--space-5);
+    gap: var(--space-1) var(--space-6);
     font-size: var(--fs-meta);
   }
   /* Links in a sentence, not chips: the tags below are the card's buttons. */
@@ -504,7 +504,7 @@
   .players-ground {
     display: grid;
     grid-template-columns: max-content minmax(0, 1fr);
-    gap: 14px var(--space-7);
+    gap: var(--space-6) var(--space-7);
     align-items: start;
     margin-top: var(--space-6);
   }
@@ -515,7 +515,7 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-4) var(--space-5);
+    gap: var(--space-4) var(--space-6);
   }
   .players-meter {
     display: inline-flex;
@@ -623,7 +623,7 @@
     flex: none;
     width: 46px;
     height: 17px;
-    border-radius: 3px;
+    border-radius: var(--radius-0);
     background: var(--line);
     object-fit: cover;
   }
@@ -636,7 +636,7 @@
   .profile-story {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 72px max-content;
-    gap: var(--space-2) var(--space-5);
+    gap: var(--space-2) var(--space-6);
     margin-top: var(--space-2);
   }
   .profile-story > .profile-label,
@@ -669,13 +669,13 @@
   .profile-story-track {
     height: 6px;
     overflow: hidden;
-    border-radius: 3px;
+    border-radius: var(--radius-0);
     background: var(--line);
   }
   .profile-story-track > span {
     display: block;
     height: 100%;
-    border-radius: 3px;
+    border-radius: var(--radius-0);
     background: var(--line-control);
   }
   .profile-story-track.reached > span {
@@ -700,7 +700,7 @@
     display: grid;
     gap: var(--space-2);
     margin: var(--space-2) 0 0;
-    padding-left: 18px;
+    padding-left: var(--space-7);
   }
   @media (max-width: 768px) {
     .profile-bar-games {
@@ -721,7 +721,7 @@
   .list-formula-source {
     display: inline-flex;
     align-items: baseline;
-    gap: 5px;
+    gap: var(--space-2);
     padding: var(--space-1) var(--space-4);
     border: 1px solid var(--line-strong);
     border-radius: var(--radius-1);
@@ -791,8 +791,8 @@
       flex-wrap: nowrap;
       gap: var(--space-8);
       /* Room inside the scroller, which clips, for a sub-line's tap area grown downward. */
-      padding-bottom: 11px;
-      margin-bottom: -11px;
+      padding-bottom: var(--space-6);
+      margin-bottom: calc(-1 * var(--space-6));
       overflow-x: auto;
       scrollbar-width: none;
       /* Hints at tiles past the edge. */

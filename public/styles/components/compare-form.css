@@ -52,7 +52,7 @@
     min-height: 26px;
     padding: 0 0 0 var(--space-4);
     border: 1px solid var(--line-control);
-    border-radius: var(--radius-2);
+    border-radius: var(--radius-1);
     background: var(--surface-2);
     font-size: var(--fs-ui);
   }
@@ -92,7 +92,7 @@
     gap: var(--space-4);
     min-height: 36px;
     padding: 0 var(--space-4);
-    border-radius: var(--radius-2);
+    border-radius: var(--radius-3);
     font-size: var(--fs-ui);
     cursor: pointer;
   }

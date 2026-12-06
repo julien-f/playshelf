@@ -284,7 +284,7 @@
   }
   /* Clear of the close button. */
   .panel-title-row > :first-child {
-    padding-right: 28px;
+    padding-right: var(--space-10);
   }
   @media (max-width: 768px) {
     .panel-title-row > :first-child {
@@ -328,7 +328,7 @@
     display: flex;
     align-items: center;
     gap: var(--space-4);
-    margin-top: var(--space-5);
+    margin-top: var(--space-6);
   }
   .panel-refresh-icon {
     font-size: var(--fs-title);
@@ -418,7 +418,7 @@
   }
   /* The scroll padding keeps a control Tab reaches from landing under the bar. */
   .panel-nav:not(:empty) ~ .panel-body {
-    padding-bottom: 84px;
+    padding-bottom: 84px; /* off-scale: clear of the nav bar */
     scroll-padding-bottom: 84px;
   }
   .panel-nav-pos {
@@ -453,7 +453,7 @@
     height: 24px;
     padding: 0 var(--space-1) 0 var(--space-3);
     border: 0;
-    border-radius: var(--radius-2);
+    border-radius: var(--radius-3);
     background: color-mix(in srgb, currentColor 12%, transparent);
     color: var(--muted);
     font-size: var(--fs-meta);
@@ -517,7 +517,7 @@
     align-items: center;
     gap: var(--space-1) var(--space-4);
     width: 100%;
-    padding: var(--space-5) var(--space-6);
+    padding: var(--space-6) var(--space-6);
     border: 0;
     border-radius: inherit;
     background: none;
@@ -562,7 +562,7 @@
   .panel-card--tile.panel-card--open .panel-card-top::after {
     content: '';
     position: absolute;
-    bottom: -9px;
+    bottom: -9px; /* off-scale: the 8px notch plus the card border */
     left: 50%;
     translate: -50% 0;
     border: 8px solid transparent;
@@ -609,7 +609,7 @@
   .panel-card-bar {
     overflow: hidden;
     height: 4px;
-    margin-top: 5px;
+    margin-top: var(--space-2);
     border-radius: var(--radius-0);
   }
   .panel-card-bar:has(.panel-card-bar-fill) {
@@ -660,7 +660,7 @@
   }
   .panel-card-body {
     display: grid;
-    gap: var(--space-5);
+    gap: var(--space-6);
     padding: 0 var(--space-6) var(--space-6);
   }
   .panel-drawer-slot {
@@ -671,14 +671,14 @@
     display: grid;
     gap: var(--space-7);
     margin-top: var(--space-4);
-    padding: var(--space-6) 14px 14px;
+    padding: var(--space-6) var(--space-7) var(--space-7);
     border: 1px solid var(--panel-card-open);
     border-radius: var(--radius-3);
     background: var(--surface-2);
   }
   .panel-drawer-part {
     display: grid;
-    gap: var(--space-5);
+    gap: var(--space-4);
     min-width: 0;
   }
   .panel-drawer-label {
@@ -715,7 +715,7 @@
   .panel-figs {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: var(--space-5);
+    gap: var(--space-6);
   }
   .panel-fig dt {
     color: var(--muted);
@@ -746,8 +746,8 @@
     font-size: var(--fs-ui);
   }
   a.panel-price-line--link {
-    margin: -6px -10px;
-    padding: var(--space-3) var(--space-5);
+    margin: calc(-1 * var(--space-3)) calc(-1 * var(--space-6));
+    padding: var(--space-3) var(--space-6);
     border: 1px solid transparent;
     border-radius: var(--radius-3);
     color: var(--text-body);
@@ -844,7 +844,7 @@
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
     align-items: baseline;
-    gap: var(--space-4) var(--space-5);
+    gap: var(--space-4) var(--space-6);
   }
   .panel-tag-group {
     display: contents;
@@ -963,7 +963,7 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-1);
-    padding-block: var(--space-5);
+    padding-block: var(--space-6);
     text-decoration: none;
   }
   .panel-news-title {
@@ -987,7 +987,7 @@
   .panel-achievement-row {
     display: flex;
     align-items: center;
-    gap: var(--space-5);
+    gap: var(--space-4);
     width: 100%;
     padding-block: var(--space-4);
     opacity: 0.6;
