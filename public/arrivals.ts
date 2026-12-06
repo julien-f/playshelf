@@ -20,10 +20,26 @@ const seenKey = (source: ArrivalsSource) => `arrivals-seen:${source}`;
 export const getArrivals = (source: ArrivalsSource): ArrivalsRecord | undefined =>
   getPref<ArrivalsRecord | null>(recordKey(source)) ?? undefined;
 
-export const getSeenAt = (source: ArrivalsSource): string | undefined => getPref<string>(seenKey(source));
+// `ids`: a Wishlist's games added the day it was marked, since Steam dates them by the day only.
+export interface Seen {
+  at: string;
+  ids?: number[];
+}
 
-export function markSeen(source: ArrivalsSource, now = new Date()): void {
-  setPref(seenKey(source), now.toISOString());
+export const getSeen = (source: ArrivalsSource): Seen | undefined => getPref<Seen | null>(seenKey(source)) ?? undefined;
+export const getSeenAt = (source: ArrivalsSource): string | undefined => getSeen(source)?.at;
+
+// `keep`: sources whose seen time is never evicted (the current account's).
+export function markSeen(
+  source: ArrivalsSource,
+  now = new Date(),
+  ids?: number[],
+  keep: readonly ArrivalsSource[] = [],
+): void {
+  setPref(seenKey(source), { at: now.toISOString(), ...(ids ? { ids } : {}) });
+  // A Wishlist's seen times have no record to be evicted with: they get their own cap.
+  if (source.startsWith('account-wishlist:'))
+    evict('arrivals-seen:account-wishlist:', (value) => (value as Seen).at, new Set([source, ...keep].map(seenKey)));
 }
 
 export function arrivalTimes(record: ArrivalsRecord): Map<number, string> {
@@ -64,6 +80,20 @@ function nextRecord(
 
 const lastChange = (record: ArrivalsRecord) => Object.keys(record.at).reduce((a, b) => (b > a ? b : a), record.since);
 
+// Past ARRIVALS_MAX live keys under `prefix`, the least recently changed go; an evicted record takes its seen time.
+function evict(prefix: string, last: (value: unknown) => string, spared: ReadonlySet<string>): void {
+  const live = Object.entries(getAllPrefEntries())
+    .filter(([key, entry]) => key.startsWith(prefix) && entry.value)
+    .map(([key, entry]) => ({ key, last: last(entry.value) }));
+  const evictable = live.filter(({ key }) => !spared.has(key)).sort((a, b) => (a.last < b.last ? -1 : 1));
+  // null, not deleted: the sign-in merge would bring a missing key back from the server.
+  for (const { key } of evictable.slice(0, Math.max(0, live.length - ARRIVALS_MAX))) {
+    setPref(key, null);
+    if (key.startsWith('arrivals:') && getPref(key.replace('arrivals:', 'arrivals-seen:')) != null)
+      setPref(key.replace('arrivals:', 'arrivals-seen:'), null);
+  }
+}
+
 // After a complete load only: an empty one is never recorded, since Steam answers a private library with one.
 // `keep`: sources never evicted (the ★ and current account's).
 export function recordArrivals(
@@ -76,23 +106,28 @@ export function recordArrivals(
   const next = nextRecord(getArrivals(source), appids, now);
   if (!next) return;
   setPref(recordKey(source), next);
-  const spared = new Set([source, ...keep].map(recordKey));
-  const live = Object.entries(getAllPrefEntries())
-    .filter(([key, entry]) => key.startsWith('arrivals:') && entry.value)
-    .map(([key, entry]) => ({ key, last: lastChange(entry.value as ArrivalsRecord) }));
-  const evictable = live.filter(({ key }) => !spared.has(key)).sort((a, b) => (a.last < b.last ? -1 : 1));
-  // null, not deleted: the sign-in merge would bring a missing key back from the server.
-  for (const { key } of evictable.slice(0, Math.max(0, live.length - ARRIVALS_MAX))) setPref(key, null);
+  evict('arrivals:', (value) => lastChange(value as ArrivalsRecord), new Set([source, ...keep].map(recordKey)));
+}
+
+// How long a list waits for the sign-in check before showing its rows without recording this load.
+export const SYNC_WAIT_MS = 5000;
+
+// Whether the sign-in merge is in, waiting at most SYNC_WAIT_MS: a hung /api/me mustn't hold a list's rows.
+export async function prefsSyncedInTime(): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timedOut = new Promise<false>((resolve) => (timer = setTimeout(resolve, SYNC_WAIT_MS, false)));
+  const synced = await Promise.race([whenPrefsSynced().then(() => true), timedOut]);
+  clearTimeout(timer);
+  return synced;
 }
 
 // A list load's recording: after the sign-in merge, else it would diff against this device's stale record and
-// overwrite the account's. Returns the record as it now stands.
+// overwrite the account's; skipped if the merge is late. Returns the record as it now stands.
 export async function recordArrivalsWhenSynced(
   source: ArrivalsSource,
   appids: readonly number[],
   keep: readonly ArrivalsSource[],
 ): Promise<ArrivalsRecord | undefined> {
-  await whenPrefsSynced();
-  recordArrivals(source, appids, new Date(), keep);
+  if (await prefsSyncedInTime()) recordArrivals(source, appids, new Date(), keep);
   return getArrivals(source);
 }

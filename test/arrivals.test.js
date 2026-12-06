@@ -86,3 +86,16 @@ test('past ARRIVALS_MAX records, the least recently changed goes, never a kept o
   );
   assert.ok(getArrivals(src(2)));
 });
+
+test("an evicted record takes its seen time with it, and a Wishlist's seen times are capped on their own", () => {
+  const { recordArrivals, markSeen, getSeenAt, ARRIVALS_MAX } = arrivals();
+  const src = (kind, i) => `${kind}:7656119800000${String(i).padStart(4, '0')}`;
+  const at = (i) => new Date(t0.getTime() + i * 60_000);
+  markSeen(src('account-owned', 0), at(0));
+  for (let i = 0; i <= ARRIVALS_MAX; i++) recordArrivals(src('account-owned', i), [1], at(i));
+  assert.equal(prefs().getAllPrefEntries()[`arrivals-seen:${src('account-owned', 0)}`].value, null);
+
+  for (let i = 0; i <= ARRIVALS_MAX; i++) markSeen(src('account-wishlist', i), at(i));
+  assert.equal(getSeenAt(src('account-wishlist', 0)), undefined, 'the oldest goes');
+  assert.ok(getSeenAt(src('account-wishlist', 1)));
+});

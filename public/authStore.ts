@@ -194,6 +194,7 @@ export async function initAuth(): Promise<void> {
       location.reload();
       return;
     }
+    prefsSynced.resolve(); // before the account resolve, which a list's rows needn't wait for
     await autoPopulateAccountFromLogin(steamid);
   } catch (err) {
     console.error('[auth] failed to check sign-in status', err);

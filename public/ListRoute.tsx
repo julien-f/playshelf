@@ -204,6 +204,7 @@ import {
 import {
   arrivalTimes,
   getArrivals,
+  getSeen,
   getSeenAt,
   markSeen,
   newAppids,
@@ -563,7 +564,7 @@ const ARRIVED_COLUMN: ColumnDef<Record<string, any>> = {
   render: (v, row) => (v ? renderDateTime(v) : document.createTextNode(arrivedBefore(row))),
   category: 'Play Time & Dates',
 };
-// Hidden: the New tile's filter (newOnly), read in the table's own memo as newGames changes.
+// The New tile's filter (newOnly), read in the table's own memo as newGames changes; never part of a layout.
 const NEW_KEY = 'arrivalNew';
 const NEW_VALUE = 'New';
 function newColumn(newGames: () => ReadonlySet<number> | null): ColumnDef<Record<string, any>> {
@@ -574,6 +575,9 @@ function newColumn(newGames: () => ReadonlySet<number> | null): ColumnDef<Record
     value: (row) => (newGames()?.has(row.appid) ? NEW_VALUE : 'Seen'),
     format: fmt.str,
     searchable: false,
+    sortable: false,
+    groupable: false,
+    filterable: false, // filtered from the New tile only, which also shows Arrived
     category: 'Play Time & Dates',
   };
 }
@@ -582,9 +586,10 @@ function arrivedBefore(row: Record<string, any> | undefined): string {
 }
 // A row's Arrived fields from its list's record: null for the baseline's games, sorted after dated ones.
 function arrivedFields(record: ArrivalsRecord | undefined, times: Map<number, string>, appid: number) {
-  if (!record) return {};
   const time = times.get(appid);
-  return { arrived: time && time > record.since ? time : null, arrivedBefore: record.since };
+  // Not in the record: a catalog with failed lookups wasn't recorded, so its new games have no date yet.
+  if (!record || !time) return {};
+  return { arrived: time > record.since ? time : null, arrivedBefore: record.since };
 }
 const LOOKED_UP_DEFAULT_VISIBLE = ['lookedUp', ...RECENT_DEFAULT_VISIBLE];
 const LOOKED_UP_DEFAULT_SORT: SortEntry[] = [{ key: 'lookedUp', dir: 'desc' }];
@@ -2237,7 +2242,7 @@ export default function ListRoute() {
       viewTable,
       id,
       store,
-      { cols: [SIMILARITY_KEY, TAG_MATCH_KEY], ranges: kind === 'bundle' ? ['tierPrice'] : [] },
+      { cols: [SIMILARITY_KEY, TAG_MATCH_KEY], ranges: kind === 'bundle' ? ['tierPrice'] : [], filters: [NEW_KEY] },
       tableDefaults,
     );
     setLayout(l);
@@ -2361,14 +2366,20 @@ export default function ListRoute() {
   const newGames = createMemo((): Set<number> | null => {
     const source = newSource();
     if (!source) return null;
-    const seenAt = getSeenAt(source);
-    // Steam's Added is a UTC day, so a game added the day of a Mark as seen waits for the next one.
-    if (kind === 'wishlist')
-      return seenAt
-        ? new Set(rowsStore.filter((r) => r.dateAdded && r.dateAdded > seenAt.slice(0, 10)).map((r) => r.appid))
-        : null;
+    const seen = getSeen(source);
+    if (kind === 'wishlist') {
+      if (!seen) return null;
+      // Steam's Added is a UTC day: that day's games count unless they were there when it was marked.
+      const day = seen.at.slice(0, 10);
+      const before = new Set(seen.ids);
+      return new Set(
+        rowsStore
+          .filter((r) => !!r.dateAdded && (r.dateAdded > day || (r.dateAdded === day && !before.has(r.appid))))
+          .map((r) => r.appid),
+      );
+    }
     const record = getArrivals(source);
-    return record ? newAppids(record, seenAt) : null;
+    return record ? newAppids(record, seen?.at) : null;
   });
   // The time New counts from: the last Mark as seen, else the first visit.
   const newSince = (): string | undefined => {
@@ -2391,10 +2402,25 @@ export default function ListRoute() {
       arrivedShownByNew = false;
     }
   }
+  // A Wishlist's seen time keeps today's games, which its day-only dates can't tell apart from later ones.
+  function markListSeen(
+    source: string,
+    rows: readonly { appid: number; dateAdded?: string | null }[] = rowsStore,
+  ): void {
+    const now = new Date();
+    const today = now.toISOString().slice(0, 10);
+    const ids = kind === 'wishlist' ? rows.filter((r) => r.dateAdded === today).map((r) => r.appid) : undefined;
+    markSeen(
+      source,
+      now,
+      ids,
+      [getCurrentAccount()].flatMap((a) => (a ? [`account-wishlist:${a.id}`] : [])),
+    );
+  }
   function markArrivalsSeen(): void {
     const source = newSource();
     if (!source) return;
-    markSeen(source);
+    markListSeen(source);
     setNewOnly(false);
   }
   // Records a complete load; the ★ and current account's records, and the region's catalog, are never evicted.
@@ -2495,6 +2521,7 @@ export default function ListRoute() {
 
     let initialRows: Game[];
     arrivals = undefined;
+    arrivedShownByNew = false;
     setNewSource(null);
     let tiered = false; // rows carry a bundle source's Tier Price
     const tiers: ReturnType<typeof bundleTierFields> = new Map();
@@ -2919,7 +2946,9 @@ export default function ListRoute() {
             await whenPrefsSynced();
             if (loadGuard.isStale(gen)) return;
             // The first visit is the baseline: nothing reads as new until something is added after it.
-            if (!getSeenAt(source)) markSeen(source);
+            if (!getSeenAt(source)) {
+              markListSeen(source, items);
+            }
             setNewSource(source);
           }
           initialRows = items.map((item) => ({

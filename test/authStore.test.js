@@ -673,3 +673,12 @@ test("recordArrivalsWhenSynced: a load finishing before the sign-in merge diffs 
   assert.equal(times.get(3), later, "3 keeps the other device's arrival time");
   assert.ok(times.get(4) > later);
 });
+
+test('prefsSyncedInTime: a sign-in check still pending after SYNC_WAIT_MS lets the list show without recording', async (t) => {
+  auth()._resetPrefsSynced();
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { prefsSyncedInTime, SYNC_WAIT_MS } = require('../public/arrivals.ts');
+  const waited = prefsSyncedInTime();
+  t.mock.timers.tick(SYNC_WAIT_MS);
+  assert.equal(await waited, false);
+});
