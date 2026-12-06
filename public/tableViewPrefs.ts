@@ -95,22 +95,25 @@ function writeDraft(id: string, view: TableViewState | null): void {
 interface TemporaryKeys {
   cols?: readonly string[];
   ranges?: readonly string[];
+  filters?: readonly string[]; // value filters a control on the page sets, never part of a layout
 }
 
-const withoutRanges = (view: TableViewState, ranges: readonly string[]): TableViewState =>
-  view.rangeFilters && ranges.length
-    ? {
-        ...view,
-        rangeFilters: Object.fromEntries(Object.entries(view.rangeFilters).filter(([k]) => !ranges.includes(k))),
-      }
-    : view;
+function without<T>(map: Record<string, T> | undefined, keys: readonly string[]): Record<string, T> | undefined {
+  return map && Object.fromEntries(Object.entries(map).filter(([k]) => !keys.includes(k)));
+}
+
+const withoutTemporary = (view: TableViewState, { ranges = [], filters = [] }: TemporaryKeys): TableViewState => ({
+  ...view,
+  ...(view.rangeFilters && ranges.length ? { rangeFilters: without(view.rangeFilters, ranges) } : {}),
+  ...(view.filters && filters.length ? { filters: without(view.filters, filters) } : {}),
+});
 
 // What Save stores and the banner compares: no page, search or temporary keys, and a field back to
 // the table's default dropped, as getViewState drops it.
 function layoutOf(view: TableViewState, temporary: TemporaryKeys, defaults: TableViewState): TableViewState {
-  const { cols = [], ranges = [] } = temporary;
+  const { cols = [], ranges = [], filters = [] } = temporary;
   const v = stripTransientViewFields(view);
-  if (!cols.length && !ranges.length) return v;
+  if (!cols.length && !ranges.length && !filters.length) return v;
   const keep = (key: string) => !cols.includes(key);
   const keepRange = (key: string) => keep(key) && !ranges.includes(key);
   const fields: Partial<TableViewState> = {
@@ -118,6 +121,7 @@ function layoutOf(view: TableViewState, temporary: TemporaryKeys, defaults: Tabl
     visibleCols: v.visibleCols?.filter(keep),
     columnOrder: v.columnOrder?.filter(keep),
     rangeFilters: v.rangeFilters && Object.fromEntries(Object.entries(v.rangeFilters).filter(([k]) => keepRange(k))),
+    filters: without(v.filters, filters),
   };
   for (const [field, value] of Object.entries(fields) as [keyof TableViewState, unknown][]) {
     if (value === undefined) continue;
@@ -166,8 +170,8 @@ export function layoutDraft(
 ): LayoutDraft {
   const [baseline, setBaseline] = createSignal<TableViewState>({});
   const layout = (view: TableViewState) => layoutOf(view, temporary, defaults);
-  // A temporary range saved before it was one (a pressed tier) isn't restored.
-  const storedLayout = () => withoutRanges(stored.load(), temporary.ranges ?? []);
+  // A temporary range or filter saved before it was one (a pressed tier) isn't restored.
+  const storedLayout = () => withoutTemporary(stored.load(), temporary);
   const current = () => layout(table.getViewState());
   const capture = () => setBaseline(untrack(current));
   const [viewingShared, setViewingShared] = createSignal(false);
@@ -177,7 +181,7 @@ export function layoutDraft(
     save: (view) => {
       const { page, searchQuery } = view;
       const changed = diffViewLabels(untrack(baseline), layout(view)).length > 0;
-      writeDraft(id, changed || page || searchQuery ? withoutRanges(view, temporary.ranges ?? []) : null);
+      writeDraft(id, changed || page || searchQuery ? withoutTemporary(view, temporary) : null);
     },
   };
   const draft: LayoutDraft = {

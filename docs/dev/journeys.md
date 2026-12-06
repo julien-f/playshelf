@@ -260,6 +260,17 @@ Tests map to journeys by title ([testing.md](testing.md#end-to-end-tests)).
 - **Done when**: each view keeps its own layout; a friend's Owned opens through the same views; each view keeps its unsaved edits in the tab until Save or Discard; Share layout sends the layout, not the view.
 - **Edges**: a link to a deleted view; Bargains while prices load; Short games while HLTB loads, and games with no HLTB entry; the tabs on a phone.
 
+### L6 What's new in my library?
+
+- **Who / goal**: see the games that arrived in Owned or PC Game Pass since I last looked.
+- **Steps**:
+  1. Owned (or PC Game Pass): the first visit starts recording, silently
+  2. a later visit: **Columns** → **Arrived** dates each game that arrived since; the others read "before" the first visit
+  3. the **New** tile counts them since my last look; clicking it shows only them, with Arrived
+  4. **Mark as seen** clears it
+- **Done when**: an arrival is dated by the load that saw it; Mark as seen holds across reloads and on every device signed in.
+- **Edges**: a `?u=` link, a private (empty) library or a failed fetch record nothing; a PC Game Pass catalog with failed lookups records nothing, and each region has its own record; no New on a first visit, a `?u=` link or my own Wishlist; a friend's Wishlist counts what they added after my last look.
+
 ## Ranking
 
 ### R1 Rank my played games

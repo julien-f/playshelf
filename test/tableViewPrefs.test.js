@@ -260,6 +260,23 @@ test('layoutDraft: a temporary range is no change, never saved, and dropped from
   });
 });
 
+test("layoutDraft: a temporary filter (the New tile's) is no change, never saved, and dropped from a stored layout", () => {
+  withLocation('', () => {
+    const { setPref, getPref } = require('../public/prefs.ts');
+    setPref('libraryView', { pageSize: 25, filters: { arrivalNew: ['New'], genres: ['RPG'] } });
+    const table = fakeTable();
+    const layout = layoutDraft(table, 'libraryView', prefViewStore('libraryView'), { filters: ['arrivalNew'] });
+    layout.restore();
+    assert.deepEqual(table.getViewState().filters, { genres: ['RPG'] });
+    table.setViewState({ ...table.getViewState(), filters: { genres: ['RPG'], arrivalNew: ['New'] } });
+    assert.deepEqual(layout.changes(), []);
+    layout.store.save(table.getViewState());
+    assert.deepEqual(layout.store.load().filters, { genres: ['RPG'] });
+    layout.save();
+    assert.deepEqual(getPref('libraryView').filters, { genres: ['RPG'] });
+  });
+});
+
 test('shareTableView: copies a link with the view snapshotted into the param, without touching the live URL', async () => {
   const originalNavDesc = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
   try {

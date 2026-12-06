@@ -10998,3 +10998,192 @@ test(
     );
   },
 );
+
+// arrivals.ts's records, as stored in the prefs blob.
+const arrivalsKeys = (page: Page) =>
+  page.evaluate(() =>
+    Object.entries(JSON.parse(localStorage.getItem('steam.isonoe.net:prefs') ?? '{}'))
+      .filter(([key, entry]) => key.startsWith('arrivals:') && (entry as { value: unknown }).value)
+      .map(([key]) => key),
+  );
+
+async function showArrived(page: Page) {
+  await page.getByRole('button', { name: 'Columns', exact: true }).click();
+  await page
+    .locator('.dt-dd')
+    .getByRole('button', { name: /^Play Time & Dates/ })
+    .click();
+  await page.locator('.dt-dd').getByRole('button', { name: 'Arrived' }).click();
+  await page.keyboard.press('Escape');
+}
+
+test('L6.1-2: Owned dates a game that arrived since my first visit; the others read "before" it', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-11-01T10:00:00') });
+  await asPlayer(page, ALICE);
+  let bought = false;
+  await page.route(/\/api\/common-games(\?refresh=1)?$/, (route) => {
+    const req = route.request();
+    const body = JSON.parse(respond(req.method(), new URL(req.url()), req.postData()).body);
+    if (bought) {
+      body.games.push({ appid: 322330, name: "Don't Starve Together" });
+      body.playtime[322330] = { [ALICE.steamid]: 0 };
+    }
+    return route.fulfill({ json: body });
+  });
+  await page.goto('/lists/owned');
+  await expect(rows(page)).toHaveCount(ALICE.owned.length);
+  await expect.poll(() => arrivalsKeys(page)).toEqual([`arrivals:account-owned:${ALICE.steamid}`]);
+
+  await page.clock.setSystemTime(new Date('2026-11-03T10:00:00'));
+  bought = true;
+  await page.getByRole('button', { name: /^Updated\b/ }).click();
+  await expect(rows(page)).toHaveCount(ALICE.owned.length + 1);
+  await showArrived(page);
+  const arrived = page.getByRole('columnheader', { name: /Arrived/ });
+  await expect(arrived).toBeVisible();
+  const column = await arrived.evaluate((th) => [...th.parentElement!.children].indexOf(th));
+  await expect(row(page, "Don't Starve Together").locator('td').nth(column)).toContainText('2026-11-03');
+  await expect(row(page, 'Portal 2').locator('td').nth(column)).toHaveText('before 2026-11-01');
+});
+
+test('L6 edge: a `?u=` link, a private or empty library and a failed fetch record nothing', async ({ page }) => {
+  await asPlayer(page, ALICE);
+  await page.goto('/lists/owned?u=bob');
+  await expect(rows(page)).toHaveCount(4);
+  expect(await arrivalsKeys(page)).toEqual([]);
+
+  let answer: 'empty' | 'error' = 'empty';
+  await page.route(/\/api\/common-games(\?refresh=1)?$/, (route) => {
+    const req = route.request();
+    const body = JSON.parse(respond(req.method(), new URL(req.url()), req.postData()).body);
+    return answer === 'error'
+      ? route.fulfill({ status: 502, json: { error: 'Steam did not answer' } })
+      : route.fulfill({ json: { ...body, games: [] } });
+  });
+  await page.goto('/lists/owned');
+  await expect(page.getByText("Alice's library is empty, or private on Steam.")).toBeVisible();
+  answer = 'error';
+  await page.getByRole('button', { name: /^Updated\b/ }).click();
+  await expect(page.getByText(/Error: /)).toBeVisible();
+  expect(await arrivalsKeys(page)).toEqual([]);
+});
+
+test("L6 edge: PC Game Pass records its region's catalog, never one with failed lookups", async ({ page }) => {
+  await asPlayer(page, ALICE);
+  let failed = 1;
+  let extra = false;
+  await page.route(/\/api\/game-pass\?/, (route) => {
+    const req = route.request();
+    const body = JSON.parse(respond(req.method(), new URL(req.url()), req.postData()).body);
+    return route.fulfill({ json: { ...body, failed, appids: extra ? [...body.appids, 105600] : body.appids } });
+  });
+  await page.goto('/lists/game-pass');
+  await expect(rows(page)).toHaveCount(4);
+  expect(await arrivalsKeys(page)).toEqual([]);
+  failed = 0;
+  await page.getByRole('button', { name: /^Updated\b/ }).click();
+  await expect.poll(() => arrivalsKeys(page)).toEqual([expect.stringMatching(/^arrivals:game-pass:[A-Z]{2}$/)]);
+  // A new game in a catalog with failed lookups isn't recorded: no Arrived date rather than a wrong "before".
+  failed = 1;
+  extra = true;
+  await page.getByRole('button', { name: /^Updated\b/ }).click();
+  await expect(rows(page)).toHaveCount(5);
+  await showArrived(page);
+  const column = await page
+    .getByRole('columnheader', { name: /Arrived/ })
+    .evaluate((th) => [...th.parentElement!.children].indexOf(th));
+  await expect(row(page, 'Terraria').locator('td').nth(column)).toHaveText('—');
+  await expect(row(page, 'Portal 2').locator('td').nth(column)).toContainText('before');
+  const [first] = await arrivalsKeys(page);
+  failed = 0;
+  const other = first.endsWith(':US') ? 'United Kingdom (GBP)' : 'United States (USD)';
+  await page.getByTitle('Preferences').click();
+  await page.locator('#nav-region-select').selectOption({ label: other });
+  await expect
+    .poll(async () => (await arrivalsKeys(page)).sort())
+    .toEqual([first, first.endsWith(':US') ? 'arrivals:game-pass:GB' : 'arrivals:game-pass:US'].sort());
+});
+
+const newTile = (page: Page) => page.locator('.list-stat', { hasText: /^New/ });
+
+test('L6.3-4: New counts what arrived since my last look, shows only those, and Mark as seen clears it', async ({
+  page,
+}) => {
+  await page.clock.install({ time: new Date('2026-11-01T10:00:00') });
+  await asPlayer(page, ALICE);
+  let bought = false;
+  await page.route(/\/api\/common-games(\?refresh=1)?$/, (route) => {
+    const req = route.request();
+    const body = JSON.parse(respond(req.method(), new URL(req.url()), req.postData()).body);
+    if (bought) {
+      body.games.push({ appid: 322330, name: "Don't Starve Together" });
+      body.playtime[322330] = { [ALICE.steamid]: 0 };
+    }
+    return route.fulfill({ json: body });
+  });
+  await page.goto('/lists/owned');
+  await expect(rows(page)).toHaveCount(ALICE.owned.length);
+  await expect(newTile(page)).toHaveCount(0);
+
+  await page.clock.setSystemTime(new Date('2026-11-03T10:00:00'));
+  bought = true;
+  await page.getByRole('button', { name: /^Updated\b/ }).click();
+  await expect(newTile(page)).toContainText('1');
+  await expect(newTile(page)).toContainText('since 2026-11-01');
+  await newTile(page).getByRole('button').click();
+  await expect(rows(page)).toHaveCount(1);
+  await expect(row(page, "Don't Starve Together")).toBeVisible();
+  await expect(page.getByRole('columnheader', { name: /Arrived/ })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Mark as seen' }).click();
+  await expect(newTile(page)).toHaveCount(0);
+  await expect(rows(page)).toHaveCount(ALICE.owned.length + 1);
+  await expect(page.getByRole('columnheader', { name: /Arrived/ })).toHaveCount(0);
+  await expect(page.getByText(/Unsaved changes/)).toHaveCount(0);
+  await page.reload();
+  await expect(rows(page)).toHaveCount(ALICE.owned.length + 1);
+  await expect(newTile(page)).toHaveCount(0);
+  await page.getByRole('button', { name: /^Updated\b/ }).click();
+  await expect(page.locator('.list-stat', { hasText: 'Updated' })).not.toContainText('Refreshing');
+  await expect(newTile(page)).toHaveCount(0);
+});
+
+test('L6 edge: no New on a `?u=` link or my own Wishlist', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-11-01T10:00:00') });
+  await asPlayer(page, ALICE);
+  await page.goto('/lists/owned?u=bob');
+  await expect(rows(page)).toHaveCount(4);
+  await page.goto('/lists/wishlist');
+  await expect(rows(page)).toHaveCount(ALICE.wishlist!.length);
+  await page.clock.setSystemTime(new Date('2026-11-03T10:00:00'));
+  await page.getByRole('button', { name: /^Updated\b/ }).click();
+  await expect(page.locator('.list-stat', { hasText: /^Updated/ })).not.toContainText('Refreshing');
+  await expect(newTile(page)).toHaveCount(0);
+  expect(
+    await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('steam.isonoe.net:prefs')!))),
+  ).not.toContain(`arrivals-seen:account-wishlist:${ALICE.steamid}`);
+});
+
+test("L6 edge: a friend's Wishlist counts what they added after my last look, the same day too", async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-11-03T10:00:00Z') });
+  await asPlayer(page, ALICE, { current: BOB });
+  let added = false;
+  await page.route(/\/api\/wishlist(\?refresh=1)?$/, (route) => {
+    const req = route.request();
+    const body = JSON.parse(respond(req.method(), new URL(req.url()), req.postData()).body);
+    // Steam dates a wishlisted game by its UTC day only: one there at my first look, one added after it.
+    body.items.push({ appid: 892970, priority: 0, dateAdded: '2026-11-03' });
+    if (added) body.items.push({ appid: 105600, priority: 0, dateAdded: '2026-11-03' });
+    return route.fulfill({ json: body });
+  });
+  await page.goto('/lists/wishlist');
+  await expect(rows(page)).toHaveCount(BOB.wishlist!.length + 1);
+  await expect(newTile(page)).toHaveCount(0);
+  await page.clock.setSystemTime(new Date('2026-11-03T15:00:00Z'));
+  added = true;
+  await page.getByRole('button', { name: /^Updated\b/ }).click();
+  await expect(newTile(page)).toContainText('1');
+  await newTile(page).getByRole('button').click();
+  await expect(rows(page)).toHaveCount(1);
+  await expect(row(page, 'Terraria')).toBeVisible();
+});

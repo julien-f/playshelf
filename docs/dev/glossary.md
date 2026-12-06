@@ -32,7 +32,9 @@ The words the UI uses, so a new label, doc line or backlog item says the same th
 | bundle, tier               | a store bundle; one of its price steps, which also gets every cheaper tier's games                                           | bundle, tier          | pack, level                                 |
 | subscription               | a pay-monthly catalog the game is in (Game Pass, EA Play, Ubisoft+), named as IsThereAnyDeal names it: "In Game Pass"        | `subscriptions`       | PC Game Pass (that's our list, not ITAD's)  |
 | Pick & mix                 | a bundle where you pick any number of games from a pool, each at the rate of the largest quantity tier reached (Fanatical's) | `pick`, `pickAndMix`  | pick-and-mix, Build Your Own                |
-| New to you                 | a bundle's Steam games the current account doesn't own; "New at ⟨tier⟩" once a tier is pressed                               | `newToYou`, fresh     | new, unowned                                |
+| New to you                 | a bundle's Steam games the current account doesn't own; "New at ⟨tier⟩" once a tier is pressed                               | `newToYou`, fresh     | new (that's New), unowned                   |
+| New                        | the games that arrived in Owned or PC Game Pass, or a friend's Wishlist, since you last pressed **Mark as seen**             | `newGames`, arrivals  | unread, recent                              |
+| Arrived                    | when a game first appeared in Owned or PC Game Pass, as seen by this app ("before ⟨date⟩" for what was there at first)       | `arrived`, arrivals   | added (the Wishlist's, from Steam), bought  |
 | Exclude                    | leave a game out of a ranking; its button reads "Haven't played" on one's own games, "Not interested" elsewhere              | excluded              | remove, delete (they leave the list itself) |
 
 ## Tables and views

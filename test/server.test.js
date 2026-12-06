@@ -4202,6 +4202,35 @@ test('PUT /api/me/prefs/:key: accepts every key the frontend syncs, and only tho
   }
 });
 
+test('PUT /api/me/prefs/:key: arrivals keys sync for an account or a region, as the frontend says', async (t) => {
+  const { isSyncedPrefKey } = require('../public/syncedPrefKeys.ts');
+  const agent = await loginAs(t, '76561198000000213');
+  const valid = [
+    'arrivals:account-owned:76561198000000001',
+    'arrivals:account-owned:76561198000000001+76561198000000002',
+    'arrivals:game-pass:US',
+    'arrivals-seen:account-owned:76561198000000001',
+    'arrivals-seen:account-wishlist:76561198000000001',
+    'arrivals-seen:game-pass:GB',
+  ];
+  const invalid = [
+    'arrivals:junk',
+    'arrivals:account-wishlist:76561198000000001',
+    'arrivals:account-owned:123',
+    'arrivals:game-pass:usa',
+    'arrivals-seen:x',
+    `arrivals:account-owned:${Array(12).fill('76561198000000001').join('+')}`,
+  ];
+  for (const key of [...valid, ...invalid]) {
+    const expected = valid.includes(key);
+    assert.equal(isSyncedPrefKey(key), expected, key);
+    await agent
+      .put(`/api/me/prefs/${encodeURIComponent(key)}`)
+      .send({ value: 1, updatedAt: 1000 })
+      .expect(expected ? 200 : 400);
+  }
+});
+
 test("PUT /api/me/prefs/:key: 413 once the account's prefs would pass PREFS_MAX_BYTES", async (t) => {
   const steamid = '76561198000000212';
   const agent = await loginAs(t, steamid);
