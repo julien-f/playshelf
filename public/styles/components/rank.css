@@ -4,14 +4,14 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 12px;
+    gap: var(--space-6);
   }
   .rank-focus-banner {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 8px 12px;
-    padding: 8px 12px;
+    gap: var(--space-4) var(--space-6);
+    padding: var(--space-4) var(--space-6);
     border: 1px solid var(--line-strong);
     border-radius: var(--radius-3);
     background: var(--surface);
@@ -21,7 +21,7 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 8px 12px;
+    gap: var(--space-4) var(--space-6);
     color: var(--muted);
     font-size: var(--fs-ui);
   }
@@ -29,20 +29,20 @@
     flex: 1 1 200px;
     height: 4px;
     border: 0;
-    border-radius: 2px;
+    border-radius: var(--radius-0);
     background: var(--line-strong);
     appearance: none;
   }
   .rank-progress progress::-webkit-progress-bar {
-    border-radius: 2px;
+    border-radius: var(--radius-0);
     background: var(--line-strong);
   }
   .rank-progress progress::-webkit-progress-value {
-    border-radius: 2px;
+    border-radius: var(--radius-0);
     background: var(--accent);
   }
   .rank-progress progress::-moz-progress-bar {
-    border-radius: 2px;
+    border-radius: var(--radius-0);
     background: var(--accent);
   }
   .rank-question {
@@ -51,19 +51,19 @@
   .rank-pair {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: 16px;
+    gap: var(--space-7);
   }
   .rank-card {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: var(--space-4);
   }
   .rank-card-pick {
     display: flex;
     flex: 1;
     flex-direction: column;
-    gap: 4px;
-    padding: 0 0 12px;
+    gap: var(--space-2);
+    padding: 0 0 var(--space-6);
     overflow: hidden;
     border: 1px solid var(--line-strong);
     border-radius: var(--radius-3);
@@ -83,7 +83,7 @@
   .rank-card-pick img {
     width: 100%;
     height: auto;
-    margin-bottom: 6px;
+    margin-bottom: var(--space-3);
     aspect-ratio: 460 / 215;
     object-fit: cover;
     background: var(--surface-2);
@@ -91,8 +91,8 @@
   .rank-card-name {
     display: flex;
     justify-content: space-between;
-    gap: 8px;
-    padding: 0 12px;
+    gap: var(--space-4);
+    padding: 0 var(--space-6);
     font-size: var(--fs-title);
     font-weight: 600;
   }
@@ -102,13 +102,13 @@
   }
   .rank-card-facts,
   .rank-card-note {
-    padding: 0 12px;
+    padding: 0 var(--space-6);
     color: var(--muted);
     font-size: var(--fs-meta);
   }
   .rank-card-actions {
     display: flex;
-    gap: 8px;
+    gap: var(--space-4);
   }
   .rank-card-actions .btn {
     flex: 1;
@@ -120,13 +120,13 @@
     justify-content: center;
   }
   .rank-actions {
-    gap: 8px;
+    gap: var(--space-4);
   }
   .rank-actions kbd {
-    margin-left: 4px;
+    margin-left: var(--space-2);
   }
   .rank-hint {
-    gap: 8px 16px;
+    gap: var(--space-4) var(--space-7);
     color: var(--muted);
     font-size: var(--fs-meta);
   }
@@ -140,15 +140,15 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 12px;
-    padding: 24px;
+    gap: var(--space-6);
+    padding: var(--space-9);
     color: var(--text-body);
     text-align: center;
   }
   /* Phone: the pair stays side by side, so Tie/Skip/Undo stay above the fold. */
   @media (max-width: 600px) {
     .rank-pair {
-      gap: 8px;
+      gap: var(--space-4);
     }
     .rank-card-name {
       font-size: var(--fs-body);
@@ -168,10 +168,10 @@
   .rank-menu-panel:popover-open {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: var(--space-1);
   }
   .rank-menu-heading {
-    margin-bottom: 4px;
+    margin-bottom: var(--space-2);
     color: var(--muted);
     font-size: var(--fs-meta);
   }
@@ -179,9 +179,9 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-4);
     min-height: 32px;
-    padding: 3px 6px;
+    padding: 3px var(--space-3);
     border: 0;
     border-radius: var(--radius-2);
     background: none;
@@ -201,9 +201,9 @@
   .rank-menu-new {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
-    margin-top: 8px;
-    padding-top: 10px;
+    gap: var(--space-3);
+    margin-top: var(--space-4);
+    padding-top: var(--space-5);
     border-top: 1px solid var(--line);
   }
   .rank-menu-new input {

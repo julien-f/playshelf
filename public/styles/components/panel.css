@@ -78,8 +78,8 @@
 
   .panel-close {
     position: absolute;
-    top: 8px;
-    right: 8px;
+    top: var(--space-4);
+    right: var(--space-4);
     /* Over the sticky header, which keeps room for it. */
     z-index: 3;
     display: flex;
@@ -107,7 +107,7 @@
   }
 
   .panel-body {
-    padding: 0 var(--panel-pad) 24px;
+    padding: 0 var(--panel-pad) var(--space-9);
     scrollbar-width: thin;
     scrollbar-color: var(--line-control) transparent;
   }
@@ -148,14 +148,14 @@
   /* While presenting, the hero's click presents: said on the picture, not only in its label. */
   .panel-hero-present {
     position: absolute;
-    top: 8px;
-    left: 8px;
+    top: var(--space-4);
+    left: var(--space-4);
     z-index: 1;
     display: flex;
     align-items: center;
-    gap: 6px;
-    padding: 4px 10px 4px 8px;
-    border-radius: 999px;
+    gap: var(--space-3);
+    padding: var(--space-2) var(--space-5) var(--space-2) var(--space-4);
+    border-radius: var(--radius-pill);
     font-size: var(--fs-meta);
   }
   .panel-hero-present .lucide {
@@ -165,7 +165,7 @@
   .panel-hero-present-dot {
     width: 8px;
     height: 8px;
-    border-radius: 50%;
+    border-radius: var(--radius-round);
     background: var(--accent);
   }
   .panel-icon-link.panel-present-btn--on {
@@ -285,8 +285,8 @@
   /* Its media, a strip of thumbnails; the padding keeps a focus ring inside the scroller, which clips. */
   .panel-filmstrip {
     display: flex;
-    gap: 6px;
-    padding: 8px var(--panel-pad) 6px;
+    gap: var(--space-3);
+    padding: var(--space-4) var(--panel-pad) var(--space-3);
     overflow-x: auto;
     scrollbar-width: thin;
     scrollbar-color: var(--line-control) transparent;
@@ -327,8 +327,8 @@
     position: sticky;
     top: 0;
     z-index: 2;
-    margin: 0 calc(-1 * var(--panel-pad)) 16px;
-    padding: 16px var(--panel-pad) 12px;
+    margin: 0 calc(-1 * var(--panel-pad)) var(--space-7);
+    padding: var(--space-7) var(--panel-pad) var(--space-6);
     border-bottom: 1px solid var(--line);
     background: var(--panel-ground);
   }
@@ -338,7 +338,7 @@
   }
   @media (max-width: 768px) {
     .panel-title-row > :first-child {
-      padding-right: 40px;
+      padding-right: var(--space-11);
     }
   }
   .panel-title {
@@ -352,8 +352,8 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 4px 8px;
-    margin-top: 4px;
+    gap: var(--space-2) var(--space-4);
+    margin-top: var(--space-2);
     color: var(--muted);
     font-size: var(--fs-meta);
   }
@@ -376,7 +376,7 @@
     display: block;
     max-width: 100%;
     min-height: 24px;
-    margin-bottom: 4px;
+    margin-bottom: var(--space-2);
     padding: 0;
     border: 0;
     background: none;
@@ -398,12 +398,12 @@
     position: relative;
     display: flex;
     align-items: center;
-    gap: 8px;
-    margin-top: 10px;
+    gap: var(--space-4);
+    margin-top: var(--space-5);
   }
   .panel-store-btn,
   .panel-lists-btn {
-    gap: 6px;
+    gap: var(--space-3);
     white-space: nowrap;
   }
   .panel-store-btn > .lucide,
@@ -415,7 +415,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 6px;
+    gap: var(--space-3);
     min-width: 32px;
     height: 32px;
     padding: 0;
@@ -444,7 +444,7 @@
   .panel-refresh-btn {
     height: 24px;
     margin-left: auto;
-    padding: 0 8px;
+    padding: 0 var(--space-4);
   }
   .panel-refresh-age {
     color: var(--muted);
@@ -479,11 +479,11 @@
   }
   .panel-icon-more-menu {
     position: absolute;
-    top: calc(100% + 4px);
+    top: calc(100% + var(--space-2));
     left: 0;
     z-index: 5;
     min-width: 200px;
-    padding: 4px;
+    padding: var(--space-2);
     border: 1px solid var(--line-strong);
     border-radius: var(--radius-3);
     background: var(--surface-2);
@@ -491,9 +491,9 @@
   .panel-icon-more-item {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-4);
     min-height: 32px;
-    padding: 0 10px;
+    padding: 0 var(--space-5);
     border-radius: var(--radius-1);
     color: var(--text);
     font-size: var(--fs-ui);
@@ -518,7 +518,7 @@
   .panel-copied {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-4);
   }
   .panel-icon-more[data-menu='lists'] {
     position: static;
@@ -536,8 +536,8 @@
   }
   .panel-lists-new {
     display: flex;
-    gap: 6px;
-    padding: 4px;
+    gap: var(--space-3);
+    padding: var(--space-2);
   }
   .panel-lists-new input {
     flex: 1;
@@ -553,8 +553,8 @@
     z-index: 6;
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 8px var(--panel-pad);
+    gap: var(--space-4);
+    padding: var(--space-4) var(--panel-pad);
     border-top: 1px solid var(--line-strong);
     background: var(--panel-ground);
   }
@@ -596,15 +596,15 @@
     user-select: none;
   }
   .panel-nav-reroll {
-    margin-left: 4px;
+    margin-left: var(--space-2);
   }
   /* The dice isn't a key, so it carries its key; ↑/↓ are theirs. */
   .panel-nav-kbd {
     position: absolute;
-    right: 2px;
+    right: var(--space-1);
     bottom: 1px;
     padding: 0 3px;
-    border-radius: 2px;
+    border-radius: var(--radius-0);
     background: var(--surface-2);
     color: var(--muted);
     font-size: var(--fs-label);
@@ -614,8 +614,8 @@
   /* A categorical status pill in a table cell: the ProtonDB and Demo columns (gameColumns.ts), which colour it. */
   .status-badge {
     display: inline-block;
-    padding: 4px 12px;
-    border-radius: 999px;
+    padding: var(--space-2) var(--space-6);
+    border-radius: var(--radius-pill);
     font-size: var(--fs-ui);
     font-weight: 600;
     color: var(--on-tier);
@@ -630,7 +630,7 @@
 
   /* Owned / wishlisted marks: table name cells (gameColumns.ts), the search dropdown, the panel. */
   .name-status-badge {
-    margin-left: 4px;
+    margin-left: var(--space-2);
     font-size: var(--fs-meta);
     white-space: nowrap;
   }
@@ -651,14 +651,14 @@
   .panel-ownership-row {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
+    gap: var(--space-3);
   }
   .panel-ownership-badge {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
+    gap: var(--space-2);
     min-height: 24px;
-    padding: 0 8px;
+    padding: 0 var(--space-4);
     border-radius: var(--radius-2);
     background: color-mix(in srgb, currentColor 12%, transparent);
     font-size: var(--fs-meta);
@@ -670,7 +670,7 @@
   }
   .panel-status {
     height: 24px;
-    padding: 0 2px 0 6px;
+    padding: 0 var(--space-1) 0 var(--space-3);
     border: 0;
     border-radius: var(--radius-2);
     background: color-mix(in srgb, currentColor 12%, transparent);
@@ -699,9 +699,9 @@
   /* Try the free demo: a plain .btn, the accent being kept for state and a view's primary action. */
   .panel-demo-banner {
     display: flex;
-    gap: 8px;
+    gap: var(--space-4);
     min-height: 40px;
-    margin-bottom: 16px;
+    margin-bottom: var(--space-7);
     font-weight: 600;
   }
   .panel-demo-banner-icon {
@@ -714,8 +714,8 @@
     --panel-card-open: color-mix(in srgb, var(--accent) 55%, var(--line));
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    column-gap: 8px;
-    margin-bottom: 8px;
+    column-gap: var(--space-4);
+    margin-bottom: var(--space-4);
   }
   .panel-card {
     min-width: 0;
@@ -734,9 +734,9 @@
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
     align-items: center;
-    gap: 2px 8px;
+    gap: var(--space-1) var(--space-4);
     width: 100%;
-    padding: 10px 12px;
+    padding: var(--space-5) var(--space-6);
     border: 0;
     border-radius: inherit;
     background: none;
@@ -829,7 +829,7 @@
     overflow: hidden;
     height: 4px;
     margin-top: 5px;
-    border-radius: 2px;
+    border-radius: var(--radius-0);
   }
   .panel-card-bar:has(.panel-card-bar-fill) {
     background: var(--line-strong);
@@ -840,13 +840,13 @@
   }
   /* A wide card: its figure and qualifier on one line, which the opened body replaces. */
   .panel-card--wide {
-    margin-bottom: 8px;
+    margin-bottom: var(--space-4);
   }
   .panel-card--wide .panel-card-summary {
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
-    gap: 0 8px;
+    gap: 0 var(--space-4);
   }
   .panel-card--wide .panel-card-qualifier {
     height: auto;
@@ -879,8 +879,8 @@
   }
   .panel-card-body {
     display: grid;
-    gap: 10px;
-    padding: 0 12px 12px;
+    gap: var(--space-5);
+    padding: 0 var(--space-6) var(--space-6);
   }
   .panel-drawer-slot {
     display: flow-root;
@@ -888,22 +888,22 @@
   }
   .panel-drawer {
     display: grid;
-    gap: 16px;
-    margin-top: 8px;
-    padding: 12px 14px 14px;
+    gap: var(--space-7);
+    margin-top: var(--space-4);
+    padding: var(--space-6) 14px 14px;
     border: 1px solid var(--panel-card-open);
     border-radius: var(--radius-3);
     background: var(--surface-2);
   }
   .panel-drawer-part {
     display: grid;
-    gap: 10px;
+    gap: var(--space-5);
     min-width: 0;
   }
   .panel-drawer-label {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--space-3);
     color: var(--muted);
     font-size: var(--fs-label);
     font-weight: 600;
@@ -934,7 +934,7 @@
   .panel-figs {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 10px;
+    gap: var(--space-5);
   }
   .panel-fig dt {
     color: var(--muted);
@@ -960,13 +960,13 @@
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
-    gap: 4px 8px;
+    gap: var(--space-2) var(--space-4);
     color: var(--text-body);
     font-size: var(--fs-ui);
   }
   a.panel-price-line--link {
     margin: -6px -10px;
-    padding: 6px 10px;
+    padding: var(--space-3) var(--space-5);
     border: 1px solid transparent;
     border-radius: var(--radius-3);
     color: var(--text-body);
@@ -1001,8 +1001,8 @@
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
-    gap: 4px 8px;
-    margin-top: 8px;
+    gap: var(--space-2) var(--space-4);
+    margin-top: var(--space-4);
     font-size: var(--fs-meta);
   }
   .panel-price-low {
@@ -1010,19 +1010,19 @@
     font-variant-numeric: tabular-nums;
   }
   .panel-bundles {
-    margin-top: 12px;
-    padding-top: 12px;
+    margin-top: var(--space-6);
+    padding-top: var(--space-6);
     border-top: 1px solid var(--line);
   }
   .panel-bundle-list {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: var(--space-4);
   }
   .panel-bundle-title {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--space-3);
     min-height: 24px;
     color: var(--text);
     font-size: var(--fs-ui);
@@ -1036,7 +1036,7 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0 6px;
+    gap: 0 var(--space-3);
     padding-left: 1.4em;
     color: var(--muted);
     font-size: var(--fs-meta);
@@ -1063,7 +1063,7 @@
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
     align-items: baseline;
-    gap: 8px 10px;
+    gap: var(--space-4) var(--space-5);
   }
   .panel-tag-group {
     display: contents;
@@ -1077,15 +1077,15 @@
   .panel-tags {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
+    gap: var(--space-3);
   }
   .panel-tag {
     position: relative;
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--space-3);
     min-height: 26px;
-    padding: 2px 8px;
+    padding: var(--space-1) var(--space-4);
     overflow: hidden;
     border: 1px solid var(--line-strong);
     border-radius: var(--radius-2);
@@ -1117,7 +1117,7 @@
   }
   /* Similar in the account's library, and the creators' other games. */
   .panel-similar-more {
-    margin-bottom: 8px;
+    margin-bottom: var(--space-4);
     color: var(--muted);
     font-size: var(--fs-meta);
     line-height: 24px;
@@ -1135,7 +1135,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
+    gap: var(--space-4);
     width: 100%;
     min-height: 36px;
     padding: 0;
@@ -1162,8 +1162,8 @@
   .panel-similar-sort,
   .panel-dlc-more {
     min-height: 32px;
-    margin-top: 10px;
-    padding: 0 12px;
+    margin-top: var(--space-5);
+    padding: 0 var(--space-6);
     border: 1px solid var(--line-control);
     border-radius: var(--radius-3);
     background: transparent;
@@ -1177,7 +1177,7 @@
   .panel-similar-sort {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--space-3);
   }
   .panel-similar-sort:hover,
   .panel-dlc-more:hover {
@@ -1189,13 +1189,13 @@
   .panel-owners {
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: var(--space-6);
   }
   .panel-owner-top {
     display: flex;
     align-items: baseline;
     justify-content: space-between;
-    gap: 8px;
+    gap: var(--space-4);
   }
   .panel-owner-name {
     color: var(--text);
@@ -1209,19 +1209,19 @@
   }
   .panel-owner-meter-track {
     height: 4px;
-    margin-top: 6px;
+    margin-top: var(--space-3);
     overflow: hidden;
-    border-radius: 2px;
+    border-radius: var(--radius-0);
     background: var(--line-strong);
   }
   .panel-owner-meter-fill {
     height: 100%;
-    border-radius: 2px;
+    border-radius: var(--radius-0);
     background: var(--muted);
   }
   .panel-owner-playtime {
     display: block;
-    margin-top: 4px;
+    margin-top: var(--space-2);
     color: var(--muted);
     font-size: var(--fs-meta);
   }
@@ -1234,8 +1234,8 @@
   .panel-news-item {
     display: flex;
     flex-direction: column;
-    gap: 2px;
-    padding-block: 10px;
+    gap: var(--space-1);
+    padding-block: var(--space-5);
     text-decoration: none;
   }
   .panel-news-title {
@@ -1253,12 +1253,12 @@
   /* Achievements: unlocked first, a locked one dimmed; a hidden one stays a spoiler until clicked. */
   .panel-achievements-filter {
     display: flex;
-    gap: 6px;
-    padding-bottom: 8px;
+    gap: var(--space-3);
+    padding-bottom: var(--space-4);
   }
   .panel-achievements-filter-btn {
     min-height: 28px;
-    padding: 0 10px;
+    padding: 0 var(--space-5);
     border: 1px solid var(--line-control);
     border-radius: var(--radius-2);
     background: transparent;
@@ -1278,9 +1278,9 @@
   .panel-achievement-row {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: var(--space-5);
     width: 100%;
-    padding-block: 8px;
+    padding-block: var(--space-4);
     opacity: 0.6;
   }
   .panel-achievement-row.unlocked {
@@ -1323,7 +1323,7 @@
   }
   .panel-achievement-rarity {
     flex: none;
-    margin-left: 8px;
+    margin-left: var(--space-4);
     color: var(--muted);
     font-family: var(--font-mono);
     font-size: var(--fs-meta);
@@ -1334,8 +1334,8 @@
   .panel-dlc-item {
     display: flex;
     align-items: center;
-    gap: 12px;
-    padding-block: 8px;
+    gap: var(--space-6);
+    padding-block: var(--space-4);
     text-decoration: none;
   }
   .panel-dlc-capsule {
@@ -1354,7 +1354,7 @@
     text-decoration: underline;
   }
   .panel-dlc-loading-more {
-    padding-block: 8px;
+    padding-block: var(--space-4);
     color: var(--muted);
     font-size: var(--fs-meta);
   }

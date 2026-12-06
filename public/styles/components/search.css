@@ -7,12 +7,12 @@
     width: 100%;
   }
   .game-search-wrap > input:not(:placeholder-shown) {
-    padding-right: 40px;
+    padding-right: var(--space-11);
   }
   /* The page's one control, larger than the header's copy. */
   .search-page-input {
     max-width: 760px;
-    margin-bottom: 16px;
+    margin-bottom: var(--space-7);
   }
   .search-page-input > input {
     height: 44px;
@@ -29,7 +29,7 @@
     right: 0;
     min-width: 40px;
     height: 100%;
-    padding: 0 12px;
+    padding: 0 var(--space-6);
     border: 0;
     background: none;
     color: var(--muted);
@@ -45,7 +45,7 @@
   }
   .game-search-results {
     position: absolute;
-    top: calc(100% + 4px);
+    top: calc(100% + var(--space-2));
     left: 0;
     right: 0;
     z-index: 5;
@@ -59,7 +59,7 @@
   .game-search-more {
     width: 100%;
     min-height: 36px;
-    padding: 0 10px;
+    padding: 0 var(--space-5);
     border: 0;
     color: var(--text);
     font-size: var(--fs-ui);
@@ -69,7 +69,7 @@
   .game-search-result {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: var(--space-5);
     background: none;
   }
   .game-search-result:is(:hover, :focus-visible, .active),
@@ -94,12 +94,12 @@
     white-space: nowrap;
   }
   .game-search-section {
-    padding: 8px 10px 4px;
+    padding: var(--space-4) var(--space-5) var(--space-2);
     color: var(--muted);
     font-size: var(--fs-meta);
   }
   .game-search-empty {
-    padding: 10px;
+    padding: var(--space-5);
     color: var(--muted);
     font-size: var(--fs-ui);
   }

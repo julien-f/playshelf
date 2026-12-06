@@ -22,7 +22,7 @@
 
   /* A bundle's games with no Steam listing (ListRoute.tsx), collapsed under a count. */
   .unresolved-games {
-    margin-bottom: 24px;
+    margin-bottom: var(--space-9);
   }
   .unresolved-summary {
     min-height: 24px;
@@ -45,13 +45,13 @@
   .unresolved-list {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-    gap: 4px 18px;
-    margin-top: 8px;
+    gap: var(--space-2) 18px;
+    margin-top: var(--space-4);
   }
   .unresolved-list li {
     display: flex;
     align-items: baseline;
-    gap: 8px;
+    gap: var(--space-4);
     font-size: var(--fs-ui);
   }
   .unresolved-list a {
@@ -69,7 +69,7 @@
   .list-status,
   .bundles-status,
   .price-status {
-    margin-bottom: 10px;
+    margin-bottom: var(--space-5);
     color: var(--muted);
     font-size: var(--fs-ui);
   }
@@ -84,7 +84,7 @@
     width: 100%;
     max-width: 420px;
     height: 6px;
-    margin-top: 6px;
+    margin-top: var(--space-3);
     accent-color: var(--accent);
   }
   .list-failed,
@@ -103,8 +103,8 @@
   .pref-unsaved-banner {
     display: flex;
     align-items: center;
-    gap: 8px;
-    margin-bottom: 10px;
+    gap: var(--space-4);
+    margin-bottom: var(--space-5);
     font-size: var(--fs-ui);
     transition:
       opacity var(--dur-2) var(--ease-out),
@@ -123,15 +123,15 @@
     position: relative; /* offsetLeft, for ViewTabs.tsx's scroll */
     display: flex;
     align-items: center;
-    gap: 4px;
-    margin-bottom: 10px;
+    gap: var(--space-2);
+    margin-bottom: var(--space-5);
     overflow-x: auto;
     border-bottom: 1px solid var(--line);
     font-size: var(--fs-ui);
   }
   .view-tab {
     flex: none;
-    padding: 8px 10px;
+    padding: var(--space-4) var(--space-5);
     border-bottom: 2px solid transparent;
     color: var(--muted);
     text-decoration: none;
@@ -172,12 +172,12 @@
   .view-menu-panel:popover-open {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: var(--space-3);
   }
   .view-menu-form {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: var(--space-2);
   }
   .view-menu-label {
     color: var(--muted);
@@ -185,7 +185,7 @@
   }
 
   .list-note {
-    margin-bottom: 10px;
+    margin-bottom: var(--space-5);
     color: var(--muted);
     font-size: var(--fs-ui);
   }
@@ -196,16 +196,16 @@
     display: flex;
     flex-wrap: wrap;
     justify-content: flex-end;
-    gap: 8px;
+    gap: var(--space-4);
   }
   .list-view-reason {
     position: absolute;
-    top: calc(100% + 6px);
+    top: calc(100% + var(--space-3));
     right: 0;
     z-index: 20;
     width: max-content;
     max-width: min(320px, calc(100vw - 24px));
-    padding: 8px 10px;
+    padding: var(--space-4) var(--space-5);
     border: 1px solid var(--line-strong);
     border-radius: var(--radius-2);
     background: var(--surface);
@@ -218,7 +218,7 @@
   @media (max-width: 768px) {
     .list-view-actions .btn {
       min-width: var(--control-h);
-      padding-inline: 8px;
+      padding-inline: var(--space-4);
     }
     .list-view-actions .btn-label {
       display: none;
@@ -236,7 +236,7 @@
     display: none;
   }
   .list-empty {
-    padding: 32px 16px;
+    padding: var(--space-10) var(--space-7);
     border: 1px dashed var(--line-control);
     border-radius: var(--radius-3);
     color: var(--muted);
@@ -260,14 +260,14 @@
      an edge, not a shadow, sets it off the rows under it. */
   .selection-toolbar {
     position: sticky;
-    bottom: 12px;
+    bottom: var(--space-6);
     z-index: 5;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 8px 12px;
-    margin-top: 12px;
-    padding: 8px 12px;
+    gap: var(--space-4) var(--space-6);
+    margin-top: var(--space-6);
+    padding: var(--space-4) var(--space-6);
     border: 1px solid var(--line-control);
     border-radius: var(--radius-3);
     background: var(--surface);
@@ -295,10 +295,10 @@
   .selection-fanatical {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-4);
   }
   .selection-fanatical-bookmarklet {
-    padding: 4px 8px;
+    padding: var(--space-2) var(--space-4);
     border: 1px dashed var(--line-control);
     border-radius: var(--radius-2);
     font-size: var(--fs-meta);
@@ -314,13 +314,13 @@
   .selection-status {
     position: fixed;
     left: 50%;
-    bottom: 24px;
+    bottom: var(--space-9);
     z-index: 50;
     display: none;
     align-items: center;
-    gap: 12px;
+    gap: var(--space-6);
     max-width: calc(100vw - 32px);
-    padding: 10px 16px;
+    padding: var(--space-5) var(--space-7);
     border: 1px solid var(--line-control);
     border-radius: var(--radius-3);
     background: var(--surface);

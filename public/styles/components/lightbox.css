@@ -195,13 +195,13 @@
     z-index: 2;
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    padding: 24px 16px 16px;
+    gap: var(--space-4);
+    padding: var(--space-9) var(--space-7) var(--space-7);
   }
   .lb-vc-row {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-4);
   }
   /* Idle (unattended, or keyboard-driven): chrome and cursor hidden, by part so a step can flash the counter alone.
      In fast, out slower, each part drifting a few pixels toward its edge. */
@@ -257,8 +257,8 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 8px;
-    padding: 16px 20px;
+    gap: var(--space-4);
+    padding: var(--space-7) var(--space-8);
     border-radius: var(--radius-3);
     font-family: var(--font-mono);
     font-size: var(--fs-ui);
@@ -285,7 +285,7 @@
   .lb-osd-bar {
     width: 160px;
     height: 3px;
-    border-radius: 2px;
+    border-radius: var(--radius-0);
     background: linear-gradient(to right, var(--accent) calc(var(--lb-osd-progress, 0) * 100%), var(--veil-30) 0);
   }
   .lb-osd :is(.lb-osd-play, .lb-osd-pause) {
@@ -300,7 +300,7 @@
     z-index: 2;
     translate: -50% 0;
     margin: 0;
-    padding: 8px 14px;
+    padding: var(--space-4) 14px;
     border-radius: 20px;
     font-size: var(--fs-ui);
     white-space: nowrap;
@@ -321,7 +321,7 @@
     height: 40px;
     padding: 0;
     border: none;
-    border-radius: 50%;
+    border-radius: var(--radius-round);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -359,7 +359,7 @@
     width: 100%;
     margin: 0;
     height: 4px;
-    border-radius: 2px;
+    border-radius: var(--radius-0);
     background-color: transparent;
     cursor: pointer;
     border: none;
@@ -372,14 +372,14 @@
     -webkit-appearance: none;
     width: 0;
     height: 14px;
-    border-radius: 50%;
+    border-radius: var(--radius-round);
     background: var(--on-media);
     cursor: pointer;
   }
   .lb-vc-scrub::-moz-range-thumb {
     width: 0;
     height: 14px;
-    border-radius: 50%;
+    border-radius: var(--radius-round);
     background: var(--on-media);
     border: none;
     cursor: pointer;
@@ -394,12 +394,12 @@
   /* When the browser refused autoplay with sound: it plays muted, and this says so until tapped. */
   .lb-unmute {
     position: absolute;
-    right: 16px;
+    right: var(--space-7);
     bottom: 120px;
     z-index: 2;
     display: none;
     align-items: center;
-    gap: 6px;
+    gap: var(--space-3);
     height: 40px;
     padding: 0 14px;
     border: none;
@@ -419,10 +419,10 @@
     z-index: 2;
     display: none;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-4);
     height: 40px;
     margin: 0;
-    padding: 0 16px;
+    padding: 0 var(--space-7);
     border-radius: 20px;
     font-size: var(--fs-body);
     pointer-events: none;
@@ -459,10 +459,10 @@
     display: none;
   }
   .lb-prev {
-    left: 16px;
+    left: var(--space-7);
   }
   .lb-next {
-    right: 16px;
+    right: var(--space-7);
   }
 
   /* Caption and counter top-left (as photo viewers do), the buttons top-right; a phone stacks them. */
@@ -475,8 +475,8 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 8px;
-    padding: 16px;
+    gap: var(--space-4);
+    padding: var(--space-7);
     pointer-events: none;
   }
   .lb-caption,
@@ -493,8 +493,8 @@
   }
   .lb-caption {
     min-width: 0;
-    gap: 2px;
-    padding: 0 14px 0 6px;
+    gap: var(--space-1);
+    padding: 0 14px 0 var(--space-3);
     font-size: var(--fs-body);
     font-weight: 600;
   }
@@ -505,11 +505,11 @@
     text-overflow: ellipsis;
   }
   .lb-caption-text {
-    margin-left: 6px;
+    margin-left: var(--space-3);
   }
   .lb-caption-pos {
     flex: none;
-    margin-left: 8px;
+    margin-left: var(--space-4);
     font-size: var(--fs-ui);
     font-weight: 400; /* not part of the title */
     font-variant-numeric: tabular-nums;
@@ -522,7 +522,7 @@
     height: 30px;
     padding: 0;
     border: none;
-    border-radius: 50%;
+    border-radius: var(--radius-round);
     background: none;
     color: var(--on-media);
     display: flex;
@@ -545,7 +545,7 @@
   .lb-toolbar-right {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-4);
     margin-left: auto;
   }
   /* Presenting: steering the TV (the cast in the accent), or private; the toggle, then the × that stops presenting. */
@@ -559,8 +559,8 @@
   .lb-tv .lb-tv-toggle {
     width: auto;
     height: 100%;
-    gap: 6px;
-    padding: 0 10px 0 12px;
+    gap: var(--space-3);
+    padding: 0 var(--space-5) 0 var(--space-6);
     border-radius: 20px 0 0 20px;
     background: none;
     color: var(--on-media);
@@ -579,7 +579,7 @@
   .lb-tv .lb-tv-stop {
     width: 28px;
     height: 28px;
-    margin-right: 6px;
+    margin-right: var(--space-3);
     border-left: 1px solid var(--veil-18);
     border-radius: 0 14px 14px 0;
     background: none;
@@ -611,7 +611,7 @@
     height: 24px;
     border: 2px solid var(--veil-25);
     border-top-color: var(--on-media);
-    border-radius: 50%;
+    border-radius: var(--radius-round);
     box-shadow: 0 0 0 8px var(--glass-bg);
     background: var(--glass-bg);
     opacity: 0;
@@ -634,9 +634,9 @@
     z-index: 2;
     flex-direction: column;
     align-items: center;
-    gap: 10px;
+    gap: var(--space-5);
     text-align: center;
-    padding: 20px 24px;
+    padding: var(--space-8) var(--space-9);
     border-radius: var(--radius-3);
   }
   .lb-error-icon {
@@ -650,7 +650,7 @@
   }
   .lb-error-retry {
     min-height: var(--control-h);
-    padding: 0 16px;
+    padding: 0 var(--space-7);
     border: 1px solid var(--veil-60);
     border-radius: var(--radius-3);
     background: transparent;
@@ -666,7 +666,7 @@
     top: 50%;
     transform: translateY(-50%);
     z-index: 2;
-    padding: 10px 16px;
+    padding: var(--space-5) var(--space-7);
     border-radius: 24px;
     font-size: var(--fs-body);
     font-weight: 600;
@@ -693,7 +693,7 @@
     width: 64px;
     height: 64px;
     border: none;
-    border-radius: 50%;
+    border-radius: var(--radius-round);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -710,7 +710,7 @@
     height: 32px;
   }
   .lb-bigplay .lucide-play {
-    margin-left: 2px; /* the triangle's visual centre sits left of its box */
+    margin-left: var(--space-1); /* the triangle's visual centre sits left of its box */
   }
   /* Ended: a "Replay" pill in place of play/pause — the arrow alone read as undo or refresh. */
   #screenshot-lightbox:not(.lb--ended) .lb-bigplay-replay,
@@ -720,8 +720,8 @@
   #screenshot-lightbox.lb--ended .lb-bigplay {
     width: auto;
     height: 48px;
-    gap: 8px;
-    padding: 0 20px 0 16px;
+    gap: var(--space-4);
+    padding: 0 var(--space-8) 0 var(--space-7);
     border-radius: 24px;
     font-size: var(--fs-body);
     font-weight: 600;
@@ -775,7 +775,7 @@
     }
     .lb-btn {
       top: auto;
-      bottom: 16px;
+      bottom: var(--space-7);
       transform: none;
       font-size: 24px;
     }
@@ -914,7 +914,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 10px 10px 10px 16px;
+    padding: var(--space-5) var(--space-5) var(--space-5) var(--space-7);
     border-bottom: 1px solid var(--line);
   }
   .shortcuts-title {
@@ -945,8 +945,8 @@
   .shortcuts-body {
     display: grid;
     grid-template-columns: max-content 1fr;
-    gap: 18px 10px;
-    padding: 14px 16px 16px;
+    gap: 18px var(--space-5);
+    padding: 14px var(--space-7) var(--space-7);
     overflow-y: auto;
   }
   .shortcuts-section,
@@ -959,7 +959,7 @@
   }
   .shortcuts-section-title {
     grid-column: 1 / -1;
-    margin-bottom: 8px;
+    margin-bottom: var(--space-4);
     color: var(--muted);
     font-size: var(--fs-meta);
   }
@@ -969,10 +969,10 @@
     font-size: var(--fs-ui);
   }
   .shortcuts-row + .shortcuts-row {
-    margin-top: 8px;
+    margin-top: var(--space-4);
   }
   .shortcuts-keys {
     display: flex;
-    gap: 4px;
+    gap: var(--space-2);
   }
 }

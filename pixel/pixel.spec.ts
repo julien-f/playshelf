@@ -50,6 +50,29 @@ const CASES: Case[] = [
   { name: 'publisher', url: '/lists/publisher?name=indie.io' },
   { name: 'game-pass', url: '/lists/game-pass' },
   { name: 'bundle', url: '/lists/bundle/90002' },
+  { name: 'bundle-classic', url: '/lists/bundle/90001' },
+  {
+    name: 'bundle-pick-owned',
+    url: '/lists/bundle/90002',
+    act: async (page) => {
+      await page
+        .getByRole('row', { name: /Portal 2/ })
+        .getByRole('checkbox')
+        .check();
+      await expect(page.locator('.selection-pick-owned')).toBeVisible();
+    },
+  },
+  {
+    name: 'bundle-pick-saving',
+    url: '/lists/bundle/90002',
+    act: async (page) => {
+      await page
+        .getByRole('row', { name: /Don't Starve Together/ })
+        .getByRole('checkbox')
+        .check();
+      await expect(page.locator('.selection-pick-savings')).toBeVisible();
+    },
+  },
   { name: 'user-list', url: '/lists/picks' },
   { name: 'missing-list', url: '/lists/not-in-this-browser' },
   {

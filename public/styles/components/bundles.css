@@ -4,7 +4,7 @@
   .bundles-expired-toggle {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-4);
     min-height: var(--control-h);
     color: var(--text-body);
     font-size: var(--fs-ui);
@@ -14,7 +14,7 @@
   .bundle-covers {
     display: grid;
     grid-template-columns: repeat(2, 80px);
-    gap: 2px;
+    gap: var(--space-1);
     overflow: hidden;
     border-radius: var(--radius-1);
   }
@@ -29,7 +29,7 @@
      hash lands on an unreadable colour. Shared with a bundle's hero. */
   .shop-chip {
     display: inline-block;
-    padding: 2px 8px;
+    padding: var(--space-1) var(--space-4);
     border: 1px solid hsl(var(--shop-hue) 45% 72% / 0.4);
     border-radius: var(--radius-1);
     color: hsl(var(--shop-hue) 60% 75%);
@@ -48,7 +48,7 @@
   }
   /* "in 3d" beside the time; its colour is set per row from the score tiers (renderEnds). */
   .bundle-ends-rel {
-    margin-left: 6px;
+    margin-left: var(--space-3);
     font-weight: 600;
     white-space: nowrap;
   }

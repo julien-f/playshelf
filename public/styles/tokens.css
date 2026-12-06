@@ -34,9 +34,26 @@
     --tier-gold: #8a6a00;
     --tier-platinum: #5b6b85;
     --tier-native: #15803d;
+    /* Corners: hairline bars and thumbnails, controls, cards; pills and circles whatever their size. */
+    --radius-0: 2px;
     --radius-1: 4px;
     --radius-2: 6px;
     --radius-3: 8px;
+    --radius-4: 12px;
+    --radius-pill: 999px;
+    --radius-round: 50%;
+    /* Spacing: padding, margin, gap and offsets. */
+    --space-1: 2px;
+    --space-2: 4px;
+    --space-3: 6px;
+    --space-4: 8px;
+    --space-5: 10px;
+    --space-6: 12px;
+    --space-7: 16px;
+    --space-8: 20px;
+    --space-9: 24px;
+    --space-10: 32px;
+    --space-11: 40px;
     --dur-1: 120ms;
     --dur-2: 180ms;
     --dur-3: 250ms;

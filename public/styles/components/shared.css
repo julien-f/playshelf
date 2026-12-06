@@ -2,15 +2,15 @@
   .skip-link {
     position: absolute;
     top: -48px;
-    left: 8px;
+    left: var(--space-4);
     z-index: 100;
-    padding: 8px 12px;
+    padding: var(--space-4) var(--space-6);
     border-radius: var(--radius-3);
     background: var(--text);
     color: var(--bg);
   }
   .skip-link:focus {
-    top: 8px;
+    top: var(--space-4);
   }
 
   /* Press feedback: eased in, snapped back on release so a menu the click opens measures its trigger

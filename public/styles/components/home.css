@@ -4,10 +4,10 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 16px 20px;
-    padding: 20px;
+    gap: var(--space-7) var(--space-8);
+    padding: var(--space-8);
     border: 1px solid var(--line);
-    border-radius: 12px;
+    border-radius: var(--radius-4);
     background: var(--surface);
   }
   .home-account > * {
@@ -26,7 +26,7 @@
   .home-lookup {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
+    gap: var(--space-4);
   }
   .home-lookup > input {
     flex: 1 1 220px;
@@ -37,26 +37,26 @@
   }
   @media (max-width: 600px) {
     .home-account {
-      padding: 12px;
+      padding: var(--space-6);
     }
   }
 
   .account-header {
     display: flex;
     align-items: center;
-    gap: 16px;
+    gap: var(--space-7);
   }
   .account-label {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 4px 8px;
+    gap: var(--space-2) var(--space-4);
     color: var(--text);
     font-size: var(--fs-figure);
     font-weight: 600;
   }
   .account-counts {
-    margin-top: 4px;
+    margin-top: var(--space-2);
     color: var(--muted);
     font-size: var(--fs-ui);
   }
@@ -87,7 +87,7 @@
   .account-avatar-lg .account-avatar {
     width: 64px;
     height: 64px;
-    border-radius: 12px;
+    border-radius: var(--radius-4);
   }
   .account-name {
     font-size: var(--fs-ui);
@@ -112,7 +112,7 @@
   }
   .account-private,
   .account-friend-mutual {
-    padding: 2px 8px;
+    padding: var(--space-1) var(--space-4);
     border-radius: var(--radius-1);
     background: color-mix(in srgb, currentColor 12%, transparent);
     font-size: var(--fs-meta);
@@ -132,7 +132,7 @@
     flex-shrink: 0;
     min-width: 24px;
     min-height: 24px;
-    padding: 0 6px;
+    padding: 0 var(--space-3);
     border: 1px solid var(--line-control);
     border-radius: var(--radius-2);
     background: none;
@@ -168,14 +168,14 @@
   .account-friends-list {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: var(--space-4);
   }
   .account-members li,
   .account-friends-list li {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-4);
   }
   /* A 24px tap target, centred in the row the copy button already makes 24px tall. */
   .account-members .account-profile-link {
@@ -199,13 +199,13 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-4);
     min-block-size: var(--control-h);
-    margin-block: 4px 8px;
+    margin-block: var(--space-2) var(--space-4);
   }
   .account-friends summary {
     width: fit-content;
-    padding-block: 6px;
+    padding-block: var(--space-3);
     color: var(--muted);
     font-size: var(--fs-ui);
     cursor: pointer;
@@ -215,7 +215,7 @@
   }
   .account-friends-meta,
   .account-friends-note {
-    margin-block: 4px 8px;
+    margin-block: var(--space-2) var(--space-4);
     color: var(--muted);
     font-size: var(--fs-meta);
   }
@@ -236,23 +236,23 @@
   .compare-failures {
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    padding: 10px 12px;
+    gap: var(--space-4);
+    padding: var(--space-5) var(--space-6);
     border: 1px solid color-mix(in srgb, var(--warn) 45%, var(--bg));
     border-radius: var(--radius-3);
     background: color-mix(in srgb, var(--warn) 8%, var(--bg));
     font-size: var(--fs-ui);
   }
   .account-override-status .btn {
-    margin-left: 8px;
+    margin-left: var(--space-4);
   }
   .compare-failures {
-    margin-bottom: 16px;
+    margin-bottom: var(--space-7);
   }
   .compare-failures-actions {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
+    gap: var(--space-4);
   }
 
   .error {
@@ -265,15 +265,15 @@
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    gap: 12px;
-    padding-top: 16px;
+    gap: var(--space-6);
+    padding-top: var(--space-7);
     border-top: 1px solid var(--line);
   }
   .recents-head {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-4);
     width: 100%;
   }
   .recents-head > h3 {
@@ -292,7 +292,7 @@
   .account-tiles {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
-    gap: 8px;
+    gap: var(--space-4);
     width: 100%;
   }
   .account-tiles li {
@@ -303,10 +303,10 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 6px;
+    gap: var(--space-3);
     width: 100%;
     height: 100%;
-    padding: 12px 6px 10px;
+    padding: var(--space-6) var(--space-3) var(--space-5);
     border: 1px solid transparent;
     border-radius: var(--radius-3);
     background: none;
@@ -341,7 +341,7 @@
     place-items: center;
     width: 64px;
     height: 64px;
-    border-radius: 12px;
+    border-radius: var(--radius-4);
     background: var(--line-strong);
     box-shadow: 0 0 0 2px var(--surface);
     color: var(--text);
@@ -371,13 +371,13 @@
   }
   .account-tile-mine {
     position: absolute;
-    top: 6px;
-    left: 6px;
+    top: var(--space-3);
+    left: var(--space-3);
     display: grid;
     place-items: center;
     width: 22px;
     height: 22px;
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     background: var(--surface);
     color: var(--accent);
     font-size: var(--fs-meta);
@@ -388,15 +388,15 @@
   /* Hidden but focusable (focus reveals it); no pointer events while hidden, so a tap on the corner picks the tile. */
   .account-tile-remove {
     position: absolute;
-    top: 4px;
-    right: 4px;
+    top: var(--space-2);
+    right: var(--space-2);
     display: grid;
     place-items: center;
     width: 28px;
     height: 28px;
     padding: 0;
     border: 0;
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     background: var(--line);
     color: var(--text);
     font-size: var(--fs-body);
@@ -421,7 +421,7 @@
   }
   .recents-clear {
     min-height: 24px;
-    padding: 0 6px;
+    padding: 0 var(--space-3);
     border: 0;
     border-radius: var(--radius-1);
     background: none;
@@ -436,22 +436,22 @@
 
   /* Explore: one card per list that isn't the user's own, the whole card its link's target. */
   .home-explore > h2 {
-    margin-bottom: 12px;
+    margin-bottom: var(--space-6);
   }
   .explore-cards {
     display: grid;
     /* Six cards: an auto-fill grid wrapped them 5 + 1. */
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 12px;
+    gap: var(--space-6);
   }
   .explore-card {
     position: relative;
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: var(--space-2);
     padding: 14px;
     border: 1px solid var(--line);
-    border-radius: 12px;
+    border-radius: var(--radius-4);
     background: var(--surface);
     transition: border-color var(--dur-1) var(--ease-out);
   }
@@ -491,7 +491,7 @@
     place-items: center;
     width: 40px;
     height: 40px;
-    margin-bottom: 8px;
+    margin-bottom: var(--space-4);
     border-radius: 10px;
     background: var(--line);
     color: var(--text-body);
@@ -520,8 +520,8 @@
     z-index: 1;
     display: flex;
     flex-wrap: wrap;
-    gap: 4px 12px;
-    margin-top: 4px;
+    gap: var(--space-2) var(--space-6);
+    margin-top: var(--space-2);
     padding: 0;
     list-style: none;
     font-size: var(--fs-meta);
@@ -536,14 +536,14 @@
   @media (max-width: 600px) {
     .explore-cards {
       grid-template-columns: minmax(0, 1fr);
-      gap: 8px;
+      gap: var(--space-4);
     }
     .explore-card {
       display: grid;
       grid-template-columns: auto minmax(0, 1fr);
       align-items: center;
-      gap: 2px 12px;
-      padding: 10px 12px;
+      gap: var(--space-1) var(--space-6);
+      padding: var(--space-5) var(--space-6);
     }
     .explore-icon {
       grid-row: span 2;
@@ -559,7 +559,7 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 12px 8px;
+    gap: var(--space-6) var(--space-4);
   }
   .home-tree > * {
     flex: 1 1 100%;
@@ -571,11 +571,11 @@
     flex: 0 1 auto;
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
+    gap: var(--space-4);
   }
   .tree-actions button {
     min-height: 30px;
-    padding: 0 10px;
+    padding: 0 var(--space-5);
   }
   .home-tree > p {
     color: var(--muted);
@@ -592,7 +592,7 @@
   .list-tree li {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: var(--space-5);
     min-height: 52px;
     border-bottom: 1px solid var(--line);
   }
@@ -604,7 +604,7 @@
     display: flex;
     flex: 1;
     align-items: baseline;
-    gap: 10px;
+    gap: var(--space-5);
     min-width: 0;
   }
   .tree-name,
@@ -616,7 +616,7 @@
   }
   .tree-name {
     flex: 0 1 auto;
-    padding-block: 4px;
+    padding-block: var(--space-2);
     /* Not `normal`: some system fonts' is short enough to leave the link under a 24px tap. */
     line-height: 1.4;
     text-decoration: none;
@@ -665,15 +665,15 @@
   .tree-menu-panel:popover-open {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: var(--space-1);
   }
   .tree-menu-panel .tree-move {
     width: 100%;
-    margin-bottom: 4px;
+    margin-bottom: var(--space-2);
   }
   .tree-menu-item {
     min-height: 32px;
-    padding: 0 8px;
+    padding: 0 var(--space-4);
     border: 0;
     border-radius: var(--radius-2);
     background: none;
@@ -696,10 +696,10 @@
   .combine-form {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: var(--space-5);
     min-width: 0; /* a flex item on Home: else its select's longest option sets its width */
-    margin-bottom: 16px;
-    padding: 16px;
+    margin-bottom: var(--space-7);
+    padding: var(--space-7);
     border: 1px solid var(--line-strong);
     border-radius: var(--radius-3);
   }
@@ -712,7 +712,7 @@
     font-size: var(--fs-ui);
   }
   .combine-sources-set > legend {
-    margin-bottom: 4px;
+    margin-bottom: var(--space-2);
   }
   .combine-sources {
     max-height: 200px;
@@ -722,7 +722,7 @@
   .combine-sources-ordered li {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--space-4);
     min-height: 32px;
     font-size: var(--fs-ui);
   }
@@ -744,6 +744,6 @@
   }
   .combine-form-actions {
     display: flex;
-    gap: 8px;
+    gap: var(--space-4);
   }
 }

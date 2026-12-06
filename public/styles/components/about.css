@@ -6,13 +6,13 @@
   }
   .how-steps {
     max-width: 72ch;
-    margin-top: 8px;
+    margin-top: var(--space-4);
     counter-reset: step;
   }
   /* The number sits in the item's padding, not as a flex sibling that would split a source's name from its text. */
   .how-steps li {
     position: relative;
-    padding: 8px 0 8px 32px;
+    padding: var(--space-4) 0 var(--space-4) var(--space-10);
     border-top: 1px solid var(--line);
     color: var(--text-body);
     line-height: 1.5;
@@ -21,7 +21,7 @@
   .how-steps li::before {
     content: counter(step);
     position: absolute;
-    top: 8px;
+    top: var(--space-4);
     left: 0;
     color: var(--muted);
     font-family: var(--font-mono);

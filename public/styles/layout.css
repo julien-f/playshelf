@@ -82,7 +82,7 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    column-gap: 16px;
+    column-gap: var(--space-7);
     min-height: 56px;
     padding-inline: max(var(--gutter), calc((100% - 1600px) / 2 + var(--gutter)));
     border-bottom: 1px solid var(--line);
@@ -101,8 +101,8 @@
   /* Phone: the brand and route links on the first row, the search, account and preferences under them. */
   @media (max-width: 768px) {
     .site-nav {
-      padding-block: 8px;
-      row-gap: 8px;
+      padding-block: var(--space-4);
+      row-gap: var(--space-4);
     }
     /* Too wide to share the links' row, so it starts the second one. */
     .site-nav .app-search-wrap {
@@ -120,8 +120,8 @@
     flex-wrap: wrap;
     align-items: center;
     justify-content: center;
-    gap: 16px;
-    padding: 16px var(--gutter) 24px;
+    gap: var(--space-7);
+    padding: var(--space-7) var(--gutter) var(--space-9);
   }
 
   /* The routes built around a wide table. */
@@ -129,12 +129,12 @@
   .bundles-browse-route {
     max-width: 1600px;
     margin: 0 auto;
-    padding-block: 24px 60px;
+    padding-block: var(--space-9) 60px;
   }
   @media (max-width: 600px) {
     .list-route,
     .bundles-browse-route {
-      padding-block: 16px 40px;
+      padding-block: var(--space-7) var(--space-11);
     }
   }
 
@@ -143,26 +143,26 @@
   .home-route {
     max-width: 1120px;
     margin: 0 auto;
-    padding-block: 24px 60px;
+    padding-block: var(--space-9) 60px;
   }
   @media (max-width: 600px) {
     .container,
     .home-route {
-      padding-block: 16px 40px;
+      padding-block: var(--space-7) var(--space-11);
     }
   }
   .rank-route {
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    gap: var(--space-7);
     max-width: 1000px;
     margin: 0 auto;
-    padding-block: 24px 60px;
+    padding-block: var(--space-9) 60px;
   }
   @media (max-width: 600px) {
     .rank-route {
-      gap: 12px;
-      padding-block: 16px 40px;
+      gap: var(--space-6);
+      padding-block: var(--space-7) var(--space-11);
     }
   }
 
@@ -170,11 +170,11 @@
   .home-route {
     display: flex;
     flex-direction: column;
-    gap: 40px;
+    gap: var(--space-11);
   }
   @media (max-width: 768px) {
     .home-route {
-      gap: 32px;
+      gap: var(--space-10);
     }
   }
 
@@ -202,6 +202,6 @@
     margin-top: 28px;
   }
   .container > section > h2 {
-    margin-bottom: 6px;
+    margin-bottom: var(--space-3);
   }
 }
