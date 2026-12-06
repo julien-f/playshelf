@@ -1,0 +1,60 @@
+@layer components {
+  .skip-link {
+    position: absolute;
+    top: -48px;
+    left: 8px;
+    z-index: 100;
+    padding: 8px 12px;
+    border-radius: var(--radius-3);
+    background: var(--text);
+    color: var(--bg);
+  }
+  .skip-link:focus {
+    top: 8px;
+  }
+
+  /* Press feedback: eased in, snapped back on release so a menu the click opens measures its trigger
+     at full size. Skipped where a transform already positions the element. */
+  :is(button, .btn):active:not(:disabled, [aria-disabled='true'], .panel-hero-btn, .lb-btn, .lb-bigplay, .dt-dd *) {
+    scale: 0.98;
+    transition: scale var(--dur-1) var(--ease-out);
+  }
+
+  /* An image fades in once loaded (utils.ts's fadeInOnLoad); an element's own opacity and
+     transition, set later in this layer, take over from here. */
+  .img-fade {
+    transition: opacity var(--dur-3) var(--ease-out);
+  }
+  .img-fade:not(.is-loaded) {
+    opacity: 0;
+  }
+
+  /* Skeleton: a faint band sweeping slowly; reduced motion stops it (styles/base.css). */
+  @keyframes shimmer {
+    from {
+      translate: -100% 0;
+    }
+    to {
+      translate: 100% 0;
+    }
+  }
+  .sk {
+    position: relative;
+    display: inline-block;
+    overflow: hidden;
+    width: 52px;
+    height: 14px;
+    border-radius: var(--radius-1);
+    background: var(--line);
+    vertical-align: middle;
+  }
+  .sk::before,
+  .panel-hero-main--loading::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, transparent 20%, var(--line-strong) 50%, transparent 80%);
+    pointer-events: none;
+    animation: shimmer var(--dur-loop) ease-in-out infinite;
+  }
+}

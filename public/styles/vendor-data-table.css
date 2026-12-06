@@ -75,7 +75,7 @@ html:root {
 .dt-tr--clickable:hover .dt-td {
   background: var(--surface);
 }
-/* Press feedback, as for buttons (styles/components.css), but less: 0.98 of a 1400px row moves its ends by 14px.
+/* Press feedback, as for buttons (styles/components/shared.css), but less: 0.98 of a 1400px row moves its ends by 14px.
    Not while a control in the row is the one pressed. */
 .dt-tr--clickable:active:not(:has(:is(button, input, a, label):active)) {
   scale: 0.995;

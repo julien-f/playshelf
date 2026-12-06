@@ -1,0 +1,32 @@
+@layer components {
+  /* ── About (AboutRoute.tsx) ── */
+  .container > section > p {
+    max-width: 72ch;
+    color: var(--text-body);
+  }
+  .how-steps {
+    max-width: 72ch;
+    margin-top: 8px;
+    counter-reset: step;
+  }
+  /* The number sits in the item's padding, not as a flex sibling that would split a source's name from its text. */
+  .how-steps li {
+    position: relative;
+    padding: 8px 0 8px 32px;
+    border-top: 1px solid var(--line);
+    color: var(--text-body);
+    line-height: 1.5;
+    counter-increment: step;
+  }
+  .how-steps li::before {
+    content: counter(step);
+    position: absolute;
+    top: 8px;
+    left: 0;
+    color: var(--muted);
+    font-family: var(--font-mono);
+  }
+  .how-steps strong {
+    color: var(--text);
+  }
+}

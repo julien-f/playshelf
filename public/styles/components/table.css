@@ -1,0 +1,336 @@
+@layer components {
+  /* ── A list route's table and what surrounds it; the table's own look is styles/vendor-data-table.css. ── */
+
+  /* Fixed size, so a row keeps its height while the image loads or after it fails. Drawn 2px larger
+     each way and clipped back: some capsules (Hades, Overcooked! 2) bake a 2px gold frame into the art. */
+  .game-thumb {
+    display: block;
+    width: 164px;
+    height: 64px;
+    margin: -2px;
+    object-fit: cover;
+    clip-path: inset(2px round var(--radius-1));
+    background: var(--surface);
+  }
+  /* Small enough on a phone that Best Deal, past Name, stays in view at 390 px. */
+  @media (max-width: 600px) {
+    .game-thumb {
+      width: 64px;
+      height: 26px;
+    }
+  }
+
+  /* A bundle's games with no Steam listing (ListRoute.tsx), collapsed under a count. */
+  .unresolved-games {
+    margin-bottom: 24px;
+  }
+  .unresolved-summary {
+    min-height: 24px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--muted);
+    font-size: var(--fs-ui);
+    cursor: pointer;
+  }
+  .unresolved-summary:hover {
+    color: var(--text);
+  }
+  .unresolved-chevron {
+    transition: rotate var(--dur-2) var(--ease-out);
+  }
+  .unresolved-summary[aria-expanded='true'] .unresolved-chevron {
+    rotate: 90deg;
+  }
+  .unresolved-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 4px 18px;
+    margin-top: 8px;
+  }
+  .unresolved-list li {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    font-size: var(--fs-ui);
+  }
+  .unresolved-list a {
+    text-decoration: none;
+  }
+  .unresolved-list a:hover {
+    text-decoration: underline;
+  }
+  .unresolved-type {
+    color: var(--muted);
+    font-size: var(--fs-label);
+    text-transform: capitalize;
+  }
+
+  .list-status,
+  .bundles-status,
+  .price-status {
+    margin-bottom: 10px;
+    color: var(--muted);
+    font-size: var(--fs-ui);
+  }
+  /* A finished bundle blanks its status line (the Games tile has the count): no empty gap. */
+  .list-status:empty,
+  .bundles-status:empty,
+  .price-status:empty {
+    display: none;
+  }
+  .list-progress {
+    display: block;
+    width: 100%;
+    max-width: 420px;
+    height: 6px;
+    margin-top: 6px;
+    accent-color: var(--accent);
+  }
+  .list-failed,
+  .cell-failed {
+    color: var(--warn);
+  }
+  .cell-failed {
+    cursor: help;
+  }
+  .list-status > .list-failed:not(:first-child)::before,
+  .list-status > .list-score-note:not(:first-child)::before {
+    content: ' · ';
+    color: var(--muted);
+  }
+
+  .pref-unsaved-banner {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 10px;
+    font-size: var(--fs-ui);
+    transition:
+      opacity var(--dur-2) var(--ease-out),
+      translate var(--dur-2) var(--ease-out);
+  }
+  /* Comes down into place; the content below it moves at once (layout doesn't animate). */
+  @starting-style {
+    .pref-unsaved-banner {
+      opacity: 0;
+      translate: 0 -8px;
+    }
+  }
+
+  /* Scrolls inside itself on a phone rather than wrapping: one row, the table starts higher. */
+  .view-tabs {
+    position: relative; /* offsetLeft, for ViewTabs.tsx's scroll */
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-bottom: 10px;
+    overflow-x: auto;
+    border-bottom: 1px solid var(--line);
+    font-size: var(--fs-ui);
+  }
+  .view-tab {
+    flex: none;
+    padding: 8px 10px;
+    border-bottom: 2px solid transparent;
+    color: var(--muted);
+    text-decoration: none;
+    white-space: nowrap;
+  }
+  .view-tab:hover {
+    color: var(--text);
+  }
+  .view-tab[aria-current='page'] {
+    border-bottom-color: var(--accent);
+    color: var(--text);
+  }
+  .view-tab-more {
+    display: inline-flex;
+    flex: none;
+    justify-content: center;
+    align-items: center;
+    min-width: 28px;
+    min-height: 28px;
+    border: 0;
+    border-radius: var(--radius-2);
+    background: none;
+    color: var(--muted);
+  }
+  .view-tab-more:hover {
+    background: var(--line);
+    color: var(--text);
+  }
+  /* Phone: icon only, so it fits beside the title with Rank this list. */
+  @media (max-width: 768px) {
+    .new-view-label {
+      display: none;
+    }
+  }
+  .view-menu-panel {
+    width: 260px;
+  }
+  .view-menu-panel:popover-open {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .view-menu-form {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .view-menu-label {
+    color: var(--muted);
+    font-size: var(--fs-meta);
+  }
+
+  .list-note {
+    margin-bottom: 10px;
+    color: var(--muted);
+    font-size: var(--fs-ui);
+  }
+
+  /* Share layout / Reset layout, in the table toolbar's end slot. */
+  .list-view-actions {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+  .list-view-reason {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    z-index: 20;
+    width: max-content;
+    max-width: min(320px, calc(100vw - 24px));
+    padding: 8px 10px;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-2);
+    background: var(--surface);
+    font-size: var(--fs-meta);
+  }
+  .list-view-actions .btn-icon {
+    display: none;
+  }
+  /* Phone: icons only, square, so the toolbar's first line holds them. */
+  @media (max-width: 768px) {
+    .list-view-actions .btn {
+      min-width: var(--control-h);
+      padding-inline: 8px;
+    }
+    .list-view-actions .btn-label {
+      display: none;
+    }
+    .list-view-actions .btn-icon {
+      display: inline;
+    }
+  }
+
+  .table-container {
+    margin-bottom: 18px;
+  }
+  /* A list that loaded with no games: its message stands where the table would be. */
+  .table-container--empty {
+    display: none;
+  }
+  .list-empty {
+    padding: 32px 16px;
+    border: 1px dashed var(--line-control);
+    border-radius: var(--radius-3);
+    color: var(--muted);
+    text-align: center;
+  }
+
+  /* Its own line under New to you's best-deals sum, which a phone's tile would otherwise clip. */
+  .bundle-tier-saving {
+    display: block;
+  }
+
+  /* A bundle's Steam package, under its rows' names: what the one purchase covers. */
+  .name-package {
+    display: block;
+    color: var(--muted);
+    font-size: var(--fs-label);
+    font-weight: 400;
+  }
+
+  /* Last in the route and stuck to the view's bottom while rows are picked anywhere in the table;
+     an edge, not a shadow, sets it off the rows under it. */
+  .selection-toolbar {
+    position: sticky;
+    bottom: 12px;
+    z-index: 5;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    margin-top: 12px;
+    padding: 8px 12px;
+    border: 1px solid var(--line-control);
+    border-radius: var(--radius-3);
+    background: var(--surface);
+  }
+  .selection-count {
+    font-size: var(--fs-ui);
+    font-weight: 600;
+  }
+  .selection-pick-cost {
+    display: flex;
+    flex-direction: column;
+    line-height: 1.15;
+  }
+  .selection-pick-total {
+    font-size: var(--fs-figure);
+    font-weight: 600;
+  }
+  .selection-pick-detail {
+    color: var(--muted);
+    font-size: var(--fs-meta);
+  }
+  .selection-pick-savings {
+    font-weight: 600;
+  }
+  .selection-fanatical {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .selection-fanatical-bookmarklet {
+    padding: 4px 8px;
+    border: 1px dashed var(--line-control);
+    border-radius: var(--radius-2);
+    font-size: var(--fs-meta);
+    text-decoration: none;
+    cursor: grab;
+  }
+  .selection-fanatical-by-hand {
+    color: var(--muted);
+    font-size: var(--fs-meta);
+    cursor: help;
+  }
+  /* What an Add or Remove did, after the selection it acted on is gone. */
+  .selection-status {
+    position: fixed;
+    left: 50%;
+    bottom: 24px;
+    z-index: 50;
+    display: none;
+    align-items: center;
+    gap: 12px;
+    max-width: calc(100vw - 32px);
+    padding: 10px 16px;
+    border: 1px solid var(--line-control);
+    border-radius: var(--radius-3);
+    background: var(--surface);
+    font-size: var(--fs-ui);
+    transform: translateX(-50%);
+  }
+  .selection-status.is-visible {
+    display: flex;
+  }
+  .selection-status a {
+    white-space: nowrap;
+  }
+}

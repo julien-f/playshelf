@@ -1,0 +1,220 @@
+@layer components {
+  /* ── The ranking screen (RankRoute.tsx): two cards to pick from, the answers under them. ── */
+  .rank-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+  }
+  .rank-focus-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    padding: 8px 12px;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-3);
+    background: var(--surface);
+    font-size: var(--fs-ui);
+  }
+  .rank-progress {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    color: var(--muted);
+    font-size: var(--fs-ui);
+  }
+  .rank-progress progress {
+    flex: 1 1 200px;
+    height: 4px;
+    border: 0;
+    border-radius: 2px;
+    background: var(--line-strong);
+    appearance: none;
+  }
+  .rank-progress progress::-webkit-progress-bar {
+    border-radius: 2px;
+    background: var(--line-strong);
+  }
+  .rank-progress progress::-webkit-progress-value {
+    border-radius: 2px;
+    background: var(--accent);
+  }
+  .rank-progress progress::-moz-progress-bar {
+    border-radius: 2px;
+    background: var(--accent);
+  }
+  .rank-question {
+    text-align: center;
+  }
+  .rank-pair {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 16px;
+  }
+  .rank-card {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .rank-card-pick {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 4px;
+    padding: 0 0 12px;
+    overflow: hidden;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-3);
+    background: var(--surface);
+    color: var(--text);
+    text-align: left;
+    cursor: pointer;
+    transition: border-color var(--dur-1) var(--ease-out);
+  }
+  .rank-card-pick:hover {
+    border-color: var(--muted);
+  }
+  /* X armed: picking a card now leaves it out. */
+  .rank-card-armed .rank-card-pick {
+    border-color: var(--warn);
+  }
+  .rank-card-pick img {
+    width: 100%;
+    height: auto;
+    margin-bottom: 6px;
+    aspect-ratio: 460 / 215;
+    object-fit: cover;
+    background: var(--surface-2);
+  }
+  .rank-card-name {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 0 12px;
+    font-size: var(--fs-title);
+    font-weight: 600;
+  }
+  .rank-card-rating {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+  .rank-card-facts,
+  .rank-card-note {
+    padding: 0 12px;
+    color: var(--muted);
+    font-size: var(--fs-meta);
+  }
+  .rank-card-actions {
+    display: flex;
+    gap: 8px;
+  }
+  .rank-card-actions .btn {
+    flex: 1;
+  }
+  .rank-actions,
+  .rank-hint {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .rank-actions {
+    gap: 8px;
+  }
+  .rank-actions kbd {
+    margin-left: 4px;
+  }
+  .rank-hint {
+    gap: 8px 16px;
+    color: var(--muted);
+    font-size: var(--fs-meta);
+  }
+  /* Touch only: no keyboard to press them with. */
+  @media not (any-pointer: fine) {
+    .rank-hint {
+      display: none;
+    }
+  }
+  .rank-done {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    padding: 24px;
+    color: var(--text-body);
+    text-align: center;
+  }
+  /* Phone: the pair stays side by side, so Tie/Skip/Undo stay above the fold. */
+  @media (max-width: 600px) {
+    .rank-pair {
+      gap: 8px;
+    }
+    .rank-card-name {
+      font-size: var(--fs-body);
+    }
+    .rank-card-actions {
+      flex-direction: column;
+    }
+    .rank-card-actions .btn {
+      white-space: normal;
+    }
+  }
+
+  /* 🏆 Rank this list (ListRoute.tsx), once the list has rankings: continue one, or start one. */
+  .rank-menu-panel {
+    width: 300px;
+  }
+  .rank-menu-panel:popover-open {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .rank-menu-heading {
+    margin-bottom: 4px;
+    color: var(--muted);
+    font-size: var(--fs-meta);
+  }
+  .rank-menu-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    min-height: 32px;
+    padding: 3px 6px;
+    border: 0;
+    border-radius: var(--radius-2);
+    background: none;
+    color: var(--text);
+    font-size: var(--fs-ui);
+    text-align: left;
+    cursor: pointer;
+  }
+  .rank-menu-item:hover:not(:disabled) {
+    background: var(--line);
+  }
+  .rank-menu-item small {
+    color: var(--muted);
+    font-size: var(--fs-meta);
+    white-space: nowrap;
+  }
+  .rank-menu-new {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 8px;
+    padding-top: 10px;
+    border-top: 1px solid var(--line);
+  }
+  .rank-menu-new input {
+    flex: 1;
+  }
+  .rank-reason {
+    align-self: center;
+    color: var(--muted);
+    font-size: var(--fs-meta);
+  }
+  .rank-menu-new .rank-reason {
+    flex-basis: 100%;
+  }
+}

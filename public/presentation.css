@@ -39,7 +39,7 @@ body {
   display: none;
 }
 
-/* The lightbox's glass (components.css's .lb-glass), at the TV's darker --glass-bg. */
+/* The lightbox's glass (styles/components/lightbox.css's .lb-glass), at the TV's darker --glass-bg. */
 .pres-glass {
   margin: 0;
   padding: 0.3em 0.7em;

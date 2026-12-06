@@ -1,0 +1,1361 @@
+@layer components {
+  /* ── The side panel (panel.tsx): a dark column on a hairline, its hero full-bleed. ── */
+  .game-panel,
+  .panel-ghost {
+    --panel-pad: 20px;
+    /* A trace of the game's art (artTint.ts); --surface itself until it's read, or if it can't be. */
+    --panel-ground: color-mix(in oklch, var(--surface), var(--panel-tint, var(--surface)) 12%);
+    border-left: 1px solid var(--line-strong);
+    background: var(--panel-ground);
+  }
+  /* Slides in: from the right beside the content, from the bottom over a phone's screen; its copy
+     (panel.tsx's leavePanelGhost) slides back out the same way. */
+  .game-panel.open {
+    transition:
+      opacity var(--dur-3) var(--ease-out),
+      translate var(--dur-3) var(--ease-out);
+  }
+  @starting-style {
+    .game-panel.open {
+      opacity: 0;
+      translate: 24px 0;
+    }
+  }
+  .panel-ghost {
+    pointer-events: none;
+    animation: panel-leave var(--dur-2) var(--ease-out) forwards;
+  }
+  @keyframes panel-leave {
+    to {
+      opacity: 0;
+      translate: 24px 0;
+    }
+  }
+  @keyframes panel-leave-down {
+    to {
+      opacity: 0;
+      translate: 0 32px;
+    }
+  }
+  /* A row click morphs its thumbnail into the hero instead (panel.tsx's openPanelFromRow): the
+     panel itself is just there, under the moving picture. */
+  .game-panel.panel-morph {
+    transition: none;
+  }
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation: none;
+  }
+  ::view-transition-group(game-art) {
+    animation-duration: var(--dur-3);
+    animation-timing-function: var(--ease-out);
+  }
+  /* Both ends differ in shape (a 2.56:1 thumbnail, the 460:215 hero, a 16:9 screenshot): each
+     fills the moving box, cropped, rather than stretching or spilling past it. */
+  ::view-transition-image-pair(game-art) {
+    overflow: clip;
+  }
+  ::view-transition-old(game-art),
+  ::view-transition-new(game-art) {
+    height: 100%;
+    object-fit: cover;
+  }
+  @media (max-width: 768px) {
+    .game-panel,
+    .panel-ghost {
+      --panel-pad: var(--gutter);
+      border-left: 0;
+    }
+    @starting-style {
+      .game-panel.open {
+        translate: 0 32px;
+      }
+    }
+    .panel-ghost {
+      animation-name: panel-leave-down;
+    }
+  }
+
+  .panel-close {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    /* Over the sticky header, which keeps room for it. */
+    z-index: 3;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-3);
+    background: rgb(0 0 0 / 0.55);
+    color: #fff;
+    font-size: var(--fs-title);
+    line-height: 1;
+    cursor: pointer;
+  }
+  .panel-close:hover {
+    background: rgb(0 0 0 / 0.8);
+  }
+  @media (max-width: 768px) {
+    .panel-close {
+      width: 40px;
+      height: 40px;
+    }
+  }
+
+  .panel-body {
+    padding: 0 var(--panel-pad) 24px;
+    scrollbar-width: thin;
+    scrollbar-color: var(--line-control) transparent;
+  }
+
+  /* The hero: Steam's header art at its own ratio, edge to edge. */
+  .panel-hero {
+    margin-inline: calc(-1 * var(--panel-pad));
+  }
+  .panel-hero-main {
+    position: relative;
+    aspect-ratio: 460 / 215;
+    overflow: hidden;
+    background: var(--bg);
+  }
+  /* A landscape phone: the hero leaves room for the title. */
+  @media (max-height: 500px) {
+    .panel-hero-main {
+      max-height: 30vh;
+    }
+  }
+  .panel-hero-open {
+    display: block;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: zoom-in;
+  }
+  /* Inside the frame, which clips. */
+  .panel-hero-open:focus-visible,
+  .panel-hero-btn:focus-visible {
+    outline-offset: -4px;
+  }
+  .panel-hero-open--present {
+    cursor: pointer;
+  }
+  /* While presenting, the hero's click presents: said on the picture, not only in its label. */
+  .panel-hero-present {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px 4px 8px;
+    border-radius: 999px;
+    font-size: var(--fs-meta);
+  }
+  .panel-hero-present .lucide {
+    width: 16px;
+    height: 16px;
+  }
+  .panel-hero-present-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+  .panel-icon-link.panel-present-btn--on {
+    color: var(--accent);
+  }
+  .panel-hero-img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  /* Fades in over the thumbnail once loaded; hidden at once when the next item starts loading. */
+  .panel-hero-img:not(.loading) {
+    transition: opacity var(--dur-2) var(--ease-out);
+  }
+  /* Until the item's own image is in (HeroMain): its thumbnail in the frame, or a shimmer. */
+  .panel-hero-img.loading {
+    opacity: 0;
+  }
+  /* Its shimmer is an ::after under the children (::before is a video's ▶). */
+  .panel-hero-main--loading {
+    isolation: isolate;
+    background-color: var(--surface);
+  }
+  .panel-hero-main--loading::after {
+    z-index: -1;
+  }
+  .panel-hero-main--loading[style*='background-image'] {
+    background-size: cover;
+    background-position: center;
+  }
+  .panel-hero-main--loading[style*='background-image']::after {
+    content: none;
+  }
+  /* Not the browser's broken-image glyph and alt text: the fallback below takes its place. */
+  .panel-hero-img--broken {
+    display: none;
+  }
+  .panel-hero-fallback {
+    position: relative;
+    display: grid;
+    place-items: center;
+    height: 100%;
+    padding: var(--panel-pad);
+    background: var(--surface-2);
+    color: var(--muted);
+    font-size: var(--fs-title);
+    text-align: center;
+  }
+  .panel-hero-fallback-img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .panel-hero-btn {
+    position: absolute;
+    top: 50%;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 48px;
+    padding: 0;
+    border: 0;
+    background: rgb(0 0 0 / 0.55);
+    color: #fff;
+    font-size: 26px;
+    line-height: 1;
+    translate: 0 -50%;
+    opacity: 0;
+    cursor: pointer;
+    transition:
+      opacity var(--dur-1) var(--ease-out),
+      background-color var(--dur-1) var(--ease-out);
+  }
+  .panel-hero-main:hover .panel-hero-btn,
+  .panel-hero-btn:focus-visible {
+    opacity: 1;
+  }
+  .panel-hero-btn:hover {
+    background: rgb(0 0 0 / 0.8);
+  }
+  .panel-hero-btn:disabled {
+    visibility: hidden;
+  }
+  .panel-hero-prev {
+    left: 0;
+    border-radius: 0 var(--radius-1) var(--radius-1) 0;
+  }
+  .panel-hero-next {
+    right: 0;
+    border-radius: var(--radius-1) 0 0 var(--radius-1);
+  }
+  .panel-hero-main.is-video::before,
+  .panel-film-item.is-video::after {
+    content: '▶';
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #fff;
+    text-shadow: 0 1px 6px rgb(0 0 0 / 0.85);
+    pointer-events: none;
+  }
+  .panel-hero-main.is-video::before {
+    font-size: 48px;
+  }
+  .panel-film-item.is-video::after {
+    font-size: var(--fs-title);
+  }
+
+  /* Its media, a strip of thumbnails; the padding keeps a focus ring inside the scroller, which clips. */
+  .panel-filmstrip {
+    display: flex;
+    gap: 6px;
+    padding: 8px var(--panel-pad) 6px;
+    overflow-x: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--line-control) transparent;
+  }
+  .panel-filmstrip > li {
+    flex: none;
+  }
+  .panel-film-item {
+    position: relative;
+    display: block;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-1);
+    background: none;
+    cursor: pointer;
+  }
+  .panel-film-thumb {
+    display: block;
+    width: 84px;
+    height: 48px;
+    object-fit: cover;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-1);
+    background: var(--surface-2);
+    opacity: 0.7;
+    transition: opacity var(--dur-1) var(--ease-out);
+  }
+  .panel-film-item:hover .panel-film-thumb {
+    opacity: 1;
+  }
+  .panel-film-item.active .panel-film-thumb {
+    border: 2px solid var(--accent);
+    opacity: 1;
+  }
+
+  /* The title, its meta line and its actions stay on top while the rest scrolls under them. */
+  .panel-header-sticky {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    margin: 0 calc(-1 * var(--panel-pad)) 16px;
+    padding: 16px var(--panel-pad) 12px;
+    border-bottom: 1px solid var(--line);
+    background: var(--panel-ground);
+  }
+  /* Clear of the close button. */
+  .panel-title-row > :first-child {
+    padding-right: 28px;
+  }
+  @media (max-width: 768px) {
+    .panel-title-row > :first-child {
+      padding-right: 40px;
+    }
+  }
+  .panel-title {
+    color: var(--text);
+    font-size: var(--fs-figure);
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+  }
+  /* Each control at least 24 px tall (WCAG 2.5.8); the details' age, which is ↻, ends the line. */
+  .panel-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+    margin-top: 4px;
+    color: var(--muted);
+    font-size: var(--fs-meta);
+  }
+  .panel-meta time {
+    font-family: var(--font-mono);
+  }
+  .panel-basegame-link,
+  .panel-developer {
+    display: inline-flex;
+    align-items: center;
+    min-height: 24px;
+    color: var(--text-body);
+  }
+  .panel-basegame-link:hover,
+  .panel-developer:hover {
+    color: var(--text);
+  }
+  /* "‹ <game>": back along a DLC trail (panelHistory.ts). */
+  .panel-back-btn {
+    display: block;
+    max-width: 100%;
+    min-height: 24px;
+    margin-bottom: 4px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--muted);
+    font-size: var(--fs-meta);
+    font-weight: 600;
+    text-align: left;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .panel-back-btn:hover {
+    color: var(--text);
+  }
+
+  /* Steam Store (the view's one primary action), Add to list, then ⋯ for the rest. */
+  .panel-actions {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 10px;
+  }
+  .panel-store-btn,
+  .panel-lists-btn {
+    gap: 6px;
+    white-space: nowrap;
+  }
+  .panel-store-btn > .lucide,
+  .panel-lists-btn > .lucide {
+    font-size: var(--fs-title);
+  }
+  .panel-icon-link,
+  .panel-refresh-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-width: 32px;
+    height: 32px;
+    padding: 0;
+    border: 1px solid var(--line-control);
+    border-radius: var(--radius-2);
+    background: transparent;
+    color: var(--text);
+    font-size: var(--fs-ui);
+    line-height: 1;
+    text-decoration: none;
+    cursor: pointer;
+    transition:
+      border-color var(--dur-1) var(--ease-out),
+      background-color var(--dur-1) var(--ease-out);
+  }
+  .panel-icon-link > .lucide,
+  .panel-refresh-icon {
+    font-size: var(--fs-title);
+  }
+  .panel-icon-link:hover,
+  .panel-refresh-btn:hover:not(:disabled) {
+    border-color: var(--muted);
+    background: var(--line);
+    color: var(--text);
+  }
+  .panel-refresh-btn {
+    height: 24px;
+    margin-left: auto;
+    padding: 0 8px;
+  }
+  .panel-refresh-age {
+    color: var(--muted);
+    font-size: var(--fs-label);
+    white-space: nowrap;
+  }
+  .panel-refresh-icon.is-refreshing {
+    animation: spin 0.75s linear infinite;
+  }
+  /* The presentation window is a second window on a second screen: a desktop's, at any width (a
+     window snapped to half the screen still presents). The chip, which stops it, never hides. */
+  @media not (any-pointer: fine) {
+    .panel-present-item {
+      display: none;
+    }
+  }
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  .panel-copy-link-btn--copied,
+  .panel-copy-link-btn--copied:hover {
+    border-color: var(--good);
+    color: var(--good);
+  }
+  .panel-icon-more {
+    position: relative;
+  }
+  .panel-icon-more-btn[aria-expanded='true'] {
+    border-color: var(--text);
+  }
+  .panel-icon-more-menu {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 0;
+    z-index: 5;
+    min-width: 200px;
+    padding: 4px;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-3);
+    background: var(--surface-2);
+  }
+  .panel-icon-more-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 32px;
+    padding: 0 10px;
+    border-radius: var(--radius-1);
+    color: var(--text);
+    font-size: var(--fs-ui);
+    text-decoration: none;
+    white-space: nowrap;
+  }
+  button.panel-icon-more-item {
+    width: 100%;
+    border: 0;
+    background: none;
+    cursor: pointer;
+  }
+  .panel-icon-more-item:hover {
+    background: var(--line);
+  }
+  .panel-icon-more-item kbd {
+    margin-left: auto;
+  }
+  .panel-present-btn--on {
+    color: var(--accent);
+  }
+  .panel-copied {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .panel-icon-more[data-menu='lists'] {
+    position: static;
+  }
+  .panel-lists-menu {
+    max-width: 100%;
+  }
+  /* ⋯ sits at the row's end: its menu opens leftwards, inside the panel. */
+  .panel-icon-more[data-menu='more'] .panel-icon-more-menu {
+    right: 0;
+    left: auto;
+  }
+  .panel-lists-menu label.panel-icon-more-item {
+    cursor: pointer;
+  }
+  .panel-lists-new {
+    display: flex;
+    gap: 6px;
+    padding: 4px;
+  }
+  .panel-lists-new input {
+    flex: 1;
+    min-width: 0;
+  }
+
+  /* Prev / position / next / random, pinned to the panel's foot (panelNav.ts); empty for a lookup. */
+  .panel-nav {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 6;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px var(--panel-pad);
+    border-top: 1px solid var(--line-strong);
+    background: var(--panel-ground);
+  }
+  .panel-nav:empty {
+    display: none;
+  }
+  .panel-nav:not(:empty) ~ .panel-body {
+    padding-bottom: 84px;
+  }
+  .panel-nav-btn {
+    position: relative;
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 1px solid var(--line-control);
+    border-radius: var(--radius-3);
+    background: transparent;
+    color: var(--text);
+    font-size: var(--fs-page);
+    line-height: 1;
+    cursor: pointer;
+    transition:
+      border-color var(--dur-1) var(--ease-out),
+      background-color var(--dur-1) var(--ease-out);
+  }
+  .panel-nav-btn:hover:not(:disabled) {
+    border-color: var(--muted);
+    background: var(--line);
+  }
+  .panel-nav-pos {
+    flex: 1;
+    color: var(--muted);
+    font-size: var(--fs-ui);
+    text-align: center;
+    user-select: none;
+  }
+  .panel-nav-reroll {
+    margin-left: 4px;
+  }
+  /* The dice isn't a key, so it carries its key; ↑/↓ are theirs. */
+  .panel-nav-kbd {
+    position: absolute;
+    right: 2px;
+    bottom: 1px;
+    padding: 0 3px;
+    border-radius: 2px;
+    background: var(--surface-2);
+    color: var(--muted);
+    font-size: var(--fs-label);
+    line-height: 1.3;
+  }
+
+  /* A categorical status pill in a table cell: the ProtonDB and Demo columns (gameColumns.ts), which colour it. */
+  .status-badge {
+    display: inline-block;
+    padding: 4px 12px;
+    border-radius: 999px;
+    font-size: var(--fs-ui);
+    font-weight: 600;
+    color: #fff;
+    line-height: 1.4;
+  }
+  /* Outlined like a tag: a plain fact (a demo, a base game), not the accent's state or action. */
+  .status-badge-neutral {
+    padding: 3px 11px;
+    border: 1px solid var(--line-strong);
+    color: var(--text-body);
+  }
+
+  /* Owned / wishlisted marks: table name cells (gameColumns.ts), the search dropdown, the panel. */
+  .name-status-badge {
+    margin-left: 4px;
+    font-size: var(--fs-meta);
+    white-space: nowrap;
+  }
+  .game-search-badge {
+    flex-shrink: 0;
+    font-size: var(--fs-meta);
+  }
+  .name-status-badge.owned,
+  .game-search-badge.owned,
+  .panel-ownership-badge.owned {
+    color: var(--owned);
+  }
+  .name-status-badge.wishlisted,
+  .game-search-badge.wishlisted,
+  .panel-ownership-badge.wishlisted {
+    color: var(--wishlisted);
+  }
+  .panel-ownership-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .panel-ownership-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 24px;
+    padding: 0 8px;
+    border-radius: var(--radius-2);
+    background: color-mix(in srgb, currentColor 12%, transparent);
+    font-size: var(--fs-meta);
+    font-weight: 600;
+    text-decoration: none;
+  }
+  .panel-ownership-badge:hover {
+    text-decoration: underline;
+  }
+  .panel-status {
+    height: 24px;
+    padding: 0 2px 0 6px;
+    border: 0;
+    border-radius: var(--radius-2);
+    background: color-mix(in srgb, currentColor 12%, transparent);
+    color: var(--muted);
+    font-size: var(--fs-meta);
+  }
+  .panel-status.set {
+    color: var(--text);
+    font-weight: 600;
+  }
+  /* The narrowest phones: the mark alone, so the meta line wraps less (the link keeps its name). */
+  @media (max-width: 359px) {
+    .panel-ownership-label {
+      display: none;
+    }
+  }
+
+  .panel-no-data {
+    color: var(--muted);
+    font-size: var(--fs-ui);
+  }
+  .panel-no-data a {
+    color: var(--text-body);
+  }
+
+  /* Try the free demo: a plain .btn, the accent being kept for state and a view's primary action. */
+  .panel-demo-banner {
+    display: flex;
+    gap: 8px;
+    min-height: 40px;
+    margin-bottom: 16px;
+    font-weight: 600;
+  }
+  .panel-demo-banner-icon {
+    font-size: var(--fs-title);
+  }
+
+  /* Cards (panelCards.tsx): tiles in pairs, each opening its body in a drawer under its row. */
+  .panel-tile-row {
+    /* Open is a state: the accent edges the opened tile, its notch and the drawer. */
+    --panel-card-open: color-mix(in srgb, var(--accent) 55%, var(--line));
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 8px;
+    margin-bottom: 8px;
+  }
+  .panel-card {
+    min-width: 0;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-3);
+    background: var(--panel-ground);
+  }
+  .panel-card--tile.panel-card--open {
+    border-color: var(--panel-card-open);
+  }
+  .panel-card-heading {
+    font: inherit;
+  }
+  .panel-card-top {
+    position: relative;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 2px 8px;
+    width: 100%;
+    padding: 10px 12px;
+    border: 0;
+    border-radius: inherit;
+    background: none;
+    color: var(--text);
+    font: inherit;
+    text-align: left;
+    text-decoration: none;
+    cursor: pointer;
+    transition: background-color var(--dur-1) var(--ease-out);
+  }
+  .panel-card-top:is(a, [aria-expanded]):hover {
+    background: var(--line);
+  }
+  .panel-card--empty button.panel-card-top {
+    cursor: not-allowed;
+  }
+  /* A card whose line says it all doesn't open, but isn't greyed out as an empty one is. */
+  .panel-card:not(.panel-card--empty) .panel-card-top[aria-disabled='true'] {
+    opacity: 1;
+    cursor: default;
+  }
+  .panel-card-icon {
+    color: var(--muted);
+  }
+  .panel-card-title {
+    overflow: hidden;
+    font-size: var(--fs-ui);
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .panel-card-chevron {
+    grid-row: 1;
+    grid-column: 3;
+    color: var(--muted);
+    transition: rotate var(--dur-2) var(--ease-out);
+  }
+  .panel-card-top[aria-expanded='true'] .panel-card-chevron {
+    rotate: 90deg;
+  }
+  /* The notch: from the opened tile down to its drawer. */
+  .panel-card--tile.panel-card--open .panel-card-top::after {
+    content: '';
+    position: absolute;
+    bottom: -9px;
+    left: 50%;
+    translate: -50% 0;
+    border: 8px solid transparent;
+    border-top-color: var(--panel-card-open);
+    border-bottom: 0;
+  }
+  /* Fixed lines, the bar's included, so a tile keeps its size from loading to ready to empty. */
+  .panel-card-summary {
+    display: grid;
+    grid-column: 1 / -1;
+    min-width: 0;
+  }
+  .panel-card-fig {
+    overflow: hidden;
+    height: calc(var(--fs-figure) * 1.25);
+    color: var(--text);
+    font: 600 var(--fs-figure) / 1.25 var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .panel-card-fig--word {
+    font-family: var(--font-sans);
+    font-size: var(--fs-title);
+    line-height: calc(var(--fs-figure) * 1.25);
+  }
+  .panel-card--empty :is(.panel-card-title, .panel-card-fig) {
+    color: var(--muted);
+    font-weight: 400;
+  }
+  .panel-card-sk {
+    width: 64px;
+    height: 18px;
+  }
+  .panel-card-qualifier {
+    overflow: hidden;
+    height: calc(var(--fs-meta) * 1.45);
+    color: var(--muted);
+    font-size: var(--fs-meta);
+    line-height: 1.45;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .panel-card-bar {
+    overflow: hidden;
+    height: 4px;
+    margin-top: 5px;
+    border-radius: 2px;
+  }
+  .panel-card-bar:has(.panel-card-bar-fill) {
+    background: var(--line-strong);
+  }
+  .panel-card-bar-fill {
+    display: block;
+    height: 100%;
+  }
+  /* A wide card: its figure and qualifier on one line, which the opened body replaces. */
+  .panel-card--wide {
+    margin-bottom: 8px;
+  }
+  .panel-card--wide .panel-card-summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 8px;
+  }
+  .panel-card--wide .panel-card-qualifier {
+    height: auto;
+    white-space: normal;
+  }
+  .panel-card--wide .panel-card-bar,
+  .panel-card--wide .panel-card-top[aria-expanded='true'] .panel-card-summary {
+    display: none;
+  }
+  /* A text card answers on its title's line, cut rather than wrapped; hidden once open. */
+  .panel-card--text .panel-card-top {
+    grid-template-columns: auto auto minmax(0, 1fr) auto;
+  }
+  .panel-card--text .panel-card-chevron {
+    grid-column: 4;
+  }
+  .panel-card-line {
+    overflow: hidden;
+    color: var(--muted);
+    font-size: var(--fs-meta);
+    text-align: right;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .panel-card-top[aria-expanded='true'] .panel-card-line {
+    visibility: hidden;
+  }
+  .panel-card-slot {
+    display: flow-root;
+  }
+  .panel-card-body {
+    display: grid;
+    gap: 10px;
+    padding: 0 12px 12px;
+  }
+  .panel-drawer-slot {
+    display: flow-root;
+    grid-column: 1 / -1;
+  }
+  .panel-drawer {
+    display: grid;
+    gap: 16px;
+    margin-top: 8px;
+    padding: 12px 14px 14px;
+    border: 1px solid var(--panel-card-open);
+    border-radius: var(--radius-3);
+    background: var(--surface-2);
+  }
+  .panel-drawer-part {
+    display: grid;
+    gap: 10px;
+    min-width: 0;
+  }
+  .panel-drawer-label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--muted);
+    font-size: var(--fs-label);
+    font-weight: 600;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+  }
+  .panel-card-body-sk {
+    width: 100%;
+    height: 48px;
+  }
+  .panel-card-retry {
+    justify-self: start;
+  }
+  .panel-card-text {
+    color: var(--text-body);
+    font-size: var(--fs-ui);
+  }
+  .panel-card-link {
+    justify-self: start;
+    color: var(--text);
+    font-size: var(--fs-meta);
+    text-decoration: none;
+  }
+  .panel-card-link:hover {
+    text-decoration: underline;
+  }
+  /* A card's figures side by side, each under its caps label. */
+  .panel-figs {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .panel-fig dt {
+    color: var(--muted);
+    font-size: var(--fs-label);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  .panel-fig dd {
+    color: var(--text);
+    font: 600 var(--fs-figure) / 1.3 var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+  .panel-fig dd a {
+    color: inherit;
+  }
+  .panel-fig .panel-fig-none {
+    color: var(--muted);
+    font: var(--fs-meta) / 1.3 var(--font-sans);
+  }
+
+  /* Price: the best deal, a buy link when there is one, the lows under it, then current bundles. */
+  .panel-price-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 8px;
+    color: var(--text-body);
+    font-size: var(--fs-ui);
+  }
+  a.panel-price-line--link {
+    margin: -6px -10px;
+    padding: 6px 10px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-3);
+    color: var(--text-body);
+    text-decoration: none;
+    transition:
+      border-color var(--dur-1) var(--ease-out),
+      background-color var(--dur-1) var(--ease-out);
+  }
+  a.panel-price-line--link:hover {
+    border-color: var(--line-control);
+    background: var(--line);
+    color: var(--text-body);
+  }
+  a.panel-price-line--link:hover .panel-price-shop {
+    text-decoration: underline;
+  }
+  .panel-price-amount {
+    color: var(--text);
+    font-family: var(--font-mono);
+    font-size: var(--fs-figure);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  .panel-price-sep {
+    color: var(--muted);
+  }
+  .panel-price-shop {
+    color: var(--text);
+    font-weight: 600;
+  }
+  .panel-price-lows {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 8px;
+    margin-top: 8px;
+    font-size: var(--fs-meta);
+  }
+  .panel-price-low {
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  .panel-bundles {
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--line);
+  }
+  .panel-bundle-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .panel-bundle-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 24px;
+    color: var(--text);
+    font-size: var(--fs-ui);
+    font-weight: 600;
+    text-decoration: none;
+  }
+  a.panel-bundle-title:hover {
+    text-decoration: underline;
+  }
+  .panel-bundle-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 6px;
+    padding-left: 1.4em;
+    color: var(--muted);
+    font-size: var(--fs-meta);
+  }
+  .panel-bundle-meta a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 24px;
+    color: var(--text-body);
+    text-decoration: none;
+  }
+  .panel-bundle-meta a:hover {
+    text-decoration: underline;
+  }
+
+  .panel-desc {
+    color: var(--text-body);
+    line-height: 1.6;
+  }
+
+  /* Tags & details: a caps label per kind, its pills beside it; a Steam tag's share of the top
+     tag's votes a bar along its foot. */
+  .panel-tag-groups {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: baseline;
+    gap: 8px 10px;
+  }
+  .panel-tag-group {
+    display: contents;
+  }
+  .panel-tag-group dt {
+    color: var(--muted);
+    font-size: var(--fs-label);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  .panel-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .panel-tag {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 26px;
+    padding: 2px 8px;
+    overflow: hidden;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-2);
+    background: none;
+    color: var(--text-body);
+    font-size: var(--fs-meta);
+  }
+  .panel-tag-btn {
+    cursor: pointer;
+    transition:
+      border-color var(--dur-1) var(--ease-out),
+      color var(--dur-1) var(--ease-out);
+  }
+  .panel-tag-btn:hover {
+    border-color: var(--muted);
+    color: var(--text);
+  }
+  .panel-tag-btn.active {
+    border-color: var(--accent);
+    color: var(--text);
+  }
+  /* A Steam tag's weight, along the bottom edge of its pill in the panel. */
+  .tag-weight {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    height: 2px;
+    background: var(--kind-tag);
+  }
+  /* Similar in the account's library, and the creators' other games. */
+  .panel-similar-more {
+    margin-bottom: 8px;
+    color: var(--muted);
+    font-size: var(--fs-meta);
+    line-height: 24px;
+  }
+  .panel-similar-more a,
+  .panel-similar-more-current {
+    display: inline-block;
+    min-height: 24px;
+    color: var(--text);
+  }
+  .panel-similar-list > li + li {
+    border-top: 1px solid var(--line);
+  }
+  .panel-similar-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    min-height: 36px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--text);
+    font-size: var(--fs-ui);
+    text-align: left;
+    cursor: pointer;
+  }
+  .panel-similar-item:hover .panel-similar-name {
+    text-decoration: underline;
+  }
+  .panel-similar-score {
+    flex: none;
+    color: var(--muted);
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+  .panel-similar-empty {
+    color: var(--muted);
+    font-size: var(--fs-ui);
+  }
+  .panel-similar-sort,
+  .panel-dlc-more {
+    min-height: 32px;
+    margin-top: 10px;
+    padding: 0 12px;
+    border: 1px solid var(--line-control);
+    border-radius: var(--radius-3);
+    background: transparent;
+    color: var(--text);
+    font-size: var(--fs-ui);
+    cursor: pointer;
+    transition:
+      border-color var(--dur-1) var(--ease-out),
+      background-color var(--dur-1) var(--ease-out);
+  }
+  .panel-similar-sort {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .panel-similar-sort:hover,
+  .panel-dlc-more:hover {
+    border-color: var(--muted);
+    background: var(--line);
+  }
+
+  /* Owned by: each member's last play, and their playtime against the most-played member's. */
+  .panel-owners {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .panel-owner-top {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .panel-owner-name {
+    color: var(--text);
+    font-size: var(--fs-ui);
+  }
+  .panel-owner-lastplayed {
+    flex: none;
+    color: var(--muted);
+    font-size: var(--fs-meta);
+    white-space: nowrap;
+  }
+  .panel-owner-meter-track {
+    height: 4px;
+    margin-top: 6px;
+    overflow: hidden;
+    border-radius: 2px;
+    background: var(--line-strong);
+  }
+  .panel-owner-meter-fill {
+    height: 100%;
+    border-radius: 2px;
+    background: var(--muted);
+  }
+  .panel-owner-playtime {
+    display: block;
+    margin-top: 4px;
+    color: var(--muted);
+    font-size: var(--fs-meta);
+  }
+
+  .panel-news > li + li,
+  .panel-achievement-list > li + li,
+  .panel-dlc-items > li + li {
+    border-top: 1px solid var(--line);
+  }
+  .panel-news-item {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding-block: 10px;
+    text-decoration: none;
+  }
+  .panel-news-title {
+    color: var(--text);
+    font-size: var(--fs-ui);
+  }
+  .panel-news-item:hover .panel-news-title {
+    text-decoration: underline;
+  }
+  .panel-news-meta {
+    color: var(--muted);
+    font-size: var(--fs-meta);
+  }
+
+  /* Achievements: unlocked first, a locked one dimmed; a hidden one stays a spoiler until clicked. */
+  .panel-achievements-filter {
+    display: flex;
+    gap: 6px;
+    padding-bottom: 8px;
+  }
+  .panel-achievements-filter-btn {
+    min-height: 28px;
+    padding: 0 10px;
+    border: 1px solid var(--line-control);
+    border-radius: var(--radius-2);
+    background: transparent;
+    color: var(--muted);
+    font-size: var(--fs-meta);
+    cursor: pointer;
+  }
+  .panel-achievements-filter-btn:hover {
+    border-color: var(--muted);
+    color: var(--text);
+  }
+  .panel-achievements-filter-btn.active {
+    border-color: var(--text);
+    background: var(--line);
+    color: var(--text);
+  }
+  .panel-achievement-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding-block: 8px;
+    opacity: 0.6;
+  }
+  .panel-achievement-row.unlocked {
+    opacity: 1;
+  }
+  button.panel-achievement-row {
+    border: 0;
+    background: none;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  button.panel-achievement-row:hover {
+    background: var(--line);
+  }
+  .panel-achievement--spoiler .panel-achievement-desc {
+    font-style: italic;
+  }
+  .panel-achievement-icon {
+    flex: none;
+    width: 32px;
+    height: 32px;
+    border-radius: var(--radius-1);
+  }
+  .panel-achievement-text {
+    flex: 1;
+    min-width: 0;
+  }
+  .panel-achievement-name {
+    display: block;
+    color: var(--text);
+    font-size: var(--fs-ui);
+    font-weight: 600;
+  }
+  .panel-achievement-desc {
+    display: block;
+    margin-top: 1px;
+    color: var(--muted);
+    font-size: var(--fs-meta);
+  }
+  .panel-achievement-rarity {
+    flex: none;
+    margin-left: 8px;
+    color: var(--muted);
+    font-family: var(--font-mono);
+    font-size: var(--fs-meta);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* DLC: each a link to its own page (navigateToGame), the next page of them behind a button. */
+  .panel-dlc-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding-block: 8px;
+    text-decoration: none;
+  }
+  .panel-dlc-capsule {
+    flex: none;
+    width: 80px;
+    height: 30px;
+    object-fit: cover;
+    border-radius: var(--radius-1);
+    background: var(--line-strong);
+  }
+  .panel-dlc-name {
+    color: var(--text);
+    font-size: var(--fs-ui);
+  }
+  .panel-dlc-item:hover .panel-dlc-name {
+    text-decoration: underline;
+  }
+  .panel-dlc-loading-more {
+    padding-block: 8px;
+    color: var(--muted);
+    font-size: var(--fs-meta);
+  }
+}
