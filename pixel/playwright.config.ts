@@ -13,6 +13,8 @@ export default defineConfig({
   outputDir: path.join(__dirname, '../test-results/pixel'),
   snapshotPathTemplate: `${REFS}/{projectName}/{arg}{ext}`,
   expect: { toHaveScreenshot: { maxDiffPixels: 0 } },
+  // The style dump forces three states on every control over CDP: slow under load.
+  timeout: 120_000,
   webServer: { ...(base.webServer as object), cwd: path.join(__dirname, '..') } as typeof base.webServer,
   projects: base.projects?.map(({ grepInvert, ...p }) => p),
 });

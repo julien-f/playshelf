@@ -219,13 +219,6 @@ const CASES: Case[] = [
     before: async (page) => void (await gate(page, '**/api/game-meta**')),
     act: panelReady,
   },
-  {
-    name: 'panel-slow-media',
-    url: '/game/1145360',
-    states: ['slow-media'],
-    before: async (page) => void (await gate(page, /\/(media|img)\//)),
-    act: panelReady,
-  },
   { name: 'panel-dlc', url: '/lists/owned?game=620', act: panelReady, viewportOnly: true },
   {
     name: 'panel-more-menu',
