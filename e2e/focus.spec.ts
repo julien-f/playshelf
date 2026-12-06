@@ -67,3 +67,57 @@ test('I2 edge: the skip link says content when the list fails to load', async ({
   await expect(page.getByRole('main')).toContainText('Steam did not answer');
   expect(await skipLinkName(page)).toBe('Skip to content');
 });
+
+const SHORTLIST = { ...EMPTY, id: 'shortlist', name: 'Shortlist', appids: [620, 105600, 413150, 1145360] };
+const pick = (page: Page, side: number) => page.locator('.rank-card').nth(side).locator('.rank-card-pick');
+// The game shown on a side, by its header image: the name fills in later.
+const shown = (page: Page, side: number) => pick(page, side).locator('img').getAttribute('src');
+
+async function startRanking(page: Page) {
+  await asPlayer(page, ALICE, { lists: [SHORTLIST] });
+  await page.goto('/lists/shortlist');
+  await page.getByRole('button', { name: /Rank this list/ }).click();
+  await expect(pick(page, 0)).toBeFocused();
+}
+
+test('R1 edge: answering with Enter keeps focus on the same side, then lands on the done heading', async ({ page }) => {
+  await startRanking(page);
+  let answers = 0;
+  let stayed = false;
+  let side = 0;
+  while ((await page.locator('.rank-pair').count()) > 0) {
+    await expect(pick(page, side), `after ${answers} answers`).toBeFocused();
+    const next = answers % 2;
+    if (next !== side) await pick(page, next).focus();
+    side = next;
+    const before = await shown(page, side);
+    await page.keyboard.press('Enter');
+    answers++;
+    if ((await page.locator('.rank-pair').count()) > 0 && (await shown(page, side)) === before) stayed = true;
+  }
+  expect(answers).toBeGreaterThan(2);
+  expect(stayed, "a pair where the pressed side's game stays").toBe(true);
+  await expect(page.getByRole('heading', { name: /^Every game in this list is ranked/ })).toBeFocused();
+});
+
+test('R1 edge: excluding a game from the keyboard keeps focus on its side', async ({ page }) => {
+  await startRanking(page);
+  await pick(page, 1).focus();
+  await page.keyboard.press('x');
+  await expect(page.getByRole('heading', { name: /^Exclude which game/ })).toBeVisible();
+  const excluded = await shown(page, 1);
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByText(/· 1 excluded/)).toBeVisible();
+  await expect(pick(page, 1)).toBeFocused();
+  expect(await shown(page, 1)).not.toBe(excluded);
+
+  // Its Exclude button goes with its card: the same side's pick takes focus.
+  await page
+    .locator('.rank-card')
+    .nth(1)
+    .getByRole('button', { name: /exclude$/ })
+    .focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByText(/· 2 excluded/)).toBeVisible();
+  await expect(pick(page, 1)).toBeFocused();
+});
