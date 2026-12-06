@@ -29,6 +29,64 @@
     opacity: 0;
   }
 
+  /* Small controls' tap targets, grown past 24px by `--tap-grow` each way without moving layout:
+     a 24px box at a fractional position hit-tests up to half a pixel short. */
+  :where(
+    .dt-chip-x,
+    .dt-th-menu,
+    a.chip--status,
+    .btn--sm,
+    .panel-bundle-meta a,
+    .panel-card-link,
+    .list-formula-source a
+  ) {
+    position: relative;
+  }
+  :where(
+    .dt-chip-x,
+    .dt-th-menu,
+    a.chip--status,
+    .btn--sm,
+    .panel-bundle-meta a,
+    .panel-card-link,
+    .list-formula-source a
+  )::before {
+    content: '';
+    position: absolute;
+    inset: calc(-1 * var(--tap-grow, var(--space-1)));
+  }
+  /* Text links under 24px tall. */
+  .panel-card-link,
+  .list-formula-source a {
+    --tap-grow: var(--space-3);
+  }
+
+  /* A missing game thumbnail (utils.ts's thumbPlaceholder), sized by its slot's class; the doubled
+     class wins over that slot's own image look, set later in this layer. */
+  .thumb-placeholder.thumb-placeholder {
+    display: grid;
+    place-items: center;
+    box-sizing: border-box;
+    margin: 0;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-0);
+    background: var(--surface-2);
+    clip-path: none;
+    color: var(--muted);
+    font-size: var(--fs-meta);
+    font-weight: 600;
+    line-height: 1;
+  }
+  /* Drawn, not text: a copied row or a name read off the row stays the name alone. */
+  .thumb-placeholder::before {
+    content: attr(data-initial);
+  }
+  .game-art.thumb-placeholder {
+    flex: none;
+    width: 46px;
+    height: 17px;
+  }
+
   /* Skeleton: a faint band sweeping slowly; reduced motion stops it (styles/base.css). */
   @keyframes shimmer {
     from {

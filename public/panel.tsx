@@ -9,6 +9,7 @@ import {
   computeSteamdbRating,
   focusGameRow,
   fadeInOnLoad,
+  thumbPlaceholder,
   safeHref,
   fmtReleaseDate,
   MEDIA_FAILED,
@@ -694,8 +695,7 @@ function focusPanel() {
 // hero; any other open is instant.
 export function openPanelFromRow(event: MouseEvent | KeyboardEvent, open: () => void): void {
   const thumb = (event.target as Element | null)?.closest('tr')?.querySelector<HTMLImageElement>('img.game-thumb');
-  if (!(event instanceof MouseEvent) || isPanelOpen() || !thumb?.naturalWidth || thumb.style.visibility === 'hidden')
-    return open();
+  if (!(event instanceof MouseEvent) || isPanelOpen() || !thumb?.naturalWidth) return open();
   const panel = document.getElementById('game-panel')!;
   morph({
     from: thumb,
@@ -1232,18 +1232,20 @@ function DlcItem(props: { d: DlcEntry }): JSX.Element {
     e.preventDefault();
     navigateToGame(props.d.appid, props.d.name);
   };
+  const [broken, setBroken] = createSignal(false);
   return (
     <li>
       <a class="panel-dlc-item" href={withAccountParam(`/game/${props.d.appid}`)} onClick={onClick}>
-        {/* Hidden rather than a broken-image icon, its box kept so the names stay aligned (as renderThumb). */}
-        <img
-          class="panel-dlc-capsule"
-          ref={fadeInOnLoad}
-          src={props.d.capsule}
-          alt=""
-          loading="lazy"
-          onError={(e) => (e.currentTarget.style.visibility = 'hidden')}
-        />
+        <Show when={props.d.capsule && !broken()} fallback={thumbPlaceholder('panel-dlc-capsule', props.d.name)}>
+          <img
+            class="panel-dlc-capsule"
+            ref={fadeInOnLoad}
+            src={props.d.capsule}
+            alt=""
+            loading="lazy"
+            onError={() => setBroken(true)}
+          />
+        </Show>
         <span class="panel-dlc-name">{props.d.name}</span>
       </a>
     </li>

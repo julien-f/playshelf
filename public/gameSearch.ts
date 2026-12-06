@@ -1,4 +1,4 @@
-import { esc, fetchJson, isTextEntry } from './utils.ts';
+import { esc, fetchJson, initialOf, isTextEntry, thumbPlaceholder } from './utils.ts';
 import { focusVisible, handOffFocus, inViewport } from './focusHandoff.ts';
 import { createComponent, createEffect, untrack } from 'solid-js';
 import ArrowRight from 'lucide-solid/icons/arrow-right';
@@ -72,7 +72,7 @@ export function gameSearchResultHtml(
 ): string {
   const thumb = r.tinyImage
     ? `<img class="game-search-thumb" src="${esc(r.tinyImage)}" alt="" loading="lazy">`
-    : '<span class="game-search-thumb game-search-thumb--empty"></span>';
+    : `<span class="game-search-thumb thumb-placeholder" aria-hidden="true" data-initial="${esc(initialOf(r.name))}"></span>`;
   return `
     <button type="button" id="game-search-opt-${esc(r.appid)}" role="option" aria-selected="${active}" tabindex="-1"
       class="game-search-result${active ? ' active' : ''}" data-appid="${esc(r.appid)}" data-name="${esc(r.name)}">
@@ -146,6 +146,18 @@ export function initGameSearch({
   // `<ArrowRight />` without JSX: this module stays .ts for its Node tests. Moved into each re-render.
   const moreArrow = createComponent(ArrowRight, {}) as Node;
 
+  // `error` doesn't bubble: a thumbnail that fails to load becomes its placeholder.
+  resultsEl.addEventListener(
+    'error',
+    (e) => {
+      const img = e.target as HTMLElement;
+      if (img.matches?.('img.game-search-thumb'))
+        img.replaceWith(
+          thumbPlaceholder('game-search-thumb', img.closest<HTMLElement>('[data-name]')?.dataset.name ?? ''),
+        );
+    },
+    true,
+  );
   resultsEl.setAttribute('role', 'listbox');
   inputEl.setAttribute('aria-autocomplete', 'list');
   inputEl.setAttribute('aria-expanded', 'false');

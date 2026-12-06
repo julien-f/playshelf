@@ -5,6 +5,9 @@
     display: inline-flex;
     align-items: center;
     gap: var(--space-4);
+    /* A 30px tap target around the 22px mark, the header's rows unmoved. */
+    margin-block: calc(-1 * var(--space-2));
+    padding-block: var(--space-2);
     font-size: var(--fs-title);
     font-weight: 600;
     letter-spacing: -0.01em;

@@ -71,6 +71,12 @@
     height: 28px;
     border-radius: var(--radius-1);
   }
+  /* Without a Steam avatar: Compare's initial circle, at the row's avatar size. */
+  .account-avatar-wrap .player-avatar {
+    width: 28px;
+    height: 28px;
+    font-size: var(--fs-ui);
+  }
   .account-avatar-lg .account-avatar {
     width: 64px;
     height: 64px;

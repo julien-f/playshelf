@@ -28,6 +28,7 @@ import { ApiError, normalizeInput, steamVanity, fmtAge, countryFlag } from './ut
 import { SteamPrivacyLink } from './SteamPrivacyLink.tsx';
 import { CopyButton } from './CopyButton.tsx';
 import { AccountFriends } from './AccountFriends.tsx';
+import { PlayerAvatar } from './PlayerProfile.tsx';
 import { AccountTiles } from './AccountTiles.tsx';
 import {
   getFolders,
@@ -759,15 +760,13 @@ export default function HomeRoute() {
         <Show when={players().length > 1}>
           <ul class="account-members">
             <For each={players()}>
-              {(p) => (
+              {(p, i) => (
                 <li>
-                  <Show when={p.avatarUrl}>
-                    {(url) => (
-                      <span class="account-avatar-wrap">
-                        <img class="account-avatar" src={url()} alt="" width="28" height="28" />
-                      </span>
-                    )}
-                  </Show>
+                  <span class="account-avatar-wrap">
+                    <Show when={p.avatarUrl} fallback={<PlayerAvatar label={p.name} index={i()} />}>
+                      {(url) => <img class="account-avatar" src={url()} alt="" width="28" height="28" />}
+                    </Show>
+                  </span>
                   <Show when={p.profileUrl} fallback={<span class="account-name">{p.name}</span>}>
                     {(url) => (
                       <a
