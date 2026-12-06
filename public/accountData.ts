@@ -187,7 +187,7 @@ interface CacheEntry {
   unannounced?: boolean;
   previous?: unknown; // the value it replaces, read until it settles
 }
-// One fetch per kind and account, shared by every caller (Home, a list, the panel's ✓/☆).
+// One fetch per kind and account, shared by every caller (Home, a list, the panel's ✓/♥).
 const accountCache = new Map<string, CacheEntry>();
 const versions = new Map<string, Signal<number>>();
 // Bumped whenever the value a synchronous read sees changes, a first fetch landing included.
@@ -327,7 +327,7 @@ export function fetchAccountWishlist(
 }
 
 // Both halves of what myOwnership.ts keeps per account — the owned games (with their playtime)
-// behind the ✓/☆ markers, and the per-member breakdown behind the panel's "Owned by" card — from one request,
+// behind the ✓/♥ markers, and the per-member breakdown behind the panel's "Owned by" card — from one request,
 // since /api/common-games returns both in the same response. `fetchedAt` rides along for the
 // third caller (listResolve.ts's createDefaultFetchers): a comparison or a dynamic list is built
 // out of these sets, and its own hero has to be able to say how old they are.

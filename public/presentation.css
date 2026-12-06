@@ -216,6 +216,7 @@ body {
 .pres-place:focus-visible {
   outline: var(--ring-w) solid var(--ring-on-media);
   outline-offset: var(--ring-offset);
+  box-shadow: var(--ring-halo-shadow);
 }
 .pres-card .lucide {
   width: 1.6em;

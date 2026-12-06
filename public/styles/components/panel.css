@@ -107,6 +107,7 @@
     }
   }
   .panel-hero-open {
+    position: relative;
     display: block;
     width: 100%;
     height: 100%;
@@ -115,10 +116,25 @@
     background: none;
     cursor: zoom-in;
   }
-  /* Inside the frame, which clips. */
-  .panel-hero-open:focus-visible,
-  .panel-hero-btn:focus-visible {
-    outline-offset: -4px;
+  /* The on-media ring, inside the frame (which clips) and over the picture: white between dark halos. */
+  .panel-hero-open:focus-visible {
+    outline: none;
+  }
+  .panel-hero-open:focus-visible::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    box-shadow:
+      inset 0 0 0 2px var(--ring-halo),
+      inset 0 0 0 calc(2px + var(--ring-w)) var(--ring-on-media),
+      inset 0 0 0 calc(4px + var(--ring-w)) var(--ring-halo);
+    pointer-events: none;
+  }
+  @media (forced-colors: active) {
+    .panel-hero-open:focus-visible {
+      outline: var(--ring-w) solid Highlight;
+      outline-offset: -4px;
+    }
   }
   .panel-hero-open--present {
     cursor: pointer;
@@ -366,6 +382,7 @@
     border: 1px solid var(--line-strong);
     border-radius: var(--radius-3);
     background: var(--surface-2);
+    box-shadow: var(--shadow-1);
   }
   .panel-present-btn--on {
     color: var(--accent);

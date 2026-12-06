@@ -112,3 +112,60 @@ test("palette: the lightbox's focus ring reaches 3:1 on its halo over a white pi
 test('palette: a hovered link reaches 4.5:1 on every ground', () => {
   assert.deepEqual(below(['text-strong'], 4.5), []);
 });
+
+// A tint over each ground: color-mix(in srgb, <colour> p%, transparent) composites as a p% blend.
+const tintPct = (name) =>
+  Number(tokensCss.match(new RegExp(`--${name}: color-mix\\(in srgb, var\\(--accent\\) (\\d+)%, transparent\\);`))[1]);
+const onTint = (fg, tint, pct, min) =>
+  Object.entries(grounds)
+    .map(([ground, c]) => {
+      const g = asRgb(c);
+      const t = rgb(tokens[tint]).map((v, i) => Math.round((v * pct + g[i] * (100 - pct)) / 100));
+      return [ground, ratio(rgb(tokens[fg]), t)];
+    })
+    .filter(([, r]) => r < min)
+    .map(([g, r]) => `--${fg} on ${pct}% --${tint} over ${g}: ${r.toFixed(2)}`);
+
+test("palette: a pressed filter's text and accent edge read on its tint, hovered too", () => {
+  for (const name of ['pressed-tint', 'pressed-tint-hover']) {
+    assert.deepEqual(onTint('text', 'accent', tintPct(name), 4.5), [], name);
+    assert.deepEqual(onTint('accent', 'accent', tintPct(name), 3), [], name);
+  }
+});
+
+test("palette: a status chip's text reads on its own 12% tint", () => {
+  assert.match(
+    read('components/chip.css'),
+    /\.chip--status-owner,\s*\.chip--status-tier {[^}]*color-mix\(in srgb, currentColor 12%, transparent\)/,
+  );
+  for (const name of ['owned', 'wishlisted', 'accent']) assert.deepEqual(onTint(name, name, 12, 4.5), []);
+});
+
+test("palette: a label chip's text reads on its --line ground", () => {
+  assert.match(
+    read('components/chip.css'),
+    /\.chip--label {[^}]*background: var\(--line\);[^}]*color: var\(--text-body\);/,
+  );
+  assert.ok(ratio(rgb(tokens['text-body']), rgb(tokens.line)) >= 4.5);
+});
+
+const presentationCss = fs.readFileSync(path.join(__dirname, '../public/presentation.css'), 'utf8');
+
+test("palette: the on-media ring's halo is the lightbox's, the panel's and the TV's", () => {
+  for (const [file, css] of [
+    ['lightbox.css', read('components/lightbox.css')],
+    ['icon-button.css', read('components/icon-button.css')],
+    ['presentation.css', presentationCss],
+  ])
+    assert.match(css, /box-shadow: var\(--ring-halo-shadow\);/, file);
+});
+
+test('presentation.css sets only custom properties tokens.css defines', () => {
+  const defined = new Set([...rootBlock.matchAll(/(--[\w-]+):/g)].map((m) => m[1]));
+  const set = [...presentationCss.matchAll(/(?:^|[;{])\s*(--[\w-]+)\s*:/gm)].map((m) => m[1]);
+  assert.ok(set.length > 0);
+  assert.deepEqual(
+    set.filter((p) => !defined.has(p)),
+    [],
+  );
+});

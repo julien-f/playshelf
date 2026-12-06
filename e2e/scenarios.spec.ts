@@ -250,8 +250,13 @@ test("B1 edge: /bundles' filter tiles look like toggles, unlike the plain figure
   await page.mouse.move(0, 0);
   const pressed = page.locator('.list-stat-btn[aria-pressed="true"]').first();
   await expect(pressed).toHaveCSS('border-top-color', 'rgb(76, 194, 255)'); // --accent
-  // A thicker edge, not only a colour: forced colors repaint colours and drop shadows.
+  // Its edge doubles inside, so nothing moves.
+  await expect(pressed).toHaveCSS('box-shadow', 'rgb(76, 194, 255) 0px 0px 0px 1px inset');
+  expect((await chrome(pressed)).border).toBe(off.border);
+  // A thicker edge where forced colors repaint colours and drop shadows.
+  await page.emulateMedia({ forcedColors: 'active' });
   expect(Number.parseFloat((await chrome(pressed)).border)).toBeGreaterThan(Number.parseFloat(off.border));
+  await page.emulateMedia({ forcedColors: 'none' });
   // Hover shows on a pressed chip too.
   const pressedRest = (await chrome(pressed)).background;
   await pressed.hover();
@@ -1523,8 +1528,14 @@ test("C7 edge: a player's tag filters a table that comes into view, even under a
 }) => {
   await page.goto('/lists/compare?u=dave&u=erin');
   const players = await openPlayers(page);
-  await playerLine(players, 'Erin').getByRole('button', { name: 'PvP' }).click();
+  const tag = playerLine(players, 'Erin').getByRole('button', { name: 'PvP' });
+  await tag.click();
   await expect(row(page, 'Dead by Daylight')).toBeInViewport();
+  // Pressed shows: the accent's edge and tint, as every filter chip.
+  await expect(tag).toHaveAttribute('aria-pressed', 'true');
+  await page.mouse.move(0, 0);
+  await expect(tag).toHaveCSS('border-top-color', 'rgb(76, 194, 255)'); // --accent
+  await expect(tag).toHaveCSS('background-color', 'color(srgb 0.298039 0.760784 1 / 0.12)');
 });
 
 test(
@@ -4186,6 +4197,10 @@ test("R1 edge: the ranking's side panel shows tags as plain pills and its Refres
   const panel = page.locator('.panel-tags');
   await expect(panel.locator(':is(.chip--label-tag, .chip--filter-tag)').first()).toBeVisible();
   await expect(panel.getByRole('button')).toHaveCount(0);
+  // A label, not a filter that does nothing: no edge, the default cursor.
+  const pill = panel.locator('.chip--label-tag').first();
+  await expect(pill).toHaveCSS('border-top-width', '0px');
+  await expect(pill).toHaveCSS('cursor', 'default');
 
   // The refreshed game updates in place: no reopen, so no jump to the top or focus move to the hero.
   const body = page.locator('#panel-body');
@@ -4860,7 +4875,12 @@ test("B1: /bundles counts each bundle's wishlisted and new games, and filters to
   await expect(row(page, BUNDLE.title)).toContainText('…');
   lookup.release();
   // Co-op Pack: 4 Steam games, Portal 2 and Hades owned, Overcooked! 2 and It Takes Two wishlisted.
-  await expect(row(page, BUNDLE.title).getByTitle('2 of 4 Steam games on the wishlist')).toHaveText('☆ 2');
+  await expect(row(page, BUNDLE.title).getByTitle('2 of 4 Steam games on the wishlist')).toHaveText('2');
+  await expect(
+    row(page, BUNDLE.title).getByTitle('2 of 4 Steam games on the wishlist').locator('.wishlist-heart'),
+  ).toBeVisible();
+  // A shop is a neutral label: no hue of its own to land on amber.
+  await expect(row(page, BUNDLE.title).locator('.chip--label-shop')).toHaveCSS('background-color', 'rgb(34, 44, 61)'); // --line
   await expect(row(page, BUNDLE.title).getByTitle('2 of 4 Steam games not owned')).toHaveText('2');
   // The pick-and-mix's Steam package counts per game in it, as the bundle's own New to you does.
   await expect(row(page, PICK_BUNDLE.title).getByTitle('1 of 5 Steam games not owned')).toBeVisible();
@@ -5984,7 +6004,7 @@ test(
   },
 );
 
-test("B1 edge: a bundle's Add-on and Base pills are outlined alike, a fact rather than a state", async ({ page }) => {
+test("B1 edge: a bundle's Add-on and Base are label chips alike, a fact rather than a state", async ({ page }) => {
   await page.route(new RegExp(`/api/bundles/${BUNDLE.id}(\\?|$)`), (route) => {
     const req = route.request();
     const body = JSON.parse(respond(req.method(), new URL(req.url()), req.postData()).body);
@@ -6001,22 +6021,23 @@ test("B1 edge: a bundle's Add-on and Base pills are outlined alike, a fact rathe
     .click();
   await page.locator('.dt-dd').getByRole('button', { name: 'Add-on' }).click();
   await page.keyboard.press('Escape');
-  const pill = (name: string) => row(page, name).locator('.chip--status-pill');
+  const pill = (name: string) => row(page, name).locator('.chip--label-neutral');
   await expect(pill('Overcooked! 2')).toHaveText('Add-on');
   await expect(pill('Portal 2')).toHaveText('Base');
   for (const name of ['Overcooked! 2', 'Portal 2']) {
-    await expect(pill(name)).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await expect(pill(name)).toHaveCSS('background-color', 'rgb(34, 44, 61)'); // --line
     await expect(pill(name)).toHaveCSS('color', 'rgb(195, 204, 217)'); // --text-body
+    await expect(pill(name)).toHaveCSS('border-top-width', '0px');
   }
 });
 
-test('F1 edge: a free demo shows as a neutral Demo pill and a Try the Free Demo button', async ({ page }) => {
+test('F1 edge: a free demo shows as a neutral Demo label and a Try the Free Demo button', async ({ page }) => {
   await asPlayer(page, ALICE);
   await page.goto('/lists/wishlist');
-  const pill = row(page, 'It Takes Two').locator('.chip--status-pill');
+  const pill = row(page, 'It Takes Two').locator('.chip--label-neutral');
   await expect(pill).toHaveText('Demo');
-  await expect(pill).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)'); // outlined, not the accent
-  await expect(row(page, 'Overcooked! 2').locator('.chip--status-pill')).toHaveCount(0);
+  await expect(pill).toHaveCSS('background-color', 'rgb(34, 44, 61)'); // a label's --line, not the accent
+  await expect(row(page, 'Overcooked! 2').locator('.chip--label-neutral')).toHaveCount(0);
   await row(page, 'It Takes Two').getByText('It Takes Two').click();
   const demo = page.getByRole('link', { name: 'Try the Free Demo' });
   await expect(demo).toHaveAttribute('href', `https://store.steampowered.com/app/${DEMO_OF[1426210]}`);
@@ -8935,7 +8956,18 @@ test("F1 edge: Esc goes to what's above the panel's More actions menu, and to no
   await expect(shortcuts).toBeHidden();
 });
 
-test('C1 edge: a wrapped game name keeps its ✓/☆ badge right after the last word', async ({ page }, testInfo) => {
+test("C1 edge: the wishlist's mark is a heart, so ☆ only ever says a deal's 3-month low", async ({ page }) => {
+  await asPlayer(page, ALICE);
+  await page.goto(`/lists/bundle/${BUNDLE.id}`);
+  const cell = row(page, 'It Takes Two').locator('.game-name-cell');
+  await expect(cell.getByRole('img', { name: 'On wishlist' })).toBeVisible();
+  await expect(cell).not.toContainText('☆');
+  await row(page, 'It Takes Two').getByText('It Takes Two').click();
+  const badge = page.locator('#game-panel').getByRole('link', { name: 'On wishlist' });
+  await expect(badge.locator('.wishlist-heart')).toBeVisible();
+});
+
+test('C1 edge: a wrapped game name keeps its ✓/♥ badge right after the last word', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'phone', 'names wrap at phone width');
   await asPlayer(page, ALICE);
   await page.goto('/lists/compare?u=alice&u=bob');

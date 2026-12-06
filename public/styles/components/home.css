@@ -373,7 +373,7 @@
     }
     :is(.explore-card, .account-tile):hover {
       translate: 0 -3px;
-      box-shadow: 0 10px 24px var(--scrim-35);
+      box-shadow: var(--shadow-1);
     }
     /* Fills the gap the lift opens under it, border and rounding included, so a pointer at its bottom edge doesn't drop it. */
     :is(.explore-card, .account-tile)::before {

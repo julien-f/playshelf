@@ -4,6 +4,7 @@ import { createComponent, createEffect, untrack } from 'solid-js';
 import ArrowRight from 'lucide-solid/icons/arrow-right';
 import { peekMyOwnership, trackMyOwnership } from './myOwnership.ts';
 import type { OwnershipStatus } from './myOwnership.ts';
+import { wishlistHeartHtml } from './wishlistMark.ts';
 
 export interface GameSearchResult {
   appid: number;
@@ -54,7 +55,8 @@ export function ownershipMarkersHtml(status: OwnershipStatus | null): string {
   if (!status) return '';
   const marks: string[] = [];
   if (status.inLibrary) marks.push('<span class="status-mark owned" title="Owned">✓</span>');
-  if (status.onWishlist) marks.push('<span class="status-mark wishlisted" title="On wishlist">☆</span>');
+  if (status.onWishlist)
+    marks.push(`<span class="status-mark wishlisted" title="On wishlist">${wishlistHeartHtml('On wishlist')}</span>`);
   return marks.join('');
 }
 
@@ -202,7 +204,7 @@ export function initGameSearch({
     inputEl.removeAttribute('aria-activedescendant');
   }
 
-  // The open dropdown's ✓/☆ markers follow the ownership cache landing and the account changing.
+  // The open dropdown's ✓/♥ markers follow the ownership cache landing and the account changing.
   createEffect(() => {
     trackMyOwnership();
     if (!resultsEl.hidden) untrack(renderResults);

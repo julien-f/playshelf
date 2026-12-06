@@ -7,7 +7,6 @@ const {
   toBundleRow,
   bundleOwnership,
   bundleCovers,
-  shopHue,
   bundleUrgency,
   bundleEndsIn,
   compareEndsIn,
@@ -240,30 +239,6 @@ test("atTier: paying a tier gets its games and every cheaper tier's, never a Var
   assert.equal(atTier({ tierPrice: 0 }, 12), true, 'a free tier');
   assert.equal(atTier({ tierPrice: null }, 12), false);
   assert.equal(atTier({ tierPrice: 2, addon: true }, 12), false, 'an add-on is bought apart');
-});
-
-// ── shopHue ──────────────────────────────────────────────────────────────────────────────────
-
-test('shopHue: deterministic, and in range for every shop name seen live', () => {
-  for (const name of [
-    'Humble Bundle',
-    'Fanatical',
-    'GreenManGaming',
-    'GreenMan Gaming',
-    'IndieGala',
-    'Itch.io',
-    'Digiphile',
-    '',
-  ]) {
-    const hue = shopHue(name);
-    assert.equal(hue, shopHue(name), `${name} must hash consistently`);
-    assert.ok(Number.isInteger(hue) && hue >= 0 && hue < 360, `${name} hue out of range: ${hue}`);
-  }
-});
-
-test('shopHue: different shops get different hues (no collision among the live shop names)', () => {
-  const names = ['Humble Bundle', 'Fanatical', 'GreenManGaming', 'IndieGala', 'Itch.io', 'Digiphile'];
-  assert.equal(new Set(names.map(shopHue)).size, names.length);
 });
 
 // ── bundleUrgency ────────────────────────────────────────────────────────────────────────────

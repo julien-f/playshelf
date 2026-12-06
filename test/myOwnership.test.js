@@ -230,7 +230,7 @@ test('peekMyOwnershipStatus is reactive: a tracked peek re-runs once both sets l
   assert.deepEqual(seen, [null, { inLibrary: true, onWishlist: false }]);
 });
 
-test('peekMyOwnershipStatus: a ↻ elsewhere re-derives the ✓/☆ sets, keeping the old ones until it lands', async (t) => {
+test('peekMyOwnershipStatus: a ↻ elsewhere re-derives the ✓/♥ sets, keeping the old ones until it lands', async (t) => {
   let ownedAppids = [];
   withFetch(t, async (url) => {
     if (url.startsWith('/api/common-games'))

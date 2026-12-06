@@ -111,6 +111,7 @@
     border: 1px solid var(--line-strong);
     border-radius: var(--radius-3);
     background: var(--surface);
+    box-shadow: var(--shadow-1);
     color: inherit;
     opacity: 0;
     translate: 0 -6px;
@@ -248,10 +249,6 @@
     border: 1px solid var(--accent);
     border-radius: var(--radius-3);
     background: color-mix(in srgb, var(--accent) 12%, transparent);
-  }
-  .present-chip:focus-visible {
-    outline: var(--ring-w) solid var(--accent);
-    outline-offset: var(--ring-offset);
   }
   /* What's on the TV: a click opens it in the lightbox, steering the TV. */
   .present-chip-open {

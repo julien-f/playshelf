@@ -111,6 +111,15 @@
     --ring-color: var(--text);
     --ring-on-media: var(--on-media);
     --ring-halo: var(--scrim-80);
+    /* The on-media ring's halo, as a box-shadow: dark on both sides of the white ring. */
+    --ring-halo-shadow: 0 0 0 calc(var(--ring-w) + var(--ring-offset) + 2px) var(--ring-halo);
+    /* A pressed filter's ground under --text (palette.test.js: 4.5:1), its 2px accent edge drawn inset. */
+    --pressed-tint: color-mix(in srgb, var(--accent) 12%, transparent);
+    --pressed-tint-hover: color-mix(in srgb, var(--accent) 20%, transparent);
+    --pressed-edge: inset 0 0 0 1px var(--accent);
+    /* Elevation: 0 is a flat card on a hairline, 1 lifts menus, popovers and a hovered card, 2 is a
+       dialog over a scrim (--scrim-60). */
+    --shadow-1: 0 8px 24px var(--scrim-35);
     /* ProtonDB tier and status badges' text. */
     --on-tier: #ffffff;
     /* A room's pace, on the TV: a 250ms change reads there as a cut. */

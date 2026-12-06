@@ -228,7 +228,6 @@ import {
   bundleTierSummary,
   bundleUrgency,
   filterTiers,
-  shopHue,
   pickTiers,
   pickRate,
   selectionPicks,
@@ -525,7 +524,7 @@ const OWNED_DEFAULT_VISIBLE = ['capsule', 'name', 'steamdbRating', 'hltbAll', 'r
 // (gameColumns.ts) — a recent lookup isn't necessarily owned or wishlisted (that's exactly the
 // point of the column), so none of owned's Played/Last Played or wishlist's price cluster apply
 // here. Hidden by default (not in RECENT_DEFAULT_VISIBLE below) — CORE_COLUMNS' own Name column
-// already renders the same status inline (color + a ✓/☆ badge, see gameColumns.ts's
+// already renders the same status inline (color + a ✓/♥ badge, see gameColumns.ts's
 // renderNameCell), so this dedicated column is there for sort/group/filter, not a default-visible
 // restatement of what the Name column right next to it already shows.
 const RECENT_COLUMNS = insertColumnsAfter(CORE_COLUMNS, 'name', OWNERSHIP_STATUS_COLUMN);
@@ -547,7 +546,7 @@ const LOOKED_UP_COLUMNS = insertColumnsAfter(RECENT_COLUMNS, 'capsule', LOOKED_U
 const LOOKED_UP_DEFAULT_VISIBLE = ['lookedUp', ...RECENT_DEFAULT_VISIBLE];
 const LOOKED_UP_DEFAULT_SORT: SortEntry[] = [{ key: 'lookedUp', dir: 'desc' }];
 // A user list also gets the current account's Played/Last Played (stamped from myOwnership.ts,
-// the same fetch as the ✓/☆ markers) — hidden by default, there to filter/sort on.
+// the same fetch as the ✓/♥ markers) — hidden by default, there to filter/sort on.
 const USER_COLUMNS = insertColumnsAfter(
   RECENT_COLUMNS,
   'hltbCompletionist',
@@ -578,7 +577,7 @@ const WISHLIST_DEFAULT_VISIBLE = [
 function renderAddonBadge(v: unknown): Node {
   if (v === undefined) return document.createTextNode('…');
   const span = document.createElement('span');
-  span.className = 'chip--status chip--status-pill chip--label-neutral';
+  span.className = 'chip--label chip--label-neutral';
   span.textContent = v ? 'Add-on' : 'Base';
   return span;
 }
@@ -2115,7 +2114,7 @@ export default function ListRoute() {
     }
   }
 
-  // Stamps ✓/☆ (and a user list's playtime) onto every row in `rowsStore` from myOwnership.ts's cached sets; a still-loading peek is skipped.
+  // Stamps ✓/♥ (and a user list's playtime) onto every row in `rowsStore` from myOwnership.ts's cached sets; a still-loading peek is skipped.
   function stampMyOwnership(): void {
     const peek = peekMyOwnership();
     batch(() => {
@@ -4370,10 +4369,9 @@ export default function ListRoute() {
             <>
               {kind === 'bundle' && (
                 <Show when={bundleMeta()?.shop}>
-                  {/* Same shopHue/.chip--label-shop as the browse table's own cells, so a bundle reads
-                      the same here as in the picker you arrived from. */}
+                  {/* The browse table's own shop chip, so a bundle reads the same here as in the picker. */}
                   {(shop) => (
-                    <Chip kind="label" class="chip--label-shop" style={{ '--shop-hue': String(shopHue(shop())) }}>
+                    <Chip kind="label" class="chip--label-shop">
                       {shop()}
                     </Chip>
                   )}

@@ -102,7 +102,7 @@ import Newspaper from 'lucide-solid/icons/newspaper';
 import Package from 'lucide-solid/icons/package';
 import RefreshCw from 'lucide-solid/icons/refresh-cw';
 import ShoppingCart from 'lucide-solid/icons/shopping-cart';
-import Star from 'lucide-solid/icons/star';
+import Heart from 'lucide-solid/icons/heart';
 import Ticket from 'lucide-solid/icons/ticket';
 import Timer from 'lucide-solid/icons/timer';
 import Cast from 'lucide-solid/icons/cast';
@@ -484,7 +484,7 @@ const panelData = createRoot(() => {
   );
 
   // Both of these are free in practice — myOwnership.ts already holds the current account's
-  // owned/wishlist sets (and per-member playtimes) from one fetch shared with the ✓/☆ markers on
+  // owned/wishlist sets (and per-member playtimes) from one fetch shared with the ✓/♥ markers on
   // every table row, so these await a resolved promise rather than making a request.
   // A ↻ of the account anywhere moves myOwnershipVersion, so an open panel follows it.
   const ownershipKey = createMemo(() => {
@@ -1773,7 +1773,7 @@ function DlcBody(props: { game: ReadonlyGame }): JSX.Element {
             <Show when={notShown() > 0}>
               <button
                 type="button"
-                class="btn--default btn--default-dlc"
+                class="btn btn--default btn--default-dlc"
                 onClick={() => panelData.showMoreDlc(props.game.appid)}
               >
                 {notShown() > DLC_PAGE ? `Show ${DLC_PAGE} more of ${notShown()}` : `Show ${notShown()} more`}
@@ -1945,7 +1945,7 @@ function SimilarBody(props: {
       {/* A standalone lookup isn't a row, so the list has nothing to rank against it. */}
       <Show when={panelOptions.hasList() && !props.game.standalone && hasTags()}>
         <button
-          class="btn--default btn--default-similar"
+          class="btn btn--default btn--default-similar"
           onClick={() =>
             panelOptions.setSimilarTo(panelOptions.similarTo() === props.game.appid ? null : props.game.appid)
           }
@@ -2315,7 +2315,7 @@ function RefreshButton(props: { game: ReadonlyGame }): JSX.Element {
 // into it would make it explore that account for everyone it's shared with.
 //
 // Read off the resource, not off `g.inLibrary`/`g.onWishlist`: those two fields still exist, but
-// they're the *table's* copy of this, stamped onto every row by the host route for its ✓/☆
+// they're the *table's* copy of this, stamped onto every row by the host route for its ✓/♥
 // name-cell markers (see gameColumns.ts) — a standalone lookup or a DLC hop is never one of those
 // rows and would have no badge at all. The resource answers for any open game, and both go
 // through myOwnership.ts's one cached pair of sets, so they can't disagree.
@@ -2359,7 +2359,7 @@ function OwnershipRow(props: { game: ReadonlyGame }): JSX.Element {
             aria-label="On wishlist"
             title="On wishlist"
           >
-            <Star /> <span class="panel-ownership-label">On wishlist</span>
+            <Heart class="wishlist-heart" /> <span class="panel-ownership-label">On wishlist</span>
           </A>
         </Show>
       </div>
