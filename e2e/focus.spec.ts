@@ -176,3 +176,14 @@ test('F1 edge: Enter on a search result focuses the panel title', async ({ page 
   await expect(title(page)).toHaveText('Left 4 Dead 2');
   await expect(title(page)).toBeFocused();
 });
+
+test('I1 edge: on a phone, the panel fills the screen', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'phone', 'phone layout only');
+  await asPlayer(page, ALICE);
+  for (const url of ['/lists/owned?game=1145360', '/search?q=dead&game=550', '/game/620']) {
+    await page.goto(url);
+    const panel = page.locator('#game-panel');
+    await expect(panel).toHaveCSS('translate', 'none');
+    expect(await panel.boundingBox(), url).toEqual({ x: 0, y: 0, width: 390, height: 844 });
+  }
+});
