@@ -213,6 +213,16 @@ const CASES: Case[] = [
   { name: 'panel-over-owned', url: '/lists/owned?game=1145360', act: panelReady, viewportOnly: true },
   { name: 'panel-upstream-down', url: '/game/1145360', states: ['upstream-down'], act: panelReady },
   { name: 'panel-store-down', url: '/game/1145360', states: ['store-down'], act: panelReady },
+  // A Metacritic score keeps the rating card's own Retry (panel.tsx) when Steam reviews fail.
+  {
+    name: 'panel-rating-retry',
+    url: '/game/892970',
+    states: ['upstream-down'],
+    act: async (page) => {
+      await page.getByRole('button', { name: /^Rating, 85/ }).click();
+      await expect(page.getByRole('button', { name: 'Retry' })).toBeVisible();
+    },
+  },
   {
     name: 'panel-slow-meta',
     url: '/game/1145360',
