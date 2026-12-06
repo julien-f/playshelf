@@ -68,7 +68,7 @@
     flex-shrink: 0;
     width: 26px;
     height: 26px;
-    border-radius: var(--radius-1);
+    border-radius: var(--radius-round);
   }
   .account-chip-avatar--empty {
     background: var(--line-strong);

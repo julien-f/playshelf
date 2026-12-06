@@ -69,7 +69,7 @@
     display: block;
     width: 28px;
     height: 28px;
-    border-radius: var(--radius-1);
+    border-radius: var(--radius-round);
   }
   /* Without a Steam avatar: Compare's initial circle, at the row's avatar size. */
   .account-avatar-wrap .player-avatar {
@@ -80,7 +80,7 @@
   .account-avatar-lg .account-avatar {
     width: 64px;
     height: 64px;
-    border-radius: var(--radius-4);
+    border-radius: var(--radius-round);
   }
   .account-name {
     font-size: var(--fs-ui);
