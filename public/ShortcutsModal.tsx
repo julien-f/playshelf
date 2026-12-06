@@ -6,7 +6,7 @@
 //
 // Open state lives in AppShell (it has to reach bindPanelKeyboardShortcuts' `shortcuts` option
 // and the `?` key handler), so this component is pure presentation plus its close paths.
-import { createEffect, on, For, type JSX } from 'solid-js';
+import { createEffect, on, onCleanup, For, type JSX } from 'solid-js';
 import X from 'lucide-solid/icons/x';
 import Kbd from './Kbd.tsx';
 import { Dialog } from './Dialog.tsx';
@@ -68,8 +68,13 @@ const SHORTCUT_SECTIONS: Section[] = [
   },
 ];
 
-export function ShortcutsModal(props: { open: boolean; onClose: () => void }): JSX.Element {
-  // Its own history entry, so Back closes it; it has no address of its own to strip.
+export function ShortcutsModal(props: { open: boolean; onOpen: () => void; onClose: () => void }): JSX.Element {
+  // Its own history entry, so Back closes it and Forward reopens it; it has no address of its own to strip.
+  const reopen = () => {
+    if (!props.open && (history.state as { overlay?: string } | null)?.overlay === 'shortcuts') props.onOpen();
+  };
+  window.addEventListener('popstate', reopen);
+  onCleanup(() => window.removeEventListener('popstate', reopen));
   createEffect(
     on(
       () => props.open,

@@ -410,7 +410,11 @@ export function AppShell(props: RouteSectionProps): JSX.Element {
       <Show when={prefsWriteFailed()}>
         <StorageFullBanner />
       </Show>
-      <ShortcutsModal open={shortcutsOpen()} onClose={() => setShortcutsOpen(false)} />
+      <ShortcutsModal
+        open={shortcutsOpen()}
+        onOpen={() => setShortcutsOpen(true)}
+        onClose={() => setShortcutsOpen(false)}
+      />
     </div>
   );
 }
