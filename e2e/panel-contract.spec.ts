@@ -31,8 +31,6 @@ interface Host {
   closedUrl: RegExp;
   // ↑/↓/R step through a list.
   hasList: boolean;
-  // Opening leaves focus on the opener (Search: arrows keep walking the results, the panel following).
-  keepsFocus?: boolean;
 }
 
 const listHost = (name: string, path: string, game: string, appid: number, extra = {}): Host => ({
@@ -82,7 +80,6 @@ const HOSTS: Host[] = [
     openUrl: /[?&]game=550(&|$)/,
     closedUrl: /\/search\?q=dead$/,
     hasList: true,
-    keepsFocus: true,
   },
   {
     name: 'Rank',
@@ -103,8 +100,6 @@ const HOSTS: Host[] = [
 
 const panel = (page: Page) => page.locator('#game-panel');
 const title = (page: Page) => page.locator('#panel-title');
-const focusInPanel = (page: Page) =>
-  page.evaluate(() => document.getElementById('game-panel')?.contains(document.activeElement) ?? false);
 
 async function open(page: Page, host: Host): Promise<void> {
   const opener = host.opener(page);
@@ -129,13 +124,12 @@ test.afterEach(() => {
 
 for (const host of HOSTS) {
   test.describe(`panel on ${host.name}`, () => {
-    test('F1 edge: open — focus moves into the panel (or stays on the opener); Esc closes it, focus back on the opener', async ({
+    test("F1 edge: open — focus moves to the panel's title; Esc closes it, focus back on the opener", async ({
       page,
     }) => {
       await host.load(page);
       await open(page, host);
-      if (host.keepsFocus) await expect(host.opener(page)).toBeFocused();
-      else await expect.poll(() => focusInPanel(page), 'focus in the panel').toBe(true);
+      await expect(title(page)).toBeFocused();
       await page.keyboard.press('Escape');
       await expect(panel(page)).toBeHidden();
       await expect(host.opener(page)).toBeFocused();

@@ -1,4 +1,4 @@
-// The panel's ground takes a trace of the game's art (`--panel-tint`, styles/components.css).
+// The panel's ground takes a trace of the game's art (`--panel-tint`, styles/components/panel.css).
 
 // Dark and greyed whatever the art, so the ground's text contrast holds for any game.
 const TINT_L = 0.17;

@@ -1,9 +1,10 @@
-import { esc, fetchJson, isTextEntry } from './utils.ts';
+import { esc, fetchJson, initialOf, isTextEntry, thumbPlaceholder } from './utils.ts';
 import { focusVisible, handOffFocus, inViewport } from './focusHandoff.ts';
 import { createComponent, createEffect, untrack } from 'solid-js';
 import ArrowRight from 'lucide-solid/icons/arrow-right';
 import { peekMyOwnership, trackMyOwnership } from './myOwnership.ts';
 import type { OwnershipStatus } from './myOwnership.ts';
+import { wishlistHeartHtml } from './wishlistMark.ts';
 
 export interface GameSearchResult {
   appid: number;
@@ -53,8 +54,9 @@ export function parseDirectAppid(raw: string): number | null {
 export function ownershipMarkersHtml(status: OwnershipStatus | null): string {
   if (!status) return '';
   const marks: string[] = [];
-  if (status.inLibrary) marks.push('<span class="game-search-badge owned" title="Owned">✓</span>');
-  if (status.onWishlist) marks.push('<span class="game-search-badge wishlisted" title="On wishlist">☆</span>');
+  if (status.inLibrary) marks.push('<span class="status-mark owned" title="Owned">✓</span>');
+  if (status.onWishlist)
+    marks.push(`<span class="status-mark wishlisted" title="On wishlist">${wishlistHeartHtml('On wishlist')}</span>`);
   return marks.join('');
 }
 
@@ -70,7 +72,7 @@ export function gameSearchResultHtml(
 ): string {
   const thumb = r.tinyImage
     ? `<img class="game-search-thumb" src="${esc(r.tinyImage)}" alt="" loading="lazy">`
-    : '<span class="game-search-thumb game-search-thumb--empty"></span>';
+    : `<span class="game-search-thumb thumb-placeholder" aria-hidden="true" data-initial="${esc(initialOf(r.name))}"></span>`;
   return `
     <button type="button" id="game-search-opt-${esc(r.appid)}" role="option" aria-selected="${active}" tabindex="-1"
       class="game-search-result${active ? ' active' : ''}" data-appid="${esc(r.appid)}" data-name="${esc(r.name)}">
@@ -144,6 +146,18 @@ export function initGameSearch({
   // `<ArrowRight />` without JSX: this module stays .ts for its Node tests. Moved into each re-render.
   const moreArrow = createComponent(ArrowRight, {}) as Node;
 
+  // `error` doesn't bubble: a thumbnail that fails to load becomes its placeholder.
+  resultsEl.addEventListener(
+    'error',
+    (e) => {
+      const img = e.target as HTMLElement;
+      if (img.matches?.('img.game-search-thumb'))
+        img.replaceWith(
+          thumbPlaceholder('game-search-thumb', img.closest<HTMLElement>('[data-name]')?.dataset.name ?? ''),
+        );
+    },
+    true,
+  );
   resultsEl.setAttribute('role', 'listbox');
   inputEl.setAttribute('aria-autocomplete', 'list');
   inputEl.setAttribute('aria-expanded', 'false');
@@ -202,7 +216,7 @@ export function initGameSearch({
     inputEl.removeAttribute('aria-activedescendant');
   }
 
-  // The open dropdown's ✓/☆ markers follow the ownership cache landing and the account changing.
+  // The open dropdown's ✓/♥ markers follow the ownership cache landing and the account changing.
   createEffect(() => {
     trackMyOwnership();
     if (!resultsEl.hidden) untrack(renderResults);

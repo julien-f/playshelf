@@ -34,9 +34,25 @@
     --tier-gold: #8a6a00;
     --tier-platinum: #5b6b85;
     --tier-native: #15803d;
+    /* Corners: -0 bars and thumbnails, -1 chips, -3 controls and menus, -4 cards; pill (status, glass), round. */
+    --radius-0: 2px;
     --radius-1: 4px;
-    --radius-2: 6px;
+    /* No --radius-2 or --space-5: dropped from the scales, not renumbered, to keep the other names stable. */
     --radius-3: 8px;
+    --radius-4: 12px;
+    --radius-pill: 999px;
+    --radius-round: 50%;
+    /* Spacing: padding, margin, gap and offsets. */
+    --space-1: 2px;
+    --space-2: 4px;
+    --space-3: 6px;
+    --space-4: 8px;
+    --space-6: 12px;
+    --space-7: 16px;
+    --space-8: 20px;
+    --space-9: 24px;
+    --space-10: 32px;
+    --space-11: 40px;
     --dur-1: 120ms;
     --dur-2: 180ms;
     --dur-3: 250ms;
@@ -69,6 +85,43 @@
     --glass-bg: rgb(0 0 0 / 0.55);
     --glass-blur: blur(12px) saturate(1.4);
     --glass-edge: inset 0 0 0 1px rgb(255 255 255 / 0.12);
+    /* Over media and glass (hero, lightbox, TV): white marks on a black ground, white veils for
+       tracks and hovers, black scrims for backdrops and halos (named by alpha). */
+    --media-ground: #000000;
+    --on-media: #ffffff;
+    --veil-06: rgb(255 255 255 / 0.06);
+    --veil-15: rgb(255 255 255 / 0.15);
+    --veil-18: rgb(255 255 255 / 0.18);
+    --veil-25: rgb(255 255 255 / 0.25);
+    --veil-30: rgb(255 255 255 / 0.3);
+    --veil-60: rgb(255 255 255 / 0.6);
+    --veil-85: rgb(255 255 255 / 0.85);
+    --scrim-25: rgb(0 0 0 / 0.25);
+    --scrim-35: rgb(0 0 0 / 0.35);
+    --scrim-60: rgb(0 0 0 / 0.6);
+    --scrim-70: rgb(0 0 0 / 0.7);
+    --scrim-80: rgb(0 0 0 / 0.8);
+    --scrim-85: rgb(0 0 0 / 0.85);
+    /* A hovered link; the primary button hovered (--bg text on it: palette.test.js). */
+    --text-strong: #ffffff;
+    --accent-hover: color-mix(in srgb, var(--accent) 85%, #fff);
+    /* The focus ring; over media and glass it turns white on a dark halo (palette.test.js: 3:1). */
+    --ring-w: 2px;
+    --ring-offset: 2px;
+    --ring-color: var(--text);
+    --ring-on-media: var(--on-media);
+    --ring-halo: var(--scrim-80);
+    /* The on-media ring's halo, as a box-shadow: dark on both sides of the white ring. */
+    --ring-halo-shadow: 0 0 0 calc(var(--ring-w) + var(--ring-offset) + 2px) var(--ring-halo);
+    /* A pressed filter's ground under --text (palette.test.js: 4.5:1), its 2px accent edge drawn inset. */
+    --pressed-tint: color-mix(in srgb, var(--accent) 12%, transparent);
+    --pressed-tint-hover: color-mix(in srgb, var(--accent) 20%, transparent);
+    --pressed-edge: inset 0 0 0 1px var(--accent);
+    /* Elevation: 0 is a flat card on a hairline, 1 lifts menus, popovers and a hovered card, 2 is a
+       dialog over a scrim (--scrim-60). */
+    --shadow-1: 0 8px 24px var(--scrim-35);
+    /* ProtonDB tier and status badges' text. */
+    --on-tier: #ffffff;
     /* A room's pace, on the TV: a 250ms change reads there as a cut. */
     --dur-4: 400ms;
   }

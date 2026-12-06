@@ -1,0 +1,118 @@
+@layer components {
+  /* ── Compare's players form (ComparePlayersForm.tsx): one row per player, a token field each. ── */
+  .compare-form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-6);
+    max-width: 760px;
+    margin-bottom: var(--space-7);
+  }
+  .compare-slot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-4);
+  }
+  .compare-slot-label {
+    min-width: 64px;
+    color: var(--muted);
+    font-size: var(--fs-ui);
+  }
+  /* Looks like a field: the chips and the combobox inside one border, its focus ring around both. */
+  .compare-tokens {
+    position: relative;
+    flex: 1 1 260px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+    min-height: 38px;
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid var(--line-control);
+    border-radius: var(--radius-3);
+    background: var(--surface);
+  }
+  .compare-tokens:has(input:focus-visible) {
+    outline: var(--ring-w) solid var(--ring-color);
+    outline-offset: var(--ring-offset);
+  }
+  .compare-tokens input[type='text'] {
+    flex: 1 1 160px;
+    min-width: 120px;
+    height: 28px;
+    padding: 0 var(--space-2);
+    border: 0;
+    background: none;
+    outline: none;
+  }
+  .compare-token {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: 26px;
+    padding: 0 0 0 var(--space-4);
+    border: 1px solid var(--line-control);
+    border-radius: var(--radius-1);
+    background: var(--surface-2);
+    font-size: var(--fs-ui);
+  }
+  .compare-token:has(.account-avatar) {
+    padding-left: 3px;
+  }
+  .compare-token .account-avatar,
+  .compare-options .account-avatar {
+    width: 20px;
+    height: 20px;
+  }
+  /* A raw identifier nobody has resolved yet reads as provisional, next to a named account. */
+  .compare-token.is-typed .compare-token-label {
+    color: var(--muted);
+    font-style: italic;
+  }
+  .compare-token.is-invalid {
+    border-color: var(--bad);
+    text-decoration: line-through var(--bad);
+  }
+  .compare-options {
+    position: absolute;
+    top: calc(100% + var(--space-2));
+    left: 0;
+    right: 0;
+    z-index: 20;
+    max-height: 260px;
+    padding: var(--space-2);
+    overflow-y: auto;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-3);
+    background: var(--surface);
+  }
+  .compare-options li {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+    min-height: 36px;
+    padding: 0 var(--space-4);
+    border-radius: var(--radius-3);
+    font-size: var(--fs-ui);
+    cursor: pointer;
+  }
+  .compare-options li.active {
+    background: var(--line);
+  }
+  .compare-options .account-count {
+    margin-left: auto;
+  }
+  .compare-form-hint {
+    color: var(--muted);
+    font-size: var(--fs-meta);
+  }
+  .compare-form-hint.is-hidden {
+    display: none;
+  }
+  .compare-form-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-4);
+  }
+}

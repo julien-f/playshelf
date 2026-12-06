@@ -28,6 +28,7 @@ How the UI should behave where [journeys.md](journeys.md) and the feature docs a
 ## Keyboard
 
 - Every action is reachable from the keyboard with visible focus; `?` lists the shortcuts.
+- A pinned bar over a scroller gives it a matching `scroll-padding`, so the control Tab reaches is never under the bar.
 - Focus follows reading order and is never dropped to `<body>`: closing a popover returns focus to its opener, activating a control keeps focus on it, removing the focused element moves focus to its nearest equivalent (`keepFocus`, `public/focusHandoff.ts`).
 - Esc closes the innermost thing first (search text, popover, lightbox, panel). No shortcut overrides a browser one or fires while typing in a field.
 
@@ -53,9 +54,17 @@ How the UI should behave where [journeys.md](journeys.md) and the feature docs a
 - Numbers read as the user thinks of them: rounded, with units ("10.5 h to beat", "€5.99"), never raw floats or timestamps; filters, chips and group headers format values as their column does.
 - Dates: ISO everywhere (`YYYY-MM-DD`, plus `HH:MM` where the time matters), so one date reads the same in a table, a card and the panel; a coarse Steam release ("Q4 2026") stays as Steam wrote it.
 
+## Controls and spacing
+
+- Buttons: one primary per view (`.btn-primary`, the accent's fill), the rest secondary (`.btn`, an outline); `.btn--sm` beside a value, `.btn--text` (no edge) in running text.
+- A chip says by its look whether it acts (`<Chip kind>`, `Chip.tsx`): a border and a hover mean it can be pressed (a filter, `aria-pressed`, pressed drawn as the accent's edge inside over its tint; an action); no border, no hover, default cursor means a label; a tinted pill is a status. A chip that can't act where it shows is a label, never an inert filter.
+- One focus ring, on `:focus-visible`, from the `--ring-*` tokens; over media and glass it turns white on a dark halo.
+- Only what floats over the page casts a shadow (`--shadow-1`): menus, popovers, a lifted card on hover.
+- Spacing and corners come from the `--space-*` and `--radius-*` scales in `styles/tokens.css`: `test/typeScale.test.js` fails on px padding, margin, gap, inset or radius off them in the app's sheets (0 and 1–3px strokes pass); an exception ends its line with `/* off-scale: <why> */`.
+
 ## Colour
 
-- Tokens only, from `styles/tokens.css` (shared by the app and the presentation window); `test/palette.test.js` checks their contrast pairs. Glass over media: `--glass-bg`/`-blur`/`-edge` (the TV darkens `--glass-bg` for reading from a room).
+- Tokens only, from `styles/tokens.css` (shared by the app and the presentation window): `test/typeScale.test.js` fails on a colour literal anywhere else (`presentation.css` may override a token; a mask's alpha and a colour computed from data are not literals), `test/palette.test.js` checks their contrast pairs. Over media: `--on-media` marks on `--media-ground`, `--veil-*` (white) and `--scrim-*` (black) by alpha, glass as `--glass-bg`/`-blur`/`-edge` (the TV darkens `--glass-bg` for reading from a room).
 - The accent marks state (the current page or game, a pressed toggle, the active tab), a view's one primary action (`.btn-primary`) and the brand mark; never decoration. A second primary in a view drops to a secondary button.
 - Amber (`--warn`, `--owned`) warns: a source that didn't answer, a middling score, a game already owned.
 
@@ -71,7 +80,7 @@ How the UI should behave where [journeys.md](journeys.md) and the feature docs a
 - Drawn with Lucide (`lucide-solid`); importing and sizing them: [frontend.md](frontend.md#icons).
 - Decorative: an icon gets no `aria-*`, `role` or `title`, so Lucide marks it `aria-hidden`; an icon-only control keeps its `aria-label`.
 - An icon is markup, so it can't go in an `<option>` or a `title`: an option's label drops it, and a tooltip names the control in words.
-- Kept as text, since they are data or keys rather than icons: ↗ on external links, a deal record's ★/☆/🔥, a table cell's ✓/☆/⚠/⏳ (sorted and copied as text), key caps (`Kbd.tsx` draws an arrow key's glyph as a Lucide arrow, keeping the glyph as hidden text), the set operators ∪∩−, ≈ for an estimate, and the table library's own glyphs.
+- Kept as text, since they are data or keys rather than icons: ↗ on external links, a deal record's ★/☆/🔥, a table cell's ✓/⚠/⏳ (sorted and copied as text; the wishlist's heart is an icon), key caps (`Kbd.tsx` draws an arrow key's glyph as a Lucide arrow, keeping the glyph as hidden text), the set operators ∪∩−, ≈ for an estimate, and the table library's own glyphs.
 
 ## Motion
 
@@ -87,6 +96,7 @@ How each rule is built (helpers, View Transitions, reduced motion): [frontend.md
 - A sort, filter or grouping change slides each row from where it was to where it lands; the text search doesn't, as it changes on every key.
 - A table's first rows come in staggered (the first 8, 30 ms apart), once per load: a list's ↻ refresh, a view change and a new search query don't replay it.
 - An image fades in once loaded, so a row or the panel never flashes a half-drawn picture; a cached one shows at once.
+- A missing or broken game thumbnail draws a quiet box with the game's initial (`gameThumb`/`thumbPlaceholder` in `utils.ts`), never a broken-image icon or a gap; an account without a Steam avatar gets its initial circle (`PlayerAvatar`).
 - View Transitions only for a shared element (row thumbnail → panel hero, hero → lightbox), skipped under reduced motion or while another popover or dialog is open; never for route changes.
 - CSS first; JS only where CSS can't (measuring positions or heights).
 - Reduced motion: every transition and animation, JS ones included, reaches its end state at once.

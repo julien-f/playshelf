@@ -1,0 +1,623 @@
+@layer components {
+  /* ── Home (HomeRoute.tsx): the account card, Explore, then the user's lists. ── */
+  .home-account {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-7) var(--space-8);
+    padding: var(--space-8);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-4);
+    background: var(--surface);
+  }
+  .home-account > * {
+    flex: 1 1 100%;
+  }
+  /* The account and the lookup form share a row when there's room. */
+  .home-account > :is(.account-header, .home-intro) {
+    flex: 1 1 260px;
+  }
+  .home-account > .home-lookup {
+    flex: 1 1 340px;
+  }
+  .home-intro {
+    color: var(--text-body);
+  }
+  .home-lookup {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-4);
+  }
+  .home-lookup > input {
+    flex: 1 1 220px;
+    height: 38px;
+  }
+  .home-lookup > button {
+    min-height: 38px;
+  }
+  @media (max-width: 600px) {
+    .home-account {
+      padding: var(--space-6);
+    }
+  }
+
+  .account-header {
+    display: flex;
+    align-items: center;
+    gap: var(--space-7);
+  }
+  .account-label {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-4);
+    color: var(--text);
+    font-size: var(--fs-figure);
+    font-weight: 600;
+  }
+  .account-counts {
+    margin-top: var(--space-2);
+    color: var(--muted);
+    font-size: var(--fs-ui);
+  }
+
+  /* One Steam account's identity: Home's header, a Family's members, friends, the hero, Compare. */
+  .account-avatar-wrap {
+    flex-shrink: 0;
+  }
+  .account-avatar {
+    display: block;
+    width: 28px;
+    height: 28px;
+    border-radius: var(--radius-round);
+  }
+  /* Without a Steam avatar: Compare's initial circle, at the row's avatar size. */
+  .account-avatar-wrap .player-avatar {
+    width: 28px;
+    height: 28px;
+    font-size: var(--fs-ui);
+  }
+  .account-avatar-lg .account-avatar {
+    width: 64px;
+    height: 64px;
+    border-radius: var(--radius-round);
+  }
+  .account-name {
+    font-size: var(--fs-ui);
+  }
+  .account-count,
+  .account-realname {
+    color: var(--muted);
+    font-size: var(--fs-meta);
+    font-weight: 400;
+  }
+  .account-profile-link {
+    color: inherit;
+    text-decoration: none;
+  }
+  .account-profile-link:hover {
+    color: var(--text);
+    text-decoration: underline;
+  }
+  .account-profile-arrow {
+    color: var(--muted);
+    font-weight: 400;
+  }
+  .account-private,
+  .account-friend-mutual {
+    padding: var(--space-1) var(--space-4);
+    border-radius: var(--radius-1);
+    background: color-mix(in srgb, currentColor 12%, transparent);
+    font-size: var(--fs-meta);
+    font-weight: 400;
+    white-space: nowrap;
+  }
+  .account-private {
+    color: var(--warn);
+  }
+  .account-friend-mutual {
+    color: var(--good);
+  }
+
+  .account-members,
+  .account-friends-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+  }
+  .account-members li,
+  .account-friends-list li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-4);
+  }
+  /* A 24px tap target, centred in the row the copy button already makes 24px tall. */
+  .account-members .account-profile-link {
+    line-height: 24px;
+  }
+  .account-friends-list {
+    max-height: 320px;
+    overflow-y: auto;
+  }
+  .account-friends-list li .btn {
+    margin-left: auto;
+  }
+  .account-friends-select {
+    inline-size: 24px;
+    block-size: 24px;
+    margin: 0;
+    accent-color: var(--accent);
+  }
+  /* The hint and the Compare link take turns here: one height, so the list doesn't jump. */
+  .account-friends-compare {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-4);
+    min-block-size: var(--control-h);
+    margin-block: var(--space-2) var(--space-4);
+  }
+  .account-friends summary {
+    width: fit-content;
+    padding-block: var(--space-3);
+    color: var(--muted);
+    font-size: var(--fs-ui);
+    cursor: pointer;
+  }
+  .account-friends summary:hover {
+    color: var(--text);
+  }
+  .account-friends-meta,
+  .account-friends-note {
+    margin-block: var(--space-2) var(--space-4);
+    color: var(--muted);
+    font-size: var(--fs-meta);
+  }
+
+  /* A `?u=` link's account, or a Compare player that didn't resolve: a heads-up, not an error. */
+  .account-override,
+  .compare-failures {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    padding: var(--space-4) var(--space-6);
+    border: 1px solid color-mix(in srgb, var(--warn) 45%, var(--bg));
+    border-radius: var(--radius-3);
+    background: color-mix(in srgb, var(--warn) 8%, var(--bg));
+    font-size: var(--fs-ui);
+  }
+  .account-override-status .btn {
+    margin-left: var(--space-4);
+  }
+  .compare-failures {
+    margin-bottom: var(--space-7);
+  }
+  .compare-failures-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-4);
+  }
+
+  .error {
+    color: var(--bad);
+    font-size: var(--fs-ui);
+  }
+
+  /* Accounts (AccountTiles.tsx): below a hairline, one tile each — face, name; ✕ on hover, focus or Edit. */
+  .home-recents {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-6);
+    padding-top: var(--space-7);
+    border-top: 1px solid var(--line);
+  }
+  .recents-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-4);
+    width: 100%;
+  }
+  .recents-head > h3 {
+    flex: 1 1 auto;
+    color: var(--muted);
+    font-size: var(--fs-meta);
+  }
+  .recents-filter {
+    flex: 0 1 200px;
+    min-width: 0;
+  }
+  .home-recents > p {
+    color: var(--muted);
+    font-size: var(--fs-ui);
+  }
+  .account-tiles {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+    gap: var(--space-4);
+    width: 100%;
+  }
+  .account-tiles li {
+    position: relative;
+    min-width: 0;
+  }
+  .account-tile {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-3);
+    width: 100%;
+    height: 100%;
+    padding: var(--space-6) var(--space-3) var(--space-6);
+    border: 1px solid transparent;
+    border-radius: var(--radius-3);
+    background: none;
+    color: var(--text);
+    font-size: var(--fs-ui);
+    cursor: pointer;
+    transition:
+      background-color var(--dur-1) var(--ease-out),
+      border-color var(--dur-1) var(--ease-out);
+  }
+  .account-tile:hover {
+    border-color: var(--line-strong);
+    background: var(--surface-2);
+  }
+  .account-tile:active {
+    scale: 0.98;
+  }
+  /* The current account: a state, so the accent. */
+  .account-tile[aria-current='true'] {
+    border-color: var(--accent);
+  }
+  .account-tile-faces {
+    position: relative;
+    flex-shrink: 0;
+    width: 64px;
+    height: 64px;
+  }
+  .account-tile-face {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    width: 64px;
+    height: 64px;
+    border-radius: var(--radius-4);
+    background: var(--line-strong);
+    box-shadow: 0 0 0 2px var(--surface);
+    color: var(--text);
+    font-size: var(--fs-figure);
+    font-weight: 600;
+  }
+  /* A Family: its members' faces overlap along the diagonal. */
+  .account-tile-faces--family .account-tile-face {
+    width: 44px;
+    height: 44px;
+    border-radius: var(--radius-3);
+    translate: calc(20px * var(--i) / max(var(--n) - 1, 1)) calc(20px * var(--i) / max(var(--n) - 1, 1));
+  }
+  .account-tile-name {
+    display: -webkit-box;
+    max-width: 100%;
+    overflow: hidden;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow-wrap: anywhere;
+    text-align: center;
+  }
+  .account-tile-sub {
+    color: var(--muted);
+    font-size: var(--fs-meta);
+  }
+  .account-tile-mine {
+    position: absolute;
+    top: var(--space-3);
+    left: var(--space-3);
+    display: grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    border-radius: var(--radius-pill);
+    background: var(--surface);
+    color: var(--accent);
+    font-size: var(--fs-meta);
+  }
+  .account-tile-mine .lucide {
+    fill: currentColor;
+  }
+  .account-tiles li:focus-within .icon-btn--filled-remove,
+  .account-tiles.is-editing .icon-btn--filled-remove {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  @media (hover: hover) {
+    .account-tiles li:hover .icon-btn--filled-remove {
+      opacity: 1;
+      pointer-events: auto;
+    }
+  }
+
+  /* Explore: one card per list that isn't the user's own, the whole card its link's target. */
+  .home-explore > h2 {
+    margin-bottom: var(--space-6);
+  }
+  .explore-cards {
+    display: grid;
+    /* Six cards: an auto-fill grid wrapped them 5 + 1. */
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-6);
+  }
+  .explore-card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    padding: var(--space-7);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-4);
+    background: var(--surface);
+    transition: border-color var(--dur-1) var(--ease-out);
+  }
+  .explore-card:hover {
+    border-color: var(--line-control);
+  }
+  /* Cards one picks from lift under a mouse, to say they're one click away; not the ranking's
+     picks, clicked in quick succession. */
+  @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    .explore-card,
+    .account-tile {
+      position: relative;
+      transition:
+        background-color var(--dur-1) var(--ease-out),
+        border-color var(--dur-1) var(--ease-out),
+        translate var(--dur-2) var(--ease-out),
+        box-shadow var(--dur-2) var(--ease-out);
+    }
+    :is(.explore-card, .account-tile):hover {
+      translate: 0 -3px;
+      box-shadow: var(--shadow-1);
+    }
+    /* Fills the gap the lift opens under it, border and rounding included, so a pointer at its bottom edge doesn't drop it. */
+    :is(.explore-card, .account-tile)::before {
+      content: '';
+      position: absolute;
+      inset: 100% 0 -6px;
+    }
+  }
+  .explore-card:has(h3 a:focus-visible) {
+    outline: var(--ring-w) solid var(--ring-color);
+    outline-offset: var(--ring-offset);
+  }
+  /* Neutral, not the accent: the tiles are decoration (ui-guidelines.md's Colour). */
+  .explore-icon {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    margin-bottom: var(--space-4);
+    border-radius: var(--radius-4);
+    background: var(--line);
+    color: var(--text-body);
+    font-size: var(--fs-figure);
+  }
+  .explore-card a {
+    text-decoration: none;
+  }
+  .explore-card h3 a::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+  }
+  .explore-card h3 a:focus-visible {
+    outline: none;
+  }
+  .explore-card p {
+    color: var(--muted);
+    font-size: var(--fs-meta);
+    line-height: 1.4;
+  }
+  /* Above the card's own stretched link. */
+  .explore-views {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-6);
+    margin-top: var(--space-2);
+    padding: 0;
+    list-style: none;
+    font-size: var(--fs-meta);
+  }
+  .explore-card .explore-views a {
+    display: inline-block;
+    min-height: 24px;
+    line-height: 24px;
+    text-decoration: underline;
+  }
+  /* Phone: one card per row, the icon beside the text. */
+  @media (max-width: 600px) {
+    .explore-cards {
+      grid-template-columns: minmax(0, 1fr);
+      gap: var(--space-4);
+    }
+    .explore-card {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      align-items: center;
+      gap: var(--space-1) var(--space-6);
+      padding: var(--space-4) var(--space-6);
+    }
+    .explore-icon {
+      grid-row: span 2;
+      margin-bottom: 0;
+    }
+    .explore-views {
+      grid-column: 2;
+    }
+  }
+
+  /* "Your lists": the title and the create buttons on one line, the tree as hairline rows. */
+  .home-tree {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-6) var(--space-4);
+  }
+  .home-tree > * {
+    flex: 1 1 100%;
+  }
+  .home-tree > h2 {
+    flex: 1 1 auto;
+  }
+  .home-tree > .tree-actions {
+    flex: 0 1 auto;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-4);
+  }
+  .tree-actions button {
+    min-height: 30px;
+    padding: 0 var(--space-6);
+  }
+  .home-tree > p {
+    color: var(--muted);
+  }
+  /* Focused after the last row is deleted, as where the rows were. */
+  .home-tree > h2:focus {
+    outline: none;
+  }
+
+  /* One hairline row each: type icon, name, what it holds, ⋯. */
+  .list-tree {
+    border-top: 1px solid var(--line);
+  }
+  .list-tree li {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+    min-height: 52px;
+    border-bottom: 1px solid var(--line);
+  }
+  .tree-icon {
+    color: var(--muted);
+    font-size: var(--fs-title);
+  }
+  .tree-text {
+    display: flex;
+    flex: 1;
+    align-items: baseline;
+    gap: var(--space-4);
+    min-width: 0;
+  }
+  .tree-name,
+  .tree-summary {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .tree-name {
+    flex: 0 1 auto;
+    padding-block: var(--space-2);
+    /* Not `normal`: some system fonts' is short enough to leave the link under a 24px tap. */
+    line-height: 1.4;
+    text-decoration: none;
+  }
+  a.tree-name:hover {
+    text-decoration: underline;
+  }
+  .tree-summary {
+    flex: 0 1 auto;
+    color: var(--muted);
+    font-size: var(--fs-meta);
+  }
+  .tree-name-field {
+    flex: 1;
+  }
+  /* Phone: the summary under the name. */
+  @media (max-width: 600px) {
+    .tree-text {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 0;
+    }
+  }
+  .tree-menu-panel {
+    width: 220px;
+  }
+  .tree-menu-panel:popover-open {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+  }
+  .tree-menu-panel .tree-move {
+    width: 100%;
+    margin-bottom: var(--space-2);
+  }
+
+  /* An unnamed dynamic list's formula, standing in for a name. */
+  .derived-name {
+    color: var(--muted);
+    font-style: italic;
+  }
+
+  /* CombineForm.tsx: on Home under "Your lists", and a dynamic list's Edit sources. */
+  .combine-form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    min-width: 0; /* a flex item on Home: else its select's longest option sets its width */
+    margin-bottom: var(--space-7);
+    padding: var(--space-7);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-3);
+  }
+  .combine-form > select {
+    align-self: start;
+    max-width: 100%;
+  }
+  .combine-form p {
+    color: var(--muted);
+    font-size: var(--fs-ui);
+  }
+  .combine-sources-set > legend {
+    margin-bottom: var(--space-2);
+  }
+  .combine-sources {
+    max-height: 200px;
+    overflow-y: auto;
+  }
+  .combine-sources label,
+  .combine-sources-ordered li {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+    min-height: 32px;
+    font-size: var(--fs-ui);
+  }
+  .combine-sources label {
+    cursor: pointer;
+  }
+  .combine-source-index {
+    color: var(--muted);
+    font-family: var(--font-mono);
+  }
+  .combine-source-label {
+    flex: 1;
+  }
+  .combine-sources-ordered button {
+    min-width: 28px;
+    min-height: 28px;
+    padding: 0;
+    font-size: var(--fs-meta);
+  }
+  .combine-form-actions {
+    display: flex;
+    gap: var(--space-4);
+  }
+}

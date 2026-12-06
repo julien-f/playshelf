@@ -1,4 +1,4 @@
-import { For, Show, type JSX } from 'solid-js';
+import { createSignal, For, Show, type JSX } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import BookOpen from 'lucide-solid/icons/book-open';
 import Building from 'lucide-solid/icons/building';
@@ -11,8 +11,9 @@ import { STATUS_LABELS, type GameStatus } from './gameStatuses.ts';
 import { creatorTitle, type CreatorRole } from './creatorData.ts';
 import type { Archetype, Creator, StoryGames } from './playerProfile.ts';
 import type { PlayedTag } from './tagTaste.ts';
-import { fadeInOnLoad, fmtHours, roundHours } from './utils.ts';
+import { fadeInOnLoad, fmtHours, initialOf, roundHours, thumbPlaceholder } from './utils.ts';
 import { PLAY_NEXT_MAX_HOURS } from './listViews.ts';
+import Chip from './Chip.tsx';
 
 const ARCHETYPE_ICONS = { 'book-open': BookOpen, compass: Compass, handshake: Handshake, swords: Swords, users: Users };
 
@@ -36,7 +37,7 @@ export function PlayerAvatar(props: { url?: string; label: string; index: number
           style={{ background: `var(${AVATAR_COLOURS[props.index % AVATAR_COLOURS.length]})` }}
           aria-hidden="true"
         >
-          {Array.from(props.label)[0]?.toUpperCase()}
+          {initialOf(props.label)}
         </span>
       }
     >
@@ -118,17 +119,23 @@ export interface ProfileGameInfo {
 
 const STORY_GAMES_SHOWN = 5;
 
-// A game's store art: a chip's thumbnail, or `large` for a comparison's games.
-export function GameArt(props: { art: string | null; large?: boolean }): JSX.Element {
+// A game's store art: a chip's thumbnail, or `large` for a comparison's games; its initial without one.
+export function GameArt(props: { art: string | null; name: string; large?: boolean }): JSX.Element {
+  const [broken, setBroken] = createSignal<string | null>(null);
   return (
-    <img
-      src={props.art ?? undefined}
-      alt=""
-      width={props.large ? 150 : 46}
-      height={props.large ? 56 : 17}
-      loading="lazy"
-      ref={fadeInOnLoad}
-    />
+    <Show when={props.art !== broken() && props.art} fallback={thumbPlaceholder('game-art', props.name)}>
+      {(art) => (
+        <img
+          src={art()}
+          alt=""
+          width={props.large ? 150 : 46}
+          height={props.large ? 56 : 17}
+          loading="lazy"
+          ref={fadeInOnLoad}
+          onError={() => setBroken(art())}
+        />
+      )}
+    </Show>
   );
 }
 
@@ -141,10 +148,10 @@ function GameChip(props: {
   onGame: (appid: number) => void;
 }) {
   return (
-    <button type="button" class="profile-chip" onClick={() => props.onGame(props.appid)}>
-      <GameArt art={props.art} />
+    <Chip kind="action" class="chip--action-game" onClick={() => props.onGame(props.appid)}>
+      <GameArt art={props.art} name={props.name} />
       {props.name} <span class="profile-chip-hours">{fmtHours(props.hours)}</span>
-    </button>
+    </Chip>
   );
 }
 
@@ -182,16 +189,15 @@ function CreatorsTile(props: {
               <For each={props.creators[r.key]}>
                 {(creator) => (
                   <li>
-                    <button
-                      type="button"
-                      class="profile-creator"
-                      classList={{ active: props.isActive(r.role, creator.name) }}
-                      aria-pressed={props.isActive(r.role, creator.name)}
+                    <Chip
+                      kind="filter"
+                      class="chip--filter-creator"
+                      pressed={props.isActive(r.role, creator.name)}
                       title={`Filter Owned by ${creator.name}`}
                       onClick={() => props.onFilter(r.role, creator.name)}
                     >
                       {creator.name}
-                    </button>{' '}
+                    </Chip>{' '}
                     <span class="profile-creator-count">{creator.appids.length} games</span>{' '}
                     <a href={props.href(r.role, creator.name)} class="profile-creator-link">
                       {creatorTitle(r.role, creator.name)} →
@@ -243,7 +249,7 @@ function StoryList(props: {
                   {(g) => (
                     <button type="button" class="profile-story-game" onClick={() => props.onGame(appid)}>
                       <span class="profile-story-name">
-                        <GameArt art={g().art} />
+                        <GameArt art={g().art} name={g().name} />
                         {g().name}
                       </span>
                       <span class="profile-story-track" classList={{ reached: group.reached }}>
@@ -313,7 +319,7 @@ export function OwnedProfile(props: {
                   from {props.played} played games ·{' '}
                   <button
                     type="button"
-                    class="list-plays-mostly-why"
+                    class="btn--text btn--text-why"
                     aria-expanded={props.whyOpen}
                     aria-controls="player-profile"
                     onClick={() => props.onWhy()}

@@ -30,8 +30,7 @@ html:root {
 .dt-table-wrap {
   background-image:
     linear-gradient(to right, var(--bg) 0%, var(--bg) 100%), linear-gradient(to left, var(--bg) 0%, var(--bg) 100%),
-    linear-gradient(to right, rgba(0, 0, 0, 0.35), rgba(0, 0, 0, 0)),
-    linear-gradient(to left, rgba(0, 0, 0, 0.35), rgba(0, 0, 0, 0));
+    linear-gradient(to right, var(--scrim-35), transparent), linear-gradient(to left, var(--scrim-35), transparent);
   background-repeat: no-repeat;
   background-size:
     20px 100%,
@@ -75,11 +74,16 @@ html:root {
 .dt-tr--clickable:hover .dt-td {
   background: var(--surface);
 }
-/* Press feedback, as for buttons (styles/components.css), but less: 0.98 of a 1400px row moves its ends by 14px.
+/* Press feedback, as for buttons (styles/components/shared.css), but less: 0.98 of a 1400px row moves its ends by 14px.
    Not while a control in the row is the one pressed. */
 .dt-tr--clickable:active:not(:has(:is(button, input, a, label):active)) {
   scale: 0.995;
   transition: scale var(--dur-1) var(--ease-out);
+}
+/* Elevation 1, as the app's own menus (tokens.css). */
+.dt-dd,
+.dt-dd-submenu {
+  box-shadow: var(--shadow-1);
 }
 /* Grow rather than rise like the nav popovers: the library flips a menu upward only after its first
    style. `scale` composes with its inline `transform`; it unmounts them on close, so no exit. */
@@ -122,7 +126,7 @@ html:root {
   background: var(--line);
 }
 .dt-group-td {
-  padding: 8px 12px;
+  padding: var(--space-4) var(--space-6);
   border-bottom-color: var(--line-strong);
 }
 .dt-group-colname,
@@ -170,14 +174,14 @@ html:root {
     margin-left: auto;
   }
   .list-route .dt-toolbar {
-    padding: 6px 0;
+    padding: var(--space-3) 0;
   }
   .list-route .dt-toolbar-divider {
     display: none;
   }
   /* Room for wider system fonts (DejaVu Sans) before Share layout drops off Columns/Group/Sort's line. */
   .dt-btn {
-    padding: 0 8px;
+    padding: 0 var(--space-4);
   }
   /* Group's and Sort's ×: the active bar right under them clears each one, and a default grouping
      (a bundle's tiers) would otherwise push Share layout off Columns/Group/Sort's line.
@@ -193,7 +197,7 @@ html:root {
     min-width: 120px;
   }
   .list-route .dt-active-bar {
-    padding: 4px 0;
+    padding: var(--space-2) 0;
   }
 }
 
@@ -225,7 +229,7 @@ html:root {
 @media (max-width: 600px) {
   .dt-td,
   .dt-th {
-    padding: 6px 8px;
+    padding: var(--space-3) var(--space-4);
   }
   .dt-th {
     white-space: normal;
@@ -239,7 +243,7 @@ html:root {
   height: 24px;
   margin: 0;
   border: 4px solid transparent;
-  border-radius: calc(var(--radius-1) + 4px);
+  border-radius: calc(var(--radius-1) + var(--radius-1));
   background: var(--surface) no-repeat center / 100% 100%;
   background-clip: padding-box;
   box-shadow: inset 0 0 0 1px var(--line-control);

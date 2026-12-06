@@ -48,10 +48,12 @@ import {
   PROTON_TIER_COLORS,
   PROTON_TIER_UNKNOWN,
   fadeInOnLoad,
+  gameThumb,
   fmtReleaseDate,
   type DetailSource,
 } from './utils.ts';
 import { convert } from './currency.ts';
+import { wishlistHeart } from './wishlistMark.ts';
 
 // Rows are assembled in the still-untyped library.js/bundles.js from several independent async
 // sources (the game-details stream, price lookups, ...), so `any`-valued access is the honest
@@ -124,8 +126,7 @@ const compareProtonTier = compareMissingLast(
   isProtonMissing,
 );
 
-// The generic colored-pill treatment (`.status-badge`, styles/components.css) — shared with
-// renderDemoBadge below rather than each column inventing its own pill styling. `row.protondbPending`
+// The status pill (`.chip--status-pill`, styles/components/chip.css), in the tier's colour. `row.protondbPending`
 // (set from extractProtonDb's own `pending` flag — see PROTON_TIER_ORDER's comment above) marks a
 // provisional tier assigned from too few reports for ProtonDB itself to be confident in — faded and
 // suffixed with "?" rather than rendered identically to a confirmed tier of the same name.
@@ -133,7 +134,7 @@ function renderProtonBadge(v: unknown, row: Row): Node {
   if (v === undefined) return document.createTextNode('…');
   if (isProtonMissing(v)) return document.createTextNode('—');
   const span = document.createElement('span');
-  span.className = 'status-badge';
+  span.className = 'chip--status chip--status-pill';
   span.style.background = PROTON_TIER_COLORS[String(v).toLowerCase()] || PROTON_TIER_UNKNOWN;
   span.textContent = String(v);
   if (row?.protondbPending) {
@@ -144,24 +145,24 @@ function renderProtonBadge(v: unknown, row: Row): Node {
   return span;
 }
 
-// Neutral, not the accent: a fact about the game, neither state nor an action.
+// A label chip, not a status: a fact about the game, neither state nor an action.
 function renderDemoBadge(v: unknown): Node {
   if (v === undefined) return document.createTextNode('…');
   if (!v) return document.createTextNode('—');
   const span = document.createElement('span');
-  span.className = 'status-badge status-badge-neutral';
+  span.className = 'chip--label chip--label-neutral';
   span.textContent = 'Demo';
   return span;
 }
 
-// Appends bare ✓/☆ markers after the name text when `row.inLibrary`/`row.onWishlist` are set,
+// Appends bare ✓/♥ markers after the name text when `row.inLibrary`/`row.onWishlist` are set,
 // and colors (+ bolds, for Wishlisted) the whole cell — name text included, not just the badge —
 // using the *exact same* `OWNERSHIP_STATUS_TIERS` (below) `OWNERSHIP_STATUS_COLUMN`'s own cell
 // derives its color/bold from, rather than a second, separately-maintained copy of "yellow+bold
 // for wishlisted, green for owned" (a first draft of this function did exactly that, as a CSS
 // class, and the bold weight quietly went missing from it — the tier list didn't exist yet for
 // this function to share). Just inline rather than a labeled pill, unlike the panel's own
-// `.panel-ownership-badge`/gameSearch.ts's `.game-search-badge` — a table row has even less room
+// `.chip--status-owner` and the search dropdown's `.status-mark` — a table row has even less room
 // than a dropdown row. Wishlisted wins over Owned when both are true (only one color/weight can
 // apply to the cell, unlike the two badges below, which both still show) — matching
 // `OWNERSHIP_STATUS_TIERS`'s own "Owned & Wishlisted" tier already being bold, not some third
@@ -185,16 +186,16 @@ export function renderNameCell(v: unknown, row: Row): Node {
   wrap.appendChild(document.createTextNode(nameText));
   if (row.inLibrary) {
     const b = document.createElement('span');
-    b.className = 'name-status-badge owned';
+    b.className = 'status-mark owned';
     b.title = 'In library'; // not "In your library" — see panel.tsx's own ownership badge/git history for why
     b.textContent = '✓';
     wrap.appendChild(b);
   }
   if (row.onWishlist) {
     const b = document.createElement('span');
-    b.className = 'name-status-badge wishlisted';
+    b.className = 'status-mark wishlisted';
     b.title = 'On wishlist'; // not "On your wishlist" — ditto
-    b.textContent = '☆';
+    b.append(wishlistHeart('On wishlist'));
     wrap.appendChild(b);
   }
   // A bundle's Steam package (a game and its DLC sold as one): its rows are bought together.
@@ -211,21 +212,13 @@ export function renderNameCell(v: unknown, row: Row): Node {
 // Ignores `value` and reads `row.thumb`/`row.capsule` directly — `value` is forced to null on this column
 // (see CORE_COLUMNS below) so the raw image URL never surfaces in full-text search matches.
 export function renderThumb(_value: unknown, row: Row): Node {
-  const img = document.createElement('img');
-  img.className = 'game-thumb';
-  img.alt = '';
-  img.loading = 'lazy';
-  img.width = 160;
-  img.height = 60;
-  const fallback = row.thumb && row.capsule !== row.thumb ? row.capsule : null;
-  const src = row.thumb || row.capsule;
-  if (src) img.src = src;
-  fadeInOnLoad(img);
-  img.addEventListener('error', () => {
-    if (fallback && img.src !== fallback) img.src = fallback;
-    else img.style.visibility = 'hidden';
-  });
-  return img;
+  const thumb = gameThumb('game-thumb', row.name, [row.thumb, row.capsule]);
+  if (thumb instanceof HTMLImageElement) {
+    thumb.width = 160;
+    thumb.height = 60;
+    fadeInOnLoad(thumb);
+  }
+  return thumb;
 }
 
 // Friendly labels for Steam's raw appdetails `type` enum (see the `type` comment in
@@ -588,6 +581,8 @@ interface StatusTier {
   label: string;
   color?: string;
   icon?: string;
+  // The wishlist's heart after the label, as an icon rather than text.
+  heart?: boolean;
   bold?: boolean;
 }
 
@@ -602,7 +597,8 @@ function renderTierLabel(tiers: readonly StatusTier[]): (v: unknown) => Node {
     const span = document.createElement('span');
     span.style.color = tier.color;
     if (tier.bold) span.style.fontWeight = '600';
-    span.textContent = sv + tier.icon!;
+    span.textContent = sv + (tier.icon ?? '');
+    if (tier.heart) span.append(' ', wishlistHeart());
     return span;
   };
 }
@@ -648,7 +644,7 @@ const PRICE_STATUS_COLUMN: ColumnDef<Row> = {
 // this only earns a place on ListRoute.tsx's BUNDLE_COLUMNS/RECENT_COLUMNS (which 'user' also
 // uses), where it's a genuine question — and even there it's hidden by default (not part of
 // either kind's own *_DEFAULT_VISIBLE list): renderNameCell below already surfaces the same
-// information (color + a ✓/☆ badge) right on the Name column everyone already looks at, so this
+// information (color + a ✓/♥ badge) right on the Name column everyone already looks at, so this
 // dedicated column is a secondary, sort/group/filter-only view onto the same fact rather than
 // something worth defaulting to visible.
 export function computeOwnershipStatus(row: Row): string | null {
@@ -671,7 +667,7 @@ export function computeOwnershipStatus(row: Row): string | null {
 // wishlisted pairing this app used everywhere before (checkmark reading as green/affirmative,
 // star reading as yellow/aspirational is the more natural pairing in isolation, e.g. a profile
 // summary), which stopped fitting once the context became specifically "should I buy this".
-// `.game-search-badge`/`.name-status-badge`/`.panel-ownership-badge` (the --owned/--wishlisted tokens) and
+// `.status-mark`/`.chip--status-owner` (the --owned/--wishlisted tokens) and
 // gameSearch.ts's dropdown all follow this same swapped pairing now too, rather than leaving
 // those standalone badges on the old colors — the checkmark right next to this tier's own
 // yellow-highlighted name text is the same fact and needs to read the same color, and the other
@@ -682,7 +678,7 @@ export function computeOwnershipStatus(row: Row): string | null {
 // information any one status carries.
 const OWNERSHIP_STATUS_TIERS: StatusTier[] = [
   { label: 'Not Owned' },
-  { label: 'Wishlisted', color: 'var(--wishlisted)', icon: ' ☆', bold: true },
+  { label: 'Wishlisted', color: 'var(--wishlisted)', heart: true, bold: true },
   { label: 'Owned', color: 'var(--owned)', icon: ' ✓' },
   { label: 'Owned & Wishlisted', color: 'var(--owned)', icon: ' ✓', bold: true },
 ];

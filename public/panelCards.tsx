@@ -175,24 +175,29 @@ function PanelCardBox(props: {
   );
 }
 
+// A source that didn't answer: what failed, and Retry when it can be retried.
+export function SourceFailed(props: { message: string; retry?: () => void }): JSX.Element {
+  return (
+    <>
+      <p class="panel-no-data">{props.message}</p>
+      <Show when={props.retry}>
+        {(retry) => (
+          <button type="button" class="btn panel-card-retry" onClick={() => retry()()}>
+            Retry
+          </button>
+        )}
+      </Show>
+    </>
+  );
+}
+
 // A card body by its state: the caller's when ready, the source that didn't answer, or a shimmer.
 function CardBody(props: { def: PanelCardDef; state: CardSummary['state'] }): JSX.Element {
   return (
     <Switch>
       <Match when={props.state === 'ready' || (props.state === 'failed' && !props.def.failed)}>{props.def.body}</Match>
       <Match when={props.state === 'failed' && props.def.failed}>
-        {(failed) => (
-          <>
-            <p class="panel-no-data">{failed()().message}</p>
-            <Show when={failed()().retry}>
-              {(retry) => (
-                <button type="button" class="btn panel-card-retry" onClick={() => retry()()}>
-                  Retry
-                </button>
-              )}
-            </Show>
-          </>
-        )}
+        {(failed) => <SourceFailed message={failed()().message} retry={failed()().retry} />}
       </Match>
       <Match when={props.state === 'loading'}>
         <span class="sk panel-card-body-sk" />

@@ -266,21 +266,6 @@ export function bundleCovers(bundle: BundleListItem, max = 4): string[] {
   return [...seen];
 }
 
-// A stable hue (0-359) for a shop name, so each shop's chip keeps one consistent color. Hashed
-// from the name rather than looked up in a hand-maintained {shop: color} map, for the same reason
-// the Production Tier heuristic refuses a publisher allowlist (see docs/dev/decisions.md): ITAD lists shops
-// this app has never heard of, and a map would silently fall back to one shared default color for
-// every one of them. The cost is that a shop ITAD spells two ways (observed live:
-// "GreenManGaming" and "GreenMan Gaming") gets two colors — but those genuinely are two distinct
-// values everywhere else in this table too, including its own filter checklist and grouping.
-// Only the hue is derived; saturation/lightness are fixed in CSS, so no hash can produce an
-// unreadable chip.
-export function shopHue(name: string): number {
-  let hash = 0;
-  for (let i = 0; i < name.length; i++) hash = (hash * 31 + name.charCodeAt(i)) | 0;
-  return Math.abs(hash) % 360;
-}
-
 export interface BundleTierSummary {
   price: number | null;
   currency: string | null;

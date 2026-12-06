@@ -28,10 +28,10 @@ import type { ColumnDef } from '@vates/data-table-solid';
 import { fmt, compareDateMissingLast, compareNumMissingLast, priceTierGroup } from './gameColumns.ts';
 import { fmtDateTime, renderDateTime } from './dateTime.ts';
 import { fadeInOnLoad, fmtAge, formatMoney, oldestFetchedAt, scoreColor } from './utils.ts';
+import { wishlistHeart } from './wishlistMark.ts';
 import {
   toBundleRow,
   bundleUrgency,
-  shopHue,
   bundleEndsIn,
   compareEndsIn,
   ENDS_IN,
@@ -110,9 +110,8 @@ function renderBundleTitle(value: unknown): Node {
   return span;
 }
 
-// Hue from the shop name itself (shopHue), so a shop ITAD adds tomorrow gets its own consistent
-// color with no code change; saturation/lightness live in `.shop-chip`'s own CSS so no hash can
-// produce an unreadable chip. Doubles as the group header when grouping by Shop — the table falls
+// A neutral label chip: a hue per shop could land on amber, which says owned or a warning. Doubles as
+// the group header when grouping by Shop — the table falls
 // back to a column's own `render` for a group with no `groupFormat`, which is what's wanted here.
 function renderShop(value: unknown): Node {
   const span = document.createElement('span');
@@ -121,8 +120,7 @@ function renderShop(value: unknown): Node {
     return span;
   }
   const name = String(value);
-  span.className = 'shop-chip';
-  span.style.setProperty('--shop-hue', String(shopHue(name)));
+  span.className = 'chip--label chip--label-shop';
   span.textContent = name;
   return span;
 }
@@ -263,6 +261,8 @@ function ownershipColumn(
   // Said on hover: the cell's base is the bundle's Steam games, not the Games column's count.
   what: string,
   color?: string,
+  // The wishlist's heart before a count, drawn rather than copied.
+  heart = false,
 ): ColumnDef<BundleRow> {
   const valueOf = (row: BundleRow) => {
     const o = ownershipOf(row);
@@ -290,6 +290,7 @@ function ownershipColumn(
       const n = valueOf(row);
       if (o && n != null) span.title = `${n} of ${o.steam} Steam games ${what}`;
       if (color && n) span.style.color = color;
+      if (heart && n) span.prepend(wishlistHeart(), ' ');
       return span;
     },
     compare: compareNumMissingLast,
@@ -372,9 +373,10 @@ export default function BundlesBrowseRoute() {
         'Wishlist',
         ownershipOf,
         (o) => o.wishlist,
-        (n) => (n ? `☆ ${n}` : ''),
+        (n) => (n ? String(n) : ''),
         'on the wishlist',
         'var(--wishlisted)',
+        true,
       ),
       ownershipColumn(
         'newToYou',

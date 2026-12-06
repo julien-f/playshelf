@@ -145,7 +145,7 @@ import { KIND_LAYOUTS, PICK_BUNDLE_LAYOUT, type ListKind } from './tableViewKeys
 import { createRowStore } from './rowStore.ts';
 import { createStaleGuard } from './staleGuard.ts';
 import { createStreamBatcher } from './streamBatcher.ts';
-import { bindNavPopover } from './navPopover.ts';
+import { Popover } from './Popover.tsx';
 import { openLightbox, isLightboxOpen, lightboxOpen } from './lightbox.tsx';
 import {
   panelOpen,
@@ -240,7 +240,6 @@ import {
   bundleTierSummary,
   bundleUrgency,
   filterTiers,
-  shopHue,
   pickTiers,
   pickRate,
   selectionPicks,
@@ -277,6 +276,7 @@ import { currentRegion, regionCurrency, regionLabel } from './region.ts';
 import { openPrefsPopover } from './prefsPopover.tsx';
 import { registerRouteHandlers } from './AppShell.tsx';
 import { ListHero, refreshTileValue, type HeroTile } from './ListHero.tsx';
+import Chip from './Chip.tsx';
 import { ComparePlayersForm } from './ComparePlayersForm.tsx';
 import {
   describeSources,
@@ -536,7 +536,7 @@ const OWNED_DEFAULT_VISIBLE = ['capsule', 'name', 'steamdbRating', 'hltbAll', 'r
 // (gameColumns.ts) — a recent lookup isn't necessarily owned or wishlisted (that's exactly the
 // point of the column), so none of owned's Played/Last Played or wishlist's price cluster apply
 // here. Hidden by default (not in RECENT_DEFAULT_VISIBLE below) — CORE_COLUMNS' own Name column
-// already renders the same status inline (color + a ✓/☆ badge, see gameColumns.ts's
+// already renders the same status inline (color + a ✓/♥ badge, see gameColumns.ts's
 // renderNameCell), so this dedicated column is there for sort/group/filter, not a default-visible
 // restatement of what the Name column right next to it already shows.
 const RECENT_COLUMNS = insertColumnsAfter(CORE_COLUMNS, 'name', OWNERSHIP_STATUS_COLUMN);
@@ -594,7 +594,7 @@ function arrivedFields(record: ArrivalsRecord | undefined, times: Map<number, st
 const LOOKED_UP_DEFAULT_VISIBLE = ['lookedUp', ...RECENT_DEFAULT_VISIBLE];
 const LOOKED_UP_DEFAULT_SORT: SortEntry[] = [{ key: 'lookedUp', dir: 'desc' }];
 // A user list also gets the current account's Played/Last Played (stamped from myOwnership.ts,
-// the same fetch as the ✓/☆ markers) — hidden by default, there to filter/sort on.
+// the same fetch as the ✓/♥ markers) — hidden by default, there to filter/sort on.
 const USER_COLUMNS = insertColumnsAfter(
   RECENT_COLUMNS,
   'hltbCompletionist',
@@ -625,7 +625,7 @@ const WISHLIST_DEFAULT_VISIBLE = [
 function renderAddonBadge(v: unknown): Node {
   if (v === undefined) return document.createTextNode('…');
   const span = document.createElement('span');
-  span.className = 'status-badge status-badge-neutral';
+  span.className = 'chip--label chip--label-neutral';
   span.textContent = v ? 'Add-on' : 'Base';
   return span;
 }
@@ -1162,22 +1162,25 @@ export default function ListRoute() {
     );
   }
   function RankMenu(): JSX.Element {
-    let trigger!: HTMLButtonElement;
-    let panel!: HTMLDivElement;
     let criterion!: HTMLInputElement;
-    onMount(() => onCleanup(bindNavPopover(trigger, panel)));
     return (
       <div class={`rank-menu${kind === 'bundle' ? ' hero-secondary' : ''}`}>
-        <button ref={trigger} type="button" class="btn" popovertarget="rank-menu-panel">
-          <Trophy /> {rankThisListLabel()} <ChevronDown />
-        </button>
-        <div ref={panel} id="rank-menu-panel" class="site-nav-popover-panel rank-menu-panel" popover>
+        <Popover
+          id="rank-menu-panel"
+          class="btn"
+          panelClass="rank-menu-panel"
+          trigger={
+            <>
+              <Trophy /> {rankThisListLabel()} <ChevronDown />
+            </>
+          }
+        >
           <h2 class="rank-menu-heading">Continue</h2>
           <For each={existingRankings()}>
             {(list) => (
               <button
                 type="button"
-                class="rank-menu-item"
+                class="menu-item menu-item--rank"
                 disabled={rankThisListFocus()?.length === 0}
                 onClick={() => openRanking(list.id)}
               >
@@ -1214,7 +1217,7 @@ export default function ListRoute() {
               </span>
             </Show>
           </form>
-        </div>
+        </Popover>
       </div>
     );
   }
@@ -2159,7 +2162,7 @@ export default function ListRoute() {
     }
   }
 
-  // Stamps ✓/☆ (and a user list's playtime) onto every row in `rowsStore` from myOwnership.ts's cached sets; a still-loading peek is skipped.
+  // Stamps ✓/♥ (and a user list's playtime) onto every row in `rowsStore` from myOwnership.ts's cached sets; a still-loading peek is skipped.
   function stampMyOwnership(): void {
     const peek = peekMyOwnership();
     batch(() => {
@@ -3481,7 +3484,7 @@ export default function ListRoute() {
                   <>
                     <span
                       class="bundle-tier-saving"
-                      style={{ color: s().overpays ? 'var(--bad)' : 'var(--good)' }}
+                      classList={{ 'tone-bad': s().overpays, 'tone-good': !s().overpays }}
                       title="Against the Steam games' best deals; games not on Steam aren't counted"
                     >
                       {s().text}
@@ -3894,7 +3897,7 @@ export default function ListRoute() {
   // A game as its store art, name and caption, opening its panel.
   const gameArt = (appid: number, caption: string) => (
     <button type="button" class="players-game" onClick={() => openGame(rowStore.getRow(appid)!)}>
-      <GameArt art={artOf(appid)} large />
+      <GameArt art={artOf(appid)} name={rowStore.getRow(appid)?.name ?? ''} large />
       <span class="players-game-name">{rowStore.getRow(appid)?.name}</span>
       <span class="players-game-caption">{caption}</span>
     </button>
@@ -3905,10 +3908,10 @@ export default function ListRoute() {
     return row?.thumb ?? row?.capsule ?? null;
   };
   const tagButton = (tag: string) => (
-    <button
-      type="button"
-      class="list-plays-mostly-tag"
-      aria-pressed={tableReady() && isTagActive('tags', tag)}
+    <Chip
+      kind="filter"
+      class="chip--filter-plays"
+      pressed={tableReady() && isTagActive('tags', tag)}
       title={`Filter by ${tag}`}
       onClick={() => {
         onTagClick('tags', tag);
@@ -3919,7 +3922,7 @@ export default function ListRoute() {
       }}
     >
       {tag}
-    </button>
+    </Chip>
   );
   const [playersOpen, setPlayersOpen] = createSignal(window.matchMedia('(min-width: 768px)').matches);
   function playersSection(): JSX.Element | undefined {
@@ -4553,16 +4556,21 @@ export default function ListRoute() {
             <>
               {kind === 'bundle' && (
                 <Show when={bundleMeta()?.shop}>
-                  {/* Same shopHue/.shop-chip as the browse table's own cells, so a bundle reads
-                      the same here as in the picker you arrived from. */}
+                  {/* The browse table's own shop chip, so a bundle reads the same here as in the picker. */}
                   {(shop) => (
-                    <span class="shop-chip" style={{ '--shop-hue': String(shopHue(shop())) }}>
+                    <Chip kind="label" class="chip--label-shop">
                       {shop()}
-                    </span>
+                    </Chip>
                   )}
                 </Show>
               )}
-              <Show when={heroKindLabel()}>{(label) => <span class="list-hero-chip">{label()}</span>}</Show>
+              <Show when={heroKindLabel()}>
+                {(label) => (
+                  <Chip kind="label" class="chip--label-kind">
+                    {label()}
+                  </Chip>
+                )}
+              </Show>
               <Show when={heroAccount()}>
                 {(account) => (
                   <span class="list-hero-account">
@@ -4772,7 +4780,7 @@ export default function ListRoute() {
         <div class="unresolved-games">
           <button
             type="button"
-            class="unresolved-summary"
+            class="btn--text btn--text-unresolved"
             aria-expanded={unresolvedOpen()}
             onClick={() => setUnresolvedOpen(!unresolvedOpen())}
           >
@@ -4816,7 +4824,7 @@ export default function ListRoute() {
                   {(saving) => (
                     <span
                       class="selection-pick-savings"
-                      style={{ color: saving().overpays ? 'var(--bad)' : 'var(--good)' }}
+                      classList={{ 'tone-bad': saving().overpays, 'tone-good': !saving().overpays }}
                       title={`vs ${formatMoney(saving().amount, plan().currency)} for the games you don't own at their best deals`}
                     >
                       {saving().text}
@@ -4825,9 +4833,7 @@ export default function ListRoute() {
                 </Show>
                 <Show when={selectedOwnedGids().size}>
                   {(owned) => (
-                    <span class="selection-pick-owned" style={{ color: 'var(--owned)' }}>
-                      {owned()} you own · not in the saving
-                    </span>
+                    <span class="selection-pick-owned tone-owned">{owned()} you own · not in the saving</span>
                   )}
                 </Show>
                 <Show when={fanaticalPicks()}>

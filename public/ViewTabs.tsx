@@ -1,5 +1,5 @@
 // Owned/Wishlist's saved views (listViews.ts) as tabs of one list, with the active one's rename/delete.
-import { For, Show, createEffect, onCleanup, onMount, type JSX } from 'solid-js';
+import { For, Show, createEffect, type JSX } from 'solid-js';
 import { useLocation, useNavigate } from '@solidjs/router';
 import Ellipsis from 'lucide-solid/icons/ellipsis';
 import Plus from 'lucide-solid/icons/plus';
@@ -13,7 +13,8 @@ import {
   suggestedTemplates,
   type ViewKind,
 } from './listViews.ts';
-import { bindNavPopover } from './navPopover.ts';
+import { Popover, type PopoverApi } from './Popover.tsx';
+import { focusFirst, focusVisible, type FocusCandidate } from './focusHandoff.ts';
 import { urlWithParams } from './urlState.ts';
 import { VIEW_PARAM } from './tableViewPrefs.ts';
 import type { SavedView } from './types.ts';
@@ -60,7 +61,7 @@ export function ViewTabs(props: { kind: ViewKind; activeId: string | null }): JS
                       kind={props.kind}
                       view={view()}
                       // The last view gone takes the tabs with it.
-                      onDeleted={() => (allTab.isConnected ? allTab : document.getElementById(NEW_VIEW_ID))?.focus()}
+                      fallback={[() => focusVisible(allTab), focusFirst(`#${NEW_VIEW_ID}`)]}
                     />
                   </Show>
                 </>
@@ -73,58 +74,55 @@ export function ViewTabs(props: { kind: ViewKind; activeId: string | null }): JS
   );
 }
 
-function ManageView(props: { kind: ViewKind; view: SavedView; onDeleted: () => void }): JSX.Element {
+function ManageView(props: { kind: ViewKind; view: SavedView; fallback: FocusCandidate[] }): JSX.Element {
   const navigate = useNavigate();
   const location = useLocation();
-  let trigger!: HTMLButtonElement;
-  let panel!: HTMLDivElement;
   let name!: HTMLInputElement;
-  onMount(() => onCleanup(bindNavPopover(trigger, panel)));
   function rename(): void {
     const value = name.value.trim();
     if (value && value !== props.view.name) renameListView(props.kind, props.view.id, value);
     else name.value = props.view.name;
   }
-  function remove(): void {
+  function remove(popover: PopoverApi): void {
     if (!window.confirm(`Delete the view "${props.view.name}"? The list itself stays.`)) return;
-    panel.hidePopover();
-    deleteListView(props.kind, props.view.id);
-    navigate(viewHref(location, null));
-    queueMicrotask(props.onDeleted);
+    void popover.close({
+      change: async () => {
+        deleteListView(props.kind, props.view.id);
+        navigate(viewHref(location, null));
+        await Promise.resolve(); // the tabs re-render a microtask later
+      },
+      fallback: props.fallback,
+    });
   }
   return (
-    <>
-      <button
-        ref={trigger}
-        type="button"
-        class="view-tab-more"
-        popovertarget="view-manage-panel"
-        aria-label={`Manage ${props.view.name}`}
-        aria-haspopup="true"
-        title="Rename or delete this view"
-      >
-        <Ellipsis />
-      </button>
-      <div ref={panel} id="view-manage-panel" class="site-nav-popover-panel view-menu-panel" popover>
-        <form
-          class="view-menu-form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            rename();
-            panel.hidePopover();
-            trigger.focus();
-          }}
-        >
-          <label class="view-menu-label" for="view-manage-name">
-            View name
-          </label>
-          <input ref={name} id="view-manage-name" type="text" value={props.view.name} onChange={rename} />
-        </form>
-        <button type="button" class="tree-menu-item" onClick={remove}>
-          Delete view
-        </button>
-      </div>
-    </>
+    <Popover
+      id="view-manage-panel"
+      class="icon-btn--ghost icon-btn--ghost-tab"
+      label={`Manage ${props.view.name}`}
+      title="Rename or delete this view"
+      panelClass="view-menu-panel"
+      trigger={<Ellipsis />}
+    >
+      {(popover) => (
+        <>
+          <form
+            class="view-menu-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void popover.close({ change: rename });
+            }}
+          >
+            <label class="view-menu-label" for="view-manage-name">
+              View name
+            </label>
+            <input ref={name} id="view-manage-name" type="text" value={props.view.name} onChange={rename} />
+          </form>
+          <button type="button" class="menu-item menu-item--tree" onClick={() => remove(popover)}>
+            Delete view
+          </button>
+        </>
+      )}
+    </Popover>
   );
 }
 
@@ -137,61 +135,62 @@ export function NewViewMenu(props: {
   currentView: () => TableViewState;
   onCreated: (view: SavedView) => void;
 }): JSX.Element {
-  let trigger!: HTMLButtonElement;
-  let panel!: HTMLDivElement;
   let name!: HTMLInputElement;
-  onMount(() => onCleanup(bindNavPopover(trigger, panel)));
   const suggested = () => suggestedTemplates(props.kind, props.pricesShown);
-  function opened(view: SavedView): void {
-    panel.hidePopover();
-    props.onCreated(view);
-    trigger.focus();
+  function opened(popover: PopoverApi, view: SavedView): void {
+    void popover.close({ change: () => props.onCreated(view) });
   }
   return (
-    <>
-      <button
-        ref={trigger}
-        id={NEW_VIEW_ID}
-        type="button"
-        class="btn"
-        popovertarget="new-view-panel"
-        aria-label="New view"
-        aria-haspopup="true"
-        title="Save a named view of this list"
-      >
-        <Plus />
-        <span class="new-view-label"> New view</span>
-      </button>
-      <div ref={panel} id="new-view-panel" class="site-nav-popover-panel view-menu-panel" popover>
-        <Show when={suggested().length}>
-          <h2 class="rank-menu-heading">Suggested</h2>
-          <For each={suggested()}>
-            {(template) => (
-              <button type="button" class="tree-menu-item" onClick={() => opened(createFromTemplate(template))}>
-                {template.name}
-              </button>
-            )}
-          </For>
-        </Show>
-        <form
-          class="view-menu-form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const value = name.value.trim();
-            if (!value) return name.focus();
-            name.value = '';
-            opened(createListView(props.kind, value, props.currentView()));
-          }}
-        >
-          <label class="view-menu-label" for="new-view-name">
-            Save the table as it is now
-          </label>
-          <input ref={name} id="new-view-name" type="text" placeholder="View name" />
-          <button type="submit" class="btn btn-primary">
-            <Plus /> Save as view
-          </button>
-        </form>
-      </div>
-    </>
+    <Popover
+      id="new-view-panel"
+      triggerId={NEW_VIEW_ID}
+      class="btn"
+      label="New view"
+      title="Save a named view of this list"
+      panelClass="view-menu-panel"
+      trigger={
+        <>
+          <Plus />
+          <span class="new-view-label"> New view</span>
+        </>
+      }
+    >
+      {(popover) => (
+        <>
+          <Show when={suggested().length}>
+            <h2 class="rank-menu-heading">Suggested</h2>
+            <For each={suggested()}>
+              {(template) => (
+                <button
+                  type="button"
+                  class="menu-item menu-item--tree"
+                  onClick={() => opened(popover, createFromTemplate(template))}
+                >
+                  {template.name}
+                </button>
+              )}
+            </For>
+          </Show>
+          <form
+            class="view-menu-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const value = name.value.trim();
+              if (!value) return name.focus();
+              name.value = '';
+              opened(popover, createListView(props.kind, value, props.currentView()));
+            }}
+          >
+            <label class="view-menu-label" for="new-view-name">
+              Save the table as it is now
+            </label>
+            <input ref={name} id="new-view-name" type="text" placeholder="View name" />
+            <button type="submit" class="btn btn-primary">
+              <Plus /> Save as view
+            </button>
+          </form>
+        </>
+      )}
+    </Popover>
   );
 }

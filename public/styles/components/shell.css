@@ -1,0 +1,381 @@
+@layer components {
+  /* The header (AppShell.tsx): the wordmark, the route links as plain text, the current one
+     underlined in the accent. */
+  .site-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-4);
+    /* A 30px tap target around the 22px mark, the header's rows unmoved. */
+    margin-block: calc(-1 * var(--space-2));
+    padding-block: var(--space-2);
+    font-size: var(--fs-title);
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+  /* Same shapes as static/favicon.svg, on the palette's tokens. */
+  .site-brand-mark {
+    flex: none;
+    width: 22px;
+    height: 22px;
+    fill: var(--accent);
+  }
+  .site-brand-mark path {
+    fill: var(--bg);
+  }
+  .site-nav-link {
+    padding-block: var(--space-3);
+    color: var(--muted);
+    font-size: var(--fs-ui);
+    text-decoration: none;
+    white-space: nowrap;
+  }
+  .site-nav-link:hover {
+    color: var(--text);
+  }
+  .site-nav-link.active {
+    color: var(--text);
+    text-decoration: underline 1px var(--accent);
+    text-underline-offset: 6px;
+  }
+  /* Under 360px the route links fill the first row alone; Home is a link away. */
+  @media (max-width: 359px) {
+    .site-brand {
+      display: none;
+    }
+  }
+
+  .app-search-wrap {
+    position: relative;
+    min-width: 0;
+  }
+  .app-search-wrap > input {
+    width: 100%;
+  }
+  .app-search-wrap > input:not(:placeholder-shown) {
+    padding-right: var(--space-11);
+  }
+
+  .site-nav-account,
+  .account-chip-links {
+    display: flex;
+    align-items: center;
+    gap: var(--space-7);
+  }
+  .account-chip-avatar {
+    display: block;
+    flex-shrink: 0;
+    width: 26px;
+    height: 26px;
+    border-radius: var(--radius-round);
+  }
+  .account-chip-avatar--empty {
+    background: var(--line-strong);
+  }
+  .account-chip-initial {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--line-strong);
+    color: var(--text);
+    font-size: var(--fs-label);
+    font-weight: 600;
+  }
+  .account-chip-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* A Steam sign-in that expired: ringed in the nav's background so it reads over any avatar. */
+  .account-chip-alert {
+    position: absolute;
+    top: -4px;
+    right: -4px;
+    width: 10px;
+    height: 10px;
+    border-radius: var(--radius-round);
+    background: var(--warn);
+    box-shadow: 0 0 0 2px var(--bg);
+  }
+  .account-chip-explore {
+    flex-shrink: 0;
+    font-size: var(--fs-label);
+  }
+
+  /* Nav popovers (⚙, account chip, rank menu), placed by navPopover.ts. Rise and fade in; a panel's
+     display is set only while open, or a closed one shows (docs/dev/frontend.md). */
+  .site-nav-popover-panel {
+    position: fixed;
+    inset: auto;
+    max-width: calc(100vw - 2 * var(--gutter));
+    padding: var(--space-6);
+    overflow: visible;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-3);
+    background: var(--surface);
+    box-shadow: var(--shadow-1);
+    color: inherit;
+    opacity: 0;
+    translate: 0 -6px;
+    transition:
+      opacity var(--dur-2) var(--ease-out),
+      translate var(--dur-2) var(--ease-out),
+      display var(--dur-2) allow-discrete,
+      overlay var(--dur-2) allow-discrete;
+  }
+  .site-nav-popover-panel:popover-open {
+    opacity: 1;
+    translate: 0 0;
+  }
+  @starting-style {
+    .site-nav-popover-panel:popover-open {
+      opacity: 0;
+      translate: 0 -6px;
+    }
+  }
+
+  /* A fixed width: the region <select> would otherwise size the panel off its longest option. */
+  .site-nav-prefs-panel {
+    width: 220px;
+  }
+  .site-nav-prefs-row {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    color: var(--muted);
+    font-size: var(--fs-meta);
+  }
+  .site-nav-prefs-row select {
+    width: 100%;
+  }
+
+  .account-chip-panel {
+    width: 260px;
+  }
+  .account-chip-panel:popover-open {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-6);
+  }
+  .account-chip-note {
+    color: var(--muted);
+    font-size: var(--fs-meta);
+  }
+  .account-chip-note strong {
+    color: var(--text);
+  }
+  .account-chip-expired {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    padding: var(--space-4);
+    border: 1px solid color-mix(in srgb, var(--warn) 45%, var(--surface));
+    border-radius: var(--radius-3);
+    background: color-mix(in srgb, var(--warn) 8%, var(--surface));
+  }
+  .account-chip-expired-title {
+    color: var(--text);
+    font-size: var(--fs-ui);
+    font-weight: 600;
+  }
+  .account-chip-expired-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3) var(--space-6);
+  }
+  .account-chip-expired-actions .btn--text-account {
+    margin-top: 0;
+    min-height: 24px;
+  }
+  .account-chip-id {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    font-size: var(--fs-meta);
+  }
+  .account-chip-id code {
+    color: var(--muted);
+    font-family: var(--font-mono);
+    overflow-wrap: anywhere;
+  }
+  .account-chip-section {
+    color: var(--muted);
+    font-size: var(--fs-meta);
+    font-weight: 400;
+  }
+  .account-chip-recents {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+  }
+  .account-chip-recents li {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  .account-chip-mine {
+    color: var(--accent);
+    font-size: var(--fs-meta);
+  }
+  .account-chip-mine .lucide {
+    fill: currentColor; /* as Home's .btn--sm-star.is-mine: an outline star there means "not mine" */
+  }
+  /* Owned/Wishlist sit in the header on desktop, in the popover on a phone: one pair at a time. */
+  .account-chip-panel-links {
+    display: none;
+    gap: var(--space-7);
+  }
+  .account-chip-panel-link {
+    position: relative;
+    font-size: var(--fs-ui);
+  }
+  @media (max-width: 768px) {
+    .account-chip-links {
+      display: none;
+    }
+    .account-chip-panel-links {
+      display: flex;
+    }
+  }
+  /* What the presentation window shows (PresentationChip.tsx), and × to stop; desktop only, as the Present button. */
+  /* What's on the TV, and the host's remote for it (PresentationChip.tsx). Presenting is a state: accent border and tint. */
+  .present-chip {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+    height: var(--control-h);
+    padding: 0 3px 0 var(--space-3);
+    border: 1px solid var(--accent);
+    border-radius: var(--radius-3);
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
+  }
+  /* What's on the TV: a click opens it in the lightbox, steering the TV. */
+  .present-chip-open {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-width: 0;
+    height: 28px;
+    padding: 0 var(--space-2) 0 0;
+    border: none;
+    border-radius: var(--radius-3);
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+  }
+  .present-chip-open:hover {
+    background: color-mix(in srgb, var(--accent) 16%, transparent);
+  }
+  .present-chip-thumb {
+    flex: none;
+    width: 32px;
+    height: 18px;
+    border-radius: var(--radius-1);
+    object-fit: cover;
+  }
+  .present-chip-alert {
+    flex: none;
+    width: 18px;
+    height: 18px;
+    color: var(--warn);
+  }
+  .present-chip-name {
+    max-width: 180px;
+    overflow: hidden;
+    padding: 0 var(--space-1) 0 var(--space-2);
+    color: var(--text);
+    font-size: var(--fs-ui);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .present-chip-item {
+    color: var(--muted);
+    font-size: var(--fs-meta);
+    white-space: nowrap;
+  }
+  /* Along the chip's inside bottom edge, its corners rounded with it (the chip itself clips nothing: focus rings). */
+  .present-chip-progress {
+    position: absolute;
+    inset: auto 0 0;
+    height: 2px;
+    border-radius: 0 0 calc(var(--radius-3) - 1px) calc(var(--radius-3) - 1px);
+    background: linear-gradient(to right, var(--accent) var(--present-progress), transparent 0);
+    pointer-events: none;
+    forced-color-adjust: none; /* forced colours would repaint its fill away */
+  }
+  /* Narrower, it never hides (it stops the TV): the item first, then the picture, then a shorter name. */
+  @media (max-width: 1100px) {
+    .present-chip-item {
+      display: none;
+    }
+  }
+  @media (max-width: 900px) {
+    .present-chip-thumb {
+      display: none;
+    }
+    .present-chip-name {
+      max-width: 8em;
+    }
+  }
+
+  .app-footer {
+    color: var(--muted);
+    font-size: var(--fs-meta);
+  }
+  .app-footer-link {
+    position: relative;
+    color: var(--muted);
+  }
+  .app-footer-link:hover {
+    color: var(--text);
+  }
+  /* A 24px tap area around a text-sized link, without moving anything. */
+  .account-chip-panel-link::after,
+  .app-footer-link::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max(100%, 24px);
+    height: max(100%, 24px);
+    transform: translate(-50%, -50%);
+  }
+
+  @media (min-width: 769px) {
+    .app-shell.panel-open .icon-btn--outline-top {
+      right: calc(var(--panel-w) + var(--gutter));
+    }
+  }
+
+  /* A failed pref write (StorageFullBanner.tsx): along the bottom, left of the ↑ button, over the panel. */
+  .storage-full-banner {
+    position: fixed;
+    right: calc(2 * var(--gutter) + var(--control-h));
+    bottom: var(--gutter);
+    left: var(--gutter);
+    z-index: 101;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-4);
+    padding: var(--space-6) var(--space-7);
+    border: 1px solid var(--warn);
+    border-radius: var(--radius-3);
+    background: var(--surface);
+    font-size: var(--fs-ui);
+    transition:
+      opacity var(--dur-2) var(--ease-out),
+      translate var(--dur-2) var(--ease-out);
+  }
+  @starting-style {
+    .storage-full-banner {
+      opacity: 0;
+      translate: 0 8px;
+    }
+  }
+}

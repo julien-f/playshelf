@@ -63,7 +63,7 @@ The words the UI uses, so a new label, doc line or backlog item says the same th
 | Tier Price      | a bundle game's price: its tier's, or a Pick & mix bundle's per-game rate                                                    | `tierPrice`      | bundle price                            |
 | Price Status    | a game's Best Deal as a record low (all-time, 1-year, 3-month), On Sale or Not Discounted, to filter or group by             | `priceStatus`    | deal tier                               |
 | 🔥 ★ ☆          | a deal at or near its record low ([prices](../user/features.md#prices))                                                      | `dealRecordTier` |                                         |
-| ☆ after a name  | the game is on the account's wishlist; the same ☆ as a deal's 3-month low                                                    | wishlisted       |                                         |
+| ♥ after a name  | the game is on the account's wishlist (Home's Wishlist heart); ☆ is only a deal's 3-month low                                | wishlisted       | ☆                                       |
 
 ## Presenting
 

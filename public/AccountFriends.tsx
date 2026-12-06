@@ -10,6 +10,7 @@ import RefreshCw from 'lucide-solid/icons/refresh-cw';
 import { SteamPrivacyLink } from './SteamPrivacyLink.tsx';
 import { accountSlotFrom, fetchAccountFriends, membersFromAccountId, type AccountFriend } from './accountData.ts';
 import { fmtAge } from './utils.ts';
+import { PlayerAvatar } from './PlayerProfile.tsx';
 import { compareUrl } from './urlState.ts';
 import type { AccountSlot } from './types.ts';
 
@@ -89,7 +90,7 @@ export function AccountFriends(props: {
           <p class="account-friends-meta">
             <button
               type="button"
-              class="account-friends-refresh"
+              class="btn--text btn--text-friends"
               disabled={explored.loading}
               title="How old the server's cached copy of this friends list is — click to re-fetch it from Steam"
               onClick={() => void refetchExplored()}
@@ -129,7 +130,7 @@ export function AccountFriends(props: {
             </Show>
             <ul class="account-friends-list">
               <For each={sortedFriends()}>
-                {(f) => (
+                {(f, i) => (
                   <li>
                     <Show when={!ownMembers().has(f.steamid)}>
                       <input
@@ -141,13 +142,11 @@ export function AccountFriends(props: {
                         onChange={(e) => toggle(f.steamid, e.currentTarget.checked)}
                       />
                     </Show>
-                    <Show when={f.avatarUrl}>
-                      {(url) => (
-                        <span class="account-avatar-wrap">
-                          <img class="account-avatar" src={url()} alt="" width="28" height="28" />
-                        </span>
-                      )}
-                    </Show>
+                    <span class="account-avatar-wrap">
+                      <Show when={f.avatarUrl} fallback={<PlayerAvatar label={f.name} index={i()} />}>
+                        {(url) => <img class="account-avatar" src={url()} alt="" width="28" height="28" />}
+                      </Show>
+                    </span>
                     <Show when={f.profileUrl} fallback={<span class="account-name">{f.name}</span>}>
                       {(url) => (
                         <a

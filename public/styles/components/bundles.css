@@ -1,0 +1,47 @@
+@layer components {
+  /* ── /bundles (BundlesBrowseRoute.tsx): its table's cells. ── */
+  /* A data-scope control, beside Refresh in the hero: it reloads from ITAD. */
+  .bundles-expired-toggle {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+    min-height: var(--control-h);
+    /* The label takes the checkbox's tap, so it reaches 12px left of its centre too. */
+    margin-left: calc(-1 * var(--space-4));
+    padding-left: var(--space-4);
+    color: var(--text-body);
+    font-size: var(--fs-ui);
+    cursor: pointer;
+  }
+  /* Four of the bundle's game banners, 2×2: fixed tracks, so a bundle with fewer keeps the same block. */
+  .bundle-covers {
+    display: grid;
+    grid-template-columns: repeat(2, 80px);
+    gap: var(--space-1);
+    overflow: hidden;
+    border-radius: var(--radius-1);
+  }
+  .bundle-cover {
+    display: block;
+    width: 80px;
+    height: 30px;
+    object-fit: cover;
+    background: var(--surface);
+  }
+  /* A date-time cell (dateTime.ts): the date, its time under it, so the column costs only the date's width. */
+  .datetime {
+    display: flex;
+    flex-direction: column;
+    line-height: 1.35;
+  }
+  .datetime-time {
+    color: var(--muted);
+    font-size: var(--fs-meta);
+  }
+  /* "in 3d" beside the time; its colour is set per row from the score tiers (renderEnds). */
+  .bundle-ends-rel {
+    margin-left: var(--space-3);
+    font-weight: 600;
+    white-space: nowrap;
+  }
+}

@@ -58,9 +58,11 @@ test('gameSearchResultHtml: escapes the appid too (a cached result from upstream
   assert.ok(html.includes('data-appid="&quot;&gt;&lt;img src=x&gt;"'));
 });
 
-test('gameSearchResultHtml: renders a placeholder thumb when tinyImage is absent', () => {
-  const html = gameSearchResultHtml({ appid: 620, name: 'Portal 2' }, false);
-  assert.ok(html.includes('game-search-thumb--empty'));
+test("gameSearchResultHtml: renders a placeholder thumb with the game's initial when tinyImage is absent", () => {
+  const html = gameSearchResultHtml({ appid: 620, name: 'portal 2' }, false);
+  assert.ok(
+    html.includes('<span class="game-search-thumb thumb-placeholder" aria-hidden="true" data-initial="P"></span>'),
+  );
   assert.ok(!html.includes('<img'));
 });
 
@@ -76,30 +78,30 @@ test('GAME_SEARCH_DEBOUNCE_MS/GAME_SEARCH_MIN_CHARS: exported as the expected co
 
 test('gameSearchResultHtml: no ownership markers when the ownership arg is omitted/null', () => {
   const html = gameSearchResultHtml({ appid: 620, name: 'Portal 2' }, false);
-  assert.ok(!html.includes('game-search-badge'));
+  assert.ok(!html.includes('status-mark'));
 });
 
 test('gameSearchResultHtml: renders an owned marker', () => {
   const html = gameSearchResultHtml({ appid: 620, name: 'Portal 2' }, false, { inLibrary: true, onWishlist: false });
-  assert.ok(html.includes('game-search-badge owned'));
-  assert.ok(!html.includes('game-search-badge wishlisted'));
+  assert.ok(html.includes('status-mark owned'));
+  assert.ok(!html.includes('status-mark wishlisted'));
 });
 
 test('gameSearchResultHtml: renders a wishlisted marker', () => {
   const html = gameSearchResultHtml({ appid: 620, name: 'Portal 2' }, false, { inLibrary: false, onWishlist: true });
-  assert.ok(!html.includes('game-search-badge owned'));
-  assert.ok(html.includes('game-search-badge wishlisted'));
+  assert.ok(!html.includes('status-mark owned'));
+  assert.ok(html.includes('status-mark wishlisted'));
 });
 
 test('gameSearchResultHtml: renders both markers when both are true', () => {
   const html = gameSearchResultHtml({ appid: 620, name: 'Portal 2' }, false, { inLibrary: true, onWishlist: true });
-  assert.ok(html.includes('game-search-badge owned'));
-  assert.ok(html.includes('game-search-badge wishlisted'));
+  assert.ok(html.includes('status-mark owned'));
+  assert.ok(html.includes('status-mark wishlisted'));
 });
 
 test('gameSearchResultHtml: no markers when both are false', () => {
   const html = gameSearchResultHtml({ appid: 620, name: 'Portal 2' }, false, { inLibrary: false, onWishlist: false });
-  assert.ok(!html.includes('game-search-badge'));
+  assert.ok(!html.includes('status-mark'));
 });
 
 // ── recents chrome (the "recently looked up" view of the same dropdown) ──────

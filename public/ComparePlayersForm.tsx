@@ -291,7 +291,7 @@ export function ComparePlayersForm(props: ComparePlayersFormProps): JSX.Element 
                       </Show>
                       <button
                         type="button"
-                        class="compare-token-remove"
+                        class="icon-btn--ghost icon-btn--ghost-token"
                         aria-label={`Remove ${entryLabel(entry)}`}
                         onClick={() => removeEntry(slotIdx, entryIdx())}
                       >

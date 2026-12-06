@@ -1,0 +1,196 @@
+@layer components {
+  /* Button variants over base.css's .btn (secondary: an outline) and .btn-primary (the accent's fill):
+     sm (24px, beside a value), text (no edge, underlined), avatar (an identity) and on media (glass). */
+  .btn--default-store,
+  .btn--default-lists {
+    gap: var(--space-3);
+    white-space: nowrap;
+  }
+  .btn--default-store > .lucide,
+  .btn--default-lists > .lucide {
+    font-size: var(--fs-title);
+  }
+  .btn--default-similar,
+  .btn--default-dlc {
+    margin-top: var(--space-6);
+  }
+  .btn--default-similar {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-3);
+  }
+
+  /* 24px, beside the value it acts on: copy, star, refresh. */
+  .btn--sm {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-3);
+    min-width: 24px;
+    min-height: 24px;
+    padding: 0 var(--space-3);
+    border: 1px solid var(--line-control);
+    border-radius: var(--radius-1);
+    background: transparent;
+    color: var(--text);
+    font-size: var(--fs-meta);
+    line-height: 1;
+    text-decoration: none;
+    cursor: pointer;
+    transition:
+      color var(--dur-1) var(--ease-out),
+      border-color var(--dur-1) var(--ease-out),
+      background-color var(--dur-1) var(--ease-out);
+  }
+  .btn--sm:hover:not(:disabled) {
+    border-color: var(--muted);
+    background: var(--line);
+  }
+  /* Whose account is mine: a state, so the accent. */
+  .btn--sm-star.is-mine,
+  .btn--sm-star.is-mine:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+  .btn--sm-star.is-mine .lucide {
+    fill: currentColor;
+  }
+  /* A confirmation, not a hover. */
+  .btn--sm-copy.is-copied,
+  .btn--sm-copy.is-copied:hover {
+    border-color: var(--good);
+    color: var(--good);
+  }
+  .btn--sm-refresh {
+    display: flex;
+    min-width: 32px;
+    margin-left: auto;
+  }
+
+  /* No edge, underlined: Back, Clear, Refresh friends… */
+  .btn--text {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--muted);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+  }
+  .btn--text:hover:not(:disabled) {
+    color: var(--text);
+  }
+  /* The age is the control that refreshes it (ui-guidelines.md). */
+  .btn--text-updated {
+    min-height: 24px;
+    font-size: var(--fs-meta);
+  }
+  /* "‹ <game>": back along a DLC trail (panelHistory.ts). */
+  .btn--text-back {
+    display: block;
+    max-width: 100%;
+    min-height: 24px;
+    margin-bottom: var(--space-2);
+    font-size: var(--fs-meta);
+    font-weight: 600;
+    text-align: left;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .btn--text-friends {
+    min-height: 24px;
+    color: inherit;
+  }
+  .btn--text-unresolved {
+    min-height: 24px;
+    font-size: var(--fs-ui);
+  }
+  .btn--text-unresolved[aria-expanded='true'] .unresolved-chevron {
+    rotate: 90deg;
+  }
+  .btn--text-recents {
+    min-height: 24px;
+    padding: 0 var(--space-3);
+    font-size: var(--fs-meta);
+  }
+  .btn--text-account {
+    display: block;
+    margin-top: var(--space-2);
+    color: var(--text);
+    font-size: var(--fs-meta);
+    text-align: left;
+  }
+  .btn--text-why {
+    min-height: 24px;
+    padding: var(--space-1) var(--space-2);
+    color: var(--accent);
+    font: inherit;
+  }
+  /* Inside the presentation chip (28px tall), beside its icon buttons. */
+  .btn--text-present {
+    flex: none;
+    height: 28px;
+    padding: 0 var(--space-2);
+    color: var(--text);
+    font-size: var(--fs-ui);
+  }
+
+  /* An identity, not a route: an outline button with the avatar, never the current route's underline. */
+  .btn--avatar-account {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+    max-width: 180px;
+    height: var(--control-h);
+    padding: 0 var(--space-6) 0 3px;
+    border: 1px solid var(--line-control);
+    border-radius: var(--radius-3);
+    background: transparent;
+    color: var(--text);
+    font-size: var(--fs-ui);
+    cursor: pointer;
+  }
+  /* Restated over .site-nav-link (shell.css), which comes later. */
+  .btn--avatar-account.site-nav-link {
+    padding: 0 var(--space-6) 0 3px;
+    color: var(--text);
+  }
+  .btn--avatar-account:hover,
+  .site-nav-popover:has(> :popover-open) > .btn--avatar-account {
+    border-color: var(--muted);
+  }
+  .btn--avatar-account:not(:has(.account-chip-avatar)) {
+    padding-left: var(--space-6);
+  }
+
+  /* On media: the glass pill, as the lightbox's buttons (the lightbox's .lb-glass, the TV's .pres-glass). */
+  .btn--on-media-retry {
+    min-height: var(--control-h);
+    padding: 0 var(--space-7);
+    border: 0;
+    border-radius: var(--radius-pill);
+    background: var(--glass-bg);
+    backdrop-filter: var(--glass-blur);
+    box-shadow: var(--glass-edge);
+    color: var(--on-media);
+    font-size: var(--fs-ui);
+    cursor: pointer;
+  }
+  .btn--on-media-retry:hover {
+    background: var(--scrim-70);
+  }
+  /* A trailer that started muted: Unmute, on glass (placed by lightbox.css). */
+  .btn--glass-unmute {
+    align-items: center;
+    gap: var(--space-3);
+    height: 40px;
+    padding: 0 var(--space-6);
+    border: none;
+    border-radius: var(--radius-pill);
+    font-size: var(--fs-ui);
+    cursor: pointer;
+  }
+}

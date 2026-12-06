@@ -65,6 +65,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Lightbox: stepping between media or games slides the picture out as the next one slides in, instead of crossfading the two, at once, without waiting for the next picture to load
 - The side panel's Linux/Deck tile opens ProtonDB's page, and Owned by (one owner) and a short About no longer open onto the same line
 - Loading a large list's cached game details takes less server time
+- Chips show what they do: a border and hover mean you can press it, no border means a label, a tinted pill a status
+- Shop names show as neutral labels instead of a colour per shop, which could read as owned or a warning
+- The wishlist mark after a game's name is a heart, so ☆ only means a 3-month price low
+- Buttons come in clear levels (one primary per view), menus float on a shadow, and every control shares one focus ring
+- Spacing and corners follow one scale across the app, and every avatar is round
+- A game or friend without a picture shows its initial instead of a blank
+- Every small control is at least 24 px to tap
+- Opening a game focuses its title in the panel, so screen readers announce it, from every page
+- The skip link says Skip to table only where table rows show, else Skip to content
+- Back closes the keyboard shortcuts dialog, like the lightbox and the panel
 
 ### Fixed
 
@@ -134,6 +144,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Clearing the nav search no longer lets a late answer replace the recently looked-up games
 - A large list's details no longer hold up other requests while they load
 - A Pick & mix selection shows what Fanatical charges for exactly those games, with a hint when picking more costs less
+- Picking a game while ranking keeps keyboard focus on that side for the next pair
+- The panel's ↑/↓ bar no longer hides the control keyboard focus moves to
 
 ### Development
 
@@ -188,6 +200,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - node scripts/lightbox-measure.js measures lightbox stepping on a throttled phone and desktop, with a cdn-media mock state
 - Bash guard replaced by the shared command-guard hook, which also refuses skipping the git hooks and `git stash`
 - Update dependencies, clearing two npm audit warnings in the linter's tree
+- Shared Popover, Dialog, Chip and IconButton components, CSS split into partials, and checks keeping colours, spacing and corners on their tokens
 
 ## [0.12.0] - 2026-10-30
 

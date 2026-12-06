@@ -32,8 +32,7 @@ function promptFallback(text: string): boolean {
 }
 
 export interface CopyFeedback {
-  copied?: string | Node; // label shown while confirming (default 'Copied!')
-  copiedClass?: string; // class added for the same window, for a distinct confirmation color
+  copied?: string | Node; // label shown while confirming (default 'Copied!'), with `is-copied` on the button
 }
 
 // The imperative half, for the two call sites that already hold a plain DOM button rather than
@@ -52,7 +51,7 @@ const flashing = new WeakMap<
   { nodes: ChildNode[]; title: string; timer: ReturnType<typeof setTimeout> }
 >();
 
-function flash(btn: HTMLElement, { copied = 'Copied!', copiedClass }: CopyFeedback): void {
+function flash(btn: HTMLElement, { copied = 'Copied!' }: CopyFeedback): void {
   const pending = flashing.get(btn);
   if (pending) clearTimeout(pending.timer);
   // Nodes, not text: a label may carry markup (an icon and a label hidden on a phone).
@@ -60,12 +59,12 @@ function flash(btn: HTMLElement, { copied = 'Copied!', copiedClass }: CopyFeedba
   const title = pending?.title ?? btn.title;
   btn.replaceChildren(copied);
   btn.title = 'Copied!';
-  if (copiedClass) btn.classList.add(copiedClass);
+  btn.classList.add('is-copied');
   const timer = setTimeout(() => {
     flashing.delete(btn);
     btn.replaceChildren(...nodes);
     btn.title = title;
-    if (copiedClass) btn.classList.remove(copiedClass);
+    btn.classList.remove('is-copied');
   }, COPIED_MS);
   flashing.set(btn, { nodes, title, timer });
 }

@@ -29,7 +29,7 @@ function withNavigator(t, clipboard) {
 }
 
 // A button flat enough to assert against, its children `{ text }` nodes — an icon's SVG being one
-// with no text — and .classList only touched when copiedClass is given.
+// with no text.
 const icon = () => ({ nodeName: 'svg', text: '' });
 function fakeBtn(...children) {
   const classes = new Set();
@@ -84,17 +84,17 @@ test('copyWithFeedback: swaps label/title/class, then restores them', async (t) 
   const btn = fakeBtn();
   const before = [...btn.childNodes];
   const check = icon();
-  copyWithFeedback(btn, 'https://example.test/game/400', { copied: check, copiedClass: 'x--copied' });
+  copyWithFeedback(btn, 'https://example.test/game/400', { copied: check });
   await settled();
   assert.deepEqual(btn.childNodes, [check]);
   assert.equal(btn.childNodes[0], check);
   assert.equal(btn.title, 'Copied!');
-  assert.equal(btn.classList.has('x--copied'), true);
+  assert.equal(btn.classList.has('is-copied'), true);
 
   tick(COPIED_MS);
   assert.equal(btn.childNodes[0], before[0]);
   assert.equal(btn.title, 'Copy link');
-  assert.equal(btn.classList.has('x--copied'), false);
+  assert.equal(btn.classList.has('is-copied'), false);
 });
 
 test('copyWithFeedback: restores a label made of several nodes as they were', async (t) => {

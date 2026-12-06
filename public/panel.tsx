@@ -9,6 +9,7 @@ import {
   computeSteamdbRating,
   focusGameRow,
   fadeInOnLoad,
+  thumbPlaceholder,
   safeHref,
   fmtReleaseDate,
   MEDIA_FAILED,
@@ -64,7 +65,7 @@ import {
   toBeatSummary,
   type OwnerPlayer,
 } from './panelSummaries.ts';
-import { PanelTileRow, PanelWideCard, type PanelCardDef } from './panelCards.tsx';
+import { PanelTileRow, PanelWideCard, SourceFailed, type PanelCardDef } from './panelCards.tsx';
 import { isPanelCardOpen } from './panelOpenCards.ts';
 import { fmtDateTime } from './dateTime.ts';
 import { formatWithEstimate } from './currency.ts';
@@ -86,6 +87,7 @@ import { A, useLocation, useCurrentMatches } from '@solidjs/router';
 import { creatorListPath, type CreatorRole } from './creatorData.ts';
 import { present, presented, privateMode, stopPresenting } from './presentation.ts';
 import Kbd from './Kbd.tsx';
+import Chip from './Chip.tsx';
 import ArrowUpDown from 'lucide-solid/icons/arrow-up-down';
 import Check from 'lucide-solid/icons/check';
 import ChevronLeft from 'lucide-solid/icons/chevron-left';
@@ -101,7 +103,7 @@ import Newspaper from 'lucide-solid/icons/newspaper';
 import Package from 'lucide-solid/icons/package';
 import RefreshCw from 'lucide-solid/icons/refresh-cw';
 import ShoppingCart from 'lucide-solid/icons/shopping-cart';
-import Star from 'lucide-solid/icons/star';
+import Heart from 'lucide-solid/icons/heart';
 import Ticket from 'lucide-solid/icons/ticket';
 import Timer from 'lucide-solid/icons/timer';
 import Cast from 'lucide-solid/icons/cast';
@@ -114,7 +116,7 @@ import Sparkles from 'lucide-solid/icons/sparkles';
 import Wallet from 'lucide-solid/icons/wallet';
 import Wrench from 'lucide-solid/icons/wrench';
 import X from 'lucide-solid/icons/x';
-import { focusVisible, keepFocus } from './focusHandoff.ts';
+import { focusLost, focusVisible, keepFocus } from './focusHandoff.ts';
 
 // A pick-and-mix bundle has no tier price; its best quantity rate stands in, as on its own page.
 function bundleTierText(b: GameBundle): string {
@@ -380,10 +382,7 @@ async function handlePanelRefresh() {
 function copyPanelLink(e: MouseEvent, copied: Node) {
   const game = panelGame();
   if (!game) return;
-  copyWithFeedback(e.currentTarget as HTMLElement, `${location.origin}/game/${game.appid}`, {
-    copied,
-    copiedClass: 'panel-copy-link-btn--copied',
-  });
+  copyWithFeedback(e.currentTarget as HTMLElement, `${location.origin}/game/${game.appid}`, { copied });
 }
 
 // Which hidden achievements have been click-revealed (keyed `${appid}:${apiname}`), for the session.
@@ -486,7 +485,7 @@ const panelData = createRoot(() => {
   );
 
   // Both of these are free in practice — myOwnership.ts already holds the current account's
-  // owned/wishlist sets (and per-member playtimes) from one fetch shared with the ✓/☆ markers on
+  // owned/wishlist sets (and per-member playtimes) from one fetch shared with the ✓/♥ markers on
   // every table row, so these await a resolved promise rather than making a request.
   // A ↻ of the account anywhere moves myOwnershipVersion, so an open panel follows it.
   const ownershipKey = createMemo(() => {
@@ -679,19 +678,24 @@ export function panelOpen(game: ReadonlyGame) {
   if (!isMorphUpdating()) focusPanel();
 }
 
+// Every open lands on the title: it renders at once, announces the game, and Enter there triggers nothing.
 function focusPanel() {
-  (
-    (document.getElementById('panel-hero')?.querySelector('.panel-hero-open') ??
-      document.getElementById('panel-close')!) as HTMLElement
-  ).focus();
+  document.getElementById('panel-title')?.focus();
+  // Opened from inside an effect (a /game/:appid load), the body renders only once it ends;
+  // focus a caller moved meanwhile (Search's stepping, onto the row) stays where it put it.
+  const left = document.activeElement;
+  // eslint-disable-next-line solid/reactivity -- a one-off check after the render, not a tracked scope
+  queueMicrotask(() => {
+    if (isPanelOpen() && (document.activeElement === left || focusLost()))
+      document.getElementById('panel-title')?.focus();
+  });
 }
 
 // A pointer click on a row while the panel is closed morphs the row's thumbnail into the panel's
 // hero; any other open is instant.
 export function openPanelFromRow(event: MouseEvent | KeyboardEvent, open: () => void): void {
   const thumb = (event.target as Element | null)?.closest('tr')?.querySelector<HTMLImageElement>('img.game-thumb');
-  if (!(event instanceof MouseEvent) || isPanelOpen() || !thumb?.naturalWidth || thumb.style.visibility === 'hidden')
-    return open();
+  if (!(event instanceof MouseEvent) || isPanelOpen() || !thumb?.naturalWidth) return open();
   const panel = document.getElementById('game-panel')!;
   morph({
     from: thumb,
@@ -819,14 +823,14 @@ function AchievementsBody(props: { game: ReadonlyGame }): JSX.Element {
         <div class="panel-achievements-filter">
           <For each={['all', 'unlocked', 'locked']}>
             {(opt) => (
-              <button
-                type="button"
-                class={`panel-achievements-filter-btn${filter() === opt ? ' active' : ''}`}
-                aria-pressed={filter() === opt}
+              <Chip
+                kind="filter"
+                class="chip--filter-achievements"
+                pressed={filter() === opt}
                 onClick={() => setAchievementsFilterFor(props.game.appid, opt)}
               >
                 {opt === 'all' ? 'All' : opt === 'unlocked' ? 'Unlocked' : 'Locked'}
-              </button>
+              </Chip>
             )}
           </For>
         </div>
@@ -961,10 +965,7 @@ function PriceBody(props: { game: ReadonlyGame }): JSX.Element {
     // file's own comment, preserved in git history, for the full reasoning).
     return (
       <>
-        <span
-          class="panel-price-amount"
-          style={{ ...(rec() ? { color: rec()!.color } : {}), ...(rec()?.bold ? { 'font-weight': 600 } : {}) }}
-        >
+        <span class="panel-price-amount" style={rec() ? { color: rec()!.color } : {}}>
           {formatMoney(d.bestDealPrice, d.priceCurrency)}
           {rec() ? ' ' + rec()!.icon : ''}
         </span>
@@ -1231,18 +1232,20 @@ function DlcItem(props: { d: DlcEntry }): JSX.Element {
     e.preventDefault();
     navigateToGame(props.d.appid, props.d.name);
   };
+  const [broken, setBroken] = createSignal(false);
   return (
     <li>
       <a class="panel-dlc-item" href={withAccountParam(`/game/${props.d.appid}`)} onClick={onClick}>
-        {/* Hidden rather than a broken-image icon, its box kept so the names stay aligned (as renderThumb). */}
-        <img
-          class="panel-dlc-capsule"
-          ref={fadeInOnLoad}
-          src={props.d.capsule}
-          alt=""
-          loading="lazy"
-          onError={(e) => (e.currentTarget.style.visibility = 'hidden')}
-        />
+        <Show when={props.d.capsule && !broken()} fallback={thumbPlaceholder('panel-dlc-capsule', props.d.name)}>
+          <img
+            class="panel-dlc-capsule"
+            ref={fadeInOnLoad}
+            src={props.d.capsule}
+            alt=""
+            loading="lazy"
+            onError={() => setBroken(true)}
+          />
+        </Show>
         <span class="panel-dlc-name">{props.d.name}</span>
       </a>
     </li>
@@ -1306,7 +1309,7 @@ function HeroMain(props: { items: MediaItem[]; idx: number }): JSX.Element {
       >
         {/* Said on the picture, not only in its label: a click presents it, or it's what the TV shows. */}
         <Show when={presented()}>
-          <span class="panel-hero-present lb-glass" aria-hidden="true">
+          <span class="chip--status chip--status-hero panel-hero-present lb-glass" aria-hidden="true">
             <Show when={isOnTv()} fallback={!privateMode() && <Cast />}>
               <span class="panel-hero-present-dot" />
             </Show>
@@ -1333,7 +1336,7 @@ function HeroMain(props: { items: MediaItem[]; idx: number }): JSX.Element {
       </button>
       <Show when={hasMany()}>
         <button
-          class="panel-hero-btn panel-hero-prev"
+          class="icon-btn--scrim icon-btn--scrim-hero panel-hero-btn panel-hero-prev"
           disabled={idx() <= 0}
           aria-label="Previous"
           onClick={() => panelStepHero(-1)}
@@ -1341,7 +1344,7 @@ function HeroMain(props: { items: MediaItem[]; idx: number }): JSX.Element {
           &#8249;
         </button>
         <button
-          class="panel-hero-btn panel-hero-next"
+          class="icon-btn--scrim icon-btn--scrim-hero panel-hero-btn panel-hero-next"
           disabled={idx() >= props.items.length - 1}
           aria-label="Next"
           onClick={() => panelStepHero(1)}
@@ -1481,10 +1484,7 @@ function RatingBody(props: { game: ReadonlyGame }): JSX.Element {
     <>
       {/* Open with no Steam rating only for its Metacritic score (ratingSummary). */}
       <Show when={!r() && props.game.failedSources?.includes('rating')}>
-        <p class="panel-no-data">{failed().message}</p>
-        <button type="button" class="btn panel-card-retry" onClick={() => failed().retry()}>
-          Retry
-        </button>
+        <SourceFailed {...failed()} />
       </Show>
       <dl class="panel-figs">
         <Show when={r()}>
@@ -1773,7 +1773,11 @@ function DlcBody(props: { game: ReadonlyGame }): JSX.Element {
           when={panelData.dlc.loading}
           fallback={
             <Show when={notShown() > 0}>
-              <button type="button" class="panel-dlc-more" onClick={() => panelData.showMoreDlc(props.game.appid)}>
+              <button
+                type="button"
+                class="btn btn--default btn--default-dlc"
+                onClick={() => panelData.showMoreDlc(props.game.appid)}
+              >
                 {notShown() > DLC_PAGE ? `Show ${DLC_PAGE} more of ${notShown()}` : `Show ${notShown()} more`}
               </button>
             </Show>
@@ -1863,24 +1867,24 @@ function TagsBody(props: { game: ReadonlyGame }): JSX.Element {
                     <Show
                       when={panelOptions.tagsFilterable()}
                       fallback={
-                        <span class="panel-tag" title={title}>
+                        <Chip kind="label" class="chip--label-tag" title={title}>
                           <span aria-hidden="true">{v}</span>
                           <span class="visually-hidden">{name}</span>
                           {gauge}
-                        </span>
+                        </Chip>
                       }
                     >
-                      <button
-                        class="panel-tag panel-tag-btn"
-                        classList={{ active: panelOptions.isTagActive(group.key, v) }}
-                        aria-pressed={panelOptions.isTagActive(group.key, v)}
+                      <Chip
+                        kind="filter"
+                        class="chip--filter-tag"
+                        pressed={panelOptions.isTagActive(group.key, v)}
                         aria-label={name}
                         title={title}
                         onClick={() => panelOptions.onTagClick(group.key, v)}
                       >
                         {v}
                         {gauge}
-                      </button>
+                      </Chip>
                     </Show>
                   );
                 }}
@@ -1943,7 +1947,7 @@ function SimilarBody(props: {
       {/* A standalone lookup isn't a row, so the list has nothing to rank against it. */}
       <Show when={panelOptions.hasList() && !props.game.standalone && hasTags()}>
         <button
-          class="panel-similar-sort"
+          class="btn btn--default btn--default-similar"
           onClick={() =>
             panelOptions.setSimilarTo(panelOptions.similarTo() === props.game.appid ? null : props.game.appid)
           }
@@ -2105,7 +2109,7 @@ function MoreActions(props: { game: ReadonlyGame; copied: Node }): JSX.Element {
     >
       <button
         type="button"
-        class="panel-icon-link panel-icon-more-btn"
+        class="icon-btn--outline icon-btn--outline-panel"
         aria-haspopup="true"
         aria-expanded={openHeaderMenu() === 'more' ? 'true' : 'false'}
         title="More actions"
@@ -2119,7 +2123,12 @@ function MoreActions(props: { game: ReadonlyGame; copied: Node }): JSX.Element {
           <For each={links()}>
             {(it) => (
               <li>
-                <a class="panel-icon-more-item" href={safeHref(it.href) || undefined} target="_blank" rel="noopener">
+                <a
+                  class="menu-item menu-item--panel"
+                  href={safeHref(it.href) || undefined}
+                  target="_blank"
+                  rel="noopener"
+                >
                   <it.icon /> {it.label} ↗
                 </a>
               </li>
@@ -2128,7 +2137,7 @@ function MoreActions(props: { game: ReadonlyGame; copied: Node }): JSX.Element {
           <li class="panel-present-item">
             <button
               type="button"
-              class="panel-icon-more-item panel-present-btn"
+              class="menu-item menu-item--panel"
               classList={{ 'panel-present-btn--on': heroOnTv() }}
               aria-keyshortcuts={heroOnTv() ? undefined : 'P'}
               onClick={() => (heroOnTv() ? stopPresenting() : presentHero())}
@@ -2142,7 +2151,7 @@ function MoreActions(props: { game: ReadonlyGame; copied: Node }): JSX.Element {
           <li>
             <button
               type="button"
-              class="panel-icon-more-item panel-copy-link-btn"
+              class="menu-item menu-item--panel"
               aria-label="Copy link to this game"
               onClick={(e) => copyPanelLink(e, props.copied)}
             >
@@ -2181,7 +2190,7 @@ function ListsMenu(props: { appid: number }): JSX.Element {
     >
       <button
         type="button"
-        class="btn panel-lists-btn"
+        class="btn btn--default btn--default-lists"
         aria-expanded={openHeaderMenu() === 'lists' ? 'true' : 'false'}
         title={label()}
         aria-label={label()}
@@ -2196,7 +2205,7 @@ function ListsMenu(props: { appid: number }): JSX.Element {
               const name = () => lists().find((l) => l.id === id)?.name ?? 'list';
               return (
                 <li>
-                  <label class="panel-icon-more-item">
+                  <label class="menu-item menu-item--panel">
                     <input
                       type="checkbox"
                       checked={holds(id)}
@@ -2273,7 +2282,7 @@ function RefreshButton(props: { game: ReadonlyGame }): JSX.Element {
     <Show when={!props.game.loading}>
       <button
         type="button"
-        class="panel-refresh-btn"
+        class="btn--sm btn--sm-refresh"
         disabled={panelRefreshing()}
         title={refreshTitle(props.game)}
         aria-label="Refresh details"
@@ -2308,7 +2317,7 @@ function RefreshButton(props: { game: ReadonlyGame }): JSX.Element {
 // into it would make it explore that account for everyone it's shared with.
 //
 // Read off the resource, not off `g.inLibrary`/`g.onWishlist`: those two fields still exist, but
-// they're the *table's* copy of this, stamped onto every row by the host route for its ✓/☆
+// they're the *table's* copy of this, stamped onto every row by the host route for its ✓/♥
 // name-cell markers (see gameColumns.ts) — a standalone lookup or a DLC hop is never one of those
 // rows and would have no badge at all. The resource answers for any open game, and both go
 // through myOwnership.ts's one cached pair of sets, so they can't disagree.
@@ -2337,7 +2346,7 @@ function OwnershipRow(props: { game: ReadonlyGame }): JSX.Element {
       <div class="panel-ownership-row">
         <Show when={own()?.inLibrary}>
           <A
-            class="panel-ownership-badge owned"
+            class="chip--status chip--status-owner owned"
             href={withAccountParam(`/lists/owned?game=${props.game.appid}`)}
             aria-label="In library"
             title="In library"
@@ -2347,12 +2356,12 @@ function OwnershipRow(props: { game: ReadonlyGame }): JSX.Element {
         </Show>
         <Show when={own()?.onWishlist}>
           <A
-            class="panel-ownership-badge wishlisted"
+            class="chip--status chip--status-owner wishlisted"
             href={withAccountParam(`/lists/wishlist?game=${props.game.appid}`)}
             aria-label="On wishlist"
             title="On wishlist"
           >
-            <Star /> <span class="panel-ownership-label">On wishlist</span>
+            <Heart class="wishlist-heart" /> <span class="panel-ownership-label">On wishlist</span>
           </A>
         </Show>
       </div>
@@ -2403,7 +2412,7 @@ function PanelRest(props: { game: ReadonlyGame }): JSX.Element {
           {(prev) => (
             <button
               type="button"
-              class="panel-back-btn"
+              class="btn--text btn--text-back"
               title={`Back to ${prev().name}`}
               aria-label={`Back to ${prev().name}`}
               onClick={panelGoBack}
@@ -2417,7 +2426,7 @@ function PanelRest(props: { game: ReadonlyGame }): JSX.Element {
             {/* The `App <appid>` fallback is presentational only — a game looked up by bare appid
                 has no name at all until store metadata resolves one, and nothing persists this
                 string as if it were a real title (see ListRoute.tsx's recents mapping). */}
-            <h2 class="panel-title" id="panel-title">
+            <h2 class="panel-title" id="panel-title" tabindex="-1">
               {g.name || `App ${g.appid}`}
             </h2>
             {/* date · developer · base game · ownership · Status · the details' age, which is ↻ */}
@@ -2459,7 +2468,7 @@ function PanelRest(props: { game: ReadonlyGame }): JSX.Element {
         </div>
         <div class="panel-actions">
           <a
-            class="btn btn-primary panel-store-btn"
+            class="btn btn-primary btn--default btn--default-store"
             href={`https://store.steampowered.com/app/${g.appid}`}
             target="_blank"
             rel="noopener"

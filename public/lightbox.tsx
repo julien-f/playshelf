@@ -13,6 +13,7 @@ import {
 } from './presentation.ts';
 import type { HlsVideo } from './hlsPlayer.ts';
 import { urlWithoutShot } from './urlState.ts';
+import { focusFirst, focusVisible, handOffFocus } from './focusHandoff.ts';
 import { gameMediaItems, resolveShotIndex, preferredShotIndex, mediaLabel } from './mediaItems.ts';
 import type { MediaItem, ShotKind } from './mediaItems.ts';
 import type { Game, ReadonlyGame } from './types.ts';
@@ -387,7 +388,7 @@ function syncLbTv(lb: HTMLElement, onTv: boolean, trailer: boolean) {
 
 // Every game step from inside the lightbox (↑/↓, R, the caption's own buttons) goes through
 // here. The host's step opens the panel *behind* the overlay, and `panelOpen` focuses that
-// panel's hero image — which drops focus straight out of the lightbox's own trap onto an element
+// panel's title — which drops focus straight out of the lightbox's own trap onto an element
 // the lightbox is covering. Whatever had focus in here keeps it, so holding ↓ on the caption
 // button doesn't walk focus away mid-click; the surface is the fallback, as on a real open.
 // `dir` only drives the enter animation's direction — 0 (R, which has no direction) skips it.
@@ -809,7 +810,7 @@ function flashSeek(side: 'left' | 'right', seconds: number) {
 }
 
 function lbScrubGradient(pct: number) {
-  return `linear-gradient(to right, var(--accent) ${pct}%, rgb(255 255 255 / 0.3) ${pct}%)`;
+  return `linear-gradient(to right, var(--accent) ${pct}%, var(--veil-30) ${pct}%)`;
 }
 
 // Zeroes out the scrubber/time labels immediately so a newly-loaded video
@@ -998,7 +999,7 @@ function LightboxDom() {
         <div class="lb-error lb-glass" style={{ display: 'none' }} role="alert">
           <TriangleAlert class="lb-error-icon" />
           <p class="lb-error-msg" />
-          <button class="lb-error-retry">Retry</button>
+          <button class="btn--on-media btn--on-media-retry">Retry</button>
         </div>
         <div class="lb-seek-flash lb-glass lb-seek-flash-left" aria-hidden="true">
           <Rewind /> <span class="lb-seek-flash-n" />
@@ -1013,11 +1014,11 @@ function LightboxDom() {
           <RotateCcw class="lb-bigplay-replay" />
           <span class="lb-bigplay-replay">Replay</span>
         </button>
-        <button class="lb-unmute lb-glass">
+        <button class="btn--glass btn--glass-unmute lb-unmute lb-glass">
           <VolumeX /> {lbTvTrailer() ? 'Click the TV for sound' : 'Unmute'}
         </button>
         {/* A linked trailer plays on the TV only: said over its poster, so it never looks stuck. */}
-        <p class="lb-tvplaying lb-glass" aria-hidden="true">
+        <p class="chip--status chip--status-tv lb-tvplaying lb-glass" aria-hidden="true">
           <Cast /> Playing on TV
         </p>
         {/* The seek line across the top, the buttons and time below it (YouTube's). */}
@@ -1121,7 +1122,7 @@ function wireButtons(lb: HTMLElement) {
     if (Math.hypot(e.clientX - downX, e.clientY - downY) < 5) closeLightbox();
   });
   lb.querySelector('.lb-close')!.addEventListener('click', closeLightbox);
-  lb.querySelector('.lb-error-retry')!.addEventListener('click', retryCurrentShot);
+  lb.querySelector('.btn--on-media-retry')!.addEventListener('click', retryCurrentShot);
   lb.querySelector('.lb-prev')!.addEventListener('click', () => stepLightbox(-1));
   lb.querySelector('.lb-next')!.addEventListener('click', () => stepLightbox(1));
   lb.querySelector('.lb-game-prev')!.addEventListener('click', () => stepGameNav(-1));
@@ -1938,8 +1939,8 @@ function closeLightboxNow() {
   if (isFullscreen()) exitFullscreen();
   _onLightboxParamChange(null);
   popOverlayEntry('lightbox');
-  if (_lbPrevFocus?.isConnected) (_lbPrevFocus as HTMLElement).focus();
-  else document.querySelector<HTMLElement>('#panel-hero .panel-hero-open')?.focus();
+  const prev = _lbPrevFocus as HTMLElement | null;
+  handOffFocus(() => focusVisible(prev), focusFirst('#panel-hero .panel-hero-open'));
   _lbPrevFocus = null;
 }
 

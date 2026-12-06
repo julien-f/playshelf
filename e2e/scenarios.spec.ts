@@ -96,7 +96,7 @@ test('A1 edge: Home, then Owned, then a game download the library and wishlist o
   await page.getByRole('main').getByRole('link', { name: 'Owned', exact: true }).click();
   await expect(rows(page)).toHaveCount(6);
   await row(page, 'Hades').getByText('Hades').click();
-  await expect(page.locator('.panel-ownership-badge.owned')).toBeVisible();
+  await expect(page.locator('.chip--status-owner.owned')).toBeVisible();
   expect(asked.sort()).toEqual(['/api/common-games', '/api/wishlist']);
 });
 
@@ -249,8 +249,13 @@ test("B1 edge: /bundles' filter tiles look like toggles, unlike the plain figure
   await page.mouse.move(0, 0);
   const pressed = page.locator('.list-stat-btn[aria-pressed="true"]').first();
   await expect(pressed).toHaveCSS('border-top-color', 'rgb(76, 194, 255)'); // --accent
-  // A thicker edge, not only a colour: forced colors repaint colours and drop shadows.
+  // Its edge doubles inside, so nothing moves.
+  await expect(pressed).toHaveCSS('box-shadow', 'rgb(76, 194, 255) 0px 0px 0px 1px inset');
+  expect((await chrome(pressed)).border).toBe(off.border);
+  // A thicker edge where forced colors repaint colours and drop shadows.
+  await page.emulateMedia({ forcedColors: 'active' });
   expect(Number.parseFloat((await chrome(pressed)).border)).toBeGreaterThan(Number.parseFloat(off.border));
+  await page.emulateMedia({ forcedColors: 'none' });
   // Hover shows on a pressed chip too.
   const pressedRest = (await chrome(pressed)).background;
   await pressed.hover();
@@ -309,7 +314,7 @@ test('A2.1-2,4: explore a friend, then switch back to my ★ account from the na
 test('A2 edge: the nav chip reads as an account, not as a second selected route', async ({ page }) => {
   await asPlayer(page, CAROL);
   await page.goto('/lists/owned');
-  const chip = page.locator('.account-chip-btn');
+  const chip = page.locator('.btn--avatar-account');
   await expect(chip.locator('.account-chip-initial')).toHaveText('C'); // Carol has no avatar
   await chip.hover();
   await expect(chip).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
@@ -413,13 +418,13 @@ test(
     await page.getByRole('button', { name: 'Look up', exact: true }).click();
     await expect(page.getByRole('banner')).toContainText('Bob');
 
-    await page.locator('.account-chip-btn').click();
+    await page.locator('.btn--avatar-account').click();
     await page
       .getByRole('button', { name: /Alice/ })
       .filter({ has: page.getByTitle(/Your account/) })
       .click();
     await expect(page.getByRole('banner')).toContainText('Alice');
-    await expect(page.locator('.account-chip-btn')).toBeFocused();
+    await expect(page.locator('.btn--avatar-account')).toBeFocused();
   },
 );
 
@@ -433,7 +438,7 @@ test("A2 edge: the nav chip marks my account with Home's filled star", async ({ 
   await page.getByPlaceholder('Steam name, profile URL, or 64-bit ID…').fill('bob');
   await page.getByRole('button', { name: 'Look up', exact: true }).click();
   await expect(page.getByRole('banner')).toContainText('Bob');
-  await page.locator('.account-chip-btn').click();
+  await page.locator('.btn--avatar-account').click();
   const mine = page.getByTitle('Your account', { exact: true });
   await expect(mine).toBeVisible();
   expect(await mine.locator('svg').evaluate((el) => getComputedStyle(el).fill)).toBe(homeFill);
@@ -463,7 +468,7 @@ test(
       if (body.includes(ALICE.steamid) || body.includes(BOB.steamid)) await held;
       await route.fallback();
     });
-    const updated = page.locator('.account-updated-btn');
+    const updated = page.locator('.btn--text-updated');
     await updated.click();
     await expect(updated).toContainText('Refreshing');
 
@@ -484,7 +489,7 @@ test(
     // A stored account, so no resolve brings its library along.
     await asPlayer(page, ALICE, { otherAccounts: ['Bob'] });
     await page.goto('/');
-    const updated = page.locator('.account-updated-btn');
+    const updated = page.locator('.btn--text-updated');
     await expect(updated).toContainText('12 days ago');
     await page.route('**/api/common-games', (route) =>
       route.request().postData()?.includes('9000') // otherAccounts' id
@@ -624,7 +629,9 @@ test("F3 edge: the table's digits all have one width, so numbers line up", async
   await expect(row(page, 'Hades').locator('td', { hasText: '44.5' })).toHaveCSS('font-variant-numeric', 'tabular-nums');
 });
 
-test("F3 edge: a game's thumbnail falls back to its smaller capsule, then hides", async ({ page }, testInfo) => {
+test("F3 edge: a game's thumbnail falls back to its smaller capsule, then to its initial", async ({
+  page,
+}, testInfo) => {
   await page.route('**/capsule_231x87.jpg', (route) => route.fulfill({ status: 404 }));
   await page.route('**/capsule_184x69.jpg', (route) =>
     route.request().url().includes('/620/')
@@ -643,7 +650,13 @@ test("F3 edge: a game's thumbnail falls back to its smaller capsule, then hides"
   expect(await visibleBox(thumb)).toMatchObject(
     testInfo.project.name === 'phone' ? { width: 64, height: 26 } : { width: 164, height: 64 },
   );
-  await expect(row(page, 'Portal 2').locator('img.game-thumb')).toHaveCSS('visibility', 'hidden');
+  // U39: a quiet box with the game's initial, in the image's own visible box.
+  const placeholder = row(page, 'Portal 2').locator('.game-thumb');
+  await expect(placeholder).toHaveAttribute('data-initial', 'P');
+  await expect(placeholder).toHaveAttribute('aria-hidden', 'true');
+  expect(await visibleBox(placeholder)).toMatchObject(
+    testInfo.project.name === 'phone' ? { width: 60, height: 22 } : { width: 160, height: 60 },
+  );
 });
 
 test("F3 edge: the open game's row keeps its bar under forced colors, where a tint or shadow is dropped", async ({
@@ -884,6 +897,15 @@ test('A4: explore a friend from my friends list, who shows our mutual friends', 
   await expect(page.locator('.account-friends-list li').filter({ hasText: 'Carol' })).toContainText('Mutual');
 });
 
+test("A4 edge: a friend without an avatar shows their initial, as Compare's Players do", async ({ page }) => {
+  await asPlayer(page, ALICE);
+  await openFriends(page);
+  const carol = page.locator('.account-friends-list li').filter({ hasText: 'Carol' });
+  await expect(carol.locator('.player-avatar')).toHaveText('C');
+  await expect(carol.locator('.player-avatar')).toHaveCSS('border-radius', '50%');
+  await expect(page.locator('.account-friends-list li').filter({ hasText: 'Bob' }).locator('img')).toHaveCount(1);
+});
+
 test('A4.5-7: select friends, then compare them with the current account, which stays current', async ({ page }) => {
   await asPlayer(page, ALICE);
   await openFriends(page);
@@ -897,11 +919,11 @@ test('A4.5-7: select friends, then compare them with the current account, which 
   await expect(page).toHaveURL(/\/lists\/compare\?/);
   expect(new URL(page.url()).searchParams.getAll('u')).toHaveLength(3);
   await expect(groupRows(page).first()).toBeVisible();
-  await expect(page.locator('.account-chip-btn')).toContainText('Alice');
+  await expect(page.locator('.btn--avatar-account')).toContainText('Alice');
 
   await page.goBack();
   await expect(page).toHaveURL(/\/$/);
-  await expect(page.locator('.account-chip-btn')).toContainText('Alice');
+  await expect(page.locator('.btn--avatar-account')).toContainText('Alice');
 });
 
 test('A4 edge: past five friends the others are disabled, and the list says why', async ({ page }) => {
@@ -972,7 +994,7 @@ test('A5: Favourite studios names the studios behind 2+ played games, each filte
 
   await page.locator('.profile').getByRole('button', { name: 'Why these?' }).click();
   const supergiant = developers.getByRole('listitem').nth(1);
-  await expect(supergiant.locator('.profile-chip')).toHaveCount(2);
+  await expect(supergiant.locator('.chip--action-game')).toHaveCount(2);
 
   const filter = supergiant.getByRole('button', { name: 'Supergiant Games', exact: true });
   await filter.click();
@@ -1522,8 +1544,14 @@ test("C7 edge: a player's tag filters a table that comes into view, even under a
 }) => {
   await page.goto('/lists/compare?u=dave&u=erin');
   const players = await openPlayers(page);
-  await playerLine(players, 'Erin').getByRole('button', { name: 'PvP' }).click();
+  const tag = playerLine(players, 'Erin').getByRole('button', { name: 'PvP' });
+  await tag.click();
   await expect(row(page, 'Dead by Daylight')).toBeInViewport();
+  // Pressed shows: the accent's edge and tint, as every filter chip.
+  await expect(tag).toHaveAttribute('aria-pressed', 'true');
+  await page.mouse.move(0, 0);
+  await expect(tag).toHaveCSS('border-top-color', 'rgb(76, 194, 255)'); // --accent
+  await expect(tag).toHaveCSS('background-color', 'color(srgb 0.298039 0.760784 1 / 0.12)');
 });
 
 test(
@@ -2072,7 +2100,7 @@ test.describe(() => {
     // Unmuted before any click there: the TV waits for one.
     await chip.getByRole('button', { name: 'Mute the TV' }).click();
     await chip.getByRole('button', { name: /Unmute the TV/ }).click();
-    await expect(chip.locator('.present-chip-btn[title="Click the TV for sound"]')).toBeVisible();
+    await expect(chip.locator('.icon-btn--ghost-present[title="Click the TV for sound"]')).toBeVisible();
     const place = shown.getByRole('button', { name: 'Fullscreen on “LG TV”' });
     await expect(place).toBeVisible();
     await shown.keyboard.press('Tab');
@@ -2993,7 +3021,7 @@ test('C1 edge: the comparison states its mode once, in its select', { tag: '@any
   await page.goto('/lists/compare?u=alice&u=bob');
   await expect(page.getByRole('heading', { name: 'Alice vs. Bob' })).toBeVisible();
   await expect(page.getByLabel("How to combine these players' libraries")).toHaveValue('group-by-membership');
-  await expect(page.locator('.list-hero-chip', { hasText: 'Grouped by membership' })).toHaveCount(0);
+  await expect(page.locator('.chip--label-kind', { hasText: 'Grouped by membership' })).toHaveCount(0);
 });
 
 // A phone folds the hero's secondary actions behind More actions; a wider screen shows them.
@@ -4183,8 +4211,12 @@ test("R1 edge: the ranking's side panel shows tags as plain pills and its Refres
   await page.getByRole('button', { name: 'Details', exact: true }).first().click();
 
   const panel = page.locator('.panel-tags');
-  await expect(panel.locator('.panel-tag').first()).toBeVisible();
+  await expect(panel.locator(':is(.chip--label-tag, .chip--filter-tag)').first()).toBeVisible();
   await expect(panel.getByRole('button')).toHaveCount(0);
+  // A label, not a filter that does nothing: no edge, the default cursor.
+  const pill = panel.locator('.chip--label-tag').first();
+  await expect(pill).toHaveCSS('border-top-width', '0px');
+  await expect(pill).toHaveCSS('cursor', 'default');
 
   // The refreshed game updates in place: no reopen, so no jump to the top or focus move to the hero.
   const body = page.locator('#panel-body');
@@ -4549,8 +4581,8 @@ test('B1.4: a tier shows what paying it gets, and what of that is new to me', as
   await page.getByRole('button', { name: 'Next bundle' }).click();
   await expect(page.getByRole('heading', { name: PICK_BUNDLE.title })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Clear filters' })).toHaveCount(0);
-  await expect(hero.locator('.bundle-tier-chip')).toHaveCount(2);
-  await expect(hero.locator('button.bundle-tier-chip')).toHaveCount(0);
+  await expect(hero.locator(':is(.chip--label-tier, .chip--filter-tier)')).toHaveCount(2);
+  await expect(hero.locator('button.chip--filter-tier')).toHaveCount(0);
   await expect(hero).toContainText('Pick & mix');
   await expect(hero).toContainText('the more you pick, the less each');
 });
@@ -4596,7 +4628,7 @@ test("B1 edge: a pressed tier is this bundle's view, not the layout every bundle
   // Not kept as a draft either: the next bundle, or this one again, opens whole.
   await page.reload();
   await expect(rows(page)).toHaveCount(4);
-  await expect(page.locator('.list-hero button.bundle-tier-chip[aria-pressed="true"]')).toHaveCount(0);
+  await expect(page.locator('.list-hero button.chip--filter-tier[aria-pressed="true"]')).toHaveCount(0);
 });
 
 test("B1 edge: a bundle's hero keeps All bundles by its previous/next buttons, and one primary action among ghost ones", async ({
@@ -4859,7 +4891,12 @@ test("B1: /bundles counts each bundle's wishlisted and new games, and filters to
   await expect(row(page, BUNDLE.title)).toContainText('…');
   lookup.release();
   // Co-op Pack: 4 Steam games, Portal 2 and Hades owned, Overcooked! 2 and It Takes Two wishlisted.
-  await expect(row(page, BUNDLE.title).getByTitle('2 of 4 Steam games on the wishlist')).toHaveText('☆ 2');
+  await expect(row(page, BUNDLE.title).getByTitle('2 of 4 Steam games on the wishlist')).toHaveText('2');
+  await expect(
+    row(page, BUNDLE.title).getByTitle('2 of 4 Steam games on the wishlist').locator('.wishlist-heart'),
+  ).toBeVisible();
+  // A shop is a neutral label: no hue of its own to land on amber.
+  await expect(row(page, BUNDLE.title).locator('.chip--label-shop')).toHaveCSS('background-color', 'rgb(34, 44, 61)'); // --line
   await expect(row(page, BUNDLE.title).getByTitle('2 of 4 Steam games not owned')).toHaveText('2');
   // The pick-and-mix's Steam package counts per game in it, as the bundle's own New to you does.
   await expect(row(page, PICK_BUNDLE.title).getByTitle('1 of 5 Steam games not owned')).toBeVisible();
@@ -4974,7 +5011,10 @@ test('B1 edge: a pick-and-mix bundle prices the selected games', { tag: '@any-wi
   await page.getByRole('cell', { name: 'Test Build Your Own Bundle' }).click();
   await expect(rows(page)).toHaveCount(5);
   // USD-only on a EUR region, so each price carries its estimate, as in the bundle list.
-  await expect(page.locator('.bundle-tier-chip')).toHaveText([/^1 for \$2\.00 \(≈ €[\d.]+\)$/, /^3 for \$3\.50 \(≈ €/]);
+  await expect(page.locator(':is(.chip--label-tier, .chip--filter-tier)')).toHaveText([
+    /^1 for \$2\.00 \(≈ €[\d.]+\)$/,
+    /^3 for \$3\.50 \(≈ €/,
+  ]);
   // Grouped by what to pick first, the rate (the same on every row) left to the hero and the selection.
   await expect(page.locator('thead th').filter({ hasText: /^Per pick/ })).toHaveCount(0);
   // Alice owns all but Don't Starve Together (Hades, owned and wishlisted, goes with the owned).
@@ -4991,7 +5031,7 @@ test('B1 edge: a pick-and-mix bundle prices the selected games', { tag: '@any-wi
   await row(page, 'Hades').getByRole('checkbox').check();
   await expect(page.locator('.selection-pick-total')).toHaveText(/^\$4\.00 \(≈ €/);
   await expect(page.locator('.selection-pick-detail')).toHaveText('2 picks · $2.00/game · 1 more: $3.50 in all');
-  await expect(page.locator('.bundle-tier-chip--active')).toHaveText(/^1 for \$2\.00/);
+  await expect(page.locator('.chip--status-tier')).toHaveText(/^1 for \$2\.00/);
   // The saving, in USD like the rate, carries its estimate too.
   await expect(page.locator('.selection-pick-savings')).toHaveText(/\$[\d.]+ \(≈ €[\d.]+\)/);
 
@@ -5141,9 +5181,9 @@ test(
       await route.fallback();
     });
     await page.goto(`/lists/bundle/${BUNDLE.id}?u=bob&game=728880`);
-    await expect(row(page, 'Overcooked! 2').locator('.name-status-badge.owned')).toBeVisible();
-    await expect(row(page, 'Hades').locator('.name-status-badge.owned')).toHaveCount(0);
-    await expect(page.locator('#game-panel .panel-ownership-badge.owned')).toBeVisible();
+    await expect(row(page, 'Overcooked! 2').locator('.status-mark.owned')).toBeVisible();
+    await expect(row(page, 'Hades').locator('.status-mark.owned')).toHaveCount(0);
+    await expect(page.locator('#game-panel .chip--status-owner.owned')).toBeVisible();
     await expect(page.getByRole('link', { name: 'What does this add?' })).toHaveAttribute(
       'href',
       new RegExp(BOB.steamid),
@@ -5412,7 +5452,7 @@ test("D1 edge: Home's ↻ updates the ✓ marks shown elsewhere", { tag: '@any-w
   const option = page.getByRole('option', { name: /Overcooked! 2/ });
   await box.focus();
   await expect(option).toBeVisible();
-  await expect(option.locator('.game-search-badge.owned')).toHaveCount(0);
+  await expect(option.locator('.status-mark.owned')).toHaveCount(0);
   await page.keyboard.press('Escape');
 
   // Bought since: the refreshed library has it.
@@ -5423,10 +5463,10 @@ test("D1 edge: Home's ↻ updates the ✓ marks shown elsewhere", { tag: '@any-w
     body.playtime[728880] = { [ALICE.steamid]: 0 };
     return route.fulfill({ json: body });
   });
-  await page.locator('.account-updated-btn').click();
+  await page.locator('.btn--text-updated').click();
   await expect(page.locator('.account-counts')).toContainText('Owned: 7');
   await box.focus();
-  await expect(option.locator('.game-search-badge.owned')).toBeVisible();
+  await expect(option.locator('.status-mark.owned')).toBeVisible();
 });
 
 test("D1 edge: an open panel's In library badge follows a ↻ of the account", async ({ page }, testInfo) => {
@@ -5436,7 +5476,7 @@ test("D1 edge: an open panel's In library badge follows a ↻ of the account", a
   await expect(groupRows(page)).toHaveCount(3);
   await row(page, 'Overcooked! 2').getByText('Overcooked! 2').click(); // Bob's, not Alice's
   await expect(page.locator('.game-panel')).toContainText('Overcooked! 2');
-  const badge = page.locator('.panel-ownership-badge.owned');
+  const badge = page.locator('.chip--status-owner.owned');
   await expect(badge).toHaveCount(0);
 
   // Bought since: Alice's refreshed library has it.
@@ -5539,7 +5579,7 @@ test('D2 edge: past its share, Refresh details, a lookup and the ranking say so 
   await page.goto('/lists/owned');
   await row(page, 'Hades').getByText('Hades').click();
   await mockApi(page, { states: ['client-limited'] }); // routes registered last take precedence
-  await page.locator('.panel-refresh-btn').click();
+  await page.locator('.btn--sm-refresh').click();
   const status = page.locator('.list-status');
   await expect(status.locator('.list-failed')).toHaveText(LIMITED);
   await expect(status).not.toContainText("didn't answer");
@@ -5572,7 +5612,7 @@ test("D2 edge: on the ranking, a later card's past-its-share reply doesn't hide 
   const third = names.find((name) => !shown.includes(name))!;
 
   await page.getByRole('button', { name: 'Details', exact: true }).first().click();
-  await page.locator('.panel-refresh-btn').click();
+  await page.locator('.btn--sm-refresh').click();
   const status = page.locator('.rank-route .list-status');
   await expect(status).toContainText('Refresh failed');
   await page.keyboard.press('Escape');
@@ -5598,7 +5638,7 @@ test('D2 edge: on the ranking, a retried Refresh details answered past its share
   await page.goto('/lists/owned');
   await rankChosen(page, ['Portal 2', 'Hades']);
   await page.getByRole('button', { name: 'Details', exact: true }).first().click();
-  const refresh = page.locator('.panel-refresh-btn');
+  const refresh = page.locator('.btn--sm-refresh');
   const status = page.locator('.rank-route .list-status');
   await refresh.click();
   await expect(status).toContainText('Refresh failed');
@@ -5624,7 +5664,7 @@ test("D2 edge: a Refresh details answered past its share after stepping to anoth
     const reply = respond(req.method(), new URL(req.url()), null, new Set(['client-limited']));
     await route.fulfill({ status: reply.status, contentType: reply.contentType, body: reply.body });
   });
-  await page.locator('.panel-refresh-btn').click();
+  await page.locator('.btn--sm-refresh').click();
   await requested;
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Next bundle' }).click();
@@ -5647,7 +5687,7 @@ test("D2 edge: a Refresh details that fails after stepping to another bundle doe
     route.fulfill({ status: 502, json: { error: 'Steam is down' } }),
   );
   const refresh = await gate(page, '**/api/game-details/1145360?refresh=1'); // registered last: runs first
-  await page.locator('.panel-refresh-btn').click();
+  await page.locator('.btn--sm-refresh').click();
   await refresh.requested;
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Next bundle' }).click();
@@ -5656,7 +5696,7 @@ test("D2 edge: a Refresh details that fails after stepping to another bundle doe
   refresh.release();
   // The button is disabled until the refresh has settled.
   await row(page, 'Hades').getByText('Hades').click();
-  await expect(page.locator('.panel-refresh-btn')).toBeEnabled();
+  await expect(page.locator('.btn--sm-refresh')).toBeEnabled();
   await expect(page.locator('.list-status')).not.toContainText('Refresh failed');
 });
 
@@ -5694,7 +5734,7 @@ test("D2.3: once the upstream is back, the panel's Refresh details fills in what
   await expect(hltb).toContainText("didn't answer");
 
   await mockApi(page); // the upstream is back: routes registered last take precedence
-  await page.locator('.panel-refresh-btn').click();
+  await page.locator('.btn--sm-refresh').click();
   await expect(hltb).not.toContainText("didn't answer");
   await expect(row(page, 'Hades').getByTitle(/HowLongToBeat didn't answer/)).toHaveCount(0);
 });
@@ -5980,7 +6020,7 @@ test(
   },
 );
 
-test("B1 edge: a bundle's Add-on and Base pills are outlined alike, a fact rather than a state", async ({ page }) => {
+test("B1 edge: a bundle's Add-on and Base are label chips alike, a fact rather than a state", async ({ page }) => {
   await page.route(new RegExp(`/api/bundles/${BUNDLE.id}(\\?|$)`), (route) => {
     const req = route.request();
     const body = JSON.parse(respond(req.method(), new URL(req.url()), req.postData()).body);
@@ -5997,22 +6037,23 @@ test("B1 edge: a bundle's Add-on and Base pills are outlined alike, a fact rathe
     .click();
   await page.locator('.dt-dd').getByRole('button', { name: 'Add-on' }).click();
   await page.keyboard.press('Escape');
-  const pill = (name: string) => row(page, name).locator('.status-badge');
+  const pill = (name: string) => row(page, name).locator('.chip--label-neutral');
   await expect(pill('Overcooked! 2')).toHaveText('Add-on');
   await expect(pill('Portal 2')).toHaveText('Base');
   for (const name of ['Overcooked! 2', 'Portal 2']) {
-    await expect(pill(name)).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await expect(pill(name)).toHaveCSS('background-color', 'rgb(34, 44, 61)'); // --line
     await expect(pill(name)).toHaveCSS('color', 'rgb(195, 204, 217)'); // --text-body
+    await expect(pill(name)).toHaveCSS('border-top-width', '0px');
   }
 });
 
-test('F1 edge: a free demo shows as a neutral Demo pill and a Try the Free Demo button', async ({ page }) => {
+test('F1 edge: a free demo shows as a neutral Demo label and a Try the Free Demo button', async ({ page }) => {
   await asPlayer(page, ALICE);
   await page.goto('/lists/wishlist');
-  const pill = row(page, 'It Takes Two').locator('.status-badge');
+  const pill = row(page, 'It Takes Two').locator('.chip--label-neutral');
   await expect(pill).toHaveText('Demo');
-  await expect(pill).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)'); // outlined, not the accent
-  await expect(row(page, 'Overcooked! 2').locator('.status-badge')).toHaveCount(0);
+  await expect(pill).toHaveCSS('background-color', 'rgb(34, 44, 61)'); // a label's --line, not the accent
+  await expect(row(page, 'Overcooked! 2').locator('.chip--label-neutral')).toHaveCount(0);
   await row(page, 'It Takes Two').getByText('It Takes Two').click();
   const demo = page.getByRole('link', { name: 'Try the Free Demo' });
   await expect(demo).toHaveAttribute('href', `https://store.steampowered.com/app/${DEMO_OF[1426210]}`);
@@ -6144,7 +6185,25 @@ test("F1 edge: a tile with nothing to show says why, and doesn't open", { tag: '
   await expect(dlc).toHaveAttribute('aria-disabled', 'true');
   await expect(dlc).not.toHaveAttribute('aria-expanded', /.*/);
   await expect(dlc).not.toHaveAttribute('aria-controls', /.*/);
-  await dlc.click({ force: true }); // aria-disabled reads as not enabled to Playwright, not to a user
+  // aria-disabled reads as not enabled to Playwright, not to a user, and force would also skip
+  // the stable-and-hit check: the tile moves as data lands and can sit under the panel's foot nav.
+  await dlc.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await expect
+    .poll(() =>
+      dlc.evaluate(
+        (el) =>
+          new Promise((done) => {
+            const before = el.getBoundingClientRect();
+            requestAnimationFrame(() => {
+              const r = el.getBoundingClientRect();
+              const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+              done(r.x === before.x && r.y === before.y && !!hit && el.contains(hit));
+            });
+          }),
+      ),
+    )
+    .toBe(true);
+  await dlc.click({ force: true });
   await expect(dlc).toBeFocused();
   await expect(page.locator('.panel-drawer')).toHaveCount(0);
 });
@@ -6344,7 +6403,7 @@ for (const failing of ['health', 'prices']) {
   });
 }
 
-test("F1 edge: a DLC's capsule that fails to load hides, keeping its box", async ({ page }) => {
+test("F1 edge: a DLC's capsule that fails to load draws its initial, keeping its box", async ({ page }) => {
   await page.route('**/900001/capsule_231x87.jpg', (route) =>
     route.fulfill({
       contentType: 'image/svg+xml',
@@ -6355,10 +6414,10 @@ test("F1 edge: a DLC's capsule that fails to load hides, keeping its box", async
   await page.goto('/lists/owned?game=1145360');
   const card = await openCard(page, 'DLC');
   const capsule = (name: string) =>
-    card.locator('.panel-dlc-item', { hasText: new RegExp(`^${name}$`) }).locator('img');
-  await expect(capsule('Expansion 1')).toHaveCSS('visibility', 'visible');
-  await expect(capsule('Expansion 2')).toHaveCSS('visibility', 'hidden');
-  expect(await capsule('Expansion 2').boundingBox()).toMatchObject({ width: 80, height: 30 });
+    card.locator('.panel-dlc-item', { hasText: new RegExp(`^${name}$`) }).locator('.panel-dlc-capsule');
+  await expect(capsule('Expansion 1')).toHaveJSProperty('tagName', 'IMG');
+  await expect(capsule('Expansion 2')).toHaveAttribute('data-initial', 'E');
+  expect(await visibleBox(capsule('Expansion 2'))).toMatchObject({ width: 80, height: 30 });
 });
 
 test("F1 edge: a loading video's ▶ stays put while the hero shimmers", async ({ page }) => {
@@ -7355,8 +7414,7 @@ test(
 const holdTerrariaMedia = (page: Page) => gate(page, '**/api/game-meta/105600');
 
 // The panel's Refresh details sits behind the lightbox; clicked there, it refreshes the game the lightbox shows.
-const refreshBehindLightbox = (page: Page) =>
-  page.locator('.panel-refresh-btn').evaluate((b: HTMLElement) => b.click());
+const refreshBehindLightbox = (page: Page) => page.locator('.btn--sm-refresh').evaluate((b: HTMLElement) => b.click());
 
 test("F1 edge: a game's media landing under its banner keeps the banner until the first one is in, briefly", async ({
   page,
@@ -7899,6 +7957,32 @@ test('I2 edge: Space on a focused lightbox button presses that button, not play/
   await expect(mute).toHaveAccessibleName('Unmute');
   await expect(page.locator('.lb-vc-play')).toHaveAccessibleName('Pause');
 });
+
+test(
+  "F3 edge: Tab onto a control behind the panel's ↑/↓ bar scrolls it clear",
+  { tag: '@any-width' },
+  async ({ page }) => {
+    await asPlayer(page, ALICE);
+    await page.goto('/lists/owned?game=1145360');
+    const nav = page.locator('#panel-nav');
+    await expect(page.locator('.panel-nav-pos')).toHaveText(/ \/ 6$/);
+    const target = page.locator('#panel-body').getByRole('button', { name: /^About/ });
+    await page.waitForLoadState('networkidle'); // tiles still filling in would move it after the Tab
+    // Scroll About's tile under the bar, focus the control before it without scrolling, then Tab.
+    await target.evaluate((el) => {
+      const body = document.getElementById('panel-body')!;
+      const navTop = document.getElementById('panel-nav')!.getBoundingClientRect().top;
+      body.scrollTop += el.getBoundingClientRect().top - navTop + 8;
+      const all = [...body.querySelectorAll<HTMLElement>('a[href], button, select, [tabindex="0"]')];
+      all[all.indexOf(el as HTMLElement) - 1].focus({ preventScroll: true });
+    });
+    await page.keyboard.press('Tab');
+    await expect(target).toBeFocused();
+    const navTop = (await nav.boundingBox())!.y;
+    const box = (await target.boundingBox())!;
+    expect(box.y + box.height).toBeLessThanOrEqual(navTop);
+  },
+);
 
 test(
   "F3 edge: the panel's ↑/↓ follow the table's current search, and hide once the game is out of it",
@@ -8465,7 +8549,7 @@ test(
 );
 
 test(
-  'F2 edge: on /search, ↓ moves from the box into the results, and an opened result keeps its row focused',
+  "F2 edge: on /search, ↓ moves from the box into the results, and an opened result focuses the panel's title",
   { tag: '@any-width' },
   async ({ page }) => {
     await page.goto('/search?q=hades');
@@ -8474,7 +8558,7 @@ test(
     await expect(rows(page).first()).toBeFocused();
     await rows(page).first().press('Enter');
     await expect(page.locator('#panel-title')).toHaveText('Hades');
-    await expect(rows(page).first()).toBeFocused();
+    await expect(page.locator('#panel-title')).toBeFocused();
   },
 );
 
@@ -8589,7 +8673,7 @@ test(
     });
     await page.goto('/search?q=hollow');
     await expect(rows(page)).toHaveCount(1);
-    await expect(row(page, 'Hollow Knight').locator('.game-search-badge.owned')).toBeVisible();
+    await expect(row(page, 'Hollow Knight').locator('.status-mark.owned')).toBeVisible();
   },
 );
 
@@ -8638,9 +8722,9 @@ test(
     await page.getByPlaceholder('Look up any game…').focus();
     const option = page.getByRole('option', { name: /Overcooked! 2/ });
     await expect(option).toBeVisible();
-    await expect(option.locator('.game-search-badge.owned')).toHaveCount(0);
+    await expect(option.locator('.status-mark.owned')).toHaveCount(0);
     release();
-    await expect(option.locator('.game-search-badge.owned')).toBeVisible();
+    await expect(option.locator('.status-mark.owned')).toBeVisible();
   },
 );
 
@@ -8888,7 +8972,18 @@ test("F1 edge: Esc goes to what's above the panel's More actions menu, and to no
   await expect(shortcuts).toBeHidden();
 });
 
-test('C1 edge: a wrapped game name keeps its ✓/☆ badge right after the last word', async ({ page }, testInfo) => {
+test("C1 edge: the wishlist's mark is a heart, so ☆ only ever says a deal's 3-month low", async ({ page }) => {
+  await asPlayer(page, ALICE);
+  await page.goto(`/lists/bundle/${BUNDLE.id}`);
+  const cell = row(page, 'It Takes Two').locator('.game-name-cell');
+  await expect(cell.getByRole('img', { name: 'On wishlist' })).toBeVisible();
+  await expect(cell).not.toContainText('☆');
+  await row(page, 'It Takes Two').getByText('It Takes Two').click();
+  const badge = page.locator('#game-panel').getByRole('link', { name: 'On wishlist' });
+  await expect(badge.locator('.wishlist-heart')).toBeVisible();
+});
+
+test('C1 edge: a wrapped game name keeps its ✓/♥ badge right after the last word', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'phone', 'names wrap at phone width');
   await asPlayer(page, ALICE);
   await page.goto('/lists/compare?u=alice&u=bob');
@@ -8899,7 +8994,7 @@ test('C1 edge: a wrapped game name keeps its ✓/☆ badge right after the last 
       const range = document.createRange();
       range.selectNodeContents(text);
       const lines = [...range.getClientRects()];
-      const badge = cell.querySelector('.name-status-badge')?.getBoundingClientRect();
+      const badge = cell.querySelector('.status-mark')?.getBoundingClientRect();
       if (lines.length < 2 || !badge) return [];
       return [Math.round(badge.left - lines.at(-1)!.right)];
     }),
@@ -9008,7 +9103,7 @@ test('I1 edge: on a phone, small controls still take a 24px tap', async ({ page 
   await page.mouse.click(label.x + 4, cell.y + cell.height - 3);
   await expect(header).toHaveAttribute('aria-sort', /ascending|descending/);
   expect(await takes24pxTap(page.getByRole('link', { name: 'About' }))).toBe(true);
-  await page.locator('.account-chip-btn').click();
+  await page.locator('.btn--avatar-account').click();
   expect(await takes24pxTap(page.locator('.account-chip-panel').getByRole('link', { name: 'Wishlist' }))).toBe(true);
   await page.keyboard.press('Escape');
   await page.keyboard.press('?');
@@ -9024,7 +9119,7 @@ test('I1 edge: on a phone, small controls still take a 24px tap', async ({ page 
   await page.getByRole('button', { name: 'Edit', exact: true }).click();
   expect(await takes24pxTap(page.getByRole('button', { name: 'Remove Alice' }))).toBe(true);
   await friends.click();
-  expect(await takes24pxTap(page.locator('.account-friends-refresh'))).toBe(true);
+  expect(await takes24pxTap(page.locator('.btn--text-friends'))).toBe(true);
 
   await page.getByRole('button', { name: 'Add Steam Family account' }).click();
   const fields = page.getByPlaceholder('Steam name, profile URL, or 64-bit ID…');
@@ -9033,6 +9128,176 @@ test('I1 edge: on a phone, small controls still take a 24px tap', async ({ page 
   await page.getByRole('button', { name: 'Look up', exact: true }).click();
   expect(await takes24pxTap(page.locator('.account-members').getByRole('link', { name: 'Bob ↗' }))).toBe(true);
 });
+
+const TAP_PICKS = {
+  id: 'picks',
+  name: 'Picks',
+  kind: 'manual',
+  appids: [620, 105600, 1145360, 892970],
+  parentId: null,
+  order: 0,
+  createdAt: 0,
+  updatedAt: 0,
+};
+const TAP_CONTROLS =
+  'a[href], button, input:not([type="hidden"]), select, textarea, summary, [role="button"], [role="link"], [role="tab"], [role="menuitem"], [tabindex]:not([tabindex="-1"])';
+// The same hit test over every visible control in `scope`, each scrolled to the screen's middle;
+// returns the misses as `tag.class`, or `tag "name"` for a control with no class.
+async function tapMisses(page: Page, scope: string): Promise<{ checked: number; misses: string[] }> {
+  const all = page.locator(scope).first().locator(TAP_CONTROLS);
+  // Controls shown only on hover are measured once hovered (Playwright counts opacity 0 as visible).
+  const hidden = await all.evaluateAll((els) =>
+    els.flatMap((el, i) => (!el.checkVisibility({ opacityProperty: true }) && el.checkVisibility() ? [i] : [])),
+  );
+  const measure = (els: Element[]) =>
+    els.flatMap((el) => {
+      if (!el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return [];
+      if ((el as HTMLButtonElement).disabled) return [];
+      // A link in running text is exempt (WCAG 2.5.8).
+      const text = (el.textContent ?? '').trim();
+      if (
+        el.tagName === 'A' &&
+        getComputedStyle(el).display === 'inline' &&
+        (el.parentElement?.textContent ?? '').trim().length > text.length
+      )
+        return [];
+      el.scrollIntoView({ block: 'center', inline: 'center' });
+      const r = el.getBoundingClientRect();
+      // Visually hidden (a 1px input behind its label) or off screen until focused (the skip link).
+      if (r.width <= 1 || r.height <= 1 || r.bottom <= 0 || r.right <= 0) return [];
+      if (r.top >= innerHeight || r.left >= innerWidth) return [];
+      // A label takes its input's tap; a header cell sorts from anywhere (the test above).
+      const targets = [el, ...((el as HTMLInputElement).labels ?? [])];
+      if (el.matches('.dt-th-sort')) targets.push(el.closest('.dt-th')!);
+      const [x, y] = [r.left + r.width / 2, r.top + r.height / 2];
+      const d = 11.99;
+      const hit = [
+        [x, y - d],
+        [x, y + d],
+        [x - d, y],
+        [x + d, y],
+      ].every(([px, py]) => targets.some((t) => t.contains(document.elementFromPoint(px, py))));
+      // The router's own active/inactive mark says nothing about which link it is.
+      const cls = [...el.classList].find((c) => c !== 'active' && c !== 'inactive') ?? '';
+      const name =
+        el.getAttribute('aria-label') ||
+        text.slice(0, 40) ||
+        el.getAttribute('title') ||
+        el.getAttribute('placeholder') ||
+        el.getAttribute('type') ||
+        '';
+      return [{ ok: hit, key: `${el.tagName.toLowerCase()}${cls ? `.${cls}` : ` "${name}"`}` }];
+    });
+  const results = await all.evaluateAll(measure);
+  for (const i of hidden) {
+    // The same locator for both: a hover adding controls would shift a separate index.
+    const control = all.nth(i);
+    await control.hover({ force: true });
+    results.push(...(await control.evaluateAll(measure)));
+  }
+  return {
+    checked: results.length,
+    misses: [...new Set(results.filter((r) => !r.ok).map((r) => r.key))].sort(),
+  };
+}
+
+// Each main route at 390px, and what opens over it; `scope` limits the sweep to an overlay.
+const TAP_CASES: { name: string; url: string; player?: null; scope?: string; act?: (page: Page) => Promise<void> }[] = [
+  { name: 'home-first-visit', url: '/', player: null },
+  { name: 'home', url: '/' },
+  { name: 'home-editing', url: '/', act: (page) => page.getByRole('button', { name: 'Edit', exact: true }).click() },
+  {
+    name: 'home-tree-menu',
+    url: '/',
+    scope: '[popover]:popover-open',
+    act: (page) => page.getByRole('button', { name: 'More actions for Picks' }).click(),
+  },
+  { name: 'owned', url: '/lists/owned' },
+  {
+    name: 'owned-new-view',
+    url: '/lists/owned',
+    scope: '[popover]:popover-open',
+    act: (page) => page.getByRole('button', { name: 'New view' }).click(),
+  },
+  {
+    name: 'prefs',
+    url: '/lists/owned',
+    scope: '[popover]:popover-open',
+    act: (page) => page.getByRole('button', { name: 'Preferences' }).click(),
+  },
+  {
+    name: 'account-chip',
+    url: '/lists/owned',
+    scope: '[popover]:popover-open',
+    act: (page) => page.locator('.btn--avatar-account').click(),
+  },
+  {
+    name: 'shortcuts',
+    url: '/lists/owned',
+    scope: 'dialog[open]',
+    act: (page) => page.keyboard.press('?'),
+  },
+  {
+    name: 'rank-menu',
+    url: '/lists/wishlist',
+    scope: '[popover]:popover-open',
+    // The menu shows once a ranking exists: the first click starts one.
+    act: async (page) => {
+      await page.getByRole('button', { name: /Rank this list/ }).click();
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('heading', { name: /^Ranking of/ })).toBeVisible();
+      await page.goto('/lists/wishlist');
+      await page.getByRole('button', { name: /Rank this list/ }).click();
+    },
+  },
+  { name: 'compare-form', url: '/lists/compare' },
+  { name: 'compare', url: '/lists/compare?u=alice&u=bob' },
+  {
+    name: 'compare-more',
+    url: '/lists/compare?u=alice&u=bob',
+    act: (page) => page.getByRole('button', { name: 'More actions' }).click(),
+  },
+  { name: 'bundle', url: `/lists/bundle/${PICK_BUNDLE.id}` },
+  { name: 'bundles', url: '/bundles' },
+  { name: 'user-list', url: '/lists/picks' },
+  {
+    name: 'rank',
+    url: '/lists/picks',
+    act: (page) => page.getByRole('button', { name: /Rank this list/ }).click(),
+  },
+  { name: 'search', url: '/search?q=hades', act: (page) => page.keyboard.press('Escape') },
+  { name: 'about', url: '/about' },
+  {
+    name: 'panel',
+    url: '/game/1145360',
+    scope: '#game-panel',
+    act: (page) => expect(page.locator('#panel-title')).toHaveText('Hades'),
+  },
+  {
+    name: 'panel-dlc',
+    url: '/lists/owned?game=620',
+    scope: '#game-panel',
+    act: (page) => expect(page.locator('#panel-title')).toHaveText('Portal 2'),
+  },
+  {
+    name: 'panel-more',
+    url: '/game/1145360',
+    scope: '.panel-icon-more-menu',
+    act: (page) => page.locator('#game-panel').getByRole('button', { name: 'More actions' }).click(),
+  },
+];
+
+for (const c of TAP_CASES)
+  test(`I1 edge: on a phone, every control takes a 24px tap — ${c.name}`, async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== 'phone', 'phone layout only');
+    if (c.player !== null) await asPlayer(page, ALICE, { lists: [TAP_PICKS] });
+    await page.goto(c.url);
+    await page.waitForLoadState('networkidle');
+    await c.act?.(page);
+    const { checked, misses } = await tapMisses(page, c.scope ?? 'body');
+    expect(checked, 'controls swept').toBeGreaterThan(0);
+    expect(misses).toEqual([]);
+  });
 
 test('I2 edge: the lightbox opens focused on its media, with no ring; Tab brings one to its controls', async ({
   page,
@@ -9682,7 +9947,7 @@ test.describe('with motion on', () => {
     expect(await ghosts()).toBe(0);
   });
 
-  test('I2 edge: the panel slides in to rest, focus on its hero', { tag: '@any-width' }, async ({ page }) => {
+  test('I2 edge: the panel slides in to rest, focus on its title', { tag: '@any-width' }, async ({ page }) => {
     await asPlayer(page, ALICE);
     await page.goto('/lists/owned');
     await row(page, 'Hades').getByText('Hades').click();
@@ -9690,12 +9955,12 @@ test.describe('with motion on', () => {
     await expect(panel).toHaveCSS('opacity', '1');
     await expect(panel).toHaveCSS('translate', 'none');
     await expect(page.locator('#panel-title')).toHaveText('Hades');
-    await expect(page.locator('.panel-hero-open')).toBeFocused();
+    await expect(page.locator('#panel-title')).toBeFocused();
     await expect(page.locator('.panel-hero-img')).toHaveCSS('opacity', '1');
   });
 
   for (const viewTransitions of [true, false]) {
-    test(`I2 edge: a row click opens the panel on its hero, focused, Back closing it (View Transitions ${viewTransitions ? 'on' : 'absent'})`, async ({
+    test(`I2 edge: a row click morphs into the panel's hero, focus on its title, Back closing it (View Transitions ${viewTransitions ? 'on' : 'absent'})`, async ({
       page,
     }) => {
       if (!viewTransitions)
@@ -9728,7 +9993,7 @@ test.describe('with motion on', () => {
       await row(page, 'Hades').getByText('Hades').click();
       expect(await started).toBe(viewTransitions && 'game-art');
       await expect(page.locator('#panel-title')).toHaveText('Hades');
-      await expect(page.locator('.panel-hero-open')).toBeFocused();
+      await expect(page.locator('#panel-title')).toBeFocused();
       await expect(page.locator('.panel-hero-img')).toHaveCSS('opacity', '1');
       await expect(page.locator('.game-panel')).toHaveCSS('translate', 'none');
       await expect(page.locator('[style*="view-transition-name"]')).toHaveCount(0);
@@ -10363,7 +10628,7 @@ test(
   async ({ page }) => {
     await asPlayer(page, ALICE);
     await page.goto('/');
-    await expect(page.locator('.account-chip-btn')).toHaveAccessibleName(/Alice/);
+    await expect(page.locator('.btn--avatar-account')).toHaveAccessibleName(/Alice/);
     await page.getByRole('button', { name: 'New list' }).click();
     await page.getByRole('textbox', { name: 'List name' }).fill('Shortlist');
     await page.keyboard.press('Enter');
@@ -10458,7 +10723,7 @@ test('I2 edge: a click outside closes each nav popover, and opening one closes t
   };
   const triggers = [
     [prefs, () => page.getByLabel('Preferences').click()],
-    [account, () => page.locator('.account-chip-btn').click()],
+    [account, () => page.locator('.btn--avatar-account').click()],
     [rank, () => page.getByText(/Rank this list/).click()],
   ] as const;
   for (const [panel, open] of triggers) {

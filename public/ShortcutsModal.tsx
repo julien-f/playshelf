@@ -6,9 +6,11 @@
 //
 // Open state lives in AppShell (it has to reach bindPanelKeyboardShortcuts' `shortcuts` option
 // and the `?` key handler), so this component is pure presentation plus its close paths.
-import { createEffect, For, onCleanup, on, type JSX } from 'solid-js';
+import { createEffect, on, onCleanup, For, type JSX } from 'solid-js';
 import X from 'lucide-solid/icons/x';
 import Kbd from './Kbd.tsx';
+import { Dialog } from './Dialog.tsx';
+import { popOverlayEntry, pushOverlayEntry } from './overlayHistory.ts';
 
 interface Section {
   title: string;
@@ -66,47 +68,31 @@ const SHORTCUT_SECTIONS: Section[] = [
   },
 ];
 
-export function ShortcutsModal(props: { open: boolean; onClose: () => void }): JSX.Element {
-  let dialogEl!: HTMLDialogElement;
-  let closeEl!: HTMLButtonElement;
-  let opener: HTMLElement | null = null;
-  // A modal <dialog> lets Tab leave for the browser's UI, so it still wraps here. On the document:
-  // a click on the dialog's text drops focus to <body>, past a listener on the dialog.
-  const keepTab = (e: KeyboardEvent) => {
-    if (e.key !== 'Tab') return;
-    e.preventDefault();
-    closeEl.focus();
+export function ShortcutsModal(props: { open: boolean; onOpen: () => void; onClose: () => void }): JSX.Element {
+  // Its own history entry, so Back closes it and Forward reopens it; it has no address of its own to strip.
+  const reopen = () => {
+    if (!props.open && (history.state as { overlay?: string } | null)?.overlay === 'shortcuts') props.onOpen();
   };
-  onCleanup(() => document.removeEventListener('keydown', keepTab));
+  window.addEventListener('popstate', reopen);
+  onCleanup(() => window.removeEventListener('popstate', reopen));
   createEffect(
     on(
       () => props.open,
       (open) => {
-        if (open) {
-          opener = document.activeElement as HTMLElement | null;
-          dialogEl.showModal();
-          document.addEventListener('keydown', keepTab);
-          closeEl.focus();
-        } else {
-          document.removeEventListener('keydown', keepTab);
-          dialogEl.close();
-          if (opener?.isConnected) opener.focus();
-        }
+        if (open)
+          pushOverlayEntry(
+            'shortcuts',
+            () => props.onClose(),
+            (url) => url.href,
+          );
+        else popOverlayEntry('shortcuts');
       },
       { defer: true },
     ),
   );
   return (
     // A transparent full-viewport shell: the backdrop and the box inside it keep their own fades.
-    <dialog
-      class="shortcuts-dialog"
-      aria-labelledby="shortcuts-title"
-      ref={dialogEl}
-      onCancel={(e) => {
-        e.preventDefault();
-        props.onClose();
-      }}
-    >
+    <Dialog class="shortcuts-dialog" labelledBy="shortcuts-title" open={props.open} onClose={() => props.onClose()}>
       <div class={`shortcuts-backdrop${props.open ? ' open' : ''}`} onClick={() => props.onClose()} />
       <div class={`shortcuts-modal${props.open ? ' open' : ''}`}>
         <div class="shortcuts-header">
@@ -115,9 +101,8 @@ export function ShortcutsModal(props: { open: boolean; onClose: () => void }): J
           </h2>
           <button
             type="button"
-            class="shortcuts-close"
+            class="icon-btn--ghost icon-btn--ghost-dialog"
             aria-label="Close"
-            ref={closeEl}
             onClick={() => props.onClose()}
           >
             <X />
@@ -145,6 +130,6 @@ export function ShortcutsModal(props: { open: boolean; onClose: () => void }): J
           </For>
         </div>
       </div>
-    </dialog>
+    </Dialog>
   );
 }

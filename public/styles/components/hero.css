@@ -1,0 +1,794 @@
+@layer components {
+  /* ── A route's hero (ListHero.tsx): a flat section, not a card. Title, chips and actions, then
+     the list's facts as label-over-value pairs. ── */
+  .list-hero {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-7);
+    margin-bottom: var(--space-7);
+    padding-bottom: var(--space-7);
+    border-bottom: 1px solid var(--line);
+  }
+  .list-hero-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-6);
+  }
+  .list-hero-titlebar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-4) var(--space-6);
+    min-width: 0;
+  }
+  .list-hero-nav {
+    display: flex;
+    gap: var(--space-2);
+  }
+  .list-hero-title {
+    color: var(--text);
+  }
+  .list-hero-account {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    font-size: var(--fs-ui);
+  }
+  .list-hero-account .account-profile-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 24px;
+  }
+  .list-hero-account .account-profile-link:hover {
+    color: var(--text);
+    text-decoration: underline;
+  }
+  .list-hero-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-4);
+  }
+  /* Phone only: the ⋯ that unfolds the actions marked `hero-secondary`. */
+  .list-hero-more {
+    display: none;
+  }
+
+  .list-hero-stats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-6) var(--space-10);
+  }
+  .list-stat,
+  .list-stat > dd {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+  }
+  .list-stat-label {
+    font-size: var(--fs-label);
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+  /* A tile's control: no chrome, so it reads as one of the figures beside it. Declared before the
+     value and sub-line rules, which restate the sizes `font: inherit` resets. */
+  .list-stat-btn {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-1);
+    min-height: 24px;
+    border: 0;
+    background: none;
+    color: var(--text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  /* Tables' figures line up; a value can't be told numeric from CSS, so the text face with tabular figures. */
+  /* A count's drawn steps (ListHero.tsx): the final value beside it is what a copy takes. */
+  .list-stat-count {
+    user-select: none;
+  }
+  .list-stat-value {
+    color: var(--text);
+    font-size: var(--fs-body);
+    font-variant-numeric: tabular-nums;
+  }
+  .list-stat-sub {
+    color: var(--muted);
+    font-size: var(--fs-label);
+  }
+  .list-stat-icon {
+    color: var(--muted);
+    font-size: var(--fs-label);
+  }
+  .list-stat-btn:not([aria-pressed], [aria-disabled='true']):hover .list-stat-value,
+  .list-stat-value.list-stat-btn:not([aria-disabled='true']):hover,
+  .list-stat-sub.list-stat-btn:not([aria-disabled='true']):hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .list-stat-btn:not([aria-disabled='true']):is(:hover, :focus-visible) .list-stat-icon {
+    color: var(--text);
+  }
+  /* A tile carrying two actions has a button per line: tap targets over 24px without moving the tile,
+     the value's box grown up over the label, the sub-line's down. */
+  .list-stat-value.list-stat-btn,
+  .list-stat-sub.list-stat-btn {
+    min-height: 0;
+  }
+  .list-stat-value.list-stat-btn {
+    margin-top: calc(-1 * var(--space-6));
+    padding-top: var(--space-6);
+  }
+  .list-stat-sub.list-stat-btn {
+    margin-bottom: calc(-1 * var(--space-6));
+    padding-bottom: var(--space-6);
+  }
+  .list-stat-btn[aria-disabled='true'] {
+    cursor: default;
+  }
+  /* A filter toggle: a filter chip's look (chip.css). */
+  .list-stat-btn[aria-pressed] {
+    padding: 3px var(--space-4);
+  }
+  /* The label answers its control: lit on hover, in the accent while pressed, which hover leaves
+     alone so a click on a hovered toggle still shows its change. */
+  .list-stat:has(.list-stat-btn:not([aria-disabled='true'], [aria-pressed='true']):is(:hover, :focus-visible))
+    .list-stat-label {
+    color: var(--text);
+  }
+  .list-stat:has(.list-stat-btn[aria-pressed='true']) .list-stat-label {
+    color: var(--accent);
+  }
+  /* Here the countdown is its own line under the date, not a suffix as in /bundles' Ends cell. */
+  .list-stat-sub .bundle-ends-rel {
+    margin-left: 0;
+  }
+
+  /* A bundle's tier prices, each chip's title saying what it unlocks. */
+  .bundle-tier-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+
+  /* Prose under the facts: ITAD's bundle note, or a dynamic list's formula. */
+  .list-hero-note {
+    color: var(--muted);
+    font-size: var(--fs-ui);
+    font-style: italic;
+  }
+  .list-hero-note:empty {
+    display: none;
+  }
+  /* Owned's profile: the main card beside its tiles, stacked from 768 px down (PlayerProfile.tsx). */
+  .profile {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-6);
+    margin-top: var(--space-2);
+  }
+  .profile--tiles {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  }
+  .profile-main,
+  .profile-tile {
+    display: grid;
+    gap: var(--space-4);
+    align-content: start;
+    padding: var(--space-6) var(--space-7);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-4);
+    background: var(--surface);
+  }
+  .profile-tiles {
+    display: grid;
+    gap: var(--space-6);
+    align-content: start;
+  }
+  .profile-head {
+    display: flex;
+    align-items: center;
+    gap: var(--space-6);
+  }
+  .profile-title {
+    margin: 0;
+    color: var(--text);
+    font-size: var(--fs-title);
+    font-weight: 600;
+  }
+  .profile-sub {
+    margin: 0;
+    color: var(--muted);
+    font-size: var(--fs-meta);
+  }
+  .profile-badge {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border-radius: var(--radius-round);
+    background: linear-gradient(135deg, var(--kind-tag), color-mix(in oklch, var(--kind-tag), var(--bg) 45%));
+    color: var(--bg);
+    font-size: 22px;
+  }
+  .profile-badge--small {
+    width: 24px;
+    height: 24px;
+    font-size: var(--fs-body);
+  }
+  .profile-label {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    color: var(--muted);
+    font-size: var(--fs-label);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  /* Rows share their columns (subgrid), so every bar starts at the same x. */
+  .profile-bars {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: var(--space-1) 0;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .profile-bars li {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+  }
+  .profile-bar {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    column-gap: var(--space-6);
+    align-items: center;
+    min-height: 24px;
+    padding: var(--space-1) var(--space-3);
+    border: 1px solid transparent;
+    border-radius: var(--radius-1);
+    background: none;
+    color: var(--text);
+    font: inherit;
+    font-size: var(--fs-meta);
+    text-align: left;
+    cursor: pointer;
+  }
+  .profile-bar:hover {
+    background: var(--line);
+  }
+  .profile-bar.active {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+  .profile-bar-track {
+    height: 8px;
+    overflow: hidden;
+    border-radius: var(--radius-1);
+    background: var(--line);
+  }
+  .profile-bar-track > span {
+    display: block;
+    height: 100%;
+    border-radius: var(--radius-1);
+    background: var(--kind-tag);
+  }
+  .profile-tile-body {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3) var(--space-6);
+    color: var(--text);
+    font-size: var(--fs-meta);
+  }
+  .profile-ring {
+    flex: none;
+    width: 48px;
+    height: 48px;
+  }
+  .profile-ring circle {
+    fill: none;
+    stroke-width: 5;
+  }
+  .profile-ring-track {
+    stroke: var(--line-strong);
+  }
+  .profile-ring-arc {
+    stroke: var(--good);
+    stroke-linecap: round;
+  }
+  .profile-ring text {
+    fill: var(--text);
+    font-size: var(--fs-ui);
+    font-weight: 600;
+  }
+  .profile-figure {
+    color: var(--text);
+    font-size: 26px;
+    font-weight: 600;
+    line-height: 1;
+  }
+  .profile-creators-role {
+    display: grid;
+    gap: var(--space-1);
+  }
+  .profile-creators-label {
+    color: var(--muted);
+    font-size: var(--fs-label);
+  }
+  .profile-creators ul {
+    display: grid;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: var(--fs-meta);
+  }
+  .profile-creators li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 var(--space-4);
+  }
+  .profile-creators .profile-bar-games {
+    flex-basis: 100%;
+  }
+  .profile-creator-count {
+    color: var(--muted);
+  }
+  .profile-creator-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 24px;
+    margin-left: auto;
+    color: var(--accent);
+  }
+  @media (max-width: 768px) {
+    .profile--tiles {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    /* Phone: each tile one line, its label left to the ring and caption; the archetype says the style. */
+    .profile-tiles {
+      gap: var(--space-4);
+    }
+    .profile-tile {
+      padding: var(--space-3) var(--space-6);
+    }
+    .profile-tile > .profile-label,
+    .profile-label--bars,
+    .profile-style {
+      display: none;
+    }
+    .profile-tile-body {
+      flex-wrap: nowrap;
+    }
+    .profile-tile-body .btn {
+      margin-left: auto;
+    }
+    .profile-ring {
+      width: 36px;
+      height: 36px;
+    }
+    .profile-figure {
+      font-size: 22px;
+    }
+    /* One studio per role until Why these? opens the rest. */
+    .profile:not(.profile--open) .profile-creators li:nth-child(n + 2) {
+      display: none;
+    }
+    /* 4 tags are enough to read on a phone, all 6 once Why these? is open. */
+    .profile:not(.profile--open) .profile-bars li:nth-child(n + 5) {
+      display: none;
+    }
+  }
+  .list-players {
+    margin-top: var(--space-4);
+    font-size: var(--fs-label);
+  }
+  .list-players summary {
+    min-height: 24px;
+    cursor: pointer;
+    font-weight: 600;
+  }
+  /* A comparison's players as cards, over one card of what they share (ListRoute.tsx's playersSection). */
+  .players-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+    gap: var(--space-6);
+    margin: var(--space-4) 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  .players-card,
+  .players-ground {
+    padding: var(--space-6) var(--space-7);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-4);
+    background: var(--surface);
+  }
+  .players-card {
+    display: grid;
+    gap: var(--space-4);
+    align-content: start;
+  }
+  .players-card-head {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+  }
+  .players-card-head > div {
+    display: grid;
+    gap: var(--space-1);
+  }
+  .list-players-name {
+    color: var(--text);
+    font-size: var(--fs-body);
+    font-weight: 600;
+  }
+  .players-card-style {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    color: var(--muted);
+    font-size: var(--fs-meta);
+  }
+  .players-card-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+  }
+  .players-card-lately {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-1) var(--space-6);
+    font-size: var(--fs-meta);
+  }
+  /* Links in a sentence, not chips: the tags below are the card's buttons. */
+  .players-card-lately button {
+    min-height: 24px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--text-body);
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+  }
+  .players-card-lately button:hover {
+    color: var(--text);
+    text-decoration: underline;
+  }
+  .players-card-lately button span {
+    color: var(--muted);
+  }
+  .player-avatar {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    border-radius: var(--radius-round);
+    color: var(--bg);
+    font-size: var(--fs-body);
+    font-weight: 600;
+    object-fit: cover;
+  }
+  /* Labels top-aligned in their own column; above their content on a phone. */
+  .players-ground {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: var(--space-6) var(--space-7);
+    align-items: start;
+    margin-top: var(--space-6);
+  }
+  .players-ground > .profile-label {
+    padding-top: var(--space-2);
+  }
+  .players-ground-body {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-4) var(--space-6);
+  }
+  .players-meter {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-4);
+    color: var(--muted);
+    font-size: var(--fs-meta);
+  }
+  .players-dots {
+    display: inline-flex;
+    gap: var(--space-2);
+  }
+  .players-dots i {
+    width: 10px;
+    height: 10px;
+    border-radius: var(--radius-round);
+    background: var(--line-strong);
+  }
+  .players-dots i.on {
+    background: var(--kind-tag);
+  }
+  .players-note {
+    flex-basis: 100%;
+    margin: 0;
+    color: var(--muted);
+    font-size: var(--fs-meta);
+  }
+  .players-suggest-to {
+    flex-basis: 100%;
+    color: var(--muted);
+    font-size: var(--fs-meta);
+  }
+  .players-games {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-6);
+  }
+  .players-game {
+    display: grid;
+    gap: var(--space-2);
+    width: 150px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--text);
+    font: inherit;
+    font-size: var(--fs-meta);
+    text-align: left;
+    cursor: pointer;
+  }
+  .players-game .thumb-placeholder {
+    width: 150px;
+    height: 56px;
+  }
+  .players-game img {
+    width: 150px;
+    height: 56px;
+    border-radius: var(--radius-1);
+    background: var(--line);
+    object-fit: cover;
+  }
+  .players-game:hover .players-game-name {
+    color: var(--accent);
+  }
+  .players-game-caption {
+    color: var(--muted);
+  }
+  @media (max-width: 600px) {
+    .players-ground {
+      grid-template-columns: minmax(0, 1fr);
+      gap: var(--space-3);
+    }
+    .players-ground > .profile-label:not(:first-child) {
+      margin-top: var(--space-4);
+    }
+    .players-game,
+    .players-game img,
+    .players-game .thumb-placeholder {
+      width: 140px;
+    }
+  }
+  .list-players-none {
+    color: var(--muted);
+  }
+  .list-players-switch {
+    margin: var(--space-4) 0 0;
+    font-size: var(--fs-label);
+  }
+  /* Why these?: each figure's evidence opened in its own card (PlayerProfile.tsx). */
+  .profile-bar-games {
+    display: flex;
+    grid-column: 2;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+    margin: var(--space-1) 0 var(--space-4) var(--space-3);
+  }
+  .profile-story-game {
+    border: 1px solid var(--line);
+    border-radius: var(--radius-1);
+    background: var(--bg);
+    color: var(--text);
+    font: inherit;
+    font-size: var(--fs-meta);
+    cursor: pointer;
+  }
+  .profile-story-game:hover {
+    border-color: var(--line-control);
+  }
+  .profile-story-name img {
+    flex: none;
+    width: 46px;
+    height: 17px;
+    border-radius: var(--radius-0);
+    background: var(--line);
+    object-fit: cover;
+  }
+  .profile-chip-hours,
+  .profile-story-hours,
+  .profile-more {
+    color: var(--muted);
+  }
+  /* One row per story game: name, its hours against the main story as a bar, then the figures. */
+  .profile-story {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 72px max-content;
+    gap: var(--space-2) var(--space-6);
+    margin-top: var(--space-2);
+  }
+  .profile-story > .profile-label,
+  .profile-more {
+    grid-column: 1 / -1;
+  }
+  .profile-story > .profile-label {
+    margin-top: var(--space-3);
+  }
+  .profile-story-game {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    align-items: center;
+    min-height: 24px;
+    padding: var(--space-1) var(--space-3) var(--space-1) var(--space-1);
+    border-color: transparent;
+    background: none;
+    text-align: left;
+  }
+  .profile-story-name {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .profile-story-track {
+    height: 6px;
+    overflow: hidden;
+    border-radius: var(--radius-0);
+    background: var(--line);
+  }
+  .profile-story-track > span {
+    display: block;
+    height: 100%;
+    border-radius: var(--radius-0);
+    background: var(--line-control);
+  }
+  .profile-story-track.reached > span {
+    background: var(--good);
+  }
+  .profile-story-hours {
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+  }
+  .profile-how {
+    padding-top: var(--space-4);
+    border-top: 1px solid var(--line);
+    color: var(--muted);
+    font-size: var(--fs-meta);
+  }
+  .profile-how summary {
+    min-height: 24px;
+    color: var(--text);
+    cursor: pointer;
+  }
+  .profile-how ul {
+    display: grid;
+    gap: var(--space-2);
+    margin: var(--space-2) 0 0;
+    padding-left: var(--space-7);
+  }
+  @media (max-width: 768px) {
+    .profile-bar-games {
+      grid-column: 1 / -1;
+    }
+    .profile-story {
+      grid-template-columns: minmax(0, 1fr) 56px max-content;
+    }
+  }
+  .list-formula {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-4);
+    color: var(--text);
+    font-style: normal;
+  }
+  .list-formula-source {
+    display: inline-flex;
+    align-items: baseline;
+    gap: var(--space-2);
+    padding: var(--space-1) var(--space-4);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-1);
+    white-space: nowrap;
+  }
+  .list-formula-source a {
+    color: inherit;
+    text-decoration: none;
+  }
+  .list-formula-source a:hover {
+    text-decoration: underline;
+  }
+  /* A dangling source contributes nothing but doesn't break the list: a warning, not an error. */
+  .list-formula-source.has-problem {
+    border-color: var(--warn);
+    color: var(--warn);
+  }
+  .list-formula-count,
+  .list-formula-leftout {
+    color: var(--muted);
+    font-size: var(--fs-label);
+  }
+  .list-formula-leftout {
+    margin-left: var(--space-3);
+  }
+  .list-formula-op {
+    color: var(--muted);
+  }
+  .list-formula-result {
+    font-weight: 600;
+  }
+  .list-formula-problems {
+    margin-top: var(--space-3);
+    list-style: none;
+    color: var(--warn);
+    font-size: var(--fs-meta);
+    font-style: normal;
+  }
+
+  @media (max-width: 768px) {
+    .list-hero {
+      gap: var(--space-6);
+      margin-bottom: var(--space-6);
+      padding-bottom: var(--space-6);
+    }
+    .list-hero-more {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      order: 1;
+    }
+    .list-hero-actions:not(.list-hero-actions--open) .hero-secondary {
+      display: none;
+    }
+    /* Wider fonts shorten a label rather than drop the ⋯ to a line of its own. */
+    .list-hero-actions:not(.list-hero-actions--open):has(.list-hero-more) {
+      flex-wrap: nowrap;
+      min-width: 0;
+    }
+    .list-hero-actions:not(.list-hero-actions--open):has(.list-hero-more) > .btn:not(.list-hero-more) {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    /* One swipeable row: the facts stay one swipe away, not a screen. */
+    .list-hero-stats {
+      flex-wrap: nowrap;
+      gap: var(--space-8);
+      /* Room inside the scroller, which clips, for a sub-line's tap area grown downward. */
+      padding-bottom: var(--space-6);
+      margin-bottom: calc(-1 * var(--space-6));
+      overflow-x: auto;
+      scrollbar-width: none;
+      /* Hints at tiles past the edge. */
+      mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+    }
+    .list-stat {
+      flex: none;
+      white-space: nowrap;
+    }
+  }
+}

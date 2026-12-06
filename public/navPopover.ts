@@ -1,4 +1,4 @@
-// Esc and placement for the nav popovers (⚙ Preferences, account chip, rank menu, Home's tree rows); the browser opens and dismisses them.
+// Esc and placement for the nav popovers (Popover.tsx); the browser opens and dismisses them.
 // Placed in JS: `.site-nav`'s flex-wrap moves a trigger with viewport width, off-screen for CSS anchoring (seen on a Galaxy S10).
 
 export const POPOVER_MARGIN = 16;

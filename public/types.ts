@@ -158,7 +158,7 @@ export interface Game extends PriceFields {
   // "look up any game" box that isn't one of the loaded rows
   standalone?: boolean;
   // Ownership status for whichever account is loaded, stamped onto every row by the host route
-  // for the table's own ✓/☆ name-cell markers (see gameColumns.ts). `null` = "not resolved yet".
+  // for the table's own ✓/♥ name-cell markers (see gameColumns.ts). `null` = "not resolved yet".
   // The side panel does NOT read these — it has its own `ownership` resource (panel.tsx), so a
   // standalone lookup that was never a row still gets a badge; both go through myOwnership.ts's
   // one cached pair of sets.

@@ -1,0 +1,195 @@
+@layer components {
+  /* Chips (Chip.tsx), by role, told apart at a glance (ui-guidelines.md): an edge and a hover mean it
+     can be pressed (a filter toggles, aria-pressed; an action acts), no edge means a label, a pill a status. */
+  .chip--filter,
+  .chip--action,
+  .chip--label {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-height: 24px;
+    padding: 0 var(--space-4);
+    border-radius: var(--radius-1);
+    font: inherit;
+    font-size: var(--fs-meta);
+  }
+
+  /* A filter, and a list tile's toggle (.list-stat-btn, hero.css): pressed, the accent edge doubles
+     inside (nothing moves) over the accent's tint; never amber, which says owned or a warning. */
+  .chip--filter,
+  .list-stat-btn[aria-pressed] {
+    border: 1px solid var(--line-control);
+    border-radius: var(--radius-1);
+    background: transparent;
+    color: var(--text);
+    cursor: pointer;
+    transition:
+      border-color var(--dur-1) var(--ease-out),
+      background-color var(--dur-1) var(--ease-out);
+  }
+  .chip--filter:hover,
+  .list-stat-btn[aria-pressed]:hover:not([aria-disabled='true']) {
+    border-color: var(--muted);
+    background: var(--line);
+  }
+  .chip--filter[aria-pressed='true'],
+  .list-stat-btn[aria-pressed='true'] {
+    border-color: var(--accent);
+    background: var(--pressed-tint);
+    box-shadow: var(--pressed-edge);
+  }
+  .chip--filter[aria-pressed='true']:hover,
+  .list-stat-btn[aria-pressed='true']:hover:not([aria-disabled='true']) {
+    border-color: var(--accent);
+    background: var(--pressed-tint-hover);
+  }
+  /* Forced colors drop the shadow: the edge itself thickens. */
+  @media (forced-colors: active) {
+    .chip--filter[aria-pressed='true'],
+    .list-stat-btn[aria-pressed='true'] {
+      border-width: 2px;
+      border-color: Highlight;
+    }
+  }
+
+  /* The same shape, never pressed: its edge strengthens on hover. */
+  .chip--action {
+    border: 1px solid var(--line);
+    background: var(--bg);
+    color: var(--text);
+    cursor: pointer;
+    transition: border-color var(--dur-1) var(--ease-out);
+  }
+  .chip--action:hover {
+    border-color: var(--line-control);
+  }
+
+  /* Says, never acts: no edge, no hover, the default cursor. */
+  .chip--label {
+    border: 0;
+    background: var(--line);
+    color: var(--text-body);
+    cursor: default;
+  }
+
+  /* The panel's Steam tags, genres and features (a filter where the list can filter, else a label):
+     room for their weight along the bottom edge (.tag-weight). */
+  .chip--filter-tag,
+  .chip--label-tag {
+    position: relative;
+    overflow: hidden;
+  }
+
+  /* A bundle's tier prices (ListHero.tsx), each chip's title saying what it unlocks; a list's kind; a
+     bundle's shop. */
+  .chip--label-tier,
+  .chip--label-kind,
+  .chip--label-shop {
+    white-space: nowrap;
+  }
+  /* A classic bundle's tier as a filter, laid out as a tile's toggle (.list-stat-btn): centered, the
+     size restated over that button's `font: inherit`. */
+  .chip--filter-tier.list-stat-btn {
+    justify-content: center;
+    font-size: var(--fs-meta);
+    white-space: nowrap;
+  }
+
+  /* A game in Owned's profile (PlayerProfile.tsx): opens its panel. */
+  .chip--action-game {
+    padding-left: var(--space-1);
+  }
+  .chip--action-game img {
+    flex: none;
+    width: 46px;
+    height: 17px;
+    border-radius: var(--radius-0);
+    background: var(--line);
+    object-fit: cover;
+  }
+
+  /* Statuses in their own colour: a tinted pill. */
+  .chip--status-owner,
+  .chip--status-tier {
+    border-radius: var(--radius-pill);
+    background: color-mix(in srgb, currentColor 12%, transparent);
+    font-weight: 600;
+  }
+  /* The pick-and-mix tier the selection would be bought at. */
+  .chip--status-tier {
+    color: var(--accent);
+  }
+
+  /* A ProtonDB tier in a table cell (gameColumns.ts colours it): a solid pill under white. */
+  .chip--status-pill {
+    display: inline-block;
+    padding: var(--space-2) var(--space-6);
+    border-radius: var(--radius-pill);
+    font-size: var(--fs-ui);
+    font-weight: 600;
+    color: var(--on-tier);
+    line-height: 1.4;
+  }
+
+  /* Owned / wishlisted: a mark after a name (table cells, the search dropdown), a link in the panel. */
+  .status-mark {
+    flex-shrink: 0;
+    font-size: var(--fs-meta);
+    white-space: nowrap;
+  }
+  .game-name-cell .status-mark {
+    margin-left: var(--space-2);
+  }
+  .status-mark.owned,
+  .chip--status-owner.owned {
+    color: var(--owned);
+  }
+  .status-mark.wishlisted,
+  .chip--status-owner.wishlisted {
+    color: var(--wishlisted);
+  }
+  /* The wishlist's heart (wishlistMark.ts), filled; ☆ is a deal's 3-month low. */
+  .wishlist-heart {
+    fill: currentColor;
+  }
+  .chip--status-owner {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: 24px;
+    padding: 0 var(--space-4);
+    font-size: var(--fs-meta);
+    text-decoration: none;
+  }
+  .chip--status-owner:hover {
+    text-decoration: underline;
+  }
+
+  /* On glass (.lb-glass): the hero's "presenting" mark and the lightbox's "playing on the TV". Placed
+     by panel.css and lightbox.css. */
+  .chip--status-hero {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-2) var(--space-4) var(--space-2) var(--space-4);
+    border-radius: var(--radius-pill);
+    font-size: var(--fs-meta);
+  }
+  .chip--status-hero .lucide {
+    width: 16px;
+    height: 16px;
+  }
+  .chip--status-tv {
+    align-items: center;
+    gap: var(--space-4);
+    height: 40px;
+    padding: 0 var(--space-7);
+    border-radius: var(--radius-pill);
+    font-size: var(--fs-body);
+  }
+  .chip--status-tv .lucide {
+    width: 18px;
+    height: 18px;
+    color: var(--accent);
+  }
+}

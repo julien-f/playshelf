@@ -1,0 +1,129 @@
+@layer components {
+  .skip-link {
+    position: absolute;
+    top: -48px; /* off-scale: off screen until focused */
+    left: var(--space-4);
+    z-index: 100;
+    padding: var(--space-4) var(--space-6);
+    border-radius: var(--radius-3);
+    background: var(--text);
+    color: var(--bg);
+  }
+  .skip-link:focus {
+    top: var(--space-4);
+  }
+
+  /* Press feedback: eased in, snapped back on release so a menu the click opens measures its trigger
+     at full size. Skipped where a transform already positions the element. */
+  :is(button, .btn):active:not(:disabled, [aria-disabled='true'], .panel-hero-btn, .lb-btn, .lb-bigplay, .dt-dd *) {
+    scale: 0.98;
+    transition: scale var(--dur-1) var(--ease-out);
+  }
+
+  /* An image fades in once loaded (utils.ts's fadeInOnLoad); an element's own opacity and
+     transition, set later in this layer, take over from here. */
+  .img-fade {
+    transition: opacity var(--dur-3) var(--ease-out);
+  }
+  .img-fade:not(.is-loaded) {
+    opacity: 0;
+  }
+
+  /* Small controls' tap targets, grown past 24px by `--tap-grow` each way without moving layout:
+     a 24px box at a fractional position hit-tests up to half a pixel short. */
+  :where(
+    .dt-chip-x,
+    .dt-th-menu,
+    a.chip--status,
+    .btn--sm,
+    .panel-bundle-meta a,
+    .panel-card-link,
+    .list-formula-source a
+  ) {
+    position: relative;
+  }
+  :where(
+    .dt-chip-x,
+    .dt-th-menu,
+    a.chip--status,
+    .btn--sm,
+    .panel-bundle-meta a,
+    .panel-card-link,
+    .list-formula-source a
+  )::before {
+    content: '';
+    position: absolute;
+    inset: calc(-1 * var(--tap-grow, var(--space-1)));
+  }
+  /* Text links under 24px tall. */
+  .panel-card-link,
+  .list-formula-source a {
+    --tap-grow: var(--space-3);
+  }
+
+  /* A missing game thumbnail (utils.ts's thumbPlaceholder), sized by its slot's class; the doubled
+     class wins over that slot's own image look, set later in this layer. */
+  .thumb-placeholder.thumb-placeholder {
+    display: grid;
+    place-items: center;
+    box-sizing: border-box;
+    margin: 0;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-0);
+    background: var(--surface-2);
+    clip-path: none;
+    color: var(--muted);
+    font-size: var(--fs-meta);
+    font-weight: 600;
+    line-height: 1;
+  }
+  /* Drawn, not text: a copied row or a name read off the row stays the name alone. */
+  .thumb-placeholder::before {
+    content: attr(data-initial);
+  }
+  .game-art.thumb-placeholder {
+    flex: none;
+    width: 46px;
+    height: 17px;
+  }
+
+  /* Skeleton: a faint band sweeping slowly; reduced motion stops it (styles/base.css). */
+  @keyframes shimmer {
+    from {
+      translate: -100% 0;
+    }
+    to {
+      translate: 100% 0;
+    }
+  }
+  .sk {
+    position: relative;
+    display: inline-block;
+    overflow: hidden;
+    width: 52px;
+    height: 14px;
+    border-radius: var(--radius-1);
+    background: var(--line);
+    vertical-align: middle;
+  }
+  .sk::before,
+  .panel-hero-main--loading::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, transparent 20%, var(--line-strong) 50%, transparent 80%);
+    pointer-events: none;
+    animation: shimmer var(--dur-loop) ease-in-out infinite;
+  }
+
+  /* A figure's verdict in a token colour (a saving or an overpay, a count of owned games). */
+  .tone-good {
+    color: var(--good);
+  }
+  .tone-bad {
+    color: var(--bad);
+  }
+  .tone-owned {
+    color: var(--owned);
+  }
+}

@@ -7,13 +7,12 @@
 // This is the app's one nav bar/shell now that the legacy pages (app.tsx/library.tsx/
 // bundles.tsx) and the two modules that existed purely to bootstrap them per-page
 // (pageShell.ts's `initPageShell`, and nav.tsx's own `initNav`/cross-page `<nav>`) are all
-// deleted (see docs/dev/frontend.md). The ⚙ Preferences popover's own
-// open/close/position mechanics used to live here as a deliberate, temporary duplicate of
-// nav.tsx's identically-named pair for exactly that transition period; they're now navPopover.ts's
-// `bindNavPopover`, shared with the account chip's own popover (AccountChip.tsx).
+// deleted (see docs/dev/frontend.md). The ⚙ Preferences popover is a <Popover> (Popover.tsx),
+// like the account chip's (AccountChip.tsx).
 import { onMount, onCleanup, createEffect, createRoot, createSignal, on, For, Show, type JSX } from 'solid-js';
 import { A, useNavigate, useLocation, type RouteSectionProps } from '@solidjs/router';
-import { PrefsPanel } from './prefsPopover.tsx';
+import { PREFS_PANEL_ID, PrefsPanel } from './prefsPopover.tsx';
+import { Popover } from './Popover.tsx';
 import { initLightbox, openLightbox, repointLightboxGame } from './lightbox.tsx';
 import { gameMediaItems, preferredShotIndex } from './mediaItems.ts';
 import { presented, setPrivateMode } from './presentation.ts';
@@ -30,7 +29,6 @@ import { ShortcutsModal } from './ShortcutsModal.tsx';
 import { AccountChip } from './AccountChip.tsx';
 import { PresentationChip } from './PresentationChip.tsx';
 import { initAuth } from './authStore.ts';
-import { bindNavPopover } from './navPopover.ts';
 import { SearchClearButton } from './SearchClearButton.tsx';
 import { StorageFullBanner } from './StorageFullBanner.tsx';
 import { prefsWriteFailed } from './prefs.ts';
@@ -122,11 +120,11 @@ const TO_TOP_AFTER_PX = 600;
 export function AppShell(props: RouteSectionProps): JSX.Element {
   let searchInputEl!: HTMLInputElement;
   let scrollEl!: HTMLDivElement;
-  let prefsBtnEl!: HTMLButtonElement;
-  let prefsPanelEl!: HTMLDivElement;
   // The `?` shortcuts dialog — see ShortcutsModal.tsx. State lives here because
   // bindPanelKeyboardShortcuts' `shortcuts` option needs it.
   const [shortcutsOpen, setShortcutsOpen] = createSignal(false);
+  const [skipToRows, setSkipToRows] = createSignal(false);
+  const skipTarget = () => document.querySelector<HTMLElement>('main .dt-tr[tabindex]');
   // Whether the page is scrolled far enough down to be worth offering the ↑ button — the nav bar
   // scrolls away with everything else, so this is the only way back up short of a long drag.
   const [scrolled, setScrolled] = createSignal(false);
@@ -303,8 +301,6 @@ export function AppShell(props: RouteSectionProps): JSX.Element {
         close: () => setShortcutsOpen(false),
       },
     });
-
-    onCleanup(bindNavPopover(prefsBtnEl, prefsPanelEl));
   });
 
   return (
@@ -314,14 +310,15 @@ export function AppShell(props: RouteSectionProps): JSX.Element {
         <a
           class="skip-link"
           href="#"
+          // Named from the rows shown, not the route: an empty or failed list has no table to skip to.
+          onFocus={() => setSkipToRows(!!skipTarget())}
           onClick={(e) => {
             e.preventDefault();
-            const target =
-              document.querySelector<HTMLElement>('main .dt-tr[tabindex]') ?? document.querySelector('main');
-            target?.focus();
+            // Where the label said, though rows may have come or gone since the focus named it.
+            ((skipToRows() && skipTarget()) || document.querySelector<HTMLElement>('main'))?.focus();
           }}
         >
-          Skip to table
+          {skipToRows() ? 'Skip to table' : 'Skip to content'}
         </a>
         <header id="site-nav" class="site-nav">
           {/* A plain link: the router's <A> would mark it current on Home, beside the Home link. */}
@@ -363,16 +360,15 @@ export function AppShell(props: RouteSectionProps): JSX.Element {
           <PresentationChip onOpen={() => void rejoinTv()} />
           <AccountChip />
           <div class="site-nav-prefs site-nav-popover">
-            <button
-              type="button"
-              class="site-nav-link site-nav-prefs-btn"
-              aria-label="Preferences"
-              popovertarget="nav-prefs-panel"
-              ref={prefsBtnEl}
+            <Popover
+              id={PREFS_PANEL_ID}
+              class="site-nav-link icon-btn--ghost icon-btn--ghost-nav"
+              label="Preferences"
+              panelClass="site-nav-prefs-panel"
+              trigger={<Settings />}
             >
-              <Settings />
-            </button>
-            <PrefsPanel ref={prefsPanelEl} />
+              <PrefsPanel />
+            </Popover>
           </div>
         </header>
 
@@ -395,7 +391,7 @@ export function AppShell(props: RouteSectionProps): JSX.Element {
           comment and docs/dev/panel-and-lightbox.md). Fixed and full-height, so it sits outside the
           scrolling column entirely (see style.css's .app-shell). */}
       <aside id="game-panel" class="game-panel" aria-labelledby="panel-title">
-        <button id="panel-close" class="panel-close" aria-label="Close">
+        <button id="panel-close" class="icon-btn--scrim icon-btn--scrim-close panel-close" aria-label="Close">
           <X />
         </button>
         <div id="panel-nav" class="panel-nav" />
@@ -404,7 +400,7 @@ export function AppShell(props: RouteSectionProps): JSX.Element {
 
       <Show when={scrolled()}>
         <button
-          class="app-to-top"
+          class="icon-btn--outline icon-btn--outline-top"
           title="Back to top"
           aria-label="Back to top"
           onClick={() => scrollPageToTop(smoothScroll())}
@@ -415,7 +411,11 @@ export function AppShell(props: RouteSectionProps): JSX.Element {
       <Show when={prefsWriteFailed()}>
         <StorageFullBanner />
       </Show>
-      <ShortcutsModal open={shortcutsOpen()} onClose={() => setShortcutsOpen(false)} />
+      <ShortcutsModal
+        open={shortcutsOpen()}
+        onOpen={() => setShortcutsOpen(true)}
+        onClose={() => setShortcutsOpen(false)}
+      />
     </div>
   );
 }
