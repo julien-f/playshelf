@@ -171,7 +171,7 @@ Clicking a screenshot or trailer (or **Enter** on it) opens it full-window:
 
 - **← / →** step through the game's media, **↑ / ↓** move to the previous or next game in the list; on a zoomed screenshot, the arrows pan it instead.
 - **R** jumps to a random game, **Home / End** to the first or last media, **Esc** zooms back out, else closes. **?** lists the shortcuts over it.
-- On a video, **Shift + ← / →** seek 5 s and **J / L** 10 s.
+- On a video, **Shift + ← / →** seek 5 s and **J / L** 10 s. The shortcuts stay the same after a click on the progress bar.
 - **F** toggles fullscreen (on an iPhone, which can't, a trailer opens in its own player); **Z**, a double-click, a pinch or the mouse wheel over it zooms a screenshot (toward the cursor); a trackpad's sideways swipe steps the media; **Space** plays or pauses a video and **M** mutes it; **P** puts it on the second screen, the lightbox then steering it ([below](#presenting-on-a-second-screen)).
 - On touch, swipe sideways for media and up or down for games (down closes where there's no list to page); a tap shows or hides the controls, whose centre button plays or pauses a video; a double-tap on a video's left or right third seeks 10 s, each further tap 10 s more.
 - Trailers play with sound where the browser allows it; where it doesn't, muted, with an **Unmute** button. Muting is remembered for the next trailers, and one that ends offers a replay.

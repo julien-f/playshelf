@@ -2389,9 +2389,10 @@ test.describe(() => {
     await page.keyboard.press('l');
     await expect(tv).toHaveJSProperty('currentTime', 45);
     const scrub = lightbox.getByRole('slider', { name: 'Seek on the TV' });
+    // Focused by a click, the scrubber takes no key of its own: the same shortcuts as anywhere.
     await scrub.focus();
-    await page.keyboard.press('Home');
-    await expect(tv).toHaveJSProperty('currentTime', 0);
+    await page.keyboard.press('Shift+ArrowLeft');
+    await expect(tv).toHaveJSProperty('currentTime', 40);
 
     await shown.evaluate(() => (window as unknown as { presTest: PresTest }).presTest.stall());
     await expect(lightbox).toHaveClass(/lb--buffering/);

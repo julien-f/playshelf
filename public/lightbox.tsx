@@ -956,7 +956,7 @@ function lbSurface(lb: HTMLElement): HTMLElement {
 
 // Rendered ones only: the trap's wrap landing on a CSS-hidden button (‹ › with one item) loses focus.
 function getFocusable(lb: HTMLElement): HTMLElement[] {
-  return [...lb.querySelectorAll<HTMLElement>('button:not([disabled]), input[type="range"]')].filter((el) =>
+  return [...lb.querySelectorAll<HTMLElement>('button:not([disabled])')].filter((el) =>
     el.checkVisibility({ visibilityProperty: true }),
   );
 }
@@ -1023,7 +1023,16 @@ function LightboxDom() {
         </p>
         {/* The seek line across the top, the buttons and time below it (YouTube's). */}
         <div class="lb-vctrls" style={{ display: 'none' }}>
-          <input class="lb-vc-scrub" type="range" min="0" max="1" step="0.001" value="0" aria-label="Seek" />
+          <input
+            class="lb-vc-scrub"
+            type="range"
+            min="0"
+            max="1"
+            step="0.001"
+            value="0"
+            aria-label="Seek"
+            tabindex="-1"
+          />
           <div class="lb-vc-row">
             {/* Two-state controls draw both icons; `lb-on` picks which shows. */}
             <button class="lb-vc-btn lb-glass lb-vc-play" aria-label="Play">
@@ -1140,7 +1149,9 @@ function wireKeyboard(lb: HTMLElement) {
       if ([...document.querySelectorAll('dialog[open]')].some((d) => d !== lb)) return;
       // Ctrl/⌘/Alt+key is the browser's (reload, find, print); Shift is part of some bindings.
       if (e.ctrlKey || e.metaKey || e.altKey) return;
-      const onScrub = (e.target as HTMLElement | null)?.classList.contains('lb-vc-scrub');
+      // The scrubber, focused by a click, takes no key of its own: the shortcuts stay the same wherever focus is.
+      if ((e.target as Element).classList.contains('lb-vc-scrub') && /^(Arrow|Home|End|Page)/.test(e.key))
+        e.preventDefault();
       // The keyboard gets no chrome; Tab, moving focus onto it, does — and keeps it while focus is on a control.
       if (e.key !== 'Tab' && e.key !== 'Shift' && !(e.target as Element).closest('button, input')) hideLbChrome();
 
@@ -1184,7 +1195,7 @@ function wireKeyboard(lb: HTMLElement) {
         return;
       }
       // ←/→ always step, a trailer playing or not; seeking is Shift+←/→ and J/L (YouTube's).
-      if (!onScrub && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
         e.preventDefault();
         const dir = e.key === 'ArrowRight' ? 1 : -1;
         if (!e.shiftKey) lightboxCommand(e.key);
@@ -1199,7 +1210,7 @@ function wireKeyboard(lb: HTMLElement) {
       }
       // Home/End, ↑/↓ and R — the same random pick the panel offers: page-level shortcuts are all
       // blocked while the lightbox is open (panelKeyboard.ts hands it the keyboard wholesale).
-      if (!onScrub && ['Home', 'End', 'ArrowUp', 'ArrowDown', 'r', 'R'].includes(e.key)) {
+      if (['Home', 'End', 'ArrowUp', 'ArrowDown', 'r', 'R'].includes(e.key)) {
         e.preventDefault();
         lightboxCommand(e.key);
       }
@@ -1213,7 +1224,7 @@ function wireKeyboard(lb: HTMLElement) {
       if ((e.key === 'z' || e.key === 'Z') && !trailer) toggleLbZoom();
       if (trailer) {
         // A focused button takes Space as its own press.
-        if (e.key === ' ' && !onScrub && !(e.target as HTMLElement).closest('button')) {
+        if (e.key === ' ' && !(e.target as HTMLElement).closest('button')) {
           e.preventDefault();
           osdLb(lbPausedNow() ? 'play' : 'pause');
           toggleLbPlay();

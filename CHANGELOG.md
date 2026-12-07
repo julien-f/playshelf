@@ -146,6 +146,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - A Pick & mix selection shows what Fanatical charges for exactly those games, with a hint when picking more costs less
 - Picking a game while ranking keeps keyboard focus on that side for the next pair
 - The panel's ↑/↓ bar no longer hides the control keyboard focus moves to
+- A trailer's keyboard shortcuts work the same after a click on its progress bar
 
 ### Development
 
