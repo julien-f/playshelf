@@ -202,6 +202,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Bash guard replaced by the shared command-guard hook, which also refuses skipping the git hooks and `git stash`
 - Update dependencies, clearing two npm audit warnings in the linter's tree
 - Shared Popover, Dialog, Chip and IconButton components, CSS split into partials, and checks keeping colours, spacing and corners on their tokens
+- An e2e test whose API call escapes the mocks is named in the test run's log
 
 ## [0.12.0] - 2026-10-30
 

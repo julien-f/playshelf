@@ -88,7 +88,15 @@ module.exports = defineConfig({
     proxy: mock
       ? undefined
       : {
-          '/api': backend,
+          '/api': {
+            target: backend,
+            // An e2e run has no backend: name the test whose /api call escaped e2e/mockApi.ts's routes.
+            configure: (proxy) =>
+              proxy.on('error', (err, req) => {
+                const name = req.headers['x-e2e-test'];
+                if (name) console.warn(`[e2e] ${req.url} reached the proxy, from "${decodeURIComponent(name)}"`);
+              }),
+          },
           // Steam OpenID sign-in (lib/auth.js) — a real page navigation, not an /api fetch, so it
           // needs its own proxy entry. The trailing slash matters: Vite's proxy keys are plain
           // prefix matches, and '/auth' (no slash) also prefixes '/authStore.ts', this app's own

@@ -22,7 +22,7 @@
 //   client-limited this client spent its share of the outbound budgets: details say so (once per stream), achievements and prices 429
 //   cdn-media      every game has 6 screenshots and a banner at Steam CDN URLs, no trailer (scripts/lightbox-measure.js)
 //   big-library    the library also owns bigLibrary.ts's 1200 synthetic games (scripts/perf-measure.js)
-import type { Page } from '@playwright/test';
+import { test, type Page } from '@playwright/test';
 import { PLAYERS, CATALOG, BUNDLE, PICK_BUNDLE, SIGNED_IN, signedInPrefs, game, type Player } from './fixtures.ts';
 import { flattenBundleGames, type Bundle } from '../public/bundleData.ts';
 import { streamEvent } from '../lib/streamEvent.mjs';
@@ -596,6 +596,8 @@ export function respond(
 }
 
 export async function mockApi(page: Page, { states = [] as string[] } = {}): Promise<void> {
+  // Names the test in vite.config.js's proxy error log when an /api call escapes these routes.
+  await page.context().setExtraHTTPHeaders({ 'x-e2e-test': encodeURIComponent(test.info().title) });
   await page.context().route(
     (url) => url.hostname !== 'localhost' && url.hostname !== '127.0.0.1',
     (route) => route.abort(),
