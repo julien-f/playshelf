@@ -167,6 +167,20 @@ test('getHLTB: returns main and extra hours on match', async (t) => {
   assert.deepEqual(result, { id: 42, main: 7, extra: 10, completionist: null, all: null });
 });
 
+test("getHLTB: names the app in its User-Agent, since HLTB's bot challenge blocks a browser one", async (t) => {
+  _resetAuth();
+  const userAgents = [];
+  t.mock.method(globalThis, 'fetch', async (url, opts) => {
+    userAgents.push(opts.headers['User-Agent']);
+    if (url.includes('search/site/init')) return makeInitResponse();
+    return makeSearchResponse([]);
+  });
+
+  await getHLTB(99, 'Portal 2', { force: true });
+  assert.equal(userAgents.length, 2);
+  for (const ua of userAgents) assert.match(ua, /^playshelf\/\d/);
+});
+
 test('getHLTB: returns completionist and all-playstyles hours when present', async (t) => {
   _resetAuth();
   t.mock.method(globalThis, 'fetch', async (url) => {

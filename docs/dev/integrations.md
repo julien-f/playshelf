@@ -20,7 +20,7 @@ Every upstream this app talks to, and what is undocumented about each; bundles, 
 ## Trust tiers
 
 - **Sanctioned**: Steam's keyed `api.steampowered.com` endpoints (among them `ResolveVanityURL` and `GetOwnedGames`, `lib/steam.js`), its key-less `GetAppReviews`, `GetNewsForApp` and `GetGlobalAchievementPercentagesForApp`, Steam OpenID's `check_authentication` (`lib/auth.js`) and the IsThereAnyDeal API — documented.
-- **Untrusted**: everything else here — HLTB's search API, Steam's wishlist/store-search/search-results/store-browse/appdetails/packagedetails/ajaxresolvebundles/ajaxgetstoretags endpoints, ProtonDB, Fanatical's storefront feed, Microsoft's Game Pass catalog and product catalog. Undocumented, reached without a key (sometimes with spoofed browser headers), not guaranteed sanctioned by their terms, liable to break or be blocked without notice. Usage is low-volume and non-commercial; **don't scale up request volume without revisiting these notes.**
+- **Untrusted**: everything else here — HLTB's search API, Steam's wishlist/store-search/search-results/store-browse/appdetails/packagedetails/ajaxresolvebundles/ajaxgetstoretags endpoints, ProtonDB, Fanatical's storefront feed, Microsoft's Game Pass catalog and product catalog. Undocumented, reached without a key, not guaranteed sanctioned by their terms, liable to break or be blocked without notice. Usage is low-volume and non-commercial; **don't scale up request volume without revisiting these notes.**
 - **An endpoint answering HTML** (retired and redirecting to a home page, or a block page) logs `Unexpected token '<', "<!DOCTYPE "... is not valid JSON` in a `[tag]` warning for every uncached game, while cached ones still show. `fetch` follows redirects, so metrics count the final page's 200; Steam store calls don't: they fail with `Steam store: 302 redirect to …` and count as 302. Check with `curl -sS -o /dev/null -w '%{http_code} %{redirect_url}\n' '<url>'`, then the upstream's announcements for a replacement.
 - **Other people use the live site** (steam.isonoe.net), so their Steam IDs and profiles pass through it: attribution and privacy are real requirements, not a local tool's.
 
@@ -39,11 +39,12 @@ Every upstream this app talks to, and what is undocumented about each; bundles, 
 
 ## HLTB — no npm package
 
-HLTB is called directly, untrusted tier, with spoofed browser `User-Agent`/`Referer` headers — not through the `howlongtobeat` npm package, which pulls in a vulnerable `axios`:
+HLTB is called directly, untrusted tier, with a `User-Agent` naming the app (`playshelf/<version>`) and HLTB's own `Referer` — not through the `howlongtobeat` npm package, which pulls in a vulnerable `axios`:
 
 1. `GET https://howlongtobeat.com/api/search/site/init?t={ms}` → `{ token, hpKey, hpVal }`
 2. `POST https://howlongtobeat.com/api/search/site` with `X-Auth-Token`, `X-Hp-Key`, `X-Hp-Val` headers and `{ [hpKey]: hpVal, ...payload }` in the body
 
+- **User-Agent**: since 2026-12-10 HLTB's Fastly bot challenge answers a browser `User-Agent` (and `curl`'s) with HTTP 200 and an HTML "Client Challenge" page instead of JSON, init included; a `User-Agent` naming the client passes, as the Python client found (howlongtobeatpy 1.0.25). Never pose as a browser again: it's what the challenge targets.
 - **When it breaks**: HLTB renames these endpoints from time to time (they were `api/bleed/*`); recent npm packages such as `howlongtobeat-ts` reverse-engineer the new flow quickly and are the first place to look.
 - **Rate limit (assumed, not documented)**: on the three days a large cold load ran at ≈ 3 searches/s (2026-10-23, 10-26, 11-02), HLTB answered 25–95 × 429, then 2–13 × 403 (a block); quiet days (≤ 103 searches) never erred. `daily` has no timing, so the limit is unknown: `HLTB_SEARCH_MAX_PER_5_MIN` is a conservative guess. Confirmed when a large cold load shows `windowWaits['hltb-search']` with 0 × 429.
 - **Token**: cached in memory for 5 minutes (session-bound, not on disk), read when a search gets its slot, not when it queues: a search that waited in the window would otherwise send an expired one. A 401/403 from search clears it.

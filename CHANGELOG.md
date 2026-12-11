@@ -147,6 +147,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Picking a game while ranking keeps keyboard focus on that side for the next pair
 - The panel's ↑/↓ bar no longer hides the control keyboard focus moves to
 - A trailer's keyboard shortcuts work the same after a click on its progress bar
+- How long to beat times load again: HowLongToBeat started blocking the app's requests
 
 ### Development
 
