@@ -167,10 +167,18 @@ function makeDetailsFetch({
       };
     }
     if (url.includes('search/site/init')) {
-      return { ok: true, json: async () => ({ token: 'tok', hpKey: 'k', hpVal: 'v' }) };
+      return {
+        ok: true,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: async () => ({ token: 'tok', hpKey: 'k', hpVal: 'v' }),
+      };
     }
     if (url.includes('search/site')) {
-      return { ok: true, json: async () => ({ data: [{ game_name: 'Portal', comp_main: 36000, comp_plus: 72000 }] }) };
+      return {
+        ok: true,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: async () => ({ data: [{ game_name: 'Portal', comp_main: 36000, comp_plus: 72000 }] }),
+      };
     }
     throw new Error(`Unexpected fetch: ${url}`);
   };
@@ -590,7 +598,11 @@ test('GET /api/metrics: counts HLTB lookups its failed-lookup hold answered', as
   t.mock.method(console, 'warn', () => {});
   t.mock.method(globalThis, 'fetch', async (url) => {
     if (url.includes('search/site/init'))
-      return { ok: true, json: async () => ({ token: 't', hpKey: 'k', hpVal: 'v' }) };
+      return {
+        ok: true,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: async () => ({ token: 't', hpKey: 'k', hpVal: 'v' }),
+      };
     return { ok: false, status: 503 };
   });
   await getHLTB(5, 'Portal').catch(() => {});
@@ -1293,9 +1305,17 @@ test('GET /api/game-details/:appid: only fetches sources not already cached', as
         }),
       };
     if (url.includes('search/site/init'))
-      return { ok: true, json: async () => ({ token: 'tok', hpKey: 'k', hpVal: 'v' }) };
+      return {
+        ok: true,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: async () => ({ token: 'tok', hpKey: 'k', hpVal: 'v' }),
+      };
     if (url.includes('search/site'))
-      return { ok: true, json: async () => ({ data: [{ game_name: 'Portal', comp_main: 36000, comp_plus: 72000 }] }) };
+      return {
+        ok: true,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: async () => ({ data: [{ game_name: 'Portal', comp_main: 36000, comp_plus: 72000 }] }),
+      };
     throw new Error(`Unexpected fetch: ${url}`);
   });
 
@@ -1357,11 +1377,19 @@ function makeCountingDetailsFetch(counts, { gate } = {}) {
     }
     if (url.includes('search/site/init')) {
       counts.hltbInit++;
-      return { ok: true, json: async () => ({ token: 'tok', hpKey: 'k', hpVal: 'v' }) };
+      return {
+        ok: true,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: async () => ({ token: 'tok', hpKey: 'k', hpVal: 'v' }),
+      };
     }
     if (url.includes('search/site')) {
       counts.hltb++;
-      return { ok: true, json: async () => ({ data: [{ game_name: 'Portal', comp_main: 36000, comp_plus: 72000 }] }) };
+      return {
+        ok: true,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: async () => ({ data: [{ game_name: 'Portal', comp_main: 36000, comp_plus: 72000 }] }),
+      };
     }
     throw new Error(`Unexpected fetch: ${url}`);
   };
@@ -1477,8 +1505,17 @@ for (const comingSoon of [true, false]) {
         };
       if (url.includes('protondb.com')) return { ok: false, status: 404 };
       if (url.includes('search/site/init'))
-        return { ok: true, json: async () => ({ token: 'tok', hpKey: 'k', hpVal: 'v' }) };
-      if (url.includes('search/site')) return { ok: true, json: async () => ({ data: [] }) };
+        return {
+          ok: true,
+          headers: new Headers({ 'content-type': 'application/json' }),
+          json: async () => ({ token: 'tok', hpKey: 'k', hpVal: 'v' }),
+        };
+      if (url.includes('search/site'))
+        return {
+          ok: true,
+          headers: new Headers({ 'content-type': 'application/json' }),
+          json: async () => ({ data: [] }),
+        };
       if (url.includes('IStoreBrowseService'))
         return { ok: true, json: async () => ({ response: { store_items: [{ success: 1, tagids: [] }] } }) };
       if (url.includes('ajaxgetstoretags'))
@@ -1517,8 +1554,17 @@ test("GET /api/game-details/:appid: a 10-day-old game's sources expire in 5 days
       };
     if (url.includes('protondb.com')) return { ok: false, status: 404 };
     if (url.includes('search/site/init'))
-      return { ok: true, json: async () => ({ token: 'tok', hpKey: 'k', hpVal: 'v' }) };
-    if (url.includes('search/site')) return { ok: true, json: async () => ({ data: [] }) };
+      return {
+        ok: true,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: async () => ({ token: 'tok', hpKey: 'k', hpVal: 'v' }),
+      };
+    if (url.includes('search/site'))
+      return {
+        ok: true,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: async () => ({ data: [] }),
+      };
     if (url.includes('IStoreBrowseService'))
       return {
         ok: true,
@@ -1582,8 +1628,17 @@ for (const [label, { items, reviewsFail = false, capped }] of Object.entries({
       }
       if (url.includes('protondb.com')) return { ok: false, status: 404 };
       if (url.includes('search/site/init'))
-        return { ok: true, json: async () => ({ token: 'tok', hpKey: 'k', hpVal: 'v' }) };
-      if (url.includes('search/site')) return { ok: true, json: async () => ({ data: [] }) };
+        return {
+          ok: true,
+          headers: new Headers({ 'content-type': 'application/json' }),
+          json: async () => ({ token: 'tok', hpKey: 'k', hpVal: 'v' }),
+        };
+      if (url.includes('search/site'))
+        return {
+          ok: true,
+          headers: new Headers({ 'content-type': 'application/json' }),
+          json: async () => ({ data: [] }),
+        };
       if (url.includes('IStoreBrowseService'))
         return { ok: true, json: async () => ({ response: { store_items: items } }) };
       if (url.includes('ajaxgetstoretags'))
@@ -1619,8 +1674,17 @@ test("GET /api/game-details/:appid: a browse row without basics doesn't hold Pro
     if (url.includes('GetAppReviews'))
       return { ok: true, json: async () => ({ response: { query_summary: { total_reviews: 1, total_positive: 1 } } }) };
     if (url.includes('search/site/init'))
-      return { ok: true, json: async () => ({ token: 'tok', hpKey: 'k', hpVal: 'v' }) };
-    if (url.includes('search/site')) return { ok: true, json: async () => ({ data: [] }) };
+      return {
+        ok: true,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: async () => ({ token: 'tok', hpKey: 'k', hpVal: 'v' }),
+      };
+    if (url.includes('search/site'))
+      return {
+        ok: true,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: async () => ({ data: [] }),
+      };
     throw new Error(`Unexpected fetch: ${url}`);
   });
   const response = api.get('/api/game-details/780').then((res) => res);
@@ -1647,8 +1711,17 @@ test('GET /api/game-details/:appid?refresh=1: a failed store refetch keeps the b
     if (url.includes('GetAppReviews'))
       return { ok: true, json: async () => ({ response: { query_summary: { total_reviews: 1, total_positive: 1 } } }) };
     if (url.includes('search/site/init'))
-      return { ok: true, json: async () => ({ token: 'tok', hpKey: 'k', hpVal: 'v' }) };
-    if (url.includes('search/site')) return { ok: true, json: async () => ({ data: [] }) };
+      return {
+        ok: true,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: async () => ({ token: 'tok', hpKey: 'k', hpVal: 'v' }),
+      };
+    if (url.includes('search/site'))
+      return {
+        ok: true,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: async () => ({ data: [] }),
+      };
     throw new Error(`Unexpected fetch: ${url}`);
   });
   const { body } = await api.get('/api/game-details/781?refresh=1').expect(200);
@@ -1678,8 +1751,17 @@ test("GET /api/game-details/:appid: a released game's ProtonDB lookup doesn't wa
     if (url.includes('ajaxgetstoretags'))
       return { ok: true, json: async () => ({ tags: [{ tagid: 1, name: 'Action' }] }) };
     if (url.includes('search/site/init'))
-      return { ok: true, json: async () => ({ token: 'tok', hpKey: 'k', hpVal: 'v' }) };
-    if (url.includes('search/site')) return { ok: true, json: async () => ({ data: [] }) };
+      return {
+        ok: true,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: async () => ({ token: 'tok', hpKey: 'k', hpVal: 'v' }),
+      };
+    if (url.includes('search/site'))
+      return {
+        ok: true,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: async () => ({ data: [] }),
+      };
     throw new Error(`Unexpected fetch: ${url}`);
   });
   const response = api.get('/api/game-details/779').then((res) => res);
@@ -1733,8 +1815,17 @@ for (const [label, { browse, reviews = 0, reviewsFail = false, asked, searched =
       if (url.includes('protondb.com'))
         return { ok: true, status: 200, json: async () => ({ tier: 'gold', confidence: 'good', total: 3 }) };
       if (url.includes('search/site/init'))
-        return { ok: true, json: async () => ({ token: 'tok', hpKey: 'k', hpVal: 'v' }) };
-      if (url.includes('search/site')) return { ok: true, json: async () => ({ data: [] }) };
+        return {
+          ok: true,
+          headers: new Headers({ 'content-type': 'application/json' }),
+          json: async () => ({ token: 'tok', hpKey: 'k', hpVal: 'v' }),
+        };
+      if (url.includes('search/site'))
+        return {
+          ok: true,
+          headers: new Headers({ 'content-type': 'application/json' }),
+          json: async () => ({ data: [] }),
+        };
       if (url.includes('IStoreBrowseService')) {
         if (!browse) throw new TypeError('fetch failed');
         const item = { success: 1, tagids: [], type: 0, name: 'G', basic_info: {}, assets: {}, ...browse };
@@ -1884,7 +1975,11 @@ test('GET /api/game-details/:appid: failed fetch is not cached, held off, then r
       };
     }
     if (url.includes('search/site/init'))
-      return { ok: true, json: async () => ({ token: 'tok', hpKey: 'k', hpVal: 'v' }) };
+      return {
+        ok: true,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: async () => ({ token: 'tok', hpKey: 'k', hpVal: 'v' }),
+      };
     if (url.includes('search/site')) {
       hltbCalls++;
       return { ok: false, status: 503 };
@@ -2403,11 +2498,19 @@ test('POST /api/game-details/stream: resolves HLTB name from store metadata', as
       return { ok: true, json: async () => ({ tier: 'gold', confidence: 'strong', total: 500 }) };
     }
     if (url.includes('search/site/init')) {
-      return { ok: true, json: async () => ({ token: 'tok', hpKey: 'k', hpVal: 'v' }) };
+      return {
+        ok: true,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: async () => ({ token: 'tok', hpKey: 'k', hpVal: 'v' }),
+      };
     }
     if (url.includes('search/site')) {
       hltbSearchCalls++;
-      return { ok: true, json: async () => ({ data: [{ game_name: 'Portal', comp_main: 36000, comp_plus: 54000 }] }) };
+      return {
+        ok: true,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: async () => ({ data: [{ game_name: 'Portal', comp_main: 36000, comp_plus: 54000 }] }),
+      };
     }
     throw new Error(`Unexpected fetch: ${url}`);
   });
@@ -2446,8 +2549,17 @@ test('POST /api/game-details/stream: does not log [game-details] for meta blocke
       };
     if (url.includes('protondb.com')) return { ok: false, status: 404 }; // "no reports yet", not an error
     if (url.includes('search/site/init'))
-      return { ok: true, json: async () => ({ token: 'tok', hpKey: 'k', hpVal: 'v' }) };
-    if (url.includes('search/site')) return { ok: true, json: async () => ({ data: [] }) };
+      return {
+        ok: true,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: async () => ({ token: 'tok', hpKey: 'k', hpVal: 'v' }),
+      };
+    if (url.includes('search/site'))
+      return {
+        ok: true,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: async () => ({ data: [] }),
+      };
     throw new Error(`Unexpected fetch: ${url}`);
   });
 
@@ -2476,7 +2588,11 @@ for (const [what, hltbFetch, line] of [
     'search',
     (url) =>
       url.includes('search/site/init')
-        ? { ok: true, json: async () => ({ token: 'tok', hpKey: 'k', hpVal: 'v' }) }
+        ? {
+            ok: true,
+            headers: new Headers({ 'content-type': 'application/json' }),
+            json: async () => ({ token: 'tok', hpKey: 'k', hpVal: 'v' }),
+          }
         : { ok: false, status: 500 },
     /^\[HLTB\] search failed/,
   ],

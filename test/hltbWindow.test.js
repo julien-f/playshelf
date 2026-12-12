@@ -30,12 +30,22 @@ function setup(t, { searchStatus = () => 200 } = {}) {
     if (url.includes('search/site/init')) {
       inits.push(token);
       if (initStatus !== 200) return { ok: false, status: initStatus };
-      return { ok: true, status: 200, json: async () => ({ token, hpKey: 'k', hpVal: 'v' }) };
+      return {
+        ok: true,
+        status: 200,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: async () => ({ token, hpKey: 'k', hpVal: 'v' }),
+      };
     }
     const name = JSON.parse(init.body).searchTerms.join(' ');
     searches.push({ name, token: init.headers['X-Auth-Token'] });
     const status = searchStatus(name);
-    return { ok: status === 200, status, headers: new Headers(), json: async () => ({ data: [] }) };
+    return {
+      ok: status === 200,
+      status,
+      headers: new Headers({ 'content-type': 'application/json' }),
+      json: async () => ({ data: [] }),
+    };
   });
   return { inits, searches, rotate: (next) => (token = next), failInit: () => (initStatus = 503) };
 }

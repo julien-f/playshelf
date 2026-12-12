@@ -51,7 +51,7 @@ No auth, same trust level as `GET /api/health`. In memory, reset on restart, exc
 - Every outbound call goes through `trackedFetch` (`lib/metrics.js`), a drop-in for `fetch`. Modules reach it only through `createTrackedFetch(group)`, bound once per group at load; it returns `(label, url, opts)` and registers the group, which is how `upstreams` lists it from startup.
 - `group` is the service or routing boundary: `steam-store` (`fetchStoreJson`/`storeLimit`), `steam-browse` (`tagLimit`), `steam-reviews` (`GetAppReviews`), `steam-api` (the other `api.steampowered.com` calls, keyed or not, untrusted `GetWishlist` included), `steam-openid`, `protondb`, `hltb`, `itad`, `fanatical`, `gamepass`. `label` is the calling function, so one operation stalling shows apart from its siblings.
 - `statuses` is a `{ [status]: count }` map, deliberately not one "errors" count: several non-2xx answers are expected outcomes (403 = private profile or no stats on achievements, 404 = no ProtonDB reports).
-- `unexpected`: network errors plus 4xx/5xx the call didn't declare as an answer. Each call declares its own (`apiFetch(label, url, { expected: [401] })`, stripped before `fetch`), next to the code that reads them: grep `expected: [` in `lib/`. Status alone can't always decide: getGameSchema's 403 is "no stats" with a JSON body but a rejected key with HTML; it's declared, since a rejected key also fails getOwnedGames, which isn't. `firstUnexpectedAt`/`lastUnexpectedAt` date them.
+- `unexpected`: network errors, `not-json` answers, plus 4xx/5xx the call didn't declare as an answer. Each call declares its own (`apiFetch(label, url, { expected: [401] })`, stripped before `fetch`), next to the code that reads them: grep `expected: [` in `lib/`. Status alone can't always decide: getGameSchema's 403 is "no stats" with a JSON body but a rejected key with HTML; it's declared, since a rejected key also fails getOwnedGames, which isn't. `firstUnexpectedAt`/`lastUnexpectedAt` date them.
 - `networkErrors`: `fetch()` itself threw (timeout, DNS, abort); never an expected outcome.
 - A call counts when it ends, in both windows: one in flight is in neither.
 - Latencies cover every outcome, so an upstream slowing down before it errors shows here first.
@@ -95,7 +95,7 @@ What tuning the details stream's pools (`STREAM_CONCURRENCY`, server.js's `STREA
 
 ### Daily — `daily`
 
-- Outbound status counts per UTC day (newest first), group and label, kept in `db.sqlite` (`metrics_daily`) for 30 days: dates when an upstream's answers changed (a 200 turning into 302s or 429s), across restarts. `status` is the HTTP status as text, or `network` for a `networkErrors` call.
+- Outbound status counts per UTC day (newest first), group and label, kept in `db.sqlite` (`metrics_daily`) for 30 days: dates when an upstream's answers changed (a 200 turning into 302s or 429s), across restarts. `status` is the HTTP status as text, `network` for a `networkErrors` call, or `not-json` for a 2xx whose body isn't JSON on a call that asked for it (`json: true`: a bot-challenge page).
 - Written on every outbound call, as part of `trackedFetch`; a failed write warns `[metrics]` and never fails the call. Days past 30 are deleted on the first call of each day.
 - Labels are published and kept for a month, so they stay function names, never built from a request.
 

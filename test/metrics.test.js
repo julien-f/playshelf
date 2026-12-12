@@ -472,6 +472,24 @@ test('getMetrics: daily counts each status, and network failures, per UTC day, g
   assert.deepEqual(getMetrics().daily, { [day]: { grp: { getA: { 200: 2, network: 1 } } } });
 });
 
+test('trackedFetch: with `json`, a 2xx whose body is not JSON counts as an unexpected not-json', async (t) => {
+  const type = { getJson: 'application/json; charset=utf-8', getPage: 'text/html' };
+  t.mock.method(globalThis, 'fetch', async (url) => ({
+    ok: true,
+    status: 200,
+    headers: new Headers({ 'content-type': type[new URL(url).pathname.slice(1)] }),
+  }));
+  const call = createTrackedFetch('grp');
+  await call('getJson', 'https://example.com/getJson', { json: true });
+  await call('getPage', 'https://example.com/getPage', { json: true });
+  await call('getPage', 'https://example.com/getPage'); // not asked: an HTML page is an answer
+  const day = new Date().toISOString().slice(0, 10);
+  assert.deepEqual(getMetrics().daily[day].grp, { getJson: { 200: 1 }, getPage: { 200: 1, 'not-json': 1 } });
+  const { getJson, getPage } = getMetrics().sinceRestart.outbound.grp;
+  assert.equal(getJson.unexpected, 0);
+  assert.equal(getPage.unexpected, 1);
+});
+
 test('trackedFetch: a failed daily-count write still returns the response', async (t) => {
   t.mock.method(globalThis, 'fetch', async () => ({ ok: true, status: 200, marker: 'res' }));
   const warn = t.mock.method(console, 'warn', () => {});

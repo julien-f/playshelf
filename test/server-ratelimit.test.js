@@ -38,10 +38,18 @@ function workingDetailsFetch(fetchedAppids) {
       };
     }
     if (url.includes('IStoreBrowseService')) {
-      return { ok: true, json: async () => ({ response: { store_items: [{ success: 1, tagids: [1001] }] } }) };
+      return {
+        ok: true,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: async () => ({ response: { store_items: [{ success: 1, tagids: [1001] }] } }),
+      };
     }
     if (url.includes('ajaxgetstoretags')) {
-      return { ok: true, json: async () => ({ tags: [{ tagid: 1001, name: 'Action' }] }) };
+      return {
+        ok: true,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: async () => ({ tags: [{ tagid: 1001, name: 'Action' }] }),
+      };
     }
     if (url.includes('appdetails')) {
       return {
@@ -55,12 +63,24 @@ function workingDetailsFetch(fetchedAppids) {
       };
     }
     if (url.includes('protondb.com')) {
-      return { ok: true, json: async () => ({ tier: 'gold', confidence: 'strong', total: 500 }) };
+      return {
+        ok: true,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: async () => ({ tier: 'gold', confidence: 'strong', total: 500 }),
+      };
     }
     if (url.includes('search/site/init'))
-      return { ok: true, json: async () => ({ token: 'tok', hpKey: 'k', hpVal: 'v' }) };
+      return {
+        ok: true,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: async () => ({ token: 'tok', hpKey: 'k', hpVal: 'v' }),
+      };
     if (url.includes('search/site'))
-      return { ok: true, json: async () => ({ data: [{ game_name: 'Portal', comp_main: 36000, comp_plus: 72000 }] }) };
+      return {
+        ok: true,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: async () => ({ data: [{ game_name: 'Portal', comp_main: 36000, comp_plus: 72000 }] }),
+      };
     throw new Error(`Unexpected fetch: ${url}`);
   };
 }
@@ -173,9 +193,24 @@ test('search limiter: counts cache misses but never counts cache hits (common-ga
   t.mock.method(globalThis, 'fetch', async (url) => {
     const idMatch = url.match(/steamid=(\d+)/) || url.match(/steamids=([\d,]+)/);
     if (idMatch) idMatch[1].split(',').forEach((id) => calledIds.add(id));
-    if (url.includes('GetOwnedGames')) return { ok: true, json: async () => ({ response: { games: [] } }) };
-    if (url.includes('GetWishlist')) return { ok: true, json: async () => ({ response: {} }) };
-    if (url.includes('GetPlayerSummaries')) return { ok: true, json: async () => ({ response: { players: [] } }) };
+    if (url.includes('GetOwnedGames'))
+      return {
+        ok: true,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: async () => ({ response: { games: [] } }),
+      };
+    if (url.includes('GetWishlist'))
+      return {
+        ok: true,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: async () => ({ response: {} }),
+      };
+    if (url.includes('GetPlayerSummaries'))
+      return {
+        ok: true,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: async () => ({ response: { players: [] } }),
+      };
     throw new Error(`Unexpected fetch: ${url}`);
   });
 
@@ -214,7 +249,11 @@ test('search limiter: counts cache misses but never counts cache hits (common-ga
 // comment in server.js — so it isn't covered here.
 test('bundles list limiter: counts cache misses but never counts cache hits', async (t) => {
   _reset();
-  t.mock.method(globalThis, 'fetch', async () => ({ ok: true, json: async () => [{ id: 1, title: 'Bundle' }] }));
+  t.mock.method(globalThis, 'fetch', async () => ({
+    ok: true,
+    headers: new Headers({ 'content-type': 'application/json' }),
+    json: async () => [{ id: 1, title: 'Bundle' }],
+  }));
 
   setCache('itad-bundles:US:-publish:false:100:20', [{ id: 99, title: 'Pre-cached Page' }]);
 
@@ -247,9 +286,18 @@ test('bundles list limiter: counts cache misses but never counts cache hits', as
 test('bundles resolve limiter: counts cache misses but never counts fully-cached gid batches', async (t) => {
   _reset();
   t.mock.method(globalThis, 'fetch', async (url, opts) => {
-    if (String(url).includes('/service/shops/')) return { ok: true, json: async () => [{ id: 61, title: 'Steam' }] };
+    if (String(url).includes('/service/shops/'))
+      return {
+        ok: true,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: async () => [{ id: 61, title: 'Steam' }],
+      };
     const gids = JSON.parse(opts.body);
-    return { ok: true, json: async () => Object.fromEntries(gids.map((g) => [g, ['app/1']])) };
+    return {
+      ok: true,
+      headers: new Headers({ 'content-type': 'application/json' }),
+      json: async () => Object.fromEntries(gids.map((g) => [g, ['app/1']])),
+    };
   });
 
   setCache('itad-appid:018d937f-0000-7000-8000-000000000000', 555);

@@ -164,8 +164,16 @@ test('a client coalescing onto another client’s upstream failure gets that fai
 test('one client’s refused HLTB login doesn’t hold off another client’s', async (t) => {
   setup(t, async (url) => {
     if (url.includes('search/site/init'))
-      return { ok: true, json: async () => ({ token: 't', hpKey: 'k', hpVal: 'v' }) };
-    return { ok: true, json: async () => ({ data: [{ game_id: 1, game_name: 'Portal', comp_main: 3600 }] }) };
+      return {
+        ok: true,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: async () => ({ token: 't', hpKey: 'k', hpVal: 'v' }),
+      };
+    return {
+      ok: true,
+      headers: new Headers({ 'content-type': 'application/json' }),
+      json: async () => ({ data: [{ game_id: 1, game_name: 'Portal', comp_main: 3600 }] }),
+    };
   });
   const hltb = createTrackedFetch('hltb');
   await runAsClient('a', async () => {
@@ -179,8 +187,16 @@ test('one client’s refused HLTB login doesn’t hold off another client’s', 
 test('a client waiting on another client’s refused HLTB login logs in on its own', async (t) => {
   setup(t, async (url) => {
     if (url.includes('search/site/init'))
-      return { ok: true, json: async () => ({ token: 't', hpKey: 'k', hpVal: 'v' }) };
-    return { ok: true, json: async () => ({ data: [{ game_id: 1, game_name: 'Portal', comp_main: 3600 }] }) };
+      return {
+        ok: true,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: async () => ({ token: 't', hpKey: 'k', hpVal: 'v' }),
+      };
+    return {
+      ok: true,
+      headers: new Headers({ 'content-type': 'application/json' }),
+      json: async () => ({ data: [{ game_id: 1, game_name: 'Portal', comp_main: 3600 }] }),
+    };
   });
   const hltb = createTrackedFetch('hltb');
   await runAsClient('a', async () => {
@@ -197,7 +213,11 @@ test('one client’s refused HLTB search doesn’t hold back the warning for an 
   let searchStatus = 200;
   const { warn } = setup(t, async (url) => {
     if (url.includes('search/site/init'))
-      return { ok: true, json: async () => ({ token: 't', hpKey: 'k', hpVal: 'v' }) };
+      return {
+        ok: true,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: async () => ({ token: 't', hpKey: 'k', hpVal: 'v' }),
+      };
     return { ok: false, status: searchStatus };
   });
   const hltb = createTrackedFetch('hltb');
@@ -252,7 +272,12 @@ test('player names refused by a budget log no line per batch', async (t) => {
 
 // Answers the Steam Web API calls the achievements and friends routes make.
 const steamApi = async (url) => {
-  const json = (body) => ({ ok: true, status: 200, json: async () => body });
+  const json = (body) => ({
+    ok: true,
+    status: 200,
+    headers: new Headers({ 'content-type': 'application/json' }),
+    json: async () => body,
+  });
   if (String(url).includes('GetPlayerAchievements')) return json({ playerstats: { success: true, achievements: [] } });
   if (String(url).includes('GetFriendList')) return json({ friendslist: { friends: [] } });
   if (String(url).includes('GetGlobalAchievementPercentages'))
@@ -312,7 +337,12 @@ test('a refused rarity lookup logs no [achievements] line', async (t) => {
 
 // Answers every upstream a game's details reach; `gate`, when given, holds ProtonDB until it resolves.
 function detailsFetch(gate) {
-  const json = (body) => ({ ok: true, status: 200, json: async () => body });
+  const json = (body) => ({
+    ok: true,
+    status: 200,
+    headers: new Headers({ 'content-type': 'application/json' }),
+    json: async () => body,
+  });
   return async (url) => {
     url = String(url);
     const appid = url.match(/appids=(\d+)/)?.[1];

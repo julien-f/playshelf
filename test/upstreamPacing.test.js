@@ -19,20 +19,40 @@ for (const [name, call, respond] of [
   [
     'ProtonDB',
     (i) => getProtonDbStatus(500 + i),
-    () => ({ ok: true, status: 200, json: async () => ({ tier: 'gold', confidence: 'strong', total: 1 }) }),
+    () => ({
+      ok: true,
+      status: 200,
+      headers: new Headers({ 'content-type': 'application/json' }),
+      json: async () => ({ tier: 'gold', confidence: 'strong', total: 1 }),
+    }),
   ],
   [
     'store browse',
     (i) => getStoreBrowseItem(600 + i),
-    () => ({ ok: true, status: 200, json: async () => ({ response: { store_items: [{ success: 1 }] } }) }),
+    () => ({
+      ok: true,
+      status: 200,
+      headers: new Headers({ 'content-type': 'application/json' }),
+      json: async () => ({ response: { store_items: [{ success: 1 }] } }),
+    }),
   ],
   [
     'HLTB search',
     (i) => getHLTB(700 + i, `Game ${i}`),
     (url) =>
       url.includes('search/site/init')
-        ? { ok: true, status: 200, json: async () => ({ token: 't', hpKey: 'k', hpVal: 'v' }) }
-        : { ok: true, status: 200, json: async () => ({ data: [] }) },
+        ? {
+            ok: true,
+            status: 200,
+            headers: new Headers({ 'content-type': 'application/json' }),
+            json: async () => ({ token: 't', hpKey: 'k', hpVal: 'v' }),
+          }
+        : {
+            ok: true,
+            status: 200,
+            headers: new Headers({ 'content-type': 'application/json' }),
+            json: async () => ({ data: [] }),
+          },
   ],
 ]) {
   // A failed request (here a network error) holds its slot too: an erroring upstream must not get unpaced retries.

@@ -116,11 +116,21 @@ test('buildSearchTerms: splits comma-separated numbers (e.g. 40,000)', () => {
 // ── getHLTB ───────────────────────────────────────────────────────────────
 
 function makeInitResponse(token = 'tok', hpKey = 'k', hpVal = 'v') {
-  return { ok: true, status: 200, json: async () => ({ token, hpKey, hpVal }) };
+  return {
+    ok: true,
+    status: 200,
+    headers: new Headers({ 'content-type': 'application/json' }),
+    json: async () => ({ token, hpKey, hpVal }),
+  };
 }
 
 function makeSearchResponse(results) {
-  return { ok: true, status: 200, json: async () => ({ data: results }) };
+  return {
+    ok: true,
+    status: 200,
+    headers: new Headers({ 'content-type': 'application/json' }),
+    json: async () => ({ data: results }),
+  };
 }
 
 // A skipped game is cached as a miss, so its HLTB source has an age and counts as cached.
@@ -231,7 +241,12 @@ for (const [label, body] of [
     t.mock.method(globalThis, 'fetch', async (url) => {
       if (url.includes('search/site/init')) return makeInitResponse();
       searches++;
-      return { ok: true, status: 200, json: async () => body };
+      return {
+        ok: true,
+        status: 200,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: async () => body,
+      };
     });
     await assert.rejects(() => getHLTB(1, 'Portal'), /HLTB/);
     assert.equal(getCached('hltb:1'), undefined);
@@ -286,7 +301,12 @@ test("getHLTB: a client's budget refusal doesn't hold the game off for others", 
   assert.equal(searches, 2);
 });
 
-const badSearchReply = { ok: true, status: 200, json: async () => ({ data: 'blocked' }) };
+const badSearchReply = {
+  ok: true,
+  status: 200,
+  headers: new Headers({ 'content-type': 'application/json' }),
+  json: async () => ({ data: 'blocked' }),
+};
 
 test('getHLTB: a 200 with a malformed body does not mark the token accepted', async (t) => {
   _resetAuth();
@@ -448,6 +468,44 @@ test('getHLTB: two search 403s in a row open the circuit for 5 minutes, failing 
   assert.ok(fetchMock.mock.callCount() > calls, 'requests resume once the block expires');
 });
 
+// Fastly's bot challenge: HTTP 200 with an HTML page instead of JSON (integrations.md).
+const challengePage = {
+  ok: true,
+  status: 200,
+  headers: new Headers({ 'content-type': 'text/html; charset=utf-8' }),
+  json: async () => {
+    throw new SyntaxError('Unexpected token <');
+  },
+};
+
+for (const [where, reply] of [
+  ['init', (url) => (url.includes('search/site/init') ? challengePage : makeSearchResponse([]))],
+  ['search', (url) => (url.includes('search/site/init') ? makeInitResponse() : challengePage)],
+]) {
+  test(`getHLTB: two bot-challenge pages on ${where} in a row open the circuit like 403s`, async (t) => {
+    _resetAuth();
+    _resetCircuitBreakers();
+    t.after(_resetAuth);
+    t.after(_resetCircuitBreakers);
+    t.mock.method(console, 'warn', () => {});
+    t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+    const fetchMock = t.mock.method(globalThis, 'fetch', async (url) => reply(url));
+
+    await assert.rejects(() => getHLTB(1, 'Portal'));
+    await assert.rejects(() => getHLTB(2, 'Half-Life'), /auth unavailable/, 'held off, without a request');
+    const held = fetchMock.mock.callCount();
+    await getHLTB(2, 'Half-Life').catch(() => {});
+    assert.equal(fetchMock.mock.callCount(), held);
+
+    t.mock.timers.tick(31 * 1000); // past the init hold-off
+    await assert.rejects(() => getHLTB(3, 'Portal 2')); // the second challenge trips it
+    const calls = fetchMock.mock.callCount();
+    t.mock.timers.tick(31 * 1000);
+    await assert.rejects(() => getHLTB(4, 'Left 4 Dead'), /circuit open/);
+    assert.equal(fetchMock.mock.callCount(), calls, 'no request while the circuit is open');
+  });
+}
+
 test('getHLTB: searches already queued when the circuit opens never reach HLTB', async (t) => {
   _resetAuth();
   _resetCircuitBreakers();
@@ -567,7 +625,7 @@ test('getHLTB: an init answering without a token also holds off re-init within t
   t.mock.method(globalThis, 'fetch', async (url) => {
     if (url.includes('search/site/init')) {
       initCalls++;
-      return { ok: true, json: async () => ({}) };
+      return { ok: true, headers: new Headers({ 'content-type': 'application/json' }), json: async () => ({}) };
     }
     return makeSearchResponse([]);
   });
