@@ -60,6 +60,7 @@ import {
   tagsSummary,
   linuxDeckSummary,
   priceSummary,
+  pastBundlesSummary,
   ratingSummary,
   spacedHours,
   toBeatSummary,
@@ -67,7 +68,7 @@ import {
 } from './panelSummaries.ts';
 import { PanelTileRow, PanelWideCard, SourceFailed, type PanelCardDef } from './panelCards.tsx';
 import { isPanelCardOpen } from './panelOpenCards.ts';
-import { fmtDateTime } from './dateTime.ts';
+import { fmtDatePart, fmtDateTime } from './dateTime.ts';
 import { formatWithEstimate } from './currency.ts';
 import { currentRegion, regionCurrency } from './region.ts';
 import { nextHopHistory } from './panelHistory.ts';
@@ -1168,7 +1169,47 @@ function PanelOfferLines(props: { game: ReadonlyGame }): JSX.Element {
         <Show when={panelData.offers()?.bundles.length === 0}>
           <div class="panel-no-data">Not in any current bundle.</div>
         </Show>
+        <PanelPastBundles />
       </div>
+    </Show>
+  );
+}
+
+const HUMBLE_KEYS_URL = 'https://www.humblebundle.com/home/keys';
+
+// The bundles the game was in, where a key bought long ago may wait: folded to one line. Another
+// game's starts folded: the offers' load unmounts it.
+function PanelPastBundles(): JSX.Element {
+  const past = () => panelData.offers()?.pastBundles ?? [];
+  return (
+    <Show when={pastBundlesSummary(past())}>
+      {(summary) => (
+        <details class="panel-past-bundles">
+          <summary>{summary()}</summary>
+          <ul class="panel-past-bundle-list" role="list">
+            <For each={past()}>
+              {(b) => (
+                <li>
+                  <span class="panel-past-bundle-title">{b.title}</span>
+                  <Show when={b.shop}>
+                    <span class="panel-price-sep">·</span>
+                    <span>{b.shop}</span>
+                  </Show>
+                  <span class="panel-price-sep">·</span>
+                  <span>
+                    ended <time datetime={b.expiry}>{fmtDatePart(b.expiry)}</time>
+                  </span>
+                </li>
+              )}
+            </For>
+          </ul>
+          <Show when={past().some((b) => b.shop === 'Humble Bundle')}>
+            <a class="panel-past-bundles-link" href={HUMBLE_KEYS_URL} target="_blank" rel="noopener">
+              Search your Humble keys ↗
+            </a>
+          </Show>
+        </details>
+      )}
     </Show>
   );
 }

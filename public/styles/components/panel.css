@@ -856,6 +856,44 @@
   .panel-bundle-meta a:hover {
     text-decoration: underline;
   }
+  .panel-past-bundles summary {
+    width: fit-content;
+    min-height: 24px;
+    padding-block: var(--space-3);
+    color: var(--muted);
+    font-size: var(--fs-meta);
+    cursor: pointer;
+  }
+  .panel-past-bundles summary:hover {
+    color: var(--text);
+  }
+  .panel-past-bundle-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    color: var(--muted);
+    font-size: var(--fs-meta);
+  }
+  .panel-past-bundle-list li {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--space-3);
+  }
+  .panel-past-bundle-title {
+    color: var(--text-body);
+  }
+  .panel-past-bundles-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 24px;
+    margin-top: var(--space-3);
+    color: var(--text-body);
+    font-size: var(--fs-meta);
+    text-decoration: none;
+  }
+  .panel-past-bundles-link:hover {
+    text-decoration: underline;
+  }
 
   .panel-desc {
     color: var(--text-body);

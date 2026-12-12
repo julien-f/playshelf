@@ -16,7 +16,7 @@ import {
 } from './utils.ts';
 import { fmtDatePart } from './dateTime.ts';
 import { PRICES_UNAVAILABLE } from './priceLoading.ts';
-import type { DlcEntry, PanelAchievements, PanelNews, PanelOffers, PanelPrice } from './panelData.ts';
+import type { DlcEntry, PanelAchievements, PanelNews, PanelOffers, PanelPrice, PastBundle } from './panelData.ts';
 import type { GameOwner } from './accountData.ts';
 import type { ReadonlyGame } from './types.ts';
 
@@ -172,6 +172,14 @@ export function priceSummary(
     ...(qualifier && { qualifier }),
     ...(rec && { tone: rec.color }),
   };
+}
+
+// The past-bundles line under the Price card's bundles; `past` is newest first (lib/itad.js's extractPastBundles).
+export function pastBundlesSummary(past: readonly PastBundle[]): string | null {
+  if (!past.length) return null;
+  const ended = fmtDatePart(past[0]!.expiry);
+  const latest = past.length === 1 ? `ended ${ended}` : `latest ended ${ended}`;
+  return `In ${plural(past.length, 'past bundle')}, ${latest} — you may hold a key`;
 }
 
 // `entries`: the DLC resolved so far; "latest" waits for every one, a partial list could miss it.

@@ -70,7 +70,20 @@ export type PanelAchievements = Achievements | null;
 export type PanelPrice = PriceFields | null;
 export type PanelDlc = DlcEntry[] | null;
 // GET /api/game-offers/:appid. `subscriptions` null: that lookup failed while the bundles answered.
-export type PanelOffers = { bundles: GameBundle[]; subscriptions: GameSubscription[] | null } | null;
+// `pastBundles` missing: a reply cached before they existed.
+export type PanelOffers = {
+  bundles: GameBundle[];
+  pastBundles?: PastBundle[];
+  subscriptions: GameSubscription[] | null;
+} | null;
+
+// One ended bundle the game was in, newest first (lib/itad.js's extractPastBundles).
+export interface PastBundle {
+  id: number;
+  title: string;
+  shop: string | null;
+  expiry: string;
+}
 
 // A subscription the game is in, as ITAD names it (lib/itad.js's getGameSubs).
 export interface GameSubscription {
