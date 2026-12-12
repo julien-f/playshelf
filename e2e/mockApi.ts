@@ -582,7 +582,7 @@ export function respond(
             { id: 5, name: 'Ubisoft+ Classics', leaving: null },
           ]
         : [];
-    return json({ bundles, subscriptions });
+    return json({ bundles, pastBundles: pastBundles(appid), subscriptions });
   }
   if (path === '/api/prices') {
     const keys: (string | number)[] = body.gids ?? body.appids ?? [];
@@ -593,6 +593,22 @@ export function respond(
   }
 
   return json({ error: `e2e mock: no fixture for ${method} ${path}` }, 501);
+}
+
+// Ended bundles, newest first: 12 mixed for Portal 2, 1 with no shop for Hades, none for Valheim,
+// 2 Fanatical ones for every other game.
+function pastBundles(appid: number) {
+  const ended = (i: number) => new Date(Date.UTC(2025, 10 - i, 15, 12)).toISOString();
+  if (appid === 620)
+    return Array.from({ length: 12 }, (_, i) => ({
+      id: 9000 + i,
+      title: `Past Bundle ${i + 1}`,
+      shop: i % 3 ? 'Fanatical' : 'Humble Bundle',
+      expiry: ended(i),
+    }));
+  if (appid === 1145360) return [{ id: 9100, title: 'Old Mystery Bundle', shop: null, expiry: ended(4) }];
+  if (appid === 892970) return [];
+  return [0, 1].map((i) => ({ id: 9200 + i, title: `Fanatical Past ${i + 1}`, shop: 'Fanatical', expiry: ended(i) }));
 }
 
 export async function mockApi(page: Page, { states = [] as string[] } = {}): Promise<void> {

@@ -91,8 +91,9 @@ const {
   getGameSubs,
   gameSubsCacheKey,
   extractGameBundles,
+  extractPastBundles,
 } = require('./lib/itad');
-const { withPickAndMix, withCachedPickAndMix } = require('./lib/fanatical');
+const { onSaleAtFanatical, withPickAndMix, withCachedPickAndMix } = require('./lib/fanatical');
 const { findEarlyExpired } = require('./lib/earlyExpired');
 const { withChoiceEnd } = require('./lib/humbleChoice');
 const { itadDateAgreement } = require('./lib/itadDates');
@@ -1204,8 +1205,8 @@ app.post(
   }),
 );
 
-// The bundles and subscriptions one game is in, for the side panel's Price card. Subscriptions
-// are optional: a failure leaves them null rather than taking the bundles down.
+// The bundles and subscriptions one game is in, and the bundles it was in, for the side panel's
+// Price card. Subscriptions are optional: a failure leaves them null rather than taking the bundles down.
 app.get(
   '/api/game-offers/:appid',
   gameOffersLimit,
@@ -1213,27 +1214,41 @@ app.get(
   catchRouteError('game-offers', async (req, res) => {
     const { appid } = req;
     const gid = (await resolveItadIds([appid])).get(appid);
-    if (!gid) return res.json({ bundles: [], subscriptions: [] });
+    if (!gid) return res.json({ bundles: [], pastBundles: [], subscriptions: [] });
     const country = parseCountry(req);
     const force = isForceRefresh(req);
     const subscriptions = getGameSubs(gid, { country, force }).catch((err) => {
       console.warn(`[itad] game subscriptions: ${err.message}`);
       return null;
     });
-    const current = await getGameBundles(gid, { country, force });
-    // ITAD answers current bundles only; one it expired early comes from the list pages already
-    // cached (/api/bundles fetched them), never an extra call.
+    const listed = await getGameBundles(gid, { country, force });
+    // A bundle ITAD expired early carries its early date there; the copy found on the list pages
+    // already cached (/api/bundles fetched them, never an extra call) replaces it, to get its real end.
     const cachedPage = (params) => getCached(bundlesCacheKey({ country, ...params }), { record: false });
     const active = cachedPage({ offset: 0, limit: 50, sort: '-publish', expired: false });
     const revived = Array.isArray(active)
-      ? (await findEarlyExpired(active, cachedPage)).filter(
-          (b) =>
-            !current.some((c) => c.id === b.id) &&
-            (b.tiers || []).some((t) => (t.games || []).some((g) => g.id === gid)),
+      ? (await findEarlyExpired(active, cachedPage)).filter((b) =>
+          (b.tiers || []).some((t) => (t.games || []).some((g) => g.id === gid)),
         )
       : [];
+    const revivedIds = new Set(revived.map((b) => b.id));
+    const dated = withChoiceEnd([...listed.filter((b) => !revivedIds.has(b.id)), ...revived]);
+    const now = Date.now();
+    const endedEarly = (b) => revivedIds.has(b.id) || onSaleAtFanatical(b, now); // ITAD's end ran early
+    // A missing or unparsable end counts as current.
+    const isPast = (b) => Date.parse(b.expiry) <= now && !endedEarly(b);
+    // An ended pick-and-mix is out of Fanatical's feed, where a missing slug re-fetches it, or a later
+    // edition reuses its slug.
+    const live = dated.filter((b) => !isPast(b));
+    const withTiers = await withPickAndMix(live);
+    const enriched = new Map(live.map((b, i) => [b, withTiers[i]]));
+    const bundles = dated.map((b) => enriched.get(b) ?? b);
     res.json({
-      bundles: extractGameBundles(await withPickAndMix(withChoiceEnd([...current, ...revived])), gid),
+      bundles: extractGameBundles(
+        bundles.filter((b) => !isPast(b)),
+        gid,
+      ),
+      pastBundles: extractPastBundles(bundles.filter(isPast)),
       subscriptions: await subscriptions,
     });
   }),

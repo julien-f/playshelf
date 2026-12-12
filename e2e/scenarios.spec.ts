@@ -6021,6 +6021,51 @@ test(
   },
 );
 
+test(
+  'F1 edge: the Price card lists the bundles a game was in, folded to one line, folded again on the next game',
+  { tag: '@any-width' },
+  async ({ page }) => {
+    await asPlayer(page, ALICE);
+    await page.goto('/lists/owned?game=620');
+    const past = page.locator('.panel-past-bundles');
+    await expect(past.locator('summary')).toHaveText(
+      'In 12 past bundles, latest ended 2025-11-15 — you may hold a key',
+    );
+    await expect(past.locator('li').first()).toBeHidden();
+    await past.locator('summary').click();
+    const lines = past.locator('li');
+    await expect(lines).toHaveCount(12);
+    await expect(lines.first()).toHaveText('Past Bundle 1·Humble Bundle·ended 2025-11-15');
+    await expect(lines.last()).toHaveText('Past Bundle 12·Fanatical·ended 2024-12-15');
+    const humble = past.getByRole('link', { name: 'Search your Humble keys ↗' });
+    await expect(humble).toHaveAttribute('href', 'https://www.humblebundle.com/home/keys');
+    await expect(humble).toHaveAttribute('target', '_blank');
+
+    await page.getByRole('button', { name: 'Next game' }).click();
+    await expect(past.locator('summary')).toHaveText(/^In 1 past bundle,/); // Hades
+    await expect(past).not.toHaveAttribute('open');
+  },
+);
+
+test(
+  'F1 edge: one past bundle reads in the singular, and only a Humble one offers the Humble keys link',
+  { tag: '@any-width' },
+  async ({ page }) => {
+    await asPlayer(page, ALICE);
+    await page.goto('/lists/owned?game=1145360');
+    const past = page.locator('.panel-past-bundles');
+    await expect(past.locator('summary')).toHaveText('In 1 past bundle, ended 2025-07-15 — you may hold a key');
+    await past.locator('summary').click();
+    await expect(past.locator('li')).toHaveText('Old Mystery Bundle·ended 2025-07-15');
+    await expect(past.getByRole('link')).toHaveCount(0);
+
+    await page.goto('/lists/owned?game=105600');
+    await past.locator('summary').click();
+    await expect(past.locator('li')).toHaveCount(2);
+    await expect(past.getByRole('link')).toHaveCount(0);
+  },
+);
+
 test("B1 edge: a bundle's Add-on and Base are label chips alike, a fact rather than a state", async ({ page }) => {
   await page.route(new RegExp(`/api/bundles/${BUNDLE.id}(\\?|$)`), (route) => {
     const req = route.request();

@@ -8,6 +8,7 @@ const {
   toBeatSummary,
   achievementsSummary,
   priceSummary,
+  pastBundlesSummary,
   dlcSummary,
   ownedBySummary,
   aboutSummary,
@@ -504,4 +505,12 @@ test('newsSummary: no official posts is no card; loading, failed', () => {
   assert.equal(newsSummary([]), null);
   assert.deepEqual(newsSummary(undefined), { kind: 'text', state: 'loading' });
   assert.deepEqual(newsSummary(null), FAILED_TEXT);
+});
+
+test('pastBundlesSummary: the count and latest end, singular for one, nothing for none', () => {
+  const past = (n) =>
+    Array.from({ length: n }, (_, i) => ({ id: i, title: `B${i}`, shop: null, expiry: `2023-05-${31 - i}T12:00:00Z` }));
+  assert.equal(pastBundlesSummary([]), null);
+  assert.equal(pastBundlesSummary(past(1)), 'In 1 past bundle, ended 2023-05-31 — you may hold a key');
+  assert.equal(pastBundlesSummary(past(12)), 'In 12 past bundles, latest ended 2023-05-31 — you may hold a key');
 });

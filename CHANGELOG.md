@@ -25,6 +25,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Compare's player boxes suggest the current account's friends
 - The side panel lists the subscriptions a game is in (Game Pass, EA Play, Ubisoft+), with when it leaves.
 - A New count on Owned, PC Game Pass and a friend's Wishlist: the games that arrived since you last marked them seen, on every device, with an Arrived date column
+- A game's panel lists the bundles it was in before, to find a key you may already own, with a link to search your Humble keys.
 
 ### Changed
 
