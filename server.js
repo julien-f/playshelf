@@ -1205,9 +1205,6 @@ app.post(
   }),
 );
 
-// Past ITAD's early end dates (12 days for Fanatical's Killer bundle, bundles-and-prices.md).
-const PICK_AND_MIX_RECENT_MS = 31 * 24 * 60 * 60 * 1000;
-
 // The bundles and subscriptions one game is in, and the bundles it was in, for the side panel's
 // Price card. Subscriptions are optional: a failure leaves them null rather than taking the bundles down.
 app.get(
@@ -1237,12 +1234,13 @@ app.get(
     const revivedIds = new Set(revived.map((b) => b.id));
     const dated = withChoiceEnd([...listed.filter((b) => !revivedIds.has(b.id)), ...revived]);
     const now = Date.now();
-    // An old pick-and-mix is never in Fanatical's feed, and a missing slug re-fetches it.
-    const recent = dated.filter((b) => revivedIds.has(b.id) || !(Date.parse(b.expiry) < now - PICK_AND_MIX_RECENT_MS));
-    const withTiers = await withPickAndMix(recent);
-    const enriched = new Map(recent.map((b, i) => [b, withTiers[i]]));
-    const bundles = dated.map((b) => enriched.get(b) ?? b);
     const isPast = (b) => Date.parse(b.expiry) <= now; // a missing or unparsable end counts as current
+    // An ended pick-and-mix is out of Fanatical's feed, where a missing slug re-fetches it, or a later
+    // edition reuses its slug; one ITAD ended early is among the revived.
+    const live = dated.filter((b) => revivedIds.has(b.id) || !isPast(b));
+    const withTiers = await withPickAndMix(live);
+    const enriched = new Map(live.map((b, i) => [b, withTiers[i]]));
+    const bundles = dated.map((b) => enriched.get(b) ?? b);
     res.json({
       bundles: extractGameBundles(
         bundles.filter((b) => !isPast(b)),

@@ -3611,23 +3611,21 @@ test("GET /api/game-offers/:appid: a past Humble Choice month gets Humble's end 
   assert.deepEqual(itadDateAgreement(), before, 'a past month is not tallied');
 });
 
-test("GET /api/game-offers/:appid: Fanatical's feed only for bundles ended in the last 31 days", async (t) => {
+test("GET /api/game-offers/:appid: Fanatical's feed only for bundles current by ITAD's date", async (t) => {
   const now = Date.UTC(2026, 11, 12, 12);
   t.mock.timers.enable({ apis: ['Date'], now });
-  setCache('itad-gid:400', 'gid-1');
   const day = 24 * 60 * 60 * 1000;
-  const fanatical = (id, endedAgoMs) => ({
+  const fanatical = (id, expiryMs) => ({
     id,
     title: `F${id}`,
     page: { name: 'Fanatical' },
     url: `https://www.fanatical.com/en/pick-and-mix/byo-${id}`,
-    expiry: new Date(now - endedAgoMs).toISOString(),
+    expiry: new Date(expiryMs).toISOString(),
     tiers: [{ price: null, games: [{ id: 'gid-1' }] }],
   });
   const entry = { tiers: [], products: [], type: 'bundle', validUntil: '2099-01-01T00:00:00.000Z' };
-  _reset([
-    ['fanatical-pnm:v3', { value: { 'byo-1': entry, 'byo-2': entry, 'byo-3': entry }, ts: now - 2 * 60 * 60 * 1000 }],
-  ]);
+  // byo-2 still in the feed: a later edition reusing the slug must not revive the ended one.
+  _reset([['fanatical-pnm:v3', { value: { 'byo-1': entry, 'byo-2': entry }, ts: now - 2 * 60 * 60 * 1000 }]]);
   setCache('itad-gid:400', 'gid-1');
   const urls = [];
   t.mock.method(globalThis, 'fetch', async (url) => {
@@ -3636,23 +3634,23 @@ test("GET /api/game-offers/:appid: Fanatical's feed only for bundles ended in th
       ok: true,
       json: async () =>
         String(url).includes('/games/bundles/v2')
-          ? [fanatical(1, 10 * day), fanatical(2, 31 * day), fanatical(3, 31 * day + 1), fanatical(4, 730 * day)]
+          ? [fanatical(1, now + day), fanatical(2, now - 10 * day), fanatical(3, now - 730 * day)]
           : [],
     };
   });
   const res = await api.get('/api/game-offers/400');
   assert.deepEqual(
     res.body.bundles.map((b) => [b.id, b.expiry]),
-    [
-      [1, '2099-01-01T00:00:00.000Z'],
-      [2, '2099-01-01T00:00:00.000Z'],
-    ],
+    [[1, '2099-01-01T00:00:00.000Z']],
   );
   assert.deepEqual(
-    res.body.pastBundles.map((b) => b.id),
-    [3, 4],
+    res.body.pastBundles.map((b) => [b.id, b.expiry]),
+    [
+      [2, new Date(now - 10 * day).toISOString()],
+      [3, new Date(now - 730 * day).toISOString()],
+    ],
   );
-  assert.ok(!urls.some((u) => u.startsWith('https://www.fanatical.com/')), "an old slug doesn't re-fetch the feed");
+  assert.ok(!urls.some((u) => u.startsWith('https://www.fanatical.com/')), "an ended slug doesn't re-fetch the feed");
 });
 
 // ── GET /api/bundles/:id ──────────────────────────────────────────────────────
