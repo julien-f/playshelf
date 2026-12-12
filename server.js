@@ -93,7 +93,7 @@ const {
   extractGameBundles,
   extractPastBundles,
 } = require('./lib/itad');
-const { withPickAndMix, withCachedPickAndMix } = require('./lib/fanatical');
+const { onSaleAtFanatical, withPickAndMix, withCachedPickAndMix } = require('./lib/fanatical');
 const { findEarlyExpired } = require('./lib/earlyExpired');
 const { withChoiceEnd } = require('./lib/humbleChoice');
 const { itadDateAgreement } = require('./lib/itadDates');
@@ -1234,10 +1234,12 @@ app.get(
     const revivedIds = new Set(revived.map((b) => b.id));
     const dated = withChoiceEnd([...listed.filter((b) => !revivedIds.has(b.id)), ...revived]);
     const now = Date.now();
-    const isPast = (b) => Date.parse(b.expiry) <= now; // a missing or unparsable end counts as current
+    const endedEarly = (b) => revivedIds.has(b.id) || onSaleAtFanatical(b, now); // ITAD's end ran early
+    // A missing or unparsable end counts as current.
+    const isPast = (b) => Date.parse(b.expiry) <= now && !endedEarly(b);
     // An ended pick-and-mix is out of Fanatical's feed, where a missing slug re-fetches it, or a later
-    // edition reuses its slug; one ITAD ended early is among the revived.
-    const live = dated.filter((b) => revivedIds.has(b.id) || !isPast(b));
+    // edition reuses its slug.
+    const live = dated.filter((b) => !isPast(b));
     const withTiers = await withPickAndMix(live);
     const enriched = new Map(live.map((b, i) => [b, withTiers[i]]));
     const bundles = dated.map((b) => enriched.get(b) ?? b);

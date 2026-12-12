@@ -3624,8 +3624,9 @@ test("GET /api/game-offers/:appid: Fanatical's feed only for bundles current by 
     tiers: [{ price: null, games: [{ id: 'gid-1' }] }],
   });
   const entry = { tiers: [], products: [], type: 'bundle', validUntil: '2099-01-01T00:00:00.000Z' };
-  // byo-2 still in the feed: a later edition reusing the slug must not revive the ended one.
-  _reset([['fanatical-pnm:v3', { value: { 'byo-1': entry, 'byo-2': entry }, ts: now - 2 * 60 * 60 * 1000 }]]);
+  // byo-2's slug is back in the feed for a later edition, gone on sale after the ended one: no revival.
+  const later = { ...entry, validFrom: new Date(now - 5 * day).toISOString() };
+  _reset([['fanatical-pnm:v3', { value: { 'byo-1': entry, 'byo-2': later }, ts: now - 2 * 60 * 60 * 1000 }]]);
   setCache('itad-gid:400', 'gid-1');
   const urls = [];
   t.mock.method(globalThis, 'fetch', async (url) => {
@@ -3651,6 +3652,48 @@ test("GET /api/game-offers/:appid: Fanatical's feed only for bundles current by 
     ],
   );
   assert.ok(!urls.some((u) => u.startsWith('https://www.fanatical.com/')), "an ended slug doesn't re-fetch the feed");
+});
+
+test('GET /api/game-offers/:appid: a pick-and-mix ITAD ended early stays current, list pages cached or not', async (t) => {
+  const now = Date.UTC(2026, 11, 12, 12);
+  t.mock.timers.enable({ apis: ['Date'], now });
+  const day = 24 * 60 * 60 * 1000;
+  const killer = (id, tiers) => ({
+    id,
+    title: `Killer ${id}`,
+    page: { name: 'Fanatical' },
+    url: `https://www.fanatical.com/en/pick-and-mix/byo-killer-${id}`,
+    expiry: new Date(now - 2 * day).toISOString(),
+    publish: new Date(now - 20 * day).toISOString(),
+    tiers,
+  });
+  const unpriced = killer(1, [{ price: null, games: [{ id: 'gid-1' }] }]);
+  const priced = killer(2, [{ price: { amount: 5, currency: 'USD' }, games: [{ id: 'gid-1' }] }]);
+  const entry = {
+    tiers: [{ quantity: 5, prices: { USD: 5.99 } }],
+    products: [],
+    type: 'bundle',
+    validFrom: new Date(now - 20 * day).toISOString(),
+    validUntil: '2099-11-13T23:59:00.000Z',
+  };
+  // No /api/bundles list page cached: the early-expired walk finds nothing.
+  _reset([['fanatical-pnm:v3', { value: { 'byo-killer-1': entry, 'byo-killer-2': entry }, ts: now }]]);
+  setCache('itad-gid:400', 'gid-1');
+  const urls = [];
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    urls.push(String(url));
+    return { ok: true, json: async () => (String(url).includes('/games/bundles/v2') ? [unpriced, priced] : []) };
+  });
+  const res = await api.get('/api/game-offers/400');
+  assert.deepEqual(
+    res.body.bundles.map((b) => [b.id, b.expiry]),
+    [
+      [1, '2099-11-13T23:59:00.000Z'],
+      [2, priced.expiry],
+    ],
+  );
+  assert.deepEqual(res.body.pastBundles, []);
+  assert.ok(!urls.some((u) => u.startsWith('https://www.fanatical.com/')));
 });
 
 // ── GET /api/bundles/:id ──────────────────────────────────────────────────────

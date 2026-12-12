@@ -27,7 +27,8 @@ Bundle browsing (`/bundles`, `/lists/bundle/:bundleId`) and every price column c
 - **`GET /games/bundles/v2`** (`getGameBundles`/`extractGameBundles`/`extractPastBundles`, `GET /api/game-offers/:appid`): every bundle one game was in, for the panel's Price card: current ones as `bundles`, ended ones as `pastBundles`.
   - Asked with `expired=true`: verified live (17 games, 2026-12-12), it returns the current bundles too, newest `publish` first, and splitting by `expiry` (> now, or missing) gives exactly the default call's current ones; no missing or unparsable `expiry` seen. So one call serves both, the same volume as current-only.
   - The split runs after the end-date overrides (Humble Choice, Fanatical); a missing or unparsable `expiry` counts as current. Past ones are sorted by end then publish, newest first.
-  - Only bundles current by ITAD's date, or found by `findEarlyExpired`, go through Fanatical's feed: an ended pick-and-mix is out of it, where a missing slug re-fetches it, or a later edition may reuse its slug.
+  - A bundle ITAD ended early stays current: one `findEarlyExpired` found, or a pick-and-mix whose slug the cached feed lists as on sale since before ITAD's end (`onSaleAtFanatical`, no fetch; a later sale start is a later edition reusing the slug). The list pages that walk reads may not be cached.
+  - Only current bundles go through Fanatical's feed: an ended pick-and-mix is out of it, where a missing slug re-fetches it, or a later edition may reuse its slug.
   - appid → gid reuses `resolveItadIds`; cached raw per (gid, country) as `itad-gamebundles:v2:`.
   - Each line shows the cheapest tier holding the game; a Pick & mix tier shows its best quantity rate ("from €1.17/game", `withPickAndMix`), "Varies" when Fanatical's feed lacks it.
   - Assumption: a game ITAD maps only via a Steam sub counts as in the bundle — ITAD matches by gid, passed through.
