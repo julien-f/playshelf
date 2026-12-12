@@ -1178,7 +1178,7 @@ function PanelOfferLines(props: { game: ReadonlyGame }): JSX.Element {
 const HUMBLE_KEYS_URL = 'https://www.humblebundle.com/home/keys';
 
 // The bundles the game was in, where a key bought long ago may wait: folded to one line. Another
-// game's starts folded: the offers' load unmounts it.
+// game's starts folded: the panel body is keyed on the game.
 function PanelPastBundles(): JSX.Element {
   const past = () => panelData.offers()?.pastBundles ?? [];
   return (
