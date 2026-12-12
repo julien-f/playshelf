@@ -26,6 +26,8 @@ const { app, staticCacheControl } = require('../server');
 // Read per request (requireItad); set once the app has loaded, as each ITAD test used to set it.
 process.env.ITAD_API_KEY = 'test-itad-key';
 const { _reset, _forgetTimes, setCache, getCachedAt, getCacheEntryCounts } = require('../lib/cache');
+const { itadDateAgreement } = require('../lib/itadDates');
+const { choiceEndMs } = require('../lib/humbleChoice');
 const { db } = require('../lib/db');
 const { PREFS_MAX_BYTES, SYNCED_PREF_KEYS, getUserPrefs, setUserPref } = require('../lib/auth');
 const { _resetAuth, getHLTB } = require('../lib/hltb');
@@ -3228,7 +3230,7 @@ test('GET /api/game-offers/:appid: empty without an ITAD listing, no bundle look
   const fetchMock = t.mock.method(globalThis, 'fetch', async () => ({ ok: false, status: 500 }));
   const res = await api.get('/api/game-offers/400');
   assert.equal(res.status, 200);
-  assert.deepEqual(res.body, { bundles: [], subscriptions: [] });
+  assert.deepEqual(res.body, { bundles: [], pastBundles: [], subscriptions: [] });
   assert.equal(fetchMock.mock.callCount(), 0);
 });
 
@@ -3240,6 +3242,7 @@ test('GET /api/game-offers/:appid: 200 with the bundles and subscriptions the ga
       return { ok: true, json: async () => [{ id: 'gid-1', subs: [{ id: 6, name: 'Game Pass', leaving: null }] }] };
     }
     assert.match(String(url), /\/games\/bundles\/v2\?.*id=gid-1.*country=DE/);
+    assert.match(String(url), /expired=true/);
     return {
       ok: true,
       json: async () => [
@@ -3296,7 +3299,7 @@ test('GET /api/game-offers/:appid: a failed subscriptions lookup keeps the bundl
   });
   const res = await api.get('/api/game-offers/400');
   assert.equal(res.status, 200);
-  assert.deepEqual(res.body, { bundles: [], subscriptions: null });
+  assert.deepEqual(res.body, { bundles: [], pastBundles: [], subscriptions: null });
   assert.match(String(warn.mock.calls[0].arguments[0]), /^\[itad\] game subscriptions:/);
   await api.get('/api/game-offers/400').expect(200);
   assert.deepEqual(
@@ -3503,6 +3506,153 @@ test('GET /api/game-offers/:appid: a bundle ITAD expired early is added from the
     [[16542, '2099-11-13T23:59:00.000Z']],
   );
   assert.equal(fetchMock.mock.callCount(), 2, "only ITAD's game-bundles and game-subs calls");
+});
+
+test('GET /api/game-offers/:appid: an ITAD bundle the early-expired walk revives keeps its real end date', async (t) => {
+  setCache('itad-gid:400', 'gid-k');
+  const killer = {
+    id: 16542,
+    title: 'Build Your Own Killer Bundle',
+    page: { name: 'Fanatical' },
+    url: 'https://www.fanatical.com/en/pick-and-mix/byo-killer',
+    expiry: '2024-01-01T00:58:54+01:00',
+    publish: '2026-09-07T13:00:00Z',
+    tiers: [{ price: null, games: [{ id: 'gid-k' }] }],
+  };
+  setCache('itad-bundles:US:-publish:false:0:50', [{ id: 1 }]);
+  setCache('itad-bundles:US:-publish:true:0:50', [killer]);
+  setCache('fanatical-pnm:v3', {
+    'byo-killer': {
+      tiers: [{ quantity: 5, prices: { USD: 5.99 } }],
+      products: [],
+      type: 'bundle',
+      validFrom: '2026-09-07T13:00:00.000Z',
+      validUntil: '2099-11-13T23:59:00.000Z',
+    },
+  });
+  // ITAD's expired=true answer lists the same bundle with its early date.
+  t.mock.method(globalThis, 'fetch', async (url) => ({
+    ok: true,
+    json: async () => (String(url).includes('/games/bundles/v2') ? [killer] : []),
+  }));
+  const res = await api.get('/api/game-offers/400');
+  assert.deepEqual(
+    res.body.bundles.map((b) => [b.id, b.expiry]),
+    [[16542, '2099-11-13T23:59:00.000Z']],
+  );
+  assert.deepEqual(res.body.pastBundles, []);
+});
+
+test('GET /api/game-offers/:appid: ended bundles go to pastBundles, newest end first', async (t) => {
+  const now = Date.UTC(2026, 11, 12, 12);
+  t.mock.timers.enable({ apis: ['Date'], now });
+  setCache('itad-gid:400', 'gid-1');
+  const bundle = (id, expiry, publish = '2020-01-01T00:00:00Z', shop = 'Humble Bundle') => ({
+    id,
+    title: `B${id}`,
+    page: shop ? { name: shop } : undefined,
+    url: `https://shop.example/${id}`,
+    expiry,
+    publish,
+    tiers: [{ price: { amount: 5, currency: 'EUR' }, games: [{ id: 'gid-1' }] }],
+  });
+  t.mock.method(globalThis, 'fetch', async (url) => ({
+    ok: true,
+    json: async () =>
+      String(url).includes('/games/bundles/v2')
+        ? [
+            bundle(1, new Date(now + 1000).toISOString()),
+            bundle(2, null),
+            bundle(3, 'not a date'),
+            bundle(4, new Date(now).toISOString()),
+            bundle(5, '2023-05-31T17:00:00Z', '2023-05-01T00:00:00Z'),
+            bundle(6, '2023-05-31T17:00:00Z', '2023-05-02T00:00:00Z', null),
+          ]
+        : [],
+  }));
+  const res = await api.get('/api/game-offers/400');
+  assert.deepEqual(
+    res.body.bundles.map((b) => b.id),
+    [1, 2, 3],
+    'a future, missing or unparsable end counts as current',
+  );
+  assert.deepEqual(res.body.pastBundles, [
+    { id: 4, title: 'B4', shop: 'Humble Bundle', expiry: new Date(now).toISOString() },
+    { id: 6, title: 'B6', shop: null, expiry: '2023-05-31T17:00:00Z' },
+    { id: 5, title: 'B5', shop: 'Humble Bundle', expiry: '2023-05-31T17:00:00Z' },
+  ]);
+});
+
+test("GET /api/game-offers/:appid: a past Humble Choice month gets Humble's end date and stays past", async (t) => {
+  setCache('itad-gid:400', 'gid-1');
+  const before = itadDateAgreement();
+  t.mock.method(globalThis, 'fetch', async (url) => ({
+    ok: true,
+    json: async () =>
+      String(url).includes('/games/bundles/v2')
+        ? [
+            {
+              id: 9,
+              title: 'Humble Choice March 2021',
+              page: { name: 'Humble Bundle' },
+              url: 'https://www.humblebundle.com/membership/march-2021',
+              expiry: '2021-04-06T16:00:00Z',
+              tiers: [{ price: { amount: 12, currency: 'EUR' }, games: [{ id: 'gid-1' }] }],
+            },
+          ]
+        : [],
+  }));
+  const res = await api.get('/api/game-offers/400');
+  assert.deepEqual(res.body.bundles, []);
+  assert.deepEqual(
+    res.body.pastBundles.map((b) => [b.id, b.expiry]),
+    [[9, new Date(choiceEndMs(2021, 2)).toISOString()]],
+  );
+  assert.deepEqual(itadDateAgreement(), before, 'a past month is not tallied');
+});
+
+test("GET /api/game-offers/:appid: Fanatical's feed only for bundles ended in the last 31 days", async (t) => {
+  const now = Date.UTC(2026, 11, 12, 12);
+  t.mock.timers.enable({ apis: ['Date'], now });
+  setCache('itad-gid:400', 'gid-1');
+  const day = 24 * 60 * 60 * 1000;
+  const fanatical = (id, endedAgoMs) => ({
+    id,
+    title: `F${id}`,
+    page: { name: 'Fanatical' },
+    url: `https://www.fanatical.com/en/pick-and-mix/byo-${id}`,
+    expiry: new Date(now - endedAgoMs).toISOString(),
+    tiers: [{ price: null, games: [{ id: 'gid-1' }] }],
+  });
+  const entry = { tiers: [], products: [], type: 'bundle', validUntil: '2099-01-01T00:00:00.000Z' };
+  _reset([
+    ['fanatical-pnm:v3', { value: { 'byo-1': entry, 'byo-2': entry, 'byo-3': entry }, ts: now - 2 * 60 * 60 * 1000 }],
+  ]);
+  setCache('itad-gid:400', 'gid-1');
+  const urls = [];
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    urls.push(String(url));
+    return {
+      ok: true,
+      json: async () =>
+        String(url).includes('/games/bundles/v2')
+          ? [fanatical(1, 10 * day), fanatical(2, 31 * day), fanatical(3, 31 * day + 1), fanatical(4, 730 * day)]
+          : [],
+    };
+  });
+  const res = await api.get('/api/game-offers/400');
+  assert.deepEqual(
+    res.body.bundles.map((b) => [b.id, b.expiry]),
+    [
+      [1, '2099-01-01T00:00:00.000Z'],
+      [2, '2099-01-01T00:00:00.000Z'],
+    ],
+  );
+  assert.deepEqual(
+    res.body.pastBundles.map((b) => b.id),
+    [3, 4],
+  );
+  assert.ok(!urls.some((u) => u.startsWith('https://www.fanatical.com/')), "an old slug doesn't re-fetch the feed");
 });
 
 // ── GET /api/bundles/:id ──────────────────────────────────────────────────────

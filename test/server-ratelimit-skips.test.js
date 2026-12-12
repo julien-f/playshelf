@@ -20,6 +20,7 @@ const assert = require('node:assert/strict');
 const supertest = require('supertest');
 const { app } = require('../server');
 const { _reset, setCache } = require('../lib/cache');
+const { gameBundlesCacheKey } = require('../lib/itad');
 const { ageCache } = require('./ageCache');
 const { SESSION_COOKIE, createSession, upsertUser } = require('../lib/auth');
 
@@ -217,12 +218,12 @@ test('game offers limiter: counts cache misses but never counts cache hits', asy
   const calls = mockUpstreams(t);
   setCache('itad-shop:steam', 61);
   setCache('itad-gid:710', 'bundled-gid');
-  setCache('itad-gamebundles:US:bundled-gid', []);
+  setCache(gameBundlesCacheKey('bundled-gid', 'US'), []);
   setCache('itad-gamesubs:US:bundled-gid', []);
   setCache('itad-gid:711', null);
   setCache('itad-gid:701', 'unbundled-gid');
   setCache('itad-gid:703', 'subs-uncached-gid');
-  setCache('itad-gamebundles:US:subs-uncached-gid', []);
+  setCache(gameBundlesCacheKey('subs-uncached-gid', 'US'), []);
 
   const gameOffers = (path) => () => api.get(`/api/game-offers/${path}`);
   await assertMissesCountHitsDont(calls, {
