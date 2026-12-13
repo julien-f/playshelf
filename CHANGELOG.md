@@ -207,6 +207,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Shared Popover, Dialog, Chip and IconButton components, CSS split into partials, and checks keeping colours, spacing and corners on their tokens
 - An e2e test whose API call escapes the mocks is named in the test run's log
 - Production metrics count HowLongToBeat's bot-challenge page as an error, and the app backs off on it like a block
+- Update dependencies within their ranges and Playwright to 1.66
 
 ## [0.12.0] - 2026-10-30
 
