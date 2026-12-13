@@ -34,7 +34,7 @@ Chooses what to do and ships it; each item's fix is [fix](../fix/SKILL.md). Plan
 
 ## Merge
 
-CLAUDE.md's Git workflow: Review the code was its `/code-review`; then the user's own test (worktree, mock port, numbered steps, a "merge without my test" option), then `node scripts/merge.js` with the one CHANGELOG entry.
+CLAUDE.md's Git workflow: Review the code was its `/code-review`; then `node scripts/merge.js` with the one CHANGELOG entry, the user's test steps and undo going in the report.
 
 ## Log
 

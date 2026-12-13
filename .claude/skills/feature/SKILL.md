@@ -1,6 +1,6 @@
 ---
 name: feature
-description: Take a new feature request (not yet a backlog item) from idea to merge — proposals weighed by specialist agents and as the app's users, the user's choice, a plan, a branch, test-first steps, and a merge after the user's own test. Use when the user asks for a new feature or capability, asks how the app could support something, or asks for proposals or a brainstorm about one. A U- or C-item goes to fix; choosing among backlog items to backlog-run.
+description: Take a new feature request (not yet a backlog item) from idea to merge — proposals weighed by specialist agents and as the app's users, the user's choice, a plan, a branch, test-first steps, and a reviewed local merge with steps for the user to test it. Use when the user asks for a new feature or capability, asks how the app could support something, or asks for proposals or a brainstorm about one. A U- or C-item goes to fix; choosing among backlog items to backlog-run.
 ---
 
 # Feature
