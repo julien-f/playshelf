@@ -14,7 +14,7 @@ Read-only by default. Nothing below writes until the "Applying" section, which n
 - **Declared but unused / Imported but undeclared** — from source, configs, npm scripts and `docs/`. `@babel/core` is exempt: it's `@babel/eslint-parser`'s required peer, never imported (`docs/dev/architecture.md`'s `eslint.config.mjs` bullet).
 - **Vulnerabilities** (`npm audit`) — expected: none.
 - **Lockfile out of sync** (`npm ci --dry-run`, `EUSAGE`; another failure, e.g. no network, says so) and **Invalid tree** (`npm ls --all`); **Peer warnings** lists `ERESOLVE` lines even when both pass.
-- **Behind its own range** — fixed by `npm update`, no `package.json` edit. **Range bump available** — needs `npm install <pkg>@latest`.
+- **Behind its own range** — fixed by `npm update`, no `package.json` edit. **Range bump available** — needs `npm install <pkg>@latest`. `solid-js` and `@solidjs/router` 2 are blocked upstream: report them with code-backlog.md's C356, re-checking its blockers.
 - **Collapsible duplicates** (`npm dedupe --dry-run`). Major splits it can't collapse (e.g. `vite-plugin-solid`'s Babel 7 tree beside the linter's Babel 8) are upstream, dev-only and not findings.
 
 ## Stale `typescript` peer ranges
