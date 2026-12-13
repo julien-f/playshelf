@@ -3817,8 +3817,11 @@ test("L3 edge: the toolbar's two resets say what they do", { tag: '@any-width' }
   await asPlayer(page, ALICE);
   for (const route of ['/lists/owned', '/bundles']) {
     await page.goto(route);
-    // The library's "× Clear all" (sort, filters, grouping, search) beside ours, which restores the defaults.
+    // The library's "× Clear all" (back to the default sort, filters, grouping, search) shows once one changed.
+    await expect(page.getByRole('button', { name: '× Clear all' })).toHaveCount(0);
+    await page.locator('.dt-th-sort').first().click();
     await expect(page.getByRole('button', { name: '× Clear all' })).toBeVisible();
+    // Ours, beside it, restores the whole layout.
     await expect(page.getByRole('button', { name: 'Reset layout' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Reset view' })).toHaveCount(0);
   }
@@ -3827,6 +3830,7 @@ test("L3 edge: the toolbar's two resets say what they do", { tag: '@any-width' }
 test("L3 edge: the toolbar's buttons share one font and one height, the library's and ours", async ({ page }) => {
   await asPlayer(page, ALICE);
   await page.goto('/lists/owned');
+  await page.locator('.dt-th-sort').first().click(); // Clear all shows only once the view changed
   const style = (name: string) =>
     page.getByRole('button', { name }).evaluate((el) => ({
       font: getComputedStyle(el).fontFamily,
@@ -3868,7 +3872,7 @@ test('L5.4: a view keeps its edits until Save or Discard', async ({ page }) => {
   await page.getByRole('button', { name: /Clear all/ }).click();
   await expect(rows(page)).toHaveCount(6);
   const banner = page.locator('.pref-unsaved-banner');
-  await expect(banner).toContainText('Unsaved changes to Short (Sort, Filters)'); // Clear all drops the sort too
+  await expect(banner).toContainText('Unsaved changes to Short (Filters)'); // Clear all keeps the default sort
   await banner.getByRole('button', { name: 'Discard' }).click();
   await expect(rows(page)).toHaveCount(4);
   await expect(banner).toHaveCount(0);

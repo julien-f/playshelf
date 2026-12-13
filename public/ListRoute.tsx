@@ -488,7 +488,7 @@ const LAST_PLAYED_COLUMN: ColumnDef<Record<string, any>> = {
   compare: compareDateMissingLast,
   defaultSortDir: 'desc',
   defaultValueSort: { by: 'alpha', dir: 'desc' },
-  ...datePartGroup('year', undefined, '—'),
+  ...datePartGroup('year', '—'),
   keepVisibleWhenGrouped: true,
   category: 'Play Time & Dates',
 };
@@ -525,7 +525,7 @@ const WISHLIST_DATE_ADDED_COLUMN: ColumnDef<Record<string, any>> = {
   compare: compareDateMissingLast,
   defaultSortDir: 'desc',
   defaultValueSort: { by: 'alpha', dir: 'desc' },
-  ...datePartGroup('year', undefined, '—'),
+  ...datePartGroup('year', '—'),
   keepVisibleWhenGrouped: true,
   category: 'Play Time & Dates',
 };
@@ -559,7 +559,7 @@ const LOOKED_UP_COLUMN: ColumnDef<Record<string, any>> = {
   render: (v) => renderDateTime(v),
   compare: compareDateMissingLast,
   defaultSortDir: 'desc',
-  ...datePartGroup('day', undefined, '—'),
+  ...datePartGroup('day', '—'),
 };
 const LOOKED_UP_COLUMNS = insertColumnsAfter(RECENT_COLUMNS, 'capsule', LOOKED_UP_COLUMN);
 // When each game appeared in Owned or PC Game Pass (arrivals.ts); the baseline's games read "before" its date.
@@ -3123,6 +3123,7 @@ export default function ListRoute() {
           initialViewState: tableDefaults,
           // The old per-group tables showed every game; a collapsed group would hide them.
           defaultGroupsCollapsed: false,
+          getRowId: (row) => row.appid,
         });
         createEffect(
           on(
@@ -3165,7 +3166,6 @@ export default function ListRoute() {
         () =>
           DataTableView<Game>({
             table: ts,
-            rowKey: 'appid',
             selectable: true,
             // eslint-disable-next-line solid/reactivity -- runs once per click, inside the view transition's update
             onRowClick: (row, event) => openPanelFromRow(event, () => openGame(rowStore.getRow(row.appid) ?? row)),

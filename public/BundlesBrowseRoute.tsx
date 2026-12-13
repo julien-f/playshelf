@@ -215,7 +215,7 @@ const COLUMNS: ColumnDef<BundleRow>[] = [
     compare: compareDateMissingLast,
     defaultSortDir: 'desc',
     defaultValueSort: { by: 'alpha', dir: 'desc' },
-    ...datePartGroup('month', undefined, '—'),
+    ...datePartGroup('month', '—'),
   },
   // Hidden by default, the publish-side counterpart of "Ends in" below, and what the hero's "New"
   // tile toggles.
@@ -237,7 +237,7 @@ const COLUMNS: ColumnDef<BundleRow>[] = [
     render: renderEnds,
     compare: compareDateMissingLast,
     defaultValueSort: { by: 'alpha', dir: 'asc' },
-    ...datePartGroup('month', undefined, '—'),
+    ...datePartGroup('month', '—'),
   },
   // Hidden by default: the Ends column already carries each row's own countdown, so this one
   // exists to filter/group *by* urgency — and it's what the hero card's "Ending soon" tile
@@ -536,6 +536,7 @@ export default function BundlesBrowseRoute() {
     ],
     {
       initialViewState: { pageSize: 50, visibleCols: DEFAULT_VISIBLE, sorts: DEFAULT_SORT },
+      getRowId: (row) => row.id,
     },
   );
   let tableContainer: HTMLDivElement | undefined;
@@ -774,7 +775,6 @@ export default function BundlesBrowseRoute() {
         <div class="table-container" ref={tableContainer}>
           <DataTableView<BundleRow>
             table={table}
-            rowKey="id"
             rowClass={(row) => (row.status === 'Expired' ? 'bundle-row--expired' : undefined)}
             onRowClick={(row) => navigate(withAccountParam(`/lists/bundle/${row.id}`))}
             toolbarEnd={

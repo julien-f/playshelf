@@ -121,7 +121,9 @@ export default function SearchRoute() {
   );
 
   const hasImages = createMemo(() => results().some((r) => r.tinyImage));
-  const table = createTableState<GameSearchResult>(results, () => (hasImages() ? SEARCH_COLUMNS : NAME_ONLY_COLUMNS));
+  const table = createTableState<GameSearchResult>(results, () => (hasImages() ? SEARCH_COLUMNS : NAME_ONLY_COLUMNS), {
+    getRowId: (row) => row.appid,
+  });
   // The first results only: a cascade on every query would flicker as one types.
   let tableContainer: HTMLDivElement | undefined;
   cascadeFirstRows(
@@ -332,7 +334,6 @@ export default function SearchRoute() {
               >
                 <DataTableView<GameSearchResult>
                   table={table}
-                  rowKey="appid"
                   // This page's own box is the search, and its columns are fixed: with both off no
                   // toolbar control applies, so none renders.
                   showSearch={false}

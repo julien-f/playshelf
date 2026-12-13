@@ -79,6 +79,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Opening a game focuses its title in the panel, so screen readers announce it, from every page
 - The skip link says Skip to table only where table rows show, else Skip to content
 - Back closes the keyboard shortcuts dialog, like the lightbox and the panel
+- A table's Clear all now returns to its default sort and grouping, and shows only once you've changed something
 
 ### Fixed
 
@@ -152,6 +153,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - The panel's ↑/↓ bar no longer hides the control keyboard focus moves to
 - A trailer's keyboard shortcuts work the same after a click on its progress bar
 - How long to beat times load again: HowLongToBeat started blocking the app's requests
+- Year, month and day groups no longer show the period before in time zones west of UTC (e.g. a Fall 2026 release under 2025)
 
 ### Development
 

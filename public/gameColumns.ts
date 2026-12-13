@@ -834,7 +834,7 @@ function markFailedSources(columns: ColumnDef<Row>[]): ColumnDef<Row>[] {
   return columns.map((col) => {
     const source = COLUMN_SOURCE[col.key];
     if (!source) return col;
-    const render = (v: unknown, row: Row): Node => {
+    const render = (v: unknown, row: Row) => {
       // The row's own field, not `v`: a column may name a missing value (ProtonDB's "No report").
       // Store-page lists are [] when missing, not null.
       const raw = (row as Record<string, unknown>)[col.key];
@@ -1017,7 +1017,7 @@ export const CORE_COLUMNS: ColumnDef<Row>[] = markFailedSources([
     render: renderReleaseDate,
     defaultSortDir: 'desc',
     defaultValueSort: { by: 'alpha', dir: 'desc' },
-    ...datePartGroup('year', endOfReleasePeriod, '—'),
+    ...datePartGroup('year', '—'),
     keepVisibleWhenGrouped: true,
     category: 'Play Time & Dates',
   },
