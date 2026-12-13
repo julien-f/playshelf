@@ -26,9 +26,22 @@ interface GameAssets {
   banner600?: string;
 }
 
-// Only the fields actually read — the real response carries more (url, details, note, isMature,
-// each tier's own game list, …), none of which the *picker* needs; opening a bundle re-fetches it
-// in full via /lists/bundle/:bundleId (bundleData.ts's fetchBundleById).
+export interface BundleListGame {
+  id: string;
+  slug: string;
+  title: string;
+  type: string;
+  assets?: GameAssets | null;
+}
+
+export interface BundleListTier {
+  price: PriceAmount | null;
+  games?: BundleListGame[] | null;
+  addon?: boolean | null;
+}
+
+// Only the fields actually read — the real response carries more (url, details, note, isMature, …);
+// opening a bundle re-fetches it in full via /lists/bundle/:bundleId (bundleData.ts's fetchBundleById).
 export interface BundleListItem {
   id: number;
   title: string;
@@ -36,7 +49,7 @@ export interface BundleListItem {
   counts: { games?: number } | null;
   publish: string | null;
   expiry: string | null;
-  tiers: { price: PriceAmount | null; games?: { id: string; assets?: GameAssets | null }[] | null }[];
+  tiers: BundleListTier[];
   pickAndMix?: PickAndMixTier[] | null;
 }
 
@@ -233,6 +246,167 @@ export function bundleOwnership(
     wishlist = wishlist == null || s.onWishlist == null ? null : wishlist + (s.onWishlist ? 1 : 0);
   }
   return { steam: appids.size, owned, wishlist };
+}
+
+// A bundle's gids the account wants: any of its appids on the wishlist and not all of them owned.
+// `undefined` while a gid or the ownership is still loading; `null` once a gid or the wishlist failed.
+export function wantedGids(
+  gids: readonly string[],
+  appidsByGid: ReadonlyMap<string, GidAppids>,
+  failed: ReadonlySet<string>,
+  status: (appid: number) => OwnershipStatus | null,
+): Set<string> | null | undefined {
+  const wanted = new Set<string>();
+  for (const gid of gids) {
+    if (failed.has(gid)) return null;
+    if (!appidsByGid.has(gid)) return undefined;
+    const appid = appidsByGid.get(gid);
+    const statuses = (appid == null ? [] : Array.isArray(appid) ? appid : [appid]).map(status);
+    if (statuses.some((s) => !s)) return undefined;
+    if (statuses.some((s) => s!.onWishlist == null || s!.inLibrary == null)) return null;
+    if (statuses.some((s) => s!.onWishlist) && !statuses.every((s) => s!.inLibrary)) wanted.add(gid);
+  }
+  return wanted;
+}
+
+// One bundle game, as flattenBundleGames or a bundle page row carries it.
+export interface LowsGame {
+  gid: string;
+  tierPrice: number | null;
+  tierPriceMax?: number | null;
+  addon?: boolean | null;
+}
+
+// A game's 1-year low: `undefined` while loading, `null` when ITAD has none, 'failed' when it didn't answer.
+export type GameLow = PriceAmount | null | undefined | 'failed';
+
+// The best way into the bundle for its wanted games, against those games' 1-year lows (both in `currency`).
+export type WishlistLows =
+  | { state: 'loading' | 'failed'; wanted: number }
+  | { state: 'missing'; wanted: number; missing: number }
+  | {
+      state: 'verdict';
+      wanted: number;
+      held: number;
+      cost: number;
+      lows: number;
+      currency: string;
+      what: 'tier' | 'tier + add-on' | 'add-on' | `${number} pick${'' | 's'}`;
+    };
+
+const cents = (n: number) => Math.round(n * 100) / 100;
+
+interface LowsOption {
+  held: number;
+  cost: number;
+  lows: number;
+}
+
+// The option saving the most over its games' lows; a tie goes to the cheaper one.
+function bestOption(options: LowsOption[]): LowsOption | null {
+  return options.reduce<LowsOption | null>((best, o) => {
+    if (!best) return o;
+    const diff = cents(o.lows - o.cost) - cents(best.lows - best.cost);
+    return diff > 0 || (diff === 0 && o.cost < best.cost) ? o : best;
+  }, null);
+}
+
+// Best base tier (or k best-low picks) plus each add-on beating its games' lows; null if none holds a wanted game.
+export function wishlistVsLows(
+  games: readonly LowsGame[],
+  wanted: ReadonlySet<string>,
+  lowOf: (gid: string) => GameLow,
+  tiers: readonly BundleTierSummary[],
+  picks: readonly PickTier[],
+): WishlistLows | null {
+  const mine = onePerGid(games, (g) => g.gid).filter((g) => wanted.has(g.gid));
+  if (!mine.length) return null;
+  const model = bundlePricingModel(tiers);
+  if (model === 'pick' && !picks.length) return null;
+  const n = mine.length;
+  const lows = mine.map((g) => lowOf(g.gid));
+  if (lows.includes('failed')) return { state: 'failed', wanted: n };
+  if (lows.includes(undefined)) return { state: 'loading', wanted: n };
+  const currency =
+    model === 'pick' ? picks[0].price.currency : tiers.find((t) => t.price != null && t.currency)?.currency;
+  if (!currency) return null;
+  const amounts = (lows as (PriceAmount | null)[]).map((l) => (l ? convert(l.amount, l.currency, currency) : null));
+  const missing = amounts.filter((a) => a == null).length;
+  if (missing) return { state: 'missing', wanted: n, missing };
+  const lowBy = new Map(mine.map((g, i) => [g.gid, amounts[i]!]));
+  const sum = (gs: readonly LowsGame[]) => cents(gs.reduce((s, g) => s + lowBy.get(g.gid)!, 0));
+  const base = mine.filter((g) => !g.addon);
+  let options: LowsOption[];
+  if (model === 'pick') {
+    const ranked = base.map((g) => lowBy.get(g.gid)!).sort((a, b) => b - a);
+    options = ranked.flatMap((_, i) => {
+      const plan = cheapestPicks([...picks], i + 1);
+      const cost = plan && convert(plan.cost, plan.currency, currency);
+      return cost == null
+        ? []
+        : [{ held: i + 1, cost, lows: cents(ranked.slice(0, i + 1).reduce((s, l) => s + l, 0)) }];
+    });
+  } else {
+    options = tiers
+      .filter((t) => !t.addon && t.price != null && !t.quantity)
+      .sort((a, b) => a.price! - b.price!)
+      .flatMap((t) => {
+        const cost = convert(t.price!, t.currency ?? currency, currency);
+        const held = base.filter((g) => g.tierPrice != null && (g.tierPriceMax ?? g.tierPrice) <= t.price!);
+        return held.length && cost != null ? [{ held: held.length, cost, lows: sum(held) }] : [];
+      });
+  }
+  const addons = tiers
+    .filter((t) => t.addon && t.price != null)
+    .flatMap((t) => {
+      const cost = convert(t.price!, t.currency ?? currency, currency);
+      const held = mine.filter((g) => g.addon && g.tierPrice === t.price);
+      return held.length && cost != null ? [{ held: held.length, cost, lows: sum(held) }] : [];
+    });
+  const tier = bestOption(options);
+  const extras = addons.filter((a) => a.lows > a.cost);
+  // With no base game wanted, the best add-on stands alone, so a verdict says when it's over.
+  const chosen = tier ? [tier, ...extras] : extras.length ? extras : [bestOption(addons)].filter((o) => o != null);
+  if (!chosen.length) return null;
+  const what =
+    model === 'pick' && tier
+      ? (`${tier.held} pick${tier.held === 1 ? '' : 's'}` as const)
+      : tier
+        ? chosen.length > 1
+          ? 'tier + add-on'
+          : 'tier'
+        : 'add-on';
+  return {
+    state: 'verdict',
+    wanted: n,
+    held: chosen.reduce((s, o) => s + o.held, 0),
+    cost: cents(chosen.reduce((s, o) => s + o.cost, 0)),
+    lows: cents(chosen.reduce((s, o) => s + o.lows, 0)),
+    currency,
+    what,
+  };
+}
+
+// `amount` in the region currency, "≈" when converted; in its own when no rate is known.
+export function regionMoney(amount: number, currency: string, target: string): string {
+  const converted = convert(amount, currency, target);
+  if (converted == null) return formatMoney(amount, currency);
+  return currency === target ? formatMoney(amount, target) : `≈ ${formatMoney(converted, target)}`;
+}
+
+// A verdict's lows minus its cost in the region currency (null when no rate is known), and its sentence.
+export function wishlistLowsText(
+  v: Extract<WishlistLows, { state: 'verdict' }>,
+  target: string,
+): { diff: number | null; text: string; tone: 'good' | 'bad' | null } {
+  const own = cents(v.lows - v.cost);
+  const converted = convert(own, v.currency, target);
+  const diff = converted == null ? null : cents(converted);
+  if (own === 0) return { diff, text: 'same as 1-year lows', tone: null };
+  const amount = regionMoney(Math.abs(own), v.currency, target);
+  return own > 0
+    ? { diff, text: `${amount} under 1-year lows`, tone: 'good' }
+    : { diff, text: `${amount} over 1-year lows`, tone: 'bad' };
 }
 
 // Cheapest tier that actually has a price — `null` means no tier had one at all (a "Build Your
