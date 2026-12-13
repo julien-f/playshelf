@@ -25,6 +25,7 @@ Chooses what to do and ships it; each item's fix is [fix](../fix/SKILL.md). Plan
 ## Implement
 
 - Each item through [fix](../fix/SKILL.md) from Before starting through Close and commit (Look for UI-visible ones); above about five items, [BATCH.md](../fix/BATCH.md).
+- Before Review the code, re-read each item's Decisions and `Proven by:` against the branch: every state, edge and wording it names has its code and test (the agent implementing does this before reporting); fix gaps first. Measure: the conformance review's deviations and test gaps (feature:wishlist-lows: 3 and 3, a 6.6-min fix round).
 - Delete `PLAN.md` once the last step is in.
 
 ## Review the code
