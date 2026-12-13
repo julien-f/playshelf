@@ -11,7 +11,8 @@ export const BUNDLES_UNAVAILABLE =
   "Bundles and prices aren't available on this instance: it isn't connected to IsThereAnyDeal.";
 export const PRICES_UNAVAILABLE = "Prices aren't available on this instance: it isn't connected to IsThereAnyDeal.";
 // No closing period, like the other sources' warning shown above it.
-export const PRICES_FAILED = "IsThereAnyDeal didn't answer for prices — refresh them on the Prices tile";
+export const ITAD_NO_ANSWER = "IsThereAnyDeal didn't answer";
+export const PRICES_FAILED = `${ITAD_NO_ANSWER} for prices — refresh them on the Prices tile`;
 
 export const PRICE_FIELDS = [
   'steamRegular',

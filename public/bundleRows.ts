@@ -282,7 +282,8 @@ export type GameLow = PriceAmount | null | undefined | 'failed';
 
 // The best way into the bundle for its wanted games, against those games' 1-year lows (both in `currency`).
 export type WishlistLows =
-  | { state: 'loading' | 'failed'; wanted: number }
+  | { state: 'loading'; wanted: number }
+  | { state: 'failed'; wanted: number }
   | { state: 'missing'; wanted: number; missing: number }
   | {
       state: 'verdict';
@@ -398,15 +399,13 @@ export function regionMoney(amount: number, currency: string, target: string): s
 export function wishlistLowsText(
   v: Extract<WishlistLows, { state: 'verdict' }>,
   target: string,
-): { diff: number | null; text: string; tone: 'good' | 'bad' | null } {
+): { diff: number | null; short: string; text: string; tone: 'good' | 'bad' | null } {
   const own = cents(v.lows - v.cost);
   const converted = convert(own, v.currency, target);
   const diff = converted == null ? null : cents(converted);
-  if (own === 0) return { diff, text: 'same as 1-year lows', tone: null };
-  const amount = regionMoney(Math.abs(own), v.currency, target);
-  return own > 0
-    ? { diff, text: `${amount} under 1-year lows`, tone: 'good' }
-    : { diff, text: `${amount} over 1-year lows`, tone: 'bad' };
+  if (own === 0) return { diff, short: 'same', text: 'same as 1-year lows', tone: null };
+  const short = `${regionMoney(Math.abs(own), v.currency, target)} ${own > 0 ? 'under' : 'over'}`;
+  return { diff, short, text: `${short} 1-year lows`, tone: own > 0 ? 'good' : 'bad' };
 }
 
 // Cheapest tier that actually has a price — `null` means no tier had one at all (a "Build Your

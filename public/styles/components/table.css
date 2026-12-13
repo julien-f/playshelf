@@ -221,8 +221,9 @@
     text-align: center;
   }
 
-  /* Its own line under New to you's best-deals sum, which a phone's tile would otherwise clip. */
-  .bundle-tier-saving {
+  /* Its own line under New to you's best-deals sum (Wishlist's lows), which a phone's tile would otherwise clip. */
+  .bundle-tier-saving,
+  .wishlist-lows-verdict {
     display: block;
   }
 

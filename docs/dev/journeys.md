@@ -315,7 +315,7 @@ Tests map to journeys by title ([testing.md](testing.md#end-to-end-tests)).
   1. **Bundles**
   2. narrow with "New" / "Ending soon" / "Wishlist", or sort by Wishlist or New to you
   3. open one
-  4. check tier price vs. best deals (each tier header says what its step adds for me and whether it beats buying apart), owned badges, ratings; click a tier to see what it gets and what of that is new
+  4. check tier price vs. best deals (each tier header says what its step adds for me and whether it beats buying apart), owned badges, ratings; click a tier to see what it gets and what of that is new; the Wishlist tile says whether its best tier for my wishlisted games beats their 1-year lows
 - **Done when**: owned games are obvious; games with no Steam listing are listed below the table, not dropped.
 - **Edges**: no `ITAD_API_KEY` configured (Bundles says why it's empty); region change reprices; a Fanatical Pick & mix bundle shows its quantity tiers, prices the selection and links to buying it; a tab left open for hours shows stale countdowns ◇ U238.
 

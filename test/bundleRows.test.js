@@ -756,9 +756,24 @@ test('wishlistLowsText: the difference in the region currency, naming the baseli
     currency,
     what: 'tier',
   });
-  assert.deepEqual(wishlistLowsText(v(5, 24), 'EUR'), { diff: 19, text: '€19.00 under 1-year lows', tone: 'good' });
-  assert.deepEqual(wishlistLowsText(v(15, 11), 'EUR'), { diff: -4, text: '€4.00 over 1-year lows', tone: 'bad' });
-  assert.deepEqual(wishlistLowsText(v(5, 5), 'EUR'), { diff: 0, text: 'same as 1-year lows', tone: null });
+  assert.deepEqual(wishlistLowsText(v(5, 24), 'EUR'), {
+    diff: 19,
+    short: '€19.00 under',
+    text: '€19.00 under 1-year lows',
+    tone: 'good',
+  });
+  assert.deepEqual(wishlistLowsText(v(15, 11), 'EUR'), {
+    diff: -4,
+    short: '€4.00 over',
+    text: '€4.00 over 1-year lows',
+    tone: 'bad',
+  });
+  assert.deepEqual(wishlistLowsText(v(5, 5), 'EUR'), {
+    diff: 0,
+    short: 'same',
+    text: 'same as 1-year lows',
+    tone: null,
+  });
   const usdText = wishlistLowsText(v(5, 16.7, 'USD'), 'EUR');
   assert.equal(usdText.text, '≈ €10.00 under 1-year lows');
   assert.equal(usdText.diff, 10);

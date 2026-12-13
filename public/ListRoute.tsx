@@ -254,6 +254,10 @@ import {
   tierGroupLabel,
   tierKeyPrice,
   tierValues,
+  wantedGids,
+  wishlistLowsText,
+  wishlistVsLows,
+  regionMoney,
   type BundlePackage,
   type BundlePricingModel,
   type BundleTierSummary,
@@ -270,6 +274,7 @@ import {
   nullMissingPriceFields,
   PRICES_UNAVAILABLE,
   PRICES_FAILED,
+  ITAD_NO_ANSWER,
 } from './priceLoading.ts';
 import { isItadConfigured, isItadOff } from './panelData.ts';
 import { currentRegion, regionCurrency, regionLabel } from './region.ts';
@@ -3403,6 +3408,75 @@ export default function ListRoute() {
     const t = tableReady() ? filterTable() : null;
     return meta && t ? activeTierPrice(t.filter.ranges().tierPrice, meta.tiers) : null;
   });
+  // The account's wishlisted games here not owned, against their 1-year lows; the whole bundle, whatever tier is pressed.
+  const wishlistLows = createMemo(() => {
+    const meta = bundleMeta();
+    if (kind !== 'bundle' || !meta || itadOff() || bundleFailedCount() > 0 || !rowsStore.length) return null;
+    const appidsByGid = new Map<string, number[]>();
+    const byAppid = new Map<number, Game>();
+    for (const r of rowsStore) {
+      const gid = gidOf(r.appid);
+      if (!gid) continue;
+      appidsByGid.set(gid, [...(appidsByGid.get(gid) ?? []), r.appid]);
+      byAppid.set(r.appid, r);
+    }
+    const status = (appid: number) => {
+      const r = byAppid.get(appid);
+      return r && r.inLibrary !== undefined ? { inLibrary: r.inLibrary, onWishlist: r.onWishlist ?? null } : null;
+    };
+    const wanted = wantedGids([...appidsByGid.keys()], appidsByGid, new Set(), status);
+    if (!wanted) return null;
+    const games = rowsStore.flatMap((r) => {
+      const gid = gidOf(r.appid);
+      return gid ? [{ gid, tierPrice: r.tierPrice ?? null, tierPriceMax: r.tierPriceMax, addon: r.addon }] : [];
+    });
+    const lowOf = (gid: string) => {
+      const r = byAppid.get(appidsByGid.get(gid)![0])!;
+      if (r.pricesFailed) return 'failed' as const;
+      if (r.lowY1 === undefined) return undefined;
+      return r.lowY1 == null ? null : { amount: r.lowY1, currency: r.priceCurrency ?? regionCurrency() };
+    };
+    return wishlistVsLows(games, wanted, lowOf, meta.tiers, meta.picks);
+  });
+  function wishlistTile(meta: { model: BundlePricingModel }, pressed: boolean): HeroTile | null {
+    const v = wishlistLows();
+    if (!v) return null;
+    const scope = pressed ? 'whole bundle · ' : '';
+    const label = 'Wishlist';
+    const title =
+      "This account's wishlisted games here that it doesn't own, against their lowest price in the past year";
+    if (v.state === 'loading') return { label, value: '…', sub: `${scope}loading 1-year lows`, title };
+    if (v.state === 'failed')
+      return {
+        label,
+        value: '⚠',
+        sub: `${scope}${ITAD_NO_ANSWER}`,
+        title: `${ITAD_NO_ANSWER} for prices — click to retry`,
+        onClick: () => void handleRefreshPrices(),
+        disabled: refreshingPrices(),
+      };
+    if (v.state === 'missing') return { label, value: '—', sub: `${scope}${v.missing} without a 1-year low`, title };
+    const target = regionCurrency();
+    const verdict = wishlistLowsText(v, target);
+    const what = meta.model === 'pick' ? `for ${v.what}` : v.what;
+    return {
+      label,
+      value: `${v.held} of ${v.wanted}`,
+      sub: (
+        <>
+          {scope}
+          {regionMoney(v.cost, v.currency, target)} {what} vs {regionMoney(v.lows, v.currency, target)} at 1-year lows
+          <span
+            class="wishlist-lows-verdict"
+            classList={{ 'tone-bad': verdict.tone === 'bad', 'tone-good': verdict.tone === 'good' }}
+          >
+            {verdict.short}
+          </span>
+        </>
+      ),
+      title,
+    };
+  }
   function bundleHeroTiles(): HeroTile[] {
     const meta = bundleMeta();
     if (!meta) return [];
@@ -3498,6 +3572,8 @@ export default function ListRoute() {
         title: `Games here that aren't in ${accountDisplayLabel(account)}'s library — the ones that are carry a ✓ in the table`,
       });
     }
+    const wishlist = account ? wishlistTile(meta, tierPrice != null) : null;
+    if (wishlist) tiles.push(wishlist);
     if (meta.expiry) {
       const urgency = bundleUrgency(meta.expiry);
       const ended = urgency?.tier === 'ended';

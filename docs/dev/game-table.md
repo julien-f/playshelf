@@ -125,7 +125,7 @@ Every route opens with a **hero** (`ListHero.tsx`, a `<header>`, a flat section 
 - **Prices carries two actions**: its value (the region) opens the Preferences popover, its sub-line (the price age) re-fetches prices. With a `subOnClick` each half renders as its own button (HTML has no nested buttons); otherwise value and sub-line are one button.
 - **A refresh** (`load({ refresh: true })`) keeps the table, its rows' details and the selection until the new list resolves, then rebuilds with the kept details (`withKept`) and streams only new games. It keeps the previous age, a dynamic list's formula line and `heroTitle` (blanking it would tear down the tile being clicked).
 - Tiles render through `<Index>`, not `<For>`: recomputes build fresh tile objects, and by-reference keying would replace the activated button and drop its focus.
-- On a phone tiles become one swipeable row, and `hero-secondary` actions (a bundle's IsThereAnyDeal link and Rank; a comparison's Edit players and Save) fold behind a More actions toggle (`secondaryActions`), so the table starts higher. A bundle's tiles lead with Tiers and New to you, Ends after, so the price shows without a swipe.
+- On a phone tiles become one swipeable row, and `hero-secondary` actions (a bundle's IsThereAnyDeal link and Rank; a comparison's Edit players and Save) fold behind a More actions toggle (`secondaryActions`), so the table starts higher. A bundle's tiles lead with Tiers, New to you and Wishlist, Ends after, so the price shows without a swipe.
 
 ### Bundle page
 
@@ -138,6 +138,11 @@ The bundle page's hero: Ends (with a countdown), Games, the price tile, Publishe
   - New to you's saving is reckoned against the pressed tier, else the cheapest holding every new base game (`savingTier`; none when a range leaves it unknown).
   - The Tier Price range is no part of the layout (`layoutDraft`'s temporary `ranges`): pressing a tier raises no unsaved-changes banner, isn't saved, and a range saved before is dropped on restore. A tier-shaped range (a max alone) matching none of the bundle's tiers is cleared when its table builds, so a 🔗 Share layout link's doesn't carry over to another bundle.
   - A game of ambiguous tier (`tierPriceMax`) filters by its lower bound, as the column sorts it.
+- **Wishlist tile** (`wishlistLows` memo, `wishlistVsLows` in `bundleRows.ts`): the account's wanted games (`wantedGids`: a gid with an appid wishlisted and not all owned) against their 1-year lows (`lowY1`, ITAD's lowest across every shop it tracks).
+  - The best way in: the base tier saving the most over its wanted games' lows (a range game from its max, a tie to the cheaper), plus each add-on whose wanted games' lows beat its price; Pick & mix, the number of best-low picks saving the most (none without Fanatical's rates).
+  - "1 of 2" (wanted games it holds), "€5.00 tier vs €9.00 at 1-year lows", then "€4.00 under" on its own line, in the region currency ("≈" when converted).
+  - "…" while lows load, ⚠ with a retry when IsThereAnyDeal didn't answer, "1 without a 1-year low" instead of a verdict; no tile without an account, before ownership is known, with nothing wanted, or a gid that failed to resolve.
+  - It ignores a pressed tier ("whole bundle"): a press below the wanted games would leave nothing to compare.
 - **Tier value** (`tierValues`, through the `tierValueMap` memo): once ownership is known, each tier header says what its step buys the account — its own new games (not the cheaper tiers'), their best deals summed in the tier's currency once per gid, against the step (the first tier: its price): "€12.00 tier · saves €10.00 · +€7.00 for 2 new worth €17.00".
   - The verdict comes first: on a phone the header shows its first ~30 characters only (the label scrolls with the table).
   - It counts every row of the tier, not the filtered ones, like New to you; a filtered group can show fewer rows than its "N new".
