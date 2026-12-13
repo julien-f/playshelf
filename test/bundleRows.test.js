@@ -332,6 +332,9 @@ test('toBundleRow: flattens every field the table sorts/filters/groups on', () =
     status: 'Active',
     covers: ['https://assets.example/a/banner145.jpg'],
     gids: ['a'],
+    tierGames: [{ gid: 'a', tierPrice: 5, tierPriceMax: null, addon: false }],
+    tiers: [{ price: 5, currency: 'USD', gameCount: 1 }],
+    picks: [],
   });
 });
 
@@ -721,7 +724,7 @@ test('wishlistVsLows: Pick & mix costs the best number of picks, whatever the ro
     cost: 6,
     lows: 15,
     currency: 'USD',
-    what: '3 picks',
+    what: 'for 3 picks',
   });
   const unpriced = [{ price: null, currency: null, gameCount: 10 }];
   assert.equal(wishlistVsLows(games, new Set(['a']), lows, unpriced, []), null, 'no picks, no verdict');

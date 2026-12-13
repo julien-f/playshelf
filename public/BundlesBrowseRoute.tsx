@@ -39,7 +39,13 @@ import {
   compareBundleAge,
   BUNDLE_AGE,
   bundleOwnership,
+  wantedGids,
+  wishlistLowsDetail,
+  wishlistLowsText,
+  wishlistVsLows,
   type BundleListItem,
+  type GameLow,
+  type WishlistLows,
   type BundleOwnership,
   type BundleRow,
   type GidAppids,
@@ -57,7 +63,7 @@ import { ListHero, refreshTileValue, type HeroTile } from './ListHero.tsx';
 import { fetchBundlePage, isUnavailable, loadErrorText, resolveBundleAppids } from './bundleData.ts';
 import { accountDisplayLabel, getEffectiveCurrentAccount } from './accountsStore.ts';
 import { peekMyOwnership } from './myOwnership.ts';
-import { BUNDLES_UNAVAILABLE } from './priceLoading.ts';
+import { BUNDLES_UNAVAILABLE, ITAD_NO_ANSWER, postPrices, priceChunks } from './priceLoading.ts';
 import { isItadOff } from './panelData.ts';
 
 const PAGE_SIZE = 50; // ITAD's own max per page (lib/itad.js's getBundles `limit`)
@@ -297,7 +303,66 @@ function ownershipColumn(
   };
 }
 
-const DEFAULT_VISIBLE = ['covers', 'title', 'shop', 'games', 'wishlist', 'newToYou', 'price', 'publish', 'expiry'];
+// A bundle's wishlisted games against their 1-year lows: `undefined` while loading, null for "—" (no
+// account, an expired bundle, an unknown wishlist), 'none' when nothing is wanted or nothing judges it.
+type LowsCell = WishlistLows | 'none' | null | undefined;
+
+function wishlistLowsColumn(lowsOf: (row: BundleRow) => LowsCell): ColumnDef<BundleRow> {
+  const verdict = (row: BundleRow) => {
+    const v = lowsOf(row);
+    return v && v !== 'none' && v.state === 'verdict' ? v : null;
+  };
+  const valueOf = (row: BundleRow) => {
+    const v = verdict(row);
+    return v ? wishlistLowsText(v, regionCurrency()).diff : null;
+  };
+  const cellText = (row: BundleRow) => {
+    const v = lowsOf(row);
+    if (v === undefined) return '…';
+    if (v === null) return '—';
+    if (v === 'none') return '';
+    if (v.state === 'loading') return '…';
+    if (v.state === 'failed') return '⚠';
+    if (v.state === 'missing') return `${v.missing} without a 1-year low`;
+    return wishlistLowsText(v, regionCurrency()).text;
+  };
+  return {
+    key: 'wishlistLows',
+    label: 'Wishlist vs Lows',
+    type: 'number',
+    groupable: false,
+    searchable: false,
+    defaultSortDir: 'desc',
+    value: valueOf,
+    format: (v, row) => (row ? cellText(row) : v == null ? '—' : formatMoney(v as number, regionCurrency())),
+    render: (_v, row) => {
+      const span = document.createElement('span');
+      span.textContent = cellText(row);
+      const l = lowsOf(row);
+      const v = verdict(row);
+      if (v) {
+        const { text, tone } = wishlistLowsText(v, regionCurrency());
+        span.title = `${wishlistLowsDetail(v, regionCurrency())}: ${v.held} of ${v.wanted} wishlisted games, ${text}`;
+        if (tone) span.className = `tone-${tone}`;
+      } else if (l && l !== 'none' && l.state === 'failed') span.title = `${ITAD_NO_ANSWER} for prices`;
+      return span;
+    },
+    compare: compareNumMissingLast,
+  };
+}
+
+const DEFAULT_VISIBLE = [
+  'covers',
+  'title',
+  'shop',
+  'games',
+  'wishlist',
+  'newToYou',
+  'wishlistLows',
+  'price',
+  'publish',
+  'expiry',
+];
 // Newest first. This is a discovery page — "what's new since I last looked" is the browsing
 // question — and a publish date never changes, so the order is stable between visits rather than
 // reshuffling daily the way an ending-soonest sort does as deadlines approach and rows drop off.
@@ -323,6 +388,8 @@ export default function BundlesBrowseRoute() {
   const [failedGids, setFailedGids] = createSignal<ReadonlySet<string>>(new Set());
   const requested = new Set<string>();
   const account = createMemo(getEffectiveCurrentAccount);
+  // A memo, so writing the same region again doesn't reload.
+  const regionCode = createMemo(currentRegion);
   // Expired bundles aren't resolved: ITAD's archive is unbounded, each page ~600 lookups on a cold cache.
   createEffect(
     on([rows, () => !!account()], async ([list, hasAccount]) => {
@@ -356,11 +423,80 @@ export default function BundlesBrowseRoute() {
     );
   });
   const ownershipOf = (row: BundleRow) => ownership().get(row.id);
+
+  // Each active bundle's wanted gids once ownership is known (wantedGids), and their 1-year lows.
+  const wanted = createMemo(() => {
+    if (!account()) return new Map<number, Set<string> | null | undefined>(rows().map((r) => [r.id, null]));
+    const peek = peekMyOwnership();
+    const map = appidsByGid();
+    const failed = failedGids();
+    return new Map(
+      rows().map((r) => [r.id, r.status === 'Expired' ? null : wantedGids(r.gids, map, failed, peek.status)]),
+    );
+  });
+  // Joined, so an ownership peek that changes nothing doesn't refire the request.
+  const wantedGidsKey = createMemo(() =>
+    [...new Set([...wanted().values()].flatMap((s) => (s ? [...s] : [])))].sort().join(','),
+  );
+  const [lowByGid, setLowByGid] = createSignal<ReadonlyMap<string, GameLow>>(new Map());
+  const lowsRequested = new Set<string>();
+  const lowsGuard = createStaleGuard();
+  let lowsScope = '';
+  async function requestLows(gids: string[], country: string): Promise<void> {
+    for (const g of gids) lowsRequested.add(g);
+    const gen = lowsGuard.current();
+    for (const chunk of priceChunks(gids)) {
+      let found: [string, GameLow][];
+      try {
+        const { prices } = await postPrices({ gids: chunk, country });
+        found = chunk.map((g) => [g, prices[g]?.lowY1 ?? null]);
+      } catch (err) {
+        console.warn('[prices]', err);
+        found = chunk.map((g) => [g, 'failed']);
+      }
+      if (lowsGuard.isStale(gen)) return;
+      setLowByGid((prev) => new Map([...prev, ...found]));
+    }
+  }
+  createEffect(
+    on([wantedGidsKey, regionCode, () => account()?.id], ([key, country, accountId]) => {
+      const scope = `${country}|${accountId ?? ''}`;
+      if (scope !== lowsScope) {
+        lowsScope = scope;
+        lowsGuard.next();
+        lowsRequested.clear();
+        setLowByGid(new Map());
+      }
+      const gids = key ? key.split(',').filter((g) => !lowsRequested.has(g)) : [];
+      if (gids.length) void requestLows(gids, country);
+    }),
+  );
+  const failedLowGids = createMemo(() => [...lowByGid()].flatMap(([g, l]) => (l === 'failed' ? [g] : [])));
+  function retryLows(): void {
+    const failed = failedLowGids();
+    setLowByGid((prev) => new Map([...prev].filter(([g]) => !failed.includes(g))));
+    void requestLows(failed, regionCode());
+  }
+  const lows = createMemo(() => {
+    const byGid = lowByGid();
+    const out = new Map<number, LowsCell>();
+    for (const r of rows()) {
+      const want = wanted().get(r.id);
+      if (!want) {
+        out.set(r.id, want);
+        continue;
+      }
+      const v = wishlistVsLows(r.tierGames, want, (g) => byGid.get(g), r.tiers, r.picks);
+      out.set(r.id, v ?? 'none');
+    }
+    return out;
+  });
+  const lowsOf = (row: BundleRow) => lows().get(row.id);
   const ownershipNote = () => {
     if (!rows().length) return '';
     if (!account()) return 'Pick an account on Home to see which bundles hold wishlisted or owned games';
     if (rows().some((r) => ownership().get(r.id) === null && r.status !== 'Expired'))
-      return "Steam didn't answer for some bundles' games: their Wishlist and New to you read —";
+      return "Steam didn't answer for some bundles' games: their Wishlist, New to you and Wishlist vs Lows read —";
     return '';
   };
 
@@ -386,6 +522,7 @@ export default function BundlesBrowseRoute() {
         String,
         'not owned',
       ),
+      wishlistLowsColumn(lowsOf),
       ownershipColumn(
         'owned',
         'Owned',
@@ -471,8 +608,6 @@ export default function BundlesBrowseRoute() {
     }
   }
 
-  // A memo, so writing the same region again doesn't reload.
-  const regionCode = createMemo(currentRegion);
   createEffect(on(regionCode, () => void load(), { defer: true }));
 
   // The hero's "Ending soon" tile as a filter toggle over the hidden "Ends in" column — same
@@ -627,6 +762,14 @@ export default function BundlesBrowseRoute() {
         </Show>
         <Show when={statusText() || ownershipNote()}>
           <div class="bundles-status">{statusText() || ownershipNote()}</div>
+        </Show>
+        <Show when={failedLowGids().length}>
+          <div class="bundles-status">
+            {ITAD_NO_ANSWER} for some wishlisted games' 1-year lows.{' '}
+            <button type="button" class="btn--text" aria-label="Retry 1-year lows" onClick={retryLows}>
+              Retry
+            </button>
+          </div>
         </Show>
         <div class="table-container" ref={tableContainer}>
           <DataTableView<BundleRow>

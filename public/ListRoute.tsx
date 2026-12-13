@@ -257,7 +257,7 @@ import {
   wantedGids,
   wishlistLowsText,
   wishlistVsLows,
-  regionMoney,
+  wishlistLowsDetail,
   type BundlePackage,
   type BundlePricingModel,
   type BundleTierSummary,
@@ -275,6 +275,7 @@ import {
   PRICES_UNAVAILABLE,
   PRICES_FAILED,
   ITAD_NO_ANSWER,
+  priceChunks,
 } from './priceLoading.ts';
 import { isItadConfigured, isItadOff } from './panelData.ts';
 import { currentRegion, regionCurrency, regionLabel } from './region.ts';
@@ -800,7 +801,6 @@ const WISHLIST_NOPRICE_COLUMNS = WISHLIST_COLUMNS.filter((c) => !PRICE_KEYS.has(
 const RANKED_DEFAULT_SORT: SortEntry[] = [{ key: 'rank', dir: 'asc' }];
 
 const DEFAULT_SORT: SortEntry[] = [{ key: 'steamdbRating', dir: 'desc' }];
-const MAX_PRICE_LOOKUP_GAMES = 500; // mirrors the server's own cap — see loadPrices below
 
 const PLAYS_MOSTLY_SHOWN = 6;
 const PLAYER_TAGS_SHOWN = 3;
@@ -2108,9 +2108,8 @@ export default function ListRoute() {
     }
 
     const country = currentRegion();
-    for (let i = 0; i < games.length; i += MAX_PRICE_LOOKUP_GAMES) {
+    for (const chunk of priceChunks(games)) {
       if (loadGuard.isStale(gen)) return;
-      const chunk = games.slice(i, i + MAX_PRICE_LOOKUP_GAMES);
       const byGid = chunk[0].gid != null;
       try {
         const { prices, fetchedAt: at } = await postPrices(
@@ -3438,7 +3437,7 @@ export default function ListRoute() {
     };
     return wishlistVsLows(games, wanted, lowOf, meta.tiers, meta.picks);
   });
-  function wishlistTile(meta: { model: BundlePricingModel }, pressed: boolean): HeroTile | null {
+  function wishlistTile(pressed: boolean): HeroTile | null {
     const v = wishlistLows();
     if (!v) return null;
     const scope = pressed ? 'whole bundle · ' : '';
@@ -3458,14 +3457,13 @@ export default function ListRoute() {
     if (v.state === 'missing') return { label, value: '—', sub: `${scope}${v.missing} without a 1-year low`, title };
     const target = regionCurrency();
     const verdict = wishlistLowsText(v, target);
-    const what = meta.model === 'pick' ? `for ${v.what}` : v.what;
     return {
       label,
       value: `${v.held} of ${v.wanted}`,
       sub: (
         <>
           {scope}
-          {regionMoney(v.cost, v.currency, target)} {what} vs {regionMoney(v.lows, v.currency, target)} at 1-year lows
+          {wishlistLowsDetail(v, target)}
           <span
             class="wishlist-lows-verdict"
             classList={{ 'tone-bad': verdict.tone === 'bad', 'tone-good': verdict.tone === 'good' }}
@@ -3572,7 +3570,7 @@ export default function ListRoute() {
         title: `Games here that aren't in ${accountDisplayLabel(account)}'s library — the ones that are carry a ✓ in the table`,
       });
     }
-    const wishlist = account ? wishlistTile(meta, tierPrice != null) : null;
+    const wishlist = account ? wishlistTile(tierPrice != null) : null;
     if (wishlist) tiles.push(wishlist);
     if (meta.expiry) {
       const urgency = bundleUrgency(meta.expiry);

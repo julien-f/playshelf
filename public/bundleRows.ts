@@ -12,6 +12,7 @@ import { parseIsoDate } from './dateTime.ts';
 import { convert, formatWithEstimate } from './currency.ts';
 import type { PriceAmount } from './types.ts';
 import type { OwnershipStatus } from './myOwnership.ts';
+import { flattenBundleGames } from './bundleData.ts';
 
 // ITAD-hosted artwork for one game, as the bundle list itself returns it — `boxart` (300×450
 // portrait) plus banners at 145/300/400/600 wide. Only `banner145` (145×55, ~7KB) is used: it's
@@ -210,6 +211,10 @@ export interface BundleRow {
   covers: string[];
   // ITAD game ids, once each though ITAD lists a game in every tier above its own.
   gids: string[];
+  // wishlistVsLows' inputs.
+  tierGames: LowsGame[];
+  tiers: BundleTierSummary[];
+  picks: PickTier[];
 }
 
 // What `/api/bundles/resolve` maps a gid to: one appid, a Steam package's several, or null (not on Steam).
@@ -292,7 +297,8 @@ export type WishlistLows =
       cost: number;
       lows: number;
       currency: string;
-      what: 'tier' | 'tier + add-on' | 'add-on' | `${number} pick${'' | 's'}`;
+      // What the cost buys: "tier", "tier + add-on", "add-on", "for 3 picks".
+      what: string;
     };
 
 const cents = (n: number) => Math.round(n * 100) / 100;
@@ -369,14 +375,8 @@ export function wishlistVsLows(
   // With no base game wanted, the best add-on stands alone, so a verdict says when it's over.
   const chosen = tier ? [tier, ...extras] : extras.length ? extras : [bestOption(addons)].filter((o) => o != null);
   if (!chosen.length) return null;
-  const what =
-    model === 'pick' && tier
-      ? (`${tier.held} pick${tier.held === 1 ? '' : 's'}` as const)
-      : tier
-        ? chosen.length > 1
-          ? 'tier + add-on'
-          : 'tier'
-        : 'add-on';
+  const head = !tier ? 'add-on' : model === 'pick' ? `for ${tier.held} pick${tier.held === 1 ? '' : 's'}` : 'tier';
+  const what = tier && chosen.length > 1 ? `${head} + add-on` : head;
   return {
     state: 'verdict',
     wanted: n,
@@ -393,6 +393,11 @@ export function regionMoney(amount: number, currency: string, target: string): s
   const converted = convert(amount, currency, target);
   if (converted == null) return formatMoney(amount, currency);
   return currency === target ? formatMoney(amount, target) : `≈ ${formatMoney(converted, target)}`;
+}
+
+// "€5.00 tier vs €9.00 at 1-year lows", in the region currency.
+export function wishlistLowsDetail(v: Extract<WishlistLows, { state: 'verdict' }>, target: string): string {
+  return `${regionMoney(v.cost, v.currency, target)} ${v.what} vs ${regionMoney(v.lows, v.currency, target)} at 1-year lows`;
 }
 
 // A verdict's lows minus its cost in the region currency (null when no rate is known), and its sentence.
@@ -618,6 +623,14 @@ export function toBundleRow(bundle: BundleListItem, now: number = Date.now(), cu
     status: expired ? 'Expired' : 'Active',
     covers: bundleCovers(bundle),
     gids: [...new Set((bundle.tiers || []).flatMap((t) => (t.games || []).map((g) => g.id)))],
+    tierGames: flattenBundleGames(bundle).map(({ gid, tierPrice, tierPriceMax, addon }) => ({
+      gid,
+      tierPrice,
+      tierPriceMax,
+      addon,
+    })),
+    tiers: bundleTierSummary(bundle, currency),
+    picks: pickTiers(bundle.pickAndMix, currency),
   };
 }
 

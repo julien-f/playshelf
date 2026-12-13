@@ -27,6 +27,7 @@ Every upstream this app talks to, and what is undocumented about each; bundles, 
 ## Request volume and pacing
 
 - **A young game is refetched as it ages** ([data.md](data.md#cache-tiers)'s half-age rule): ~16 refetches of its reviews, HLTB, ProtonDB, store page and browse item over its first two years, simulated at ~0.44 calls a day per upstream for a 1310-game library ([why it's worth it](decisions.md#young-games--refetched-as-they-age)).
+- **`/bundles`' Wishlist vs Lows** asks `POST /api/prices` for the account's wanted gids only: `⌈wanted/MAX_PRICE_LOOKUP_GAMES⌉` requests a visit (usually 1), `⌈uncached/BATCH_MAX⌉` ITAD calls cold, 0 warm, counted against `pricesLimit` with bundle opens ([bundles-and-prices.md](bundles-and-prices.md#prices)). ITAD is Sanctioned.
 - **Link previews** cost no upstream request: they read the cache only ([architecture.md](architecture.md#build-and-serving)).
 - **Circuit breakers** (`lib/circuitBreaker.js`) on the ones that answer a block with a 403 — Steam's store, HLTB's search, ProtonDB: 2 consecutive 403s leave that upstream alone for 5 minutes, including requests already queued when it trips.
 - **Pacing**:
