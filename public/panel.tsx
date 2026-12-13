@@ -1468,6 +1468,7 @@ function PanelHero(): JSX.Element {
                     type="button"
                     class={`panel-film-item${i() === idx() ? ' active' : ''}${item.type === 'video' ? ' is-video' : ''}`}
                     aria-label={mediaLabel(items(), i())}
+                    title={item.name || undefined}
                     aria-current={i() === idx() ? 'true' : undefined}
                     onClick={() => setHeroIdx(i())}
                   >

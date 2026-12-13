@@ -15,6 +15,7 @@
 //   broken-trailer trailers point at a manifest that answers 501, so playback fails
 //   playable-trailers Hades' and Terraria's trailers have a stream (a stubbed browser plays anything)
 //   many-shots     Hades has 24 screenshots, a counter as long as a real game's
+//   named-trailers trailers carry Steam's title ("Launch Trailer")
 //   slow-meta      a game's store metadata (GET /api/game-meta) takes 1.5 s to answer
 //   signed-in      signed in with Steam as Alice, whose account already has prefs (fixtures.ts's signedInPrefs)
 //   creator-capped a developer's/publisher's list is Steam's first page of 523 games
@@ -132,6 +133,7 @@ const media = (appid: number, states: ReadonlySet<string>) => {
   return {
     movies: range(m.movies).map((id) => ({
       id,
+      ...(states.has('named-trailers') && { name: 'Launch Trailer' }),
       thumbnail: mediaUrl(`${m.label}Trailer`, slow),
       hls: states.has('broken-trailer')
         ? '/api/mock-media/missing.m3u8'

@@ -1061,6 +1061,7 @@ function LightboxDom() {
           {/* Its full wording ("Screenshot 3 of 12") is the status line's, below. */}
           <div class="lb-counter lb-glass" aria-hidden="true">
             <span class="lb-counter-n" />
+            <span class="lb-counter-name" />
             {/* Only in the keyboard's step flash (CSS): with the chrome, the pill says it. */}
             <Show when={linked()}>
               <span class="lb-counter-tv">· On TV</span>
@@ -2190,7 +2191,7 @@ function renderLightbox() {
     lb.classList.add('lb--unstarted');
     vid.poster = shot.thumb || '';
     enter(vid, 'lb-video');
-    vid.setAttribute('aria-label', shot.name ? `${label}: ${shot.name}` : label);
+    vid.setAttribute('aria-label', label);
     vc.style.display = '';
     resetLbVc(vc);
     resetLbVcLabels(lb);
@@ -2252,6 +2253,7 @@ function renderLightbox() {
   syncLbFullscreenShown(lb);
   const counter = lb.querySelector<HTMLElement>('.lb-counter')!;
   counter.querySelector('.lb-counter-n')!.textContent = `${i + 1} / ${list.length}`;
+  counter.querySelector('.lb-counter-name')!.textContent = shot.name ? `· ${shot.name}` : '';
   counter.style.display = list.length > 1 ? '' : 'none';
   if (list.length === 1 && untrack(() => lbGame()?.mediaFailed)) lbStatusNote = MEDIA_FAILED;
   announceLb(

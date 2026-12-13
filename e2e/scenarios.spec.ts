@@ -8098,6 +8098,21 @@ test("F1 edge: the viewer's ↑/↓ game buttons stay put from game to game", as
   }
 });
 
+test("F1 edge: a trailer's Steam title shows beside its number", async ({ page }) => {
+  await asPlayer(page, ALICE);
+  await mockApi(page, { states: ['named-trailers'] });
+  await page.goto('/lists/owned?game=1145360');
+  await expect(page.getByRole('button', { name: 'Trailer 1 of 1: Launch Trailer' })).toHaveAttribute(
+    'title',
+    'Launch Trailer',
+  );
+  await page.goto('/lists/owned?game=1145360&shot=v1');
+  await expect(page.locator('.lb-counter')).toHaveText('2 / 5· Launch Trailer');
+  await expect(page.locator('#screenshot-lightbox [role="status"]')).toContainText('Trailer 1 of 1: Launch Trailer');
+  await page.getByRole('button', { name: 'Next screenshot' }).click();
+  await expect(page.locator('.lb-counter')).toHaveText('3 / 5');
+});
+
 test('F1 edge: nothing of the page shows around the media', async ({ page }) => {
   await asPlayer(page, ALICE);
   await page.goto('/lists/owned?game=1145360&shot=s1');

@@ -567,6 +567,15 @@
     color: var(--on-media);
     font-size: var(--fs-title);
   }
+  /* A trailer's title after its number, cut short rather than pushing the toolbar around. */
+  .lb-counter-name:not(:empty) {
+    margin-left: 1ch;
+    max-width: 32ch;
+    font-family: var(--font-sans);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
   /* "· On TV" after the counter: only in a keyboard step's flash, the chrome having the pill. */
   .lb-counter-tv {
     margin-left: 1ch;

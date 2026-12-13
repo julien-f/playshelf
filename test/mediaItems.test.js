@@ -160,3 +160,8 @@ test('mediaLabel: the banner is the cover, and each kind is numbered on its own'
     ['Cover', 'Trailer 1 of 2', 'Trailer 2 of 2', 'Screenshot 1 of 1'],
   );
 });
+
+test('mediaLabel: a trailer Steam titles adds its title', () => {
+  const items = buildMediaItems(570, { movies: [{ id: 1, name: 'Launch Trailer', thumbnail: 't', hls: null }] });
+  assert.equal(mediaLabel(items, 1), 'Trailer 1 of 1: Launch Trailer');
+});

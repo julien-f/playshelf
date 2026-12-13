@@ -74,10 +74,11 @@ export function preferredShotIndex(shots: MediaItem[], leaving: ShotKind): numbe
 
 // What the viewer calls an item, numbered within its own kind: the first screenshot is
 // "Screenshot 1", not its position behind the banner and the trailers. Shared by the lightbox's
-// counter and alt text and the panel's thumbnails.
+// counter and alt text and the panel's thumbnails. A trailer Steam titles adds its title.
 export function mediaLabel(items: MediaItem[], i: number): string {
   const item = items[i];
   if (item.shotId === 'banner') return 'Cover';
   const sameKind = items.filter((m) => m.type === item.type && m.shotId !== 'banner');
-  return `${item.type === 'video' ? 'Trailer' : 'Screenshot'} ${sameKind.indexOf(item) + 1} of ${sameKind.length}`;
+  const label = `${item.type === 'video' ? 'Trailer' : 'Screenshot'} ${sameKind.indexOf(item) + 1} of ${sameKind.length}`;
+  return item.name ? `${label}: ${item.name}` : label;
 }
