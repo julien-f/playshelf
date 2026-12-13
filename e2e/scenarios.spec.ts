@@ -4683,6 +4683,33 @@ test('B1 edge: the Wishlist tile says which game has no 1-year low', async ({ pa
   await expect(tile).toHaveText(/^Wishlist\s*1 of 2\s*1 without a 1-year low$/i);
 });
 
+test('B1 edge: no Wishlist tile without an account or with nothing wishlisted', async ({ page }) => {
+  const tile = page.locator('.list-hero .list-stat').filter({ hasText: /^Wishlist/i });
+  await page.goto(`/lists/bundle/${BUNDLE.id}`);
+  await expect(rows(page)).toHaveCount(4);
+  await expect(tile).toHaveCount(0);
+  // Carol wishlists nothing.
+  await asPlayer(page, CAROL);
+  await page.goto(`/lists/bundle/${BUNDLE.id}`);
+  await expect(page.locator('.list-hero .list-stat').filter({ hasText: /^New to you/i })).toHaveCount(1);
+  await expect(tile).toHaveCount(0);
+});
+
+test('B1 edge: the Wishlist tile waits for the wishlist, and says when a game failed to resolve', async ({ page }) => {
+  await asPlayer(page, ALICE);
+  const tile = page.locator('.list-hero .list-stat').filter({ hasText: /^Wishlist/i });
+  const wishlist = await gate(page, '**/api/wishlist*');
+  await page.goto(`/lists/bundle/${BUNDLE.id}`);
+  await wishlist.requested;
+  await expect(tile).toHaveText(/^Wishlist\s*…\s*loading the wishlist$/i);
+  wishlist.release();
+  await expect(tile).toContainText('at 1-year lows');
+
+  await mockApi(page, { states: ['resolve-failed'] }); // registered last, so it answers first
+  await page.goto(`/lists/bundle/${BUNDLE.id}`);
+  await expect(tile).toHaveText(/^Wishlist\s*—\s*Steam didn't answer for some of this bundle's games$/i);
+});
+
 test("B1 edge: the Wishlist tile says when IsThereAnyDeal didn't answer, and retries", async ({ page }) => {
   await asPlayer(page, ALICE);
   await wishlistLowsBundle(page);

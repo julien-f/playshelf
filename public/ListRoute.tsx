@@ -263,6 +263,7 @@ import {
   type BundleTierSummary,
   type PickPlan,
   type PickTier,
+  type WishlistLows,
   type TierValue,
 } from './bundleRows.ts';
 import { getBrowsedBundles } from './bundleBrowseStore.ts';
@@ -3412,9 +3413,11 @@ export default function ListRoute() {
     return meta && t ? activeTierPrice(t.filter.ranges().tierPrice, meta.tiers) : null;
   });
   // The account's wishlisted games here not owned, against their 1-year lows; the whole bundle, whatever tier is pressed.
-  const wishlistLows = createMemo(() => {
+  // 'pending' while ownership loads; 'unknown' once a game or the ownership failed; null for no tile.
+  const wishlistLows = createMemo((): WishlistLows | 'pending' | 'unknown' | null => {
     const meta = bundleMeta();
-    if (kind !== 'bundle' || !meta || itadOff() || bundleFailedCount() > 0 || !rowsStore.length) return null;
+    if (kind !== 'bundle' || !meta || itadOff() || !rowsStore.length) return null;
+    if (bundleFailedCount() > 0) return 'unknown';
     const appidsByGid = new Map<string, number[]>();
     const byAppid = new Map<number, Game>();
     for (const r of rowsStore) {
@@ -3428,7 +3431,8 @@ export default function ListRoute() {
       return r && r.inLibrary !== undefined ? { inLibrary: r.inLibrary, onWishlist: r.onWishlist ?? null } : null;
     };
     const wanted = wantedGids([...appidsByGid.keys()], appidsByGid, new Set(), status);
-    if (!wanted) return null;
+    if (wanted === undefined) return 'pending';
+    if (!wanted) return 'unknown';
     const games = rowsStore.flatMap((r) => {
       const gid = gidOf(r.appid);
       return gid
@@ -3458,6 +3462,14 @@ export default function ListRoute() {
     const label = 'Wishlist';
     const title =
       "This account's wishlisted games here that it doesn't own, against their lowest price in the past year";
+    if (v === 'pending') return { label, value: '…', sub: `${scope}loading the wishlist`, title };
+    if (v === 'unknown')
+      return {
+        label,
+        value: '—',
+        sub: `${scope}Steam didn't answer for ${bundleFailedCount() > 0 ? "some of this bundle's games" : 'the library or wishlist'}`,
+        title,
+      };
     if (v.state === 'loading') return { label, value: '…', sub: `${scope}loading 1-year lows`, title };
     if (v.state === 'failed')
       return {
