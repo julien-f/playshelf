@@ -42,7 +42,8 @@ Each rule comes from a flake it fixed; add one when a fix teaches something new.
   - Paused, `requestAnimationFrame` and debounced writes (the lightbox's status line) wait too: assert on what changes at once (its counter).
 - After an overlay's ×/Esc close, wait for its `popstate` before a `page.goto`: the close steps history back asynchronously (`overlayHistory.ts`), and that traversal aborts the navigation with `net::ERR_ABORTED`.
 - A `page.route` glob matches the whole URL, query included: end it with `**` (`**/api/prices**`), or the handler is silently skipped for `/api/prices?country=…`.
-- Wait for the state the next step needs, not a proxy: `not lb--loading` holds before the lightbox opens and before its media arrive (`stillShown`); `waitForResponse` resolves before the app's handlers run.
+- Wait for the state the next step needs, not a proxy: `not lb--loading` holds before the lightbox opens and before its media arrive (`stillShown`); `waitForResponse` resolves before the app's handlers run; `.lb-img` at opacity 1 holds for the lone Cover shown while the media load, which takes no step: wait for its `alt` (`Screenshot 1 of 3`) before an arrow key.
+- "No animation left" reads one element's subtree (`el.getAnimations({ subtree: true })`, `playState === 'running'`), not `document.getAnimations()`: under load the panel behind the lightbox still fades in thumbnails, and Chromium lists a finished transition until that element's next style update.
 - A "nothing after" check advances the fake clock past the window, then asserts; break the app once to see it fail.
 - Mocked "fetched" stamps take the answer's time: a module-level `Date.now()` ages with the worker.
 - `Event.timeStamp` is real time: app code a test drives by the clock reads `performance.now()` or `Date.now()`.

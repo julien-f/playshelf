@@ -10388,6 +10388,7 @@ test.describe('with motion on', () => {
     test.skip(testInfo.project.name !== 'phone', 'touch only');
     await page.goto('/game/1145360?shot=s1');
     const img = page.locator('#screenshot-lightbox .lb-img');
+    await expect(img).toHaveAttribute('alt', /Screenshot 1 of 3/); // not the lone Cover: it takes no step
     await expect(img).toHaveCSS('opacity', '1');
     // Read as it's added: it lives only for its animation.
     await page.evaluate(() => {
@@ -10652,6 +10653,7 @@ test.describe('with motion on', () => {
     await page.clock.install();
     await page.goto('/game/1145360?shot=s1');
     const img = page.locator('#screenshot-lightbox .lb-img');
+    await expect(img).toHaveAttribute('alt', /Screenshot 1 of 3/); // not the lone Cover: it takes no step
     await expect(img).toHaveCSS('opacity', '1');
     await page.clock.pauseAt(Date.now() + 60_000);
     await page.clock.runFor(1000);
@@ -10675,9 +10677,23 @@ test.describe('with motion on', () => {
   test('F1 edge: a key step pushes the picture out a screen away, with no crossfade', async ({ page }) => {
     await page.goto('/game/1145360?shot=s1');
     const img = page.locator('#screenshot-lightbox .lb-img');
+    await expect(img).toHaveAttribute('alt', /Screenshot 1 of 3/); // not the lone Cover: it takes no step
     await expect(img).toHaveCSS('opacity', '1');
-    // The open's own animation done: only the step's are recorded.
-    await expect.poll(() => img.evaluate(() => document.getAnimations().length)).toBe(0);
+    // The open's own animations done, named if not: only the step's are recorded (the lightbox's only: testing.md).
+    await expect
+      .poll(() =>
+        img.evaluate(() =>
+          document
+            .querySelector('#screenshot-lightbox')!
+            .getAnimations({ subtree: true })
+            .filter((a) => a.playState === 'running')
+            .map(
+              (a) =>
+                `${((a.effect as KeyframeEffect).target as Element).className}: ${(a as CSSAnimation).animationName ?? (a as CSSTransition).transitionProperty}`,
+            ),
+        ),
+      )
+      .toEqual([]);
     // Read as they start: each lives only for its animation.
     await page.evaluate(() => {
       const w = window as unknown as { anims: string[] };
