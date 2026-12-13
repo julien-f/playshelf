@@ -80,6 +80,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - The skip link says Skip to table only where table rows show, else Skip to content
 - Back closes the keyboard shortcuts dialog, like the lightbox and the panel
 - A table's Clear all now returns to its default sort and grouping, and shows only once you've changed something
+- Games missing a number or date now sort last in both directions, instead of first when sorting high to low
 
 ### Fixed
 
