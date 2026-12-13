@@ -165,3 +165,16 @@ test('mediaLabel: a trailer Steam titles adds its title', () => {
   const items = buildMediaItems(570, { movies: [{ id: 1, name: 'Launch Trailer', thumbnail: 't', hls: null }] });
   assert.equal(mediaLabel(items, 1), 'Trailer 1 of 1: Launch Trailer');
 });
+
+test("buildMediaItems: a trailer is dated by its thumbnail's upload time", () => {
+  const items = buildMediaItems(570, {
+    movies: [
+      { id: 1, thumbnail: 'https://cdn/movie.jpg?t=1792682496', hls: null },
+      { id: 2, thumbnail: 'https://cdn/movie.jpg', hls: null },
+    ],
+  });
+  assert.deepEqual(
+    items.map((m) => m.date),
+    [undefined, '2026-10', undefined],
+  );
+});

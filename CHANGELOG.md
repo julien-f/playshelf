@@ -27,6 +27,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - A New count on Owned, PC Game Pass and a friend's Wishlist: the games that arrived since you last marked them seen, on every device, with an Arrived date column
 - A game's panel lists the bundles it was in before, to find a key you may already own, with a link to search your Humble keys.
 - Trailers show their Steam title (Launch Trailer, Gameplay Trailer…) in the viewer, on the TV and as the panel thumbnail's tooltip
+- A trailer shows the month Steam got it, beside its title in the viewer and the panel's thumbnail tooltip
 
 ### Changed
 

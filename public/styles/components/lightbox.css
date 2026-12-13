@@ -576,6 +576,10 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
+  .lb-counter-date:not(:empty) {
+    margin-left: 1ch;
+    white-space: nowrap;
+  }
   /* "· On TV" after the counter: only in a keyboard step's flash, the chrome having the pill. */
   .lb-counter-tv {
     margin-left: 1ch;

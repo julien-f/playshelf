@@ -1062,6 +1062,7 @@ function LightboxDom() {
           <div class="lb-counter lb-glass" aria-hidden="true">
             <span class="lb-counter-n" />
             <span class="lb-counter-name" />
+            <span class="lb-counter-date" />
             {/* Only in the keyboard's step flash (CSS): with the chrome, the pill says it. */}
             <Show when={linked()}>
               <span class="lb-counter-tv">· On TV</span>
@@ -2254,6 +2255,7 @@ function renderLightbox() {
   const counter = lb.querySelector<HTMLElement>('.lb-counter')!;
   counter.querySelector('.lb-counter-n')!.textContent = `${i + 1} / ${list.length}`;
   counter.querySelector('.lb-counter-name')!.textContent = shot.name ? `· ${shot.name}` : '';
+  counter.querySelector('.lb-counter-date')!.textContent = shot.date ? `· ${shot.date}` : '';
   counter.style.display = list.length > 1 ? '' : 'none';
   if (list.length === 1 && untrack(() => lbGame()?.mediaFailed)) lbStatusNote = MEDIA_FAILED;
   announceLb(

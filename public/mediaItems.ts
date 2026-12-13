@@ -1,5 +1,5 @@
 import type { GameDetails, GameMeta } from './types.ts';
-import { metaOrBasics, steamAppAsset } from './utils.ts';
+import { metaOrBasics, pad2, steamAppAsset } from './utils.ts';
 
 export interface MediaItem {
   type: 'image' | 'video';
@@ -8,6 +8,16 @@ export interface MediaItem {
   thumb: string;
   shotId: string;
   name?: string | null; // a trailer's, as Steam titles it
+  date?: string; // a trailer's upload month, YYYY-MM
+}
+
+// Steam gives no trailer date; its thumbnail URL's `?t=` cache-buster is the upload time (unix s),
+// so a pre-release trailer tells itself apart from a recent update's. Screenshots all share one.
+function trailerDate(thumbnail: string): string | undefined {
+  const t = /[?&]t=(\d+)/.exec(thumbnail)?.[1];
+  if (!t) return undefined;
+  const d = new Date(Number(t) * 1000);
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}`;
 }
 export function buildMediaItems(
   appid: number | string,
@@ -32,6 +42,7 @@ export function buildMediaItems(
       thumb: m.thumbnail,
       shotId: `v${m.id}`,
       name: m.name,
+      date: trailerDate(m.thumbnail),
     })),
     ...screenshots.map((s) => ({ type: 'image' as const, main: s.full, thumb: s.thumbnail, shotId: `s${s.id}` })),
   ];
