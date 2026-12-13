@@ -3468,7 +3468,8 @@ export default function ListRoute() {
         onClick: () => void handleRefreshPrices(),
         disabled: refreshingPrices(),
       };
-    if (v.state === 'missing') return { label, value: '—', sub: `${scope}${v.missing} without a 1-year low`, title };
+    if (v.state === 'missing')
+      return { label, value: `${v.held} of ${v.wanted}`, sub: `${scope}${v.missing} without a 1-year low`, title };
     const target = regionCurrency();
     const verdict = wishlistLowsText(v, target);
     return {

@@ -4679,8 +4679,8 @@ test('B1 edge: the Wishlist tile says which game has no 1-year low', async ({ pa
   await wishlistLowsBundle(page, { 'gid-apex': null });
   await page.goto(`/lists/bundle/${BUNDLE.id}?u=alice,carol`);
   const tile = page.locator('.list-hero .list-stat').filter({ hasText: /^Wishlist/i });
-  await expect(tile).toContainText('1 without a 1-year low');
-  await expect(tile).not.toContainText('under');
+  // Still what the best tier holds of the wanted games, without a verdict.
+  await expect(tile).toHaveText(/^Wishlist\s*1 of 2\s*1 without a 1-year low$/i);
 });
 
 test("B1 edge: the Wishlist tile says when IsThereAnyDeal didn't answer, and retries", async ({ page }) => {

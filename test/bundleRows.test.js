@@ -756,8 +756,13 @@ test('wishlistVsLows: loading, failed and missing lows stay apart; a free game c
   const v = (lows) => wishlistVsLows(games, wanted, lowsOf(lows), tiers, []);
   assert.deepEqual(v({ a: low(8) }), { state: 'loading', wanted: 2 });
   assert.deepEqual(v({ a: low(8), b: 'failed' }), { state: 'failed', wanted: 2 });
-  assert.deepEqual(v({ a: low(8), b: null }), { state: 'missing', wanted: 2, missing: 1 });
-  assert.deepEqual(v({ a: low(8), b: low(1, 'XYZ') }), { state: 'missing', wanted: 2, missing: 1 }, 'not convertible');
+  assert.deepEqual(v({ a: low(8), b: null }), { state: 'missing', wanted: 2, missing: 1, held: 1 });
+  assert.deepEqual(
+    v({ a: low(8), b: low(1, 'XYZ') }),
+    { state: 'missing', wanted: 2, missing: 1, held: 1 },
+    'not convertible',
+  );
+  assert.deepEqual(v({ a: null, b: null }), { state: 'missing', wanted: 2, missing: 2, held: 0 });
   assert.equal(v({ a: low(8), b: low(0) }).lows, 8, 'a free game');
   assert.equal(v({ a: low(8), b: low(1, 'EUR') }).lows, 9.17, 'converted into the tier currency');
 });

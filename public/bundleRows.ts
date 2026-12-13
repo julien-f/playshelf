@@ -290,7 +290,8 @@ export type GameLow = PriceAmount | null | undefined | 'failed';
 export type WishlistLows =
   | { state: 'loading'; wanted: number }
   | { state: 'failed'; wanted: number }
-  | { state: 'missing'; wanted: number; missing: number }
+  // `held`: what the best option holds of the games that have a low, so the tile still reads "1 of 2".
+  | { state: 'missing'; wanted: number; missing: number; held: number }
   | {
       state: 'verdict';
       wanted: number;
@@ -339,11 +340,10 @@ export function wishlistVsLows(
     model === 'pick' ? picks[0].price.currency : tiers.find((t) => t.price != null && t.currency)?.currency;
   if (!currency) return null;
   const amounts = (lows as (PriceAmount | null)[]).map((l) => (l ? convert(l.amount, l.currency, currency) : null));
-  const missing = amounts.filter((a) => a == null).length;
-  if (missing) return { state: 'missing', wanted: n, missing };
-  const lowBy = new Map(mine.map((g, i) => [g.gid, amounts[i]!]));
+  const lowBy = new Map(mine.flatMap((g, i) => (amounts[i] == null ? [] : [[g.gid, amounts[i]!] as const])));
+  const priced = mine.filter((g) => lowBy.has(g.gid));
   const sum = (gs: readonly LowsGame[]) => cents(gs.reduce((s, g) => s + lowBy.get(g.gid)!, 0));
-  const base = mine.filter((g) => !g.addon);
+  const base = priced.filter((g) => !g.addon);
   let options: LowsOption[];
   if (model === 'pick') {
     const ranked = base.map((g) => lowBy.get(g.gid)!).sort((a, b) => b - a);
@@ -368,20 +368,23 @@ export function wishlistVsLows(
     .filter((t) => t.addon && t.price != null)
     .flatMap((t) => {
       const cost = convert(t.price!, t.currency ?? currency, currency);
-      const held = mine.filter((g) => g.addon && g.tierIndex === t.index);
+      const held = priced.filter((g) => g.addon && g.tierIndex === t.index);
       return held.length && cost != null ? [{ held: held.length, cost, lows: sum(held) }] : [];
     });
   const tier = bestOption(options);
   const extras = addons.filter((a) => a.lows > a.cost);
   // With no base game wanted, the best add-on stands alone, so a verdict says when it's over.
   const chosen = tier ? [tier, ...extras] : extras.length ? extras : [bestOption(addons)].filter((o) => o != null);
+  const held = chosen.reduce((s, o) => s + o.held, 0);
+  const missing = n - priced.length;
+  if (missing) return { state: 'missing', wanted: n, missing, held };
   if (!chosen.length) return null;
   const head = !tier ? 'add-on' : model === 'pick' ? `for ${tier.held} pick${tier.held === 1 ? '' : 's'}` : 'tier';
   const what = tier && chosen.length > 1 ? `${head} + add-on` : head;
   return {
     state: 'verdict',
     wanted: n,
-    held: chosen.reduce((s, o) => s + o.held, 0),
+    held,
     cost: cents(chosen.reduce((s, o) => s + o.cost, 0)),
     lows: cents(chosen.reduce((s, o) => s + o.lows, 0)),
     currency,
