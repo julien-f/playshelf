@@ -18,6 +18,8 @@ export interface FlatGame {
   // Set when ITAD lists pricier tiers with no games: this game may sit in any of them, up to this price.
   tierPriceMax: number | null;
   addon: boolean;
+  // Its tier's index in `bundle.tiers`: tells apart add-ons sold at the same price.
+  tierIndex: number;
 }
 
 // A flat game that also resolved to a Steam appid.
@@ -67,6 +69,7 @@ export function flattenBundleGames(bundle: Pick<BundleListItem, 'tiers'>): FlatG
         tierPriceMax:
           i === lastListed && tier.price && rangeMax != null && rangeMax > tier.price.amount ? rangeMax : null,
         addon: !!tier.addon,
+        tierIndex: i,
       });
     }
   });

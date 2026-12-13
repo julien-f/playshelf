@@ -280,6 +280,7 @@ export interface LowsGame {
   tierPrice: number | null;
   tierPriceMax?: number | null;
   addon?: boolean | null;
+  tierIndex?: number;
 }
 
 // A game's 1-year low: `undefined` while loading, `null` when ITAD has none, 'failed' when it didn't answer.
@@ -367,7 +368,7 @@ export function wishlistVsLows(
     .filter((t) => t.addon && t.price != null)
     .flatMap((t) => {
       const cost = convert(t.price!, t.currency ?? currency, currency);
-      const held = mine.filter((g) => g.addon && g.tierPrice === t.price);
+      const held = mine.filter((g) => g.addon && g.tierIndex === t.index);
       return held.length && cost != null ? [{ held: held.length, cost, lows: sum(held) }] : [];
     });
   const tier = bestOption(options);
@@ -452,6 +453,8 @@ export interface BundleTierSummary {
   quantity?: number;
   // Bought on its own, beside the base tiers: not cumulative, and its games aren't in any base tier.
   addon?: boolean;
+  // An add-on's index in `bundle.tiers`, matching its games' `tierIndex`.
+  index?: number;
 }
 
 // One entry per tier, cheapest first (ITAD's tiers are observed to always be price-ascending), for
@@ -469,7 +472,9 @@ export function bundleTierSummary(
   currency?: string,
 ): BundleTierSummary[] {
   // An unpriced tier with no games (seen as an empty add-on) prices nothing.
-  const tiers = (bundle.tiers || []).filter((t) => t.price || (t.games || []).length);
+  const tiers = (bundle.tiers || [])
+    .map((t, index) => ({ ...t, index }))
+    .filter((t) => t.price || (t.games || []).length);
   const picks = currency ? pickTiers(bundle.pickAndMix, currency) : [];
   if (picks.length && tiers.every((t) => !t.price)) {
     const pool = Math.max(0, ...tiers.map((t) => (t.games || []).length));
@@ -484,7 +489,7 @@ export function bundleTierSummary(
     price: tier.price ? tier.price.amount : null,
     currency: tier.price ? tier.price.currency : null,
     gameCount: (tier.games || []).length,
-    ...(tier.addon && { addon: true }),
+    ...(tier.addon && { addon: true, index: tier.index }),
   }));
 }
 
@@ -623,11 +628,12 @@ export function toBundleRow(bundle: BundleListItem, now: number = Date.now(), cu
     status: expired ? 'Expired' : 'Active',
     covers: bundleCovers(bundle),
     gids: [...new Set((bundle.tiers || []).flatMap((t) => (t.games || []).map((g) => g.id)))],
-    tierGames: flattenBundleGames(bundle).map(({ gid, tierPrice, tierPriceMax, addon }) => ({
+    tierGames: flattenBundleGames(bundle).map(({ gid, tierPrice, tierPriceMax, addon, tierIndex }) => ({
       gid,
       tierPrice,
       tierPriceMax,
       addon,
+      tierIndex,
     })),
     tiers: bundleTierSummary(bundle, currency),
     picks: pickTiers(bundle.pickAndMix, currency),

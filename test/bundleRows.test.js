@@ -184,7 +184,7 @@ test('bundleTierSummary: drops an empty unpriced tier and marks add-ons (bundle 
   });
   assert.deepEqual(bundleTierSummary(b), [
     { price: 22.07, currency: 'USD', gameCount: 3 },
-    { price: 2, currency: 'USD', gameCount: 1, addon: true },
+    { price: 2, currency: 'USD', gameCount: 1, addon: true, index: 2 },
   ]);
 });
 
@@ -332,7 +332,7 @@ test('toBundleRow: flattens every field the table sorts/filters/groups on', () =
     status: 'Active',
     covers: ['https://assets.example/a/banner145.jpg'],
     gids: ['a'],
-    tierGames: [{ gid: 'a', tierPrice: 5, tierPriceMax: null, addon: false }],
+    tierGames: [{ gid: 'a', tierPrice: 5, tierPriceMax: null, addon: false, tierIndex: 0 }],
     tiers: [{ price: 5, currency: 'USD', gameCount: 1 }],
     picks: [],
   });
@@ -684,8 +684,12 @@ test('wishlistVsLows: a range game counts from its max, never from its listed ti
 });
 
 test('wishlistVsLows: add-ons whose wanted games beat their price join; the others stay out', () => {
-  const tiers = [usd(5), { ...usd(2), addon: true }, { ...usd(4), addon: true }];
-  const games = [game('a', 5), game('x', 2, { addon: true }), game('y', 4, { addon: true })];
+  const tiers = [usd(5), { ...usd(2), addon: true, index: 1 }, { ...usd(4), addon: true, index: 2 }];
+  const games = [
+    game('a', 5),
+    game('x', 2, { addon: true, tierIndex: 1 }),
+    game('y', 4, { addon: true, tierIndex: 2 }),
+  ];
   const lows = lowsOf({ a: low(8), x: low(3), y: low(1) });
   assert.deepEqual(wishlistVsLows(games, new Set(['a', 'x', 'y']), lows, tiers, []), {
     state: 'verdict',
@@ -706,6 +710,21 @@ test('wishlistVsLows: add-ons whose wanted games beat their price join; the othe
     4,
     "an add-on alone that saves nothing is still the only option: it says it's over",
   );
+});
+
+test('wishlistVsLows: two add-ons at the same price each count only their own games', () => {
+  const eur = (amount) => ({ amount, currency: 'EUR' });
+  const b = bundle({
+    tiers: [
+      { price: eur(10), games: [{ id: 'a' }] },
+      { price: eur(5), games: [{ id: 'b' }], addon: true },
+      { price: eur(5), games: [{ id: 'c' }], addon: true },
+    ],
+  });
+  const row = toBundleRow(b, 0, 'EUR');
+  const lows = lowsOf({ b: low(8, 'EUR'), c: low(8, 'EUR') });
+  const v = wishlistVsLows(row.tierGames, new Set(['b', 'c']), lows, row.tiers, []);
+  assert.deepEqual(v, { state: 'verdict', wanted: 2, held: 2, cost: 10, lows: 16, currency: 'EUR', what: 'add-on' });
 });
 
 test('wishlistVsLows: Pick & mix costs the best number of picks, whatever the rows say of tiers', () => {

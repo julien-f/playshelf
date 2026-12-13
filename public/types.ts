@@ -151,6 +151,7 @@ export interface Game extends PriceFields {
   bundlePackage?: BundlePackage | null;
   tierPerGame?: boolean; // tierPrice is a pick-and-mix bundle's per-game rate at the current selection
   addon?: boolean;
+  tierIndex?: number; // its tier's index in the bundle, telling apart add-ons at the same price
   rank?: number | null; // a ranked list's own rows only — null = not ranked yet / excluded
   lookedUp?: string | null; // Recently Looked Up's rows only — ISO time of the latest lookup
 

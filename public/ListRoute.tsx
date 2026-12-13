@@ -685,7 +685,10 @@ const BUNDLE_MODEL_LABELS: Record<BundlePricingModel, string> = {
 function bundleTierFields(
   resolved: ResolvedGame[],
   picks: PickTier[],
-): Map<number, Pick<Game, 'tierPrice' | 'tierCurrency' | 'tierPerGame' | 'tierPriceMax' | 'bundlePackage' | 'addon'>> {
+): Map<
+  number,
+  Pick<Game, 'tierPrice' | 'tierCurrency' | 'tierPerGame' | 'tierPriceMax' | 'bundlePackage' | 'addon' | 'tierIndex'>
+> {
   const entryRate = pickRate(picks, 0);
   const packages = bundlePackages(resolved);
   return new Map(
@@ -698,6 +701,7 @@ function bundleTierFields(
         tierPriceMax: g.tierPriceMax,
         bundlePackage: packages.get(g.appid) ?? null,
         addon: g.addon,
+        tierIndex: g.tierIndex,
       },
     ]),
   );
@@ -3427,7 +3431,17 @@ export default function ListRoute() {
     if (!wanted) return null;
     const games = rowsStore.flatMap((r) => {
       const gid = gidOf(r.appid);
-      return gid ? [{ gid, tierPrice: r.tierPrice ?? null, tierPriceMax: r.tierPriceMax, addon: r.addon }] : [];
+      return gid
+        ? [
+            {
+              gid,
+              tierPrice: r.tierPrice ?? null,
+              tierPriceMax: r.tierPriceMax,
+              addon: r.addon,
+              tierIndex: r.tierIndex,
+            },
+          ]
+        : [];
     });
     const lowOf = (gid: string) => {
       const r = byAppid.get(appidsByGid.get(gid)![0])!;
