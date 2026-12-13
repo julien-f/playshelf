@@ -5096,6 +5096,22 @@ test('B1 edge: /bundles waits for the wishlist before asking for 1-year lows', a
   expect(asked).toHaveLength(1);
 });
 
+test("B1 edge: an expired bundle's Wishlist vs Lows reads —", async ({ page }) => {
+  // Bob wishlists Hades, so an active Co-op Pack would have a verdict.
+  await asPlayer(page, BOB);
+  await page.route('**/api/bundles?*', (route) => {
+    const req = route.request();
+    const body = JSON.parse(respond(req.method(), new URL(req.url()), req.postData()).body);
+    const bundle = body.bundles.find((b: { id: number }) => b.id === BUNDLE.id);
+    bundle.expiry = new Date(Date.now() - 86400_000).toISOString();
+    return route.fulfill({ json: body });
+  });
+  await page.goto('/bundles');
+  await page.getByLabel('Include expired').check();
+  await expect(row(page, BUNDLE.title)).toHaveClass(/bundle-row--expired/);
+  await expect(lowsCell(page, BUNDLE.title)).toHaveText('—');
+});
+
 test("B1 edge: /bundles says when IsThereAnyDeal didn't answer for 1-year lows, and retries", async ({ page }) => {
   await asPlayer(page, BOB);
   let down = true;
