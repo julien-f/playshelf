@@ -733,7 +733,8 @@ test('wishlistVsLows: Pick & mix costs the best number of picks, whatever the ro
     { quantity: 1, price: low(3) },
     { quantity: 3, price: low(6) },
   ];
-  const games = [game('a', 3), game('b', 3), game('c', 3)];
+  // A tier price the rows carry (99) is never read: picks cost them.
+  const games = [game('a', 99), game('b', 99), game('c', 99)];
   const lows = lowsOf({ a: low(10), b: low(2.5), c: low(2.5) });
   // 1 pick: 10 - 3 = 7; 2 picks: 12.5 - 6 = 6.5; 3 picks: 15 - 6 = 9.
   assert.deepEqual(wishlistVsLows(games, new Set(['a', 'b', 'c']), lows, tiers, picks), {
