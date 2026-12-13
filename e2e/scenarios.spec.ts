@@ -4616,6 +4616,125 @@ test(
   },
 );
 
+// The Co-op Pack with Overcooked! 2 at €5 and Apex Legends at €12, both wishlisted by Alice; Carol owns
+// It Takes Two, so as their Family it isn't wanted. Their 1-year lows (€9, €4) differ from their best deals.
+async function wishlistLowsBundle(page: Page, lows: Record<string, number | null> = {}): Promise<void> {
+  const low = { 'gid-overcooked-2': 9, 'gid-apex': 4, ...lows };
+  await page.route(`**/api/bundles/${BUNDLE.id}*`, (route) => {
+    const req = route.request();
+    const body = JSON.parse(respond(req.method(), new URL(req.url()), req.postData()).body);
+    const [five, twelve] = body.bundle.tiers;
+    const overcooked = twelve.games.find((g: { id: string }) => g.id === 'gid-overcooked-2');
+    five.games.push(overcooked);
+    twelve.games = twelve.games.filter((g: { id: string }) => g !== overcooked);
+    twelve.games.push({ id: 'gid-apex', slug: 'gid-apex', title: 'Apex Legends', type: 'game', assets: {} });
+    return route.fulfill({ json: body });
+  });
+  await page.route('**/api/bundles/resolve', (route) => {
+    const req = route.request();
+    const body = JSON.parse(respond(req.method(), new URL(req.url()), req.postData()).body);
+    body.appids['gid-apex'] = 1172470;
+    return route.fulfill({ json: body });
+  });
+  await page.route('**/api/prices*', (route) => {
+    const req = route.request();
+    const body = JSON.parse(respond(req.method(), new URL(req.url()), req.postData()).body);
+    for (const gid of JSON.parse(req.postData() ?? '{}').gids ?? []) {
+      if (!(gid in low)) continue;
+      const amount = low[gid as keyof typeof low];
+      body.prices[gid] = {
+        ...(body.prices[gid] ?? priceOf(10)),
+        lowY1: amount == null ? null : { amount, amountInt: amount * 100, currency: 'EUR' },
+      };
+    }
+    return route.fulfill({ json: body });
+  });
+}
+const priceOf = (amount: number) => ({
+  steamRegular: { amount: 20, amountInt: 2000, currency: 'EUR' },
+  bestDeal: { price: { amount, amountInt: amount * 100, currency: 'EUR' }, shop: 'Test Shop', url: null },
+});
+
+test("B1 edge: Wishlist tile compares the best tier with the wishlisted games' 1-year lows", async ({ page }) => {
+  await asPlayer(page, ALICE);
+  await wishlistLowsBundle(page);
+  await page.goto(`/lists/bundle/${BUNDLE.id}?u=alice,carol`);
+  await expect(rows(page)).toHaveCount(5);
+  const tile = page.locator('.list-hero .list-stat').filter({ hasText: /^Wishlist/i });
+  // €5 tier: €9 − €5 = €4 under; €12 tier: €13 − €12 = €1 under. The €5 one wins, holding 1 of the 2.
+  await expect(tile).toHaveText(/^Wishlist\s*1 of 2\s*€5\.00 tier vs €9\.00 at 1-year lows\s*€4\.00 under$/i);
+  await expect(tile.locator('.tone-good')).toHaveText('€4.00 under');
+
+  // A pressed tier doesn't scope it.
+  await page
+    .locator('.list-hero')
+    .getByRole('button', { name: /12\.00.* tier$/ })
+    .click();
+  await expect(tile).toContainText(/whole bundle/i);
+  await expect(tile).toContainText('€5.00 tier vs €9.00 at 1-year lows');
+});
+
+test('B1 edge: the Wishlist tile says which game has no 1-year low', async ({ page }) => {
+  await asPlayer(page, ALICE);
+  await wishlistLowsBundle(page, { 'gid-apex': null });
+  await page.goto(`/lists/bundle/${BUNDLE.id}?u=alice,carol`);
+  const tile = page.locator('.list-hero .list-stat').filter({ hasText: /^Wishlist/i });
+  // Still what the best tier holds of the wanted games, without a verdict.
+  await expect(tile).toHaveText(/^Wishlist\s*1 of 2\s*1 without a 1-year low$/i);
+});
+
+test('B1 edge: no Wishlist tile without an account or with nothing wishlisted', async ({ page }) => {
+  const tile = page.locator('.list-hero .list-stat').filter({ hasText: /^Wishlist/i });
+  await page.goto(`/lists/bundle/${BUNDLE.id}`);
+  await expect(rows(page)).toHaveCount(4);
+  await expect(tile).toHaveCount(0);
+  // Carol wishlists nothing.
+  await asPlayer(page, CAROL);
+  await page.goto(`/lists/bundle/${BUNDLE.id}`);
+  await expect(page.locator('.list-hero .list-stat').filter({ hasText: /^New to you/i })).toHaveCount(1);
+  await expect(tile).toHaveCount(0);
+});
+
+test('B1 edge: the Wishlist tile waits for the wishlist, and says when a game failed to resolve', async ({ page }) => {
+  await asPlayer(page, ALICE);
+  const tile = page.locator('.list-hero .list-stat').filter({ hasText: /^Wishlist/i });
+  const wishlist = await gate(page, '**/api/wishlist*');
+  await page.goto(`/lists/bundle/${BUNDLE.id}`);
+  await wishlist.requested;
+  await expect(tile).toHaveText(/^Wishlist\s*…\s*loading the wishlist$/i);
+  wishlist.release();
+  await expect(tile).toContainText('at 1-year lows');
+
+  await mockApi(page, { states: ['resolve-failed'] }); // registered last, so it answers first
+  await page.goto(`/lists/bundle/${BUNDLE.id}`);
+  await expect(tile).toHaveText(/^Wishlist\s*—\s*Steam didn't answer for some of this bundle's games$/i);
+});
+
+test("B1 edge: the Wishlist tile says when IsThereAnyDeal didn't answer, and retries", async ({ page }) => {
+  await asPlayer(page, ALICE);
+  await wishlistLowsBundle(page);
+  let down = true;
+  await page.route('**/api/prices*', (route) =>
+    down ? route.fulfill({ status: 502, json: { error: 'mock: down' } }) : route.fallback(),
+  );
+  await page.goto(`/lists/bundle/${BUNDLE.id}?u=alice,carol`);
+  const tile = page.locator('.list-hero .list-stat').filter({ hasText: /^Wishlist/i });
+  await expect(tile).toContainText("⚠IsThereAnyDeal didn't answer");
+  down = false;
+  await tile.getByRole('button').click();
+  await expect(tile).toContainText('€4.00 under');
+});
+
+test('B1 edge: a Pick & mix Wishlist tile costs the best number of picks', async ({ page }) => {
+  // Bob wishlists Hades and doesn't own it.
+  await asPlayer(page, BOB);
+  await page.goto(`/lists/bundle/${PICK_BUNDLE.id}`);
+  const tile = page.locator('.list-hero .list-stat').filter({ hasText: /^Wishlist/i });
+  await expect(tile).toHaveText(
+    /^Wishlist\s*1 of 1\s*≈ €1\.71 for 1 pick vs ≈ €11\.00 at 1-year lows\s*≈ €9\.29 under$/i,
+  );
+});
+
 test("B1 edge: a pressed tier is this bundle's view, not the layout every bundle shares", async ({ page }) => {
   await asPlayer(page, ALICE);
   await page.goto(`/lists/bundle/${BUNDLE.id}`);
@@ -4904,6 +5023,134 @@ test("B1: /bundles counts each bundle's wishlisted and new games, and filters to
   await page.locator('.list-stat', { hasText: 'Wishlist' }).locator('.list-stat-btn').click();
   await expect(rows(page)).toHaveCount(1);
   await expect(rows(page)).toContainText(BUNDLE.title);
+});
+
+// Bob wishlists Hades, in the Co-op Pack's €5 tier and the Pick & mix bundle; its 1-year low is €11.
+const lowsCell = (page: Page, title: string) => row(page, title).locator('[data-col-key="wishlistLows"]');
+const pricedGids = (page: Page) => {
+  const asked: string[][] = [];
+  page.on('request', (req) => {
+    if (req.url().includes('/api/prices')) asked.push([...(JSON.parse(req.postData() ?? '{}').gids ?? [])].sort());
+  });
+  return asked;
+};
+
+test('B1 edge: /bundles ranks bundles by their wishlisted games against 1-year lows', async ({ page }) => {
+  await asPlayer(page, BOB);
+  const asked = pricedGids(page);
+  await page.goto('/bundles');
+  // €11 − €5 = €6 under; one pick at $2 against €11 (≈ $12.87) is $10.87 under, ≈ €9.29.
+  await expect(lowsCell(page, BUNDLE.title)).toHaveText('€6.00 under 1-year lows');
+  await expect(lowsCell(page, BUNDLE.title).getByTitle(/€5\.00 tier vs €11\.00 at 1-year lows/)).toHaveCount(1);
+  await expect(lowsCell(page, PICK_BUNDLE.title)).toHaveText('≈ €9.29 under 1-year lows');
+  await page.locator('.dt-th[data-col-key="wishlistLows"] .dt-th-sort').click();
+  await expect(rows(page)).toHaveText([new RegExp(PICK_BUNDLE.title), new RegExp(BUNDLE.title)]);
+  // One request, for the wanted games only.
+  expect(asked).toEqual([['gid-hades', 'pnm-hades']]);
+});
+
+test('B1 edge: on /bundles, a bundle with a wishlisted game without a 1-year low says so and sorts last', async ({
+  page,
+}) => {
+  await asPlayer(page, BOB);
+  await page.route('**/api/prices*', async (route) => {
+    const req = route.request();
+    const body = JSON.parse(respond(req.method(), new URL(req.url()), req.postData()).body);
+    if (body.prices['gid-hades']) body.prices['gid-hades'].lowY1 = null;
+    await route.fulfill({ json: body });
+  });
+  await page.goto('/bundles');
+  await expect(lowsCell(page, BUNDLE.title)).toHaveText('1 without a 1-year low');
+  for (const dir of ['descending', 'ascending']) {
+    await page.locator('.dt-th[data-col-key="wishlistLows"] .dt-th-sort').click();
+    await expect(page.locator('.dt-th[data-col-key="wishlistLows"]')).toHaveAttribute('aria-sort', dir);
+    await expect(rows(page)).toHaveText([new RegExp(PICK_BUNDLE.title), new RegExp(BUNDLE.title)]);
+  }
+});
+
+test('B1 edge: /bundles asks for no prices without an account, an answered ownership or a wanted game', async ({
+  page,
+}) => {
+  const asked = pricedGids(page);
+  await page.goto('/bundles');
+  await expect(rows(page)).toHaveCount(2);
+  await expect(lowsCell(page, BUNDLE.title)).toHaveText('—');
+  // Carol has no wishlist: nothing to price.
+  await asPlayer(page, CAROL);
+  await page.goto('/bundles');
+  await expect(row(page, BUNDLE.title).getByTitle(/Steam games not owned/)).toHaveCount(1);
+  await expect(lowsCell(page, BUNDLE.title)).toHaveText('');
+  expect(asked).toEqual([]);
+});
+
+test('B1 edge: /bundles waits for the wishlist before asking for 1-year lows', async ({ page }) => {
+  await asPlayer(page, BOB);
+  const asked = pricedGids(page);
+  const wishlist = await gate(page, '**/api/wishlist*');
+  await page.goto('/bundles');
+  await wishlist.requested;
+  await expect(lowsCell(page, BUNDLE.title)).toHaveText('…');
+  expect(asked).toEqual([]);
+  wishlist.release();
+  await expect(lowsCell(page, BUNDLE.title)).toHaveText('€6.00 under 1-year lows');
+  expect(asked).toHaveLength(1);
+});
+
+test("B1 edge: an expired bundle's Wishlist vs Lows reads —", async ({ page }) => {
+  // Bob wishlists Hades, so an active Co-op Pack would have a verdict.
+  await asPlayer(page, BOB);
+  await page.route('**/api/bundles?*', (route) => {
+    const req = route.request();
+    const body = JSON.parse(respond(req.method(), new URL(req.url()), req.postData()).body);
+    const bundle = body.bundles.find((b: { id: number }) => b.id === BUNDLE.id);
+    bundle.expiry = new Date(Date.now() - 86400_000).toISOString();
+    return route.fulfill({ json: body });
+  });
+  await page.goto('/bundles');
+  await page.getByLabel('Include expired').check();
+  await expect(row(page, BUNDLE.title)).toHaveClass(/bundle-row--expired/);
+  await expect(lowsCell(page, BUNDLE.title)).toHaveText('—');
+});
+
+test("B1 edge: /bundles says when IsThereAnyDeal didn't answer for 1-year lows, and retries", async ({ page }) => {
+  await asPlayer(page, BOB);
+  let down = true;
+  await page.route('**/api/prices*', (route) =>
+    down ? route.fulfill({ status: 502, json: { error: 'mock: down' } }) : route.fallback(),
+  );
+  await page.goto('/bundles');
+  await expect(lowsCell(page, BUNDLE.title)).toHaveText('⚠');
+  await expect(lowsCell(page, BUNDLE.title).getByTitle(/IsThereAnyDeal didn't answer/)).toHaveCount(1);
+  down = false;
+  await page.getByRole('button', { name: 'Retry 1-year lows' }).click();
+  await expect(lowsCell(page, BUNDLE.title)).toHaveText('€6.00 under 1-year lows');
+  await expect(page.getByRole('button', { name: 'Retry 1-year lows' })).toHaveCount(0);
+});
+
+test("B1 edge: a region picked while /bundles' 1-year lows load drops the old region's answer", async ({ page }) => {
+  await asPlayer(page, BOB);
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => (release = resolve));
+  await page.route('**/api/prices*', async (route) => {
+    const req = route.request();
+    if (new URL(req.url()).searchParams.get('country') === 'US') return route.fallback();
+    await released;
+    const body = JSON.parse(respond(req.method(), new URL(req.url()), req.postData()).body);
+    for (const info of Object.values(body.prices) as { lowY1: { amount: number } }[]) info.lowY1.amount = 99;
+    await route.fulfill({ json: body }).catch(() => {});
+  });
+  await page.goto('/bundles');
+  await expect(lowsCell(page, BUNDLE.title)).toHaveText('…');
+  await page.getByLabel('Preferences').click();
+  await page.locator('#nav-region-select').selectOption({ label: 'United States (USD)' });
+  // €6 under, in dollars.
+  await expect(lowsCell(page, BUNDLE.title)).toHaveText('≈ $7.02 under 1-year lows');
+  const stale = page.waitForEvent('requestfinished', (req) => /\/api\/prices\?country=(?!US)/.test(req.url()));
+  release();
+  await stale;
+  // A page-side round trip after the old answer arrived, so it has been handled.
+  await page.evaluate(() => new Promise((resolve) => setTimeout(resolve)));
+  await expect(lowsCell(page, BUNDLE.title)).toHaveText('≈ $7.02 under 1-year lows');
 });
 
 test(

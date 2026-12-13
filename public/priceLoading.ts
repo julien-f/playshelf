@@ -1,9 +1,19 @@
 // Shared "apply an ITAD /api/prices response to a row" logic — the POST /api/prices call, the
 // response-to-row-fields mapping, and the "don't leave it stuck on its loading placeholder
-// forever" null-out on failure (see docs/dev/game-table.md). Chunking and the
-// no-ITAD-configured check stay with the caller (ListRoute.tsx's loadPrices).
+// forever" null-out on failure (see docs/dev/game-table.md), and the request chunks. The
+// no-ITAD-configured check stays with the caller (ListRoute.tsx's loadPrices).
 import type { PriceAmount, PriceFields } from './types.ts';
 import { discountPct, postJson } from './utils.ts';
+
+// POST /api/prices' cap per request (server.js).
+const MAX_PRICE_LOOKUP_GAMES = 500;
+
+export function priceChunks<T>(items: readonly T[]): T[][] {
+  const chunks: T[][] = [];
+  for (let i = 0; i < items.length; i += MAX_PRICE_LOOKUP_GAMES)
+    chunks.push(items.slice(i, i + MAX_PRICE_LOOKUP_GAMES));
+  return chunks;
+}
 
 // Same wording as the server's 503 for /bundles (server.js), so the two read as one cause.
 // server.js's ITAD_UNAVAILABLE, for the Bundles page to say before asking.
@@ -11,7 +21,8 @@ export const BUNDLES_UNAVAILABLE =
   "Bundles and prices aren't available on this instance: it isn't connected to IsThereAnyDeal.";
 export const PRICES_UNAVAILABLE = "Prices aren't available on this instance: it isn't connected to IsThereAnyDeal.";
 // No closing period, like the other sources' warning shown above it.
-export const PRICES_FAILED = "IsThereAnyDeal didn't answer for prices — refresh them on the Prices tile";
+export const ITAD_NO_ANSWER = "IsThereAnyDeal didn't answer";
+export const PRICES_FAILED = `${ITAD_NO_ANSWER} for prices — refresh them on the Prices tile`;
 
 export const PRICE_FIELDS = [
   'steamRegular',

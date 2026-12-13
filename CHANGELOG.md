@@ -28,6 +28,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - A game's panel lists the bundles it was in before, to find a key you may already own, with a link to search your Humble keys.
 - Trailers show their Steam title (Launch Trailer, Gameplay Trailer…) in the viewer, on the TV and as the panel thumbnail's tooltip
 - A trailer shows the month Steam got it, beside its title in the viewer and the panel's thumbnail tooltip
+- Bundles: a Wishlist tile on a bundle's page and a Wishlist vs Lows column on /bundles weigh the best tier for your wishlisted games against their 1-year lows
 
 ### Changed
 

@@ -59,6 +59,7 @@ The browser reuses an account's owned, wishlist and friends fetches (`accountDat
 - **The friends list's ↻** (`AccountFriends.tsx`) — `/api/friends?refresh=1` (`info.refetching` as `refresh`, like the panel's resources).
 - **A developer/publisher list's Updated tile** — `GET /api/creator-games?refresh=1`.
 - **The PC Game Pass list's Updated tile** — `GET /api/game-pass?refresh=1` (forces the catalog and its ITAD lookup, not the gid→appid mappings or product titles).
+- **`/bundles`' Wishlist vs Lows prices** have no refresh and state no age: an exception, read from the same `itad-price:` cache as a bundle page's (at most `BUNDLES_CACHE_TTL_MINUTES` old), rather than a Prices tile age on a page about bundles.
 - **`/bundles`' Updated tile** — `GET /api/bundles?refresh=1`, which forces the expired pages its first page walks too. A single bundle (`GET /api/bundles/:id`) has none: finding it walks up to `BUNDLE_SEARCH_MAX_PAGES` pages, so its hero states the age without forcing it.
 
 No path forces `resolve:`, `search:`, `tagnames:`, `steampkg:`, `steambundle:`, `msstore-title:`, `fanatical-pnm:` or the ITAD id tier: a vanity-URL mapping and a package's contents aren't expected to change, the tag names expire on their own, search results simply age out, and the Fanatical feed has its own refetch rule ([bundles-and-prices.md](bundles-and-prices.md#fanatical--pick--mix-tier-prices)). The panel's ↻ skips DLC: forcing it would cost one store lookup per DLC.

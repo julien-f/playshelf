@@ -254,11 +254,16 @@ import {
   tierGroupLabel,
   tierKeyPrice,
   tierValues,
+  wantedGids,
+  wishlistLowsText,
+  wishlistVsLows,
+  wishlistLowsDetail,
   type BundlePackage,
   type BundlePricingModel,
   type BundleTierSummary,
   type PickPlan,
   type PickTier,
+  type WishlistLows,
   type TierValue,
 } from './bundleRows.ts';
 import { getBrowsedBundles } from './bundleBrowseStore.ts';
@@ -270,6 +275,8 @@ import {
   nullMissingPriceFields,
   PRICES_UNAVAILABLE,
   PRICES_FAILED,
+  ITAD_NO_ANSWER,
+  priceChunks,
 } from './priceLoading.ts';
 import { isItadConfigured, isItadOff } from './panelData.ts';
 import { currentRegion, regionCurrency, regionLabel } from './region.ts';
@@ -679,7 +686,10 @@ const BUNDLE_MODEL_LABELS: Record<BundlePricingModel, string> = {
 function bundleTierFields(
   resolved: ResolvedGame[],
   picks: PickTier[],
-): Map<number, Pick<Game, 'tierPrice' | 'tierCurrency' | 'tierPerGame' | 'tierPriceMax' | 'bundlePackage' | 'addon'>> {
+): Map<
+  number,
+  Pick<Game, 'tierPrice' | 'tierCurrency' | 'tierPerGame' | 'tierPriceMax' | 'bundlePackage' | 'addon' | 'tierIndex'>
+> {
   const entryRate = pickRate(picks, 0);
   const packages = bundlePackages(resolved);
   return new Map(
@@ -692,6 +702,7 @@ function bundleTierFields(
         tierPriceMax: g.tierPriceMax,
         bundlePackage: packages.get(g.appid) ?? null,
         addon: g.addon,
+        tierIndex: g.tierIndex,
       },
     ]),
   );
@@ -795,7 +806,6 @@ const WISHLIST_NOPRICE_COLUMNS = WISHLIST_COLUMNS.filter((c) => !PRICE_KEYS.has(
 const RANKED_DEFAULT_SORT: SortEntry[] = [{ key: 'rank', dir: 'asc' }];
 
 const DEFAULT_SORT: SortEntry[] = [{ key: 'steamdbRating', dir: 'desc' }];
-const MAX_PRICE_LOOKUP_GAMES = 500; // mirrors the server's own cap — see loadPrices below
 
 const PLAYS_MOSTLY_SHOWN = 6;
 const PLAYER_TAGS_SHOWN = 3;
@@ -2103,9 +2113,8 @@ export default function ListRoute() {
     }
 
     const country = currentRegion();
-    for (let i = 0; i < games.length; i += MAX_PRICE_LOOKUP_GAMES) {
+    for (const chunk of priceChunks(games)) {
       if (loadGuard.isStale(gen)) return;
-      const chunk = games.slice(i, i + MAX_PRICE_LOOKUP_GAMES);
       const byGid = chunk[0].gid != null;
       try {
         const { prices, fetchedAt: at } = await postPrices(
@@ -3403,6 +3412,96 @@ export default function ListRoute() {
     const t = tableReady() ? filterTable() : null;
     return meta && t ? activeTierPrice(t.filter.ranges().tierPrice, meta.tiers) : null;
   });
+  // The account's wishlisted games here not owned, against their 1-year lows; the whole bundle, whatever tier is pressed.
+  // 'pending' while ownership loads; 'unknown' once a game or the ownership failed; null for no tile.
+  const wishlistLows = createMemo((): WishlistLows | 'pending' | 'unknown' | null => {
+    const meta = bundleMeta();
+    if (kind !== 'bundle' || !meta || itadOff() || !rowsStore.length) return null;
+    if (bundleFailedCount() > 0) return 'unknown';
+    const appidsByGid = new Map<string, number[]>();
+    const byAppid = new Map<number, Game>();
+    for (const r of rowsStore) {
+      const gid = gidOf(r.appid);
+      if (!gid) continue;
+      appidsByGid.set(gid, [...(appidsByGid.get(gid) ?? []), r.appid]);
+      byAppid.set(r.appid, r);
+    }
+    const status = (appid: number) => {
+      const r = byAppid.get(appid);
+      return r && r.inLibrary !== undefined ? { inLibrary: r.inLibrary, onWishlist: r.onWishlist ?? null } : null;
+    };
+    const wanted = wantedGids([...appidsByGid.keys()], appidsByGid, new Set(), status);
+    if (wanted === undefined) return 'pending';
+    if (!wanted) return 'unknown';
+    const games = rowsStore.flatMap((r) => {
+      const gid = gidOf(r.appid);
+      return gid
+        ? [
+            {
+              gid,
+              tierPrice: r.tierPrice ?? null,
+              tierPriceMax: r.tierPriceMax,
+              addon: r.addon,
+              tierIndex: r.tierIndex,
+            },
+          ]
+        : [];
+    });
+    const lowOf = (gid: string) => {
+      const r = byAppid.get(appidsByGid.get(gid)![0])!;
+      if (r.pricesFailed) return 'failed' as const;
+      if (r.lowY1 === undefined) return undefined;
+      return r.lowY1 == null ? null : { amount: r.lowY1, currency: r.priceCurrency ?? regionCurrency() };
+    };
+    return wishlistVsLows(games, wanted, lowOf, meta.tiers, meta.picks);
+  });
+  function wishlistTile(pressed: boolean): HeroTile | null {
+    const v = wishlistLows();
+    if (!v) return null;
+    const scope = pressed ? 'whole bundle · ' : '';
+    const label = 'Wishlist';
+    const title =
+      "This account's wishlisted games here that it doesn't own, against their lowest price in the past year";
+    if (v === 'pending') return { label, value: '…', sub: `${scope}loading the wishlist`, title };
+    if (v === 'unknown')
+      return {
+        label,
+        value: '—',
+        sub: `${scope}Steam didn't answer for ${bundleFailedCount() > 0 ? "some of this bundle's games" : 'the library or wishlist'}`,
+        title,
+      };
+    if (v.state === 'loading') return { label, value: '…', sub: `${scope}loading 1-year lows`, title };
+    if (v.state === 'failed')
+      return {
+        label,
+        value: '⚠',
+        sub: `${scope}${ITAD_NO_ANSWER}`,
+        title: `${ITAD_NO_ANSWER} for prices — click to retry`,
+        onClick: () => void handleRefreshPrices(),
+        disabled: refreshingPrices(),
+      };
+    if (v.state === 'missing')
+      return { label, value: `${v.held} of ${v.wanted}`, sub: `${scope}${v.missing} without a 1-year low`, title };
+    const target = regionCurrency();
+    const verdict = wishlistLowsText(v, target);
+    return {
+      label,
+      value: `${v.held} of ${v.wanted}`,
+      sub: (
+        <>
+          {scope}
+          {wishlistLowsDetail(v, target)}
+          <span
+            class="wishlist-lows-verdict"
+            classList={{ 'tone-bad': verdict.tone === 'bad', 'tone-good': verdict.tone === 'good' }}
+          >
+            {verdict.short}
+          </span>
+        </>
+      ),
+      title,
+    };
+  }
   function bundleHeroTiles(): HeroTile[] {
     const meta = bundleMeta();
     if (!meta) return [];
@@ -3498,6 +3597,8 @@ export default function ListRoute() {
         title: `Games here that aren't in ${accountDisplayLabel(account)}'s library — the ones that are carry a ✓ in the table`,
       });
     }
+    const wishlist = account ? wishlistTile(tierPrice != null) : null;
+    if (wishlist) tiles.push(wishlist);
     if (meta.expiry) {
       const urgency = bundleUrgency(meta.expiry);
       const ended = urgency?.tier === 'ended';

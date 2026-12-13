@@ -32,6 +32,9 @@ const {
   savingTier,
   bundlePackages,
   wholePackages,
+  wantedGids,
+  wishlistVsLows,
+  wishlistLowsText,
 } = require('../public/bundleRows.ts');
 
 const HOUR = 3600000;
@@ -181,7 +184,7 @@ test('bundleTierSummary: drops an empty unpriced tier and marks add-ons (bundle 
   });
   assert.deepEqual(bundleTierSummary(b), [
     { price: 22.07, currency: 'USD', gameCount: 3 },
-    { price: 2, currency: 'USD', gameCount: 1, addon: true },
+    { price: 2, currency: 'USD', gameCount: 1, addon: true, index: 2 },
   ]);
 });
 
@@ -329,6 +332,9 @@ test('toBundleRow: flattens every field the table sorts/filters/groups on', () =
     status: 'Active',
     covers: ['https://assets.example/a/banner145.jpg'],
     gids: ['a'],
+    tierGames: [{ gid: 'a', tierPrice: 5, tierPriceMax: null, addon: false, tierIndex: 0 }],
+    tiers: [{ price: 5, currency: 'USD', gameCount: 1 }],
+    picks: [],
   });
 });
 
@@ -613,4 +619,190 @@ test('savingTier: the cheapest tier holding every new game, the pressed one, or 
   assert.deepEqual(savingTier([{ tierPrice: 5, tierPriceMax: 12 }], tiers, null), usd(12));
   assert.equal(savingTier([], tiers, null), null, 'nothing new');
   assert.equal(savingTier([{ tierPrice: null }], tiers, null), null, 'an unpriced game');
+});
+
+// ── wantedGids / wishlistVsLows ──────────────────────────────────────────────────────────────
+
+test('wantedGids: a gid with any appid wishlisted and not all owned, a package once', () => {
+  const appids = new Map([
+    ['a', 1],
+    ['pack', [2, 3]],
+    ['owned', [4, 5]],
+    ['course', null],
+    ['b', 6],
+  ]);
+  const got = wantedGids(['a', 'pack', 'owned', 'course', 'b'], appids, new Set(), owns([4, 5], [1, 3, 4]));
+  assert.deepEqual([...got], ['a', 'pack'], "'owned' is wishlisted but all its appids are owned");
+  assert.deepEqual([...wantedGids(['b'], appids, new Set(), owns([], []))], [], 'nothing wanted');
+});
+
+test('wantedGids: undefined while a gid or the ownership loads, null once a gid or the wishlist failed', () => {
+  assert.equal(wantedGids(['a', 'b'], new Map([['a', 1]]), new Set(), owns([], [1])), undefined);
+  assert.equal(
+    wantedGids(['a'], new Map([['a', 1]]), new Set(), () => null),
+    undefined,
+  );
+  assert.equal(wantedGids(['a', 'b'], new Map([['a', 1]]), new Set(['b']), owns([], [1])), null);
+  assert.equal(
+    wantedGids(['a'], new Map([['a', 1]]), new Set(), () => ({ inLibrary: false, onWishlist: null })),
+    null,
+  );
+});
+
+const low = (amount, currency = 'USD') => ({ amount, currency });
+const lowsOf = (lows) => (gid) => lows[gid];
+const game = (gid, tierPrice, extra = {}) => ({ gid, tierPrice, ...extra });
+
+test('wishlistVsLows: the base tier saving the most, not the one holding every wanted game', () => {
+  const tiers = [usd(5), usd(15)];
+  const games = [game('a', 5), game('b', 5), game('c', 15)];
+  const v = wishlistVsLows(games, new Set(['a', 'b', 'c']), lowsOf({ a: low(8), b: low(6), c: low(3) }), tiers, []);
+  // $5 tier: 14 - 5 = 9 under; $15 tier: 17 - 15 = 2 under.
+  assert.deepEqual(v, { state: 'verdict', wanted: 3, held: 2, cost: 5, lows: 14, currency: 'USD', what: 'tier' });
+});
+
+test('wishlistVsLows: a tie goes to the cheaper tier', () => {
+  const v = wishlistVsLows(
+    [game('a', 5), game('c', 15)],
+    new Set(['a', 'c']),
+    lowsOf({ a: low(8), c: low(10) }),
+    [usd(5), usd(15)],
+    [],
+  );
+  assert.equal(v.cost, 5, '8 - 5 = 3 under either way');
+});
+
+test('wishlistVsLows: a range game counts from its max, never from its listed tier', () => {
+  const v = wishlistVsLows(
+    [game('a', 5, { tierPriceMax: 15 })],
+    new Set(['a']),
+    lowsOf({ a: low(20) }),
+    [usd(5), usd(10), usd(15)],
+    [],
+  );
+  assert.equal(v.cost, 15);
+});
+
+test('wishlistVsLows: add-ons whose wanted games beat their price join; the others stay out', () => {
+  const tiers = [usd(5), { ...usd(2), addon: true, index: 1 }, { ...usd(4), addon: true, index: 2 }];
+  const games = [
+    game('a', 5),
+    game('x', 2, { addon: true, tierIndex: 1 }),
+    game('y', 4, { addon: true, tierIndex: 2 }),
+  ];
+  const lows = lowsOf({ a: low(8), x: low(3), y: low(1) });
+  assert.deepEqual(wishlistVsLows(games, new Set(['a', 'x', 'y']), lows, tiers, []), {
+    state: 'verdict',
+    wanted: 3,
+    held: 2,
+    cost: 7,
+    lows: 11,
+    currency: 'USD',
+    what: 'tier + add-on',
+  });
+  assert.deepEqual(
+    wishlistVsLows(games, new Set(['x']), lows, tiers, []),
+    { state: 'verdict', wanted: 1, held: 1, cost: 2, lows: 3, currency: 'USD', what: 'add-on' },
+    'no base game wanted',
+  );
+  assert.equal(
+    wishlistVsLows(games, new Set(['y']), lows, tiers, []).cost,
+    4,
+    "an add-on alone that saves nothing is still the only option: it says it's over",
+  );
+});
+
+test('wishlistVsLows: two add-ons at the same price each count only their own games', () => {
+  const eur = (amount) => ({ amount, currency: 'EUR' });
+  const b = bundle({
+    tiers: [
+      { price: eur(10), games: [{ id: 'a' }] },
+      { price: eur(5), games: [{ id: 'b' }], addon: true },
+      { price: eur(5), games: [{ id: 'c' }], addon: true },
+    ],
+  });
+  const row = toBundleRow(b, 0, 'EUR');
+  const lows = lowsOf({ b: low(8, 'EUR'), c: low(8, 'EUR') });
+  const v = wishlistVsLows(row.tierGames, new Set(['b', 'c']), lows, row.tiers, []);
+  assert.deepEqual(v, { state: 'verdict', wanted: 2, held: 2, cost: 10, lows: 16, currency: 'EUR', what: 'add-on' });
+});
+
+test('wishlistVsLows: Pick & mix costs the best number of picks, whatever the rows say of tiers', () => {
+  const tiers = [{ price: 3, currency: 'USD', gameCount: 10, quantity: 1 }];
+  const picks = [
+    { quantity: 1, price: low(3) },
+    { quantity: 3, price: low(6) },
+  ];
+  // A tier price the rows carry (99) is never read: picks cost them.
+  const games = [game('a', 99), game('b', 99), game('c', 99)];
+  const lows = lowsOf({ a: low(10), b: low(2.5), c: low(2.5) });
+  // 1 pick: 10 - 3 = 7; 2 picks: 12.5 - 6 = 6.5; 3 picks: 15 - 6 = 9.
+  assert.deepEqual(wishlistVsLows(games, new Set(['a', 'b', 'c']), lows, tiers, picks), {
+    state: 'verdict',
+    wanted: 3,
+    held: 3,
+    cost: 6,
+    lows: 15,
+    currency: 'USD',
+    what: 'for 3 picks',
+  });
+  const unpriced = [{ price: null, currency: null, gameCount: 10 }];
+  assert.equal(wishlistVsLows(games, new Set(['a']), lows, unpriced, []), null, 'no picks, no verdict');
+});
+
+test('wishlistVsLows: loading, failed and missing lows stay apart; a free game counts its 0', () => {
+  const tiers = [usd(5)];
+  const games = [game('a', 5), game('b', 5)];
+  const wanted = new Set(['a', 'b']);
+  const v = (lows) => wishlistVsLows(games, wanted, lowsOf(lows), tiers, []);
+  assert.deepEqual(v({ a: low(8) }), { state: 'loading', wanted: 2 });
+  assert.deepEqual(v({ a: low(8), b: 'failed' }), { state: 'failed', wanted: 2 });
+  assert.deepEqual(v({ a: low(8), b: null }), { state: 'missing', wanted: 2, missing: 1, held: 1 });
+  assert.deepEqual(
+    v({ a: low(8), b: low(1, 'XYZ') }),
+    { state: 'missing', wanted: 2, missing: 1, held: 1 },
+    'not convertible',
+  );
+  assert.deepEqual(v({ a: null, b: null }), { state: 'missing', wanted: 2, missing: 2, held: 0 });
+  assert.equal(v({ a: low(8), b: low(0) }).lows, 8, 'a free game');
+  assert.equal(v({ a: low(8), b: low(1, 'EUR') }).lows, 9.17, 'converted into the tier currency');
+});
+
+test('wishlistVsLows: nothing wanted, or nothing a priced tier holds, has no verdict', () => {
+  const games = [game('a', 5), game('v', null)];
+  assert.equal(wishlistVsLows(games, new Set(), lowsOf({ a: low(8) }), [usd(5)], []), null);
+  assert.equal(wishlistVsLows(games, new Set(['v']), lowsOf({ v: low(8) }), [usd(5)], []), null);
+});
+
+test('wishlistLowsText: the difference in the region currency, naming the baseline', () => {
+  const v = (cost, lows, currency = 'EUR') => ({
+    state: 'verdict',
+    wanted: 1,
+    held: 1,
+    cost,
+    lows,
+    currency,
+    what: 'tier',
+  });
+  assert.deepEqual(wishlistLowsText(v(5, 24), 'EUR'), {
+    diff: 19,
+    short: '€19.00 under',
+    text: '€19.00 under 1-year lows',
+    tone: 'good',
+  });
+  assert.deepEqual(wishlistLowsText(v(15, 11), 'EUR'), {
+    diff: -4,
+    short: '€4.00 over',
+    text: '€4.00 over 1-year lows',
+    tone: 'bad',
+  });
+  assert.deepEqual(wishlistLowsText(v(5, 5), 'EUR'), {
+    diff: 0,
+    short: 'same',
+    text: 'same as 1-year lows',
+    tone: null,
+  });
+  const usdText = wishlistLowsText(v(5, 16.7, 'USD'), 'EUR');
+  assert.equal(usdText.text, '≈ €10.00 under 1-year lows');
+  assert.equal(usdText.diff, 10);
 });

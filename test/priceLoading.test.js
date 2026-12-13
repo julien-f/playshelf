@@ -2,7 +2,13 @@
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { PRICE_FIELDS, applyPriceInfo, nullMissingPriceFields, postPrices } = require('../public/priceLoading.ts');
+const {
+  PRICE_FIELDS,
+  applyPriceInfo,
+  nullMissingPriceFields,
+  postPrices,
+  priceChunks,
+} = require('../public/priceLoading.ts');
 const { discountPct } = require('../public/utils.ts');
 
 test('applyPriceInfo: maps an ITAD price response onto a row', () => {
@@ -87,4 +93,18 @@ test('postPrices: throws with the server error message on a non-2xx response', a
   });
 
   await assert.rejects(() => postPrices({ appids: [1], country: 'US' }), /rate limited/);
+});
+
+test("priceChunks: at most the server's 500 per request", () => {
+  const ids = (n) => Array.from({ length: n }, (_, i) => i);
+  assert.deepEqual(
+    priceChunks(ids(500)).map((c) => c.length),
+    [500],
+  );
+  assert.deepEqual(
+    priceChunks(ids(501)).map((c) => c.length),
+    [500, 1],
+  );
+  assert.equal(priceChunks(ids(501))[1][0], 500);
+  assert.deepEqual(priceChunks([]), []);
 });

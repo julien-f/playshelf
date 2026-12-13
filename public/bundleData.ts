@@ -5,7 +5,6 @@
 // bespoke table UI, which went away with that page.
 
 import type { BundleListItem } from './bundleRows.ts';
-import type { PriceAmount } from './types.ts';
 import { ApiError, fetchJson, postJson, safeHref } from './utils.ts';
 
 export interface FlatGame {
@@ -19,16 +18,12 @@ export interface FlatGame {
   // Set when ITAD lists pricier tiers with no games: this game may sit in any of them, up to this price.
   tierPriceMax: number | null;
   addon: boolean;
+  // Its tier's index in `bundle.tiers`: tells apart add-ons sold at the same price.
+  tierIndex: number;
 }
 
 // A flat game that also resolved to a Steam appid.
 export type ResolvedGame = FlatGame & { appid: number };
-
-interface BundleTier {
-  price: PriceAmount | null;
-  games: { id: string; slug: string; title: string; type: string; assets?: { boxart?: string } | null }[];
-  addon: boolean | null;
-}
 
 // One bundle as ITAD's /bundles/v1 (via GET /api/bundles or GET /api/bundles/:id) returns it —
 // only the fields read here. `publish`/`note` were passed through by the server all along but
@@ -36,11 +31,10 @@ interface BundleTier {
 // both. `isMature` is deliberately still not declared: the app no longer filters on it (see
 // getBundles in lib/itad.js) and doesn't label with it either — the flag proved inaccurate on the
 // very bundle it was hiding, so surfacing it would spread that inaccuracy rather than inform.
-export interface Bundle extends Omit<BundleListItem, 'tiers'> {
+export interface Bundle extends BundleListItem {
   note: string | null;
   url: string | null;
   details: string | null;
-  tiers: BundleTier[];
   // GET /api/bundles/:id only: ITAD gid -> the name Fanatical's pick-and-mix page shows (matchPickAndMix).
   pickAndMixNames?: Record<string, string> | null;
 }
@@ -52,7 +46,7 @@ export interface Bundle extends Omit<BundleListItem, 'tiers'> {
 export const TIER_RANGE_TITLE =
   "IsThereAnyDeal doesn't say which tier holds this game: it lists none under the pricier ones";
 
-export function flattenBundleGames(bundle: Bundle): FlatGame[] {
+export function flattenBundleGames(bundle: Pick<BundleListItem, 'tiers'>): FlatGame[] {
   const seen = new Map<string, FlatGame>();
   const tiers = bundle.tiers || [];
   // Add-on tiers are bought apart, so only base tiers can hide a game's real tier.
@@ -75,6 +69,7 @@ export function flattenBundleGames(bundle: Bundle): FlatGame[] {
         tierPriceMax:
           i === lastListed && tier.price && rangeMax != null && rangeMax > tier.price.amount ? rangeMax : null,
         addon: !!tier.addon,
+        tierIndex: i,
       });
     }
   });
