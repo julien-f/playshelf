@@ -20,7 +20,7 @@ let landing: { depth: number; url: string | null } | null = null;
 // A reopen (a held `?` repeats) before the self-close stepped back keeps the topmost entry; one
 // while it steps back pushes a new entry once Back has landed.
 let pendingPop: { entry: Opened; timer: ReturnType<typeof setTimeout> } | null = null;
-let pendingPush: { name: Overlay; push: () => void } | null = null;
+let pendingPush: { name: Overlay; toBase: ToBase; push: () => void } | null = null;
 // The address of the entry Back just left. The Navigation API is the only way to read it, as
 // popstate fires once the address has already changed; without it, a Back keeps the stale one.
 let leftUrl: URL | null = null;
@@ -44,7 +44,7 @@ export function pushOverlayEntry(name: Overlay, close: () => void, toBase: ToBas
     return;
   }
   if (landing) {
-    pendingPush = { name, push: () => pushOverlayEntry(name, close, toBase) };
+    pendingPush = { name, toBase, push: () => pushOverlayEntry(name, close, toBase) };
     return;
   }
   const ownPage = name === 'panel' && !opened.length && !!(history.state as { lookup?: boolean } | null)?.lookup;
@@ -92,6 +92,10 @@ export function popOverlayEntry(name: Overlay): void {
 window.addEventListener('popstate', () => {
   const depth = currentDepth();
   let url = landing?.depth === depth ? landing.url : null;
+  // An overlay opened while stepping back wrote its address (the panel's `?game=`) on the entry left:
+  // keep it, if that's the only difference.
+  const abs = (u: string) => new URL(u, location.href).href;
+  if (url && pendingPush && leftUrl && abs(pendingPush.toBase(leftUrl)) === abs(url)) url = leftUrl.href;
   landing = null;
   while (opened.length && opened[opened.length - 1].depth > depth) {
     const o = opened.pop()!;

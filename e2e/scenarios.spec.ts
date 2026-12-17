@@ -11233,6 +11233,29 @@ test('I2.1: into a list from the keyboard — skip link, and R with no panel ope
   await expect(page.locator('.game-panel')).toBeVisible();
 });
 
+test('I2 edge: R pressed while the closed shortcuts dialog steps back still opens a game', async ({ page }) => {
+  await asPlayer(page, ALICE);
+  await page.goto('/lists/owned');
+  await expect(rows(page)).toHaveCount(6);
+  await page.keyboard.press('?');
+  await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeVisible();
+  // R right as the close's deferred Back starts, before it lands.
+  await page.evaluate(() => {
+    const go = history.go.bind(history);
+    history.go = (delta) => {
+      history.go = go;
+      go(delta);
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'r', bubbles: true }));
+    };
+  });
+  await page.getByRole('dialog', { name: 'Keyboard shortcuts' }).getByRole('button', { name: 'Close' }).click();
+  await expect(page).toHaveURL(/[?&]game=\d+/);
+  await expect(page.locator('.game-panel')).toBeVisible();
+  await page.goBack();
+  await expect(page.locator('.game-panel')).toBeHidden();
+  await expect(page).toHaveURL(/\/lists\/owned$/);
+});
+
 test("S1: share my wishlist's view; a fresh browser sees my games with my layout", async ({ page, browser }) => {
   await asPlayer(page, ALICE);
   await page.goto('/lists/wishlist');
