@@ -2850,6 +2850,7 @@ export default function ListRoute() {
       try {
         const { bundle, fetchedAt: bundleFetchedAt } = await fetchBundleById(Number(params.bundleId), {
           country: currentRegion(),
+          from: new URLSearchParams(routerLocation.search).get('from'),
         });
         if (loadGuard.isStale(gen)) return;
         // Stated, not actionable — the single-bundle endpoint has no force path (see

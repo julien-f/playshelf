@@ -81,6 +81,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Back closes the keyboard shortcuts dialog, like the lightbox and the panel
 - A table's Clear all now returns to its default sort and grouping, and shows only once you've changed something
 - Games missing a number or date now sort last in both directions, instead of first when sorting high to low
+- The side panel's past bundles are grouped by shop, and each opens its games or its shop page
 
 ### Fixed
 

@@ -9,6 +9,7 @@ const {
   achievementsSummary,
   priceSummary,
   pastBundlesSummary,
+  groupPastBundles,
   dlcSummary,
   ownedBySummary,
   aboutSummary,
@@ -513,4 +514,18 @@ test('pastBundlesSummary: the count and latest end, singular for one, nothing fo
   assert.equal(pastBundlesSummary([]), null);
   assert.equal(pastBundlesSummary(past(1)), 'In 1 past bundle, ended 2023-05-31 — you may hold a key');
   assert.equal(pastBundlesSummary(past(12)), 'In 12 past bundles, latest ended 2023-05-31 — you may hold a key');
+});
+
+test('groupPastBundles: by shop in order of each one’s latest bundle, the unknown shop last', () => {
+  const b = (id, shop) => ({ id, title: `B${id}`, shop, expiry: '2023-05-31T12:00:00Z' });
+  const groups = groupPastBundles([b(1, null), b(2, 'Fanatical'), b(3, 'Humble Bundle'), b(4, 'Fanatical')]);
+  assert.deepEqual(
+    groups.map((g) => [g.shop, g.bundles.map((x) => x.id)]),
+    [
+      ['Fanatical', [2, 4]],
+      ['Humble Bundle', [3]],
+      [null, [1]],
+    ],
+  );
+  assert.deepEqual(groupPastBundles([]), []);
 });

@@ -141,9 +141,11 @@ export async function fetchBundlePage({
 
 export async function fetchBundleById(
   id: number,
-  { country }: { country?: string } = {},
+  { country, from }: { country?: string; from?: string | null } = {},
 ): Promise<{ bundle: Bundle; fetchedAt: number | null }> {
-  const qs = country ? `?${new URLSearchParams({ country })}` : '';
+  // `from`: the appid of a game the bundle had, reaching it once too old for the list pages (server.js).
+  const params = new URLSearchParams({ ...(country && { country }), ...(from && { from }) });
+  const qs = params.size ? `?${params}` : '';
   try {
     const data = await fetchJson<{ bundle: Bundle; fetchedAt?: number | null }>(
       `/api/bundles/${id}${qs}`,

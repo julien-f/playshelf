@@ -77,6 +77,7 @@ const {
   getBundles,
   bundlesCacheKey,
   findBundleById,
+  findGameBundle,
   findCachedBundle,
   resolveSteamAppIds,
   steamAppIdCacheKey,
@@ -1085,7 +1086,7 @@ app.get(
 // upstream (see findBundleById's own comment in lib/itad.js) — this pages through the same
 // GET /bundles/v1 the list above uses, active bundles first then expired, up to a bounded
 // number of pages, and 404s rather than searching indefinitely if the id never turns up (very
-// old/deleted bundle, or a bad id).
+// old/deleted bundle, or a bad id). `from=<appid>`, a game the bundle had: its own bundles are searched last.
 app.get(
   '/api/bundles/:id',
   bundlesByIdLimit,
@@ -1095,8 +1096,16 @@ app.get(
     if (!Number.isInteger(id) || id <= 0) {
       return res.status(400).json({ error: 'Invalid bundle id' });
     }
+    const from = req.query.from === undefined ? null : Number(req.query.from);
+    if (from !== null && (!Number.isInteger(from) || from <= 0)) {
+      return res.status(400).json({ error: 'Invalid from appid' });
+    }
     const country = parseCountry(req);
-    const found = await findBundleById(id, { country });
+    let found = await findBundleById(id, { country });
+    if (!found && from) {
+      const gid = (await resolveItadIds([from])).get(from);
+      if (gid) found = await findGameBundle(id, gid, { country });
+    }
     if (!found) {
       return res
         .status(404)

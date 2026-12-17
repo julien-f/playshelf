@@ -182,6 +182,15 @@ export function pastBundlesSummary(past: readonly PastBundle[]): string | null {
   return `In ${plural(past.length, 'past bundle')}, ${latest} — you may hold a key`;
 }
 
+// The past bundles by shop, each shop where its latest bundle falls, the unknown shop (null) last.
+export function groupPastBundles(past: readonly PastBundle[]): { shop: string | null; bundles: PastBundle[] }[] {
+  const groups = new Map<string | null, PastBundle[]>();
+  for (const b of past) groups.set(b.shop, [...(groups.get(b.shop) ?? []), b]);
+  return [...groups]
+    .map(([shop, bundles]) => ({ shop, bundles }))
+    .sort((a, b) => Number(a.shop === null) - Number(b.shop === null));
+}
+
 // `entries`: the DLC resolved so far; "latest" waits for every one, a partial list could miss it.
 export function dlcSummary(game: SummaryGame, entries: readonly DlcEntry[] | null | undefined): CardSummary {
   const ids = game.details?.meta?.dlc;

@@ -3577,9 +3577,9 @@ test('GET /api/game-offers/:appid: ended bundles go to pastBundles, newest end f
     'a future, missing or unparsable end counts as current',
   );
   assert.deepEqual(res.body.pastBundles, [
-    { id: 4, title: 'B4', shop: 'Humble Bundle', expiry: new Date(now).toISOString() },
-    { id: 6, title: 'B6', shop: null, expiry: '2023-05-31T17:00:00Z' },
-    { id: 5, title: 'B5', shop: 'Humble Bundle', expiry: '2023-05-31T17:00:00Z' },
+    { id: 4, title: 'B4', shop: 'Humble Bundle', url: 'https://shop.example/4', expiry: new Date(now).toISOString() },
+    { id: 6, title: 'B6', shop: null, url: 'https://shop.example/6', expiry: '2023-05-31T17:00:00Z' },
+    { id: 5, title: 'B5', shop: 'Humble Bundle', url: 'https://shop.example/5', expiry: '2023-05-31T17:00:00Z' },
   ]);
 });
 
@@ -3759,6 +3759,24 @@ test('GET /api/bundles/:id: 404 when the id is never found', async (t) => {
   t.mock.method(globalThis, 'fetch', async () => ({ ok: true, json: async () => [] }));
   const res = await api.get('/api/bundles/999999');
   assert.equal(res.status, 404);
+});
+
+test('GET /api/bundles/:id?from=: an ended bundle past the list pages is found among that game’s bundles', async (t) => {
+  setCache('itad-gid:400', 'gid-1');
+  const old = { id: 77, title: 'Old Bundle', expiry: '2019-05-31T17:00:00Z', tiers: [] };
+  t.mock.method(globalThis, 'fetch', async (url) => ({
+    ok: true,
+    json: async () => (String(url).includes('/games/bundles/v2') ? [old] : []),
+  }));
+  const res = await api.get('/api/bundles/77?from=400');
+  assert.equal(res.status, 200);
+  assert.equal(res.body.bundle.title, 'Old Bundle');
+  assert.equal(typeof res.body.fetchedAt, 'number');
+  assert.equal((await api.get('/api/bundles/78?from=400')).status, 404, 'not in that game’s bundles either');
+});
+
+test('GET /api/bundles/:id?from=abc: 400 for a non-numeric appid', async () => {
+  assert.equal((await api.get('/api/bundles/77?from=abc')).status, 400);
 });
 
 test('POST /api/bundles/resolve: 400 without gids', async () => {

@@ -6286,9 +6286,15 @@ test(
     await past.locator('summary').click();
     const lines = past.locator('li');
     await expect(lines).toHaveCount(12);
-    await expect(lines.first()).toHaveText('Past Bundle 1·Humble Bundle·ended 2025-11-15');
-    await expect(lines.last()).toHaveText('Past Bundle 12·Fanatical·ended 2024-12-15');
-    const humble = past.getByRole('link', { name: 'Search your Humble keys ↗' });
+    // By shop, the shop of the latest bundle first: Past Bundle 1, 4, 7, 10 are Humble's.
+    await expect(past.locator('.panel-past-shop-name')).toHaveText(['Humble Bundle·Search your keys ↗', 'Fanatical']);
+    await expect(lines.first()).toHaveText('Past Bundle 1·2025-11↗');
+    await expect(lines.last()).toHaveText('Past Bundle 12·2024-12↗');
+    await expect(lines.first().getByRole('link', { name: 'Past Bundle 1 on Humble Bundle' })).toHaveAttribute(
+      'href',
+      'https://shop.example/past-1',
+    );
+    const humble = past.getByRole('link', { name: 'Search your keys ↗' });
     await expect(humble).toHaveAttribute('href', 'https://www.humblebundle.com/home/keys');
     await expect(humble).toHaveAttribute('target', '_blank');
 
@@ -6297,6 +6303,16 @@ test(
     await expect(past).not.toHaveAttribute('open');
   },
 );
+
+test('F1 edge: a past bundle opens its games, found through the game it was opened from', async ({ page }) => {
+  await asPlayer(page, ALICE);
+  await page.goto('/lists/owned?game=620');
+  const past = page.locator('.panel-past-bundles');
+  await past.locator('summary').click();
+  await past.getByRole('link', { name: 'Past Bundle 1', exact: true }).click();
+  await expect(page).toHaveURL(/\/lists\/bundle\/9000\?from=620$/);
+  await expect(page.getByRole('heading', { name: 'Past Bundle 1' })).toBeVisible();
+});
 
 test(
   'F1 edge: one past bundle reads in the singular, and only a Humble one offers the Humble keys link',
@@ -6307,13 +6323,14 @@ test(
     const past = page.locator('.panel-past-bundles');
     await expect(past.locator('summary')).toHaveText('In 1 past bundle, ended 2025-07-15 — you may hold a key');
     await past.locator('summary').click();
-    await expect(past.locator('li')).toHaveText('Old Mystery Bundle·ended 2025-07-15');
-    await expect(past.getByRole('link')).toHaveCount(0);
+    await expect(past.locator('.panel-past-shop-name')).toHaveText('Unknown shop');
+    await expect(past.locator('li')).toHaveText('Old Mystery Bundle·2025-07');
+    await expect(past.getByRole('link', { name: /keys/ })).toHaveCount(0);
 
     await page.goto('/lists/owned?game=105600');
     await past.locator('summary').click();
     await expect(past.locator('li')).toHaveCount(2);
-    await expect(past.getByRole('link')).toHaveCount(0);
+    await expect(past.getByRole('link', { name: /keys/ })).toHaveCount(0);
   },
 );
 

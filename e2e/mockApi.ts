@@ -551,6 +551,15 @@ export function respond(
     const found = { [BUNDLE.id]: coopBundleJson, [PICK_BUNDLE.id]: () => pickBundleJson(url.origin) }[
       Number(bundle[1])
     ];
+    // An ended bundle only the game it was opened from (`from`) reaches, like server.js's fallback.
+    const from = Number(url.searchParams.get('from'));
+    const past = from ? pastBundles(from).find((b) => b.id === Number(bundle[1])) : undefined;
+    if (!found && past) {
+      return json({
+        bundle: { ...coopBundleJson(), id: past.id, title: past.title, expiry: past.expiry },
+        fetchedAt: Date.now(),
+      });
+    }
     return found ? json({ bundle: found(), fetchedAt: Date.now() }) : json({ error: 'Bundle not found' }, 404);
   }
   const inBundles = path.match(/^\/api\/game-offers\/(\d+)$/);
@@ -608,11 +617,18 @@ function pastBundles(appid: number) {
       id: 9000 + i,
       title: `Past Bundle ${i + 1}`,
       shop: i % 3 ? 'Fanatical' : 'Humble Bundle',
+      url: `https://shop.example/past-${i + 1}`,
       expiry: ended(i),
     }));
-  if (appid === 1145360) return [{ id: 9100, title: 'Old Mystery Bundle', shop: null, expiry: ended(4) }];
+  if (appid === 1145360) return [{ id: 9100, title: 'Old Mystery Bundle', shop: null, url: null, expiry: ended(4) }];
   if (appid === 892970) return [];
-  return [0, 1].map((i) => ({ id: 9200 + i, title: `Fanatical Past ${i + 1}`, shop: 'Fanatical', expiry: ended(i) }));
+  return [0, 1].map((i) => ({
+    id: 9200 + i,
+    title: `Fanatical Past ${i + 1}`,
+    shop: 'Fanatical',
+    url: null,
+    expiry: ended(i),
+  }));
 }
 
 export async function mockApi(page: Page, { states = [] as string[] } = {}): Promise<void> {

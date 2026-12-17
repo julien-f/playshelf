@@ -112,6 +112,10 @@ test('fetchBundleById: fetches GET /api/bundles/:id, with an optional country pa
   const { bundle, fetchedAt } = await fetchBundleById(42, { country: 'US' });
   assert.equal(seenUrl, '/api/bundles/42?country=US');
   assert.equal(bundle.id, 42);
+  await fetchBundleById(42, { country: 'US', from: '620' });
+  assert.equal(seenUrl, '/api/bundles/42?country=US&from=620');
+  await fetchBundleById(42);
+  assert.equal(seenUrl, '/api/bundles/42');
   // How old the server's cached copy is — the bundle hero's own Updated tile.
   assert.equal(fetchedAt, 1700000000000);
 });

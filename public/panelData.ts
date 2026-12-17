@@ -82,6 +82,8 @@ export interface PastBundle {
   id: number;
   title: string;
   shop: string | null;
+  // Missing: a reply cached before it was kept.
+  url?: string | null;
   expiry: string;
 }
 

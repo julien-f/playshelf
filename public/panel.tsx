@@ -61,6 +61,7 @@ import {
   linuxDeckSummary,
   priceSummary,
   pastBundlesSummary,
+  groupPastBundles,
   ratingSummary,
   spacedHours,
   toBeatSummary,
@@ -1169,7 +1170,7 @@ function PanelOfferLines(props: { game: ReadonlyGame }): JSX.Element {
         <Show when={panelData.offers()?.bundles.length === 0}>
           <div class="panel-no-data">Not in any current bundle.</div>
         </Show>
-        <PanelPastBundles />
+        <PanelPastBundles appid={props.game.appid} />
       </div>
     </Show>
   );
@@ -1179,35 +1180,54 @@ const HUMBLE_KEYS_URL = 'https://www.humblebundle.com/home/keys';
 
 // The bundles the game was in, where a key bought long ago may wait: folded to one line. Another
 // game's starts folded: the panel body is keyed on the game.
-function PanelPastBundles(): JSX.Element {
+function PanelPastBundles(props: { appid: number }): JSX.Element {
   const past = () => panelData.offers()?.pastBundles ?? [];
   return (
     <Show when={pastBundlesSummary(past())}>
       {(summary) => (
         <details class="panel-past-bundles">
           <summary>{summary()}</summary>
-          <ul class="panel-past-bundle-list" role="list">
-            <For each={past()}>
-              {(b) => (
-                <li>
-                  <span class="panel-past-bundle-title">{b.title}</span>
-                  <Show when={b.shop}>
+          <For each={groupPastBundles(past())}>
+            {(group) => (
+              <div class="panel-past-shop">
+                <div class="panel-past-shop-name">
+                  {group.shop ?? 'Unknown shop'}
+                  <Show when={group.shop === 'Humble Bundle'}>
                     <span class="panel-price-sep">·</span>
-                    <span>{b.shop}</span>
+                    <a href={HUMBLE_KEYS_URL} target="_blank" rel="noopener">
+                      Search your keys ↗
+                    </a>
                   </Show>
-                  <span class="panel-price-sep">·</span>
-                  <span>
-                    ended <time datetime={b.expiry}>{fmtDatePart(b.expiry)}</time>
-                  </span>
-                </li>
-              )}
-            </For>
-          </ul>
-          <Show when={past().some((b) => b.shop === 'Humble Bundle')}>
-            <a class="panel-past-bundles-link" href={HUMBLE_KEYS_URL} target="_blank" rel="noopener">
-              Search your Humble keys ↗
-            </a>
-          </Show>
+                </div>
+                <ul class="panel-past-bundle-list" role="list">
+                  <For each={group.bundles}>
+                    {(b) => {
+                      const shopUrl = safeHref(b.url);
+                      return (
+                        <li>
+                          <A href={`/lists/bundle/${b.id}?from=${props.appid}`}>{b.title}</A>
+                          <span class="panel-price-sep">·</span>
+                          <time datetime={b.expiry} title={`Ended ${fmtDatePart(b.expiry)}`}>
+                            {fmtDatePart(b.expiry).slice(0, 7)}
+                          </time>
+                          <Show when={shopUrl}>
+                            <a
+                              href={shopUrl!}
+                              target="_blank"
+                              rel="noopener"
+                              aria-label={`${b.title} on ${group.shop ?? 'its shop'}`}
+                            >
+                              ↗
+                            </a>
+                          </Show>
+                        </li>
+                      );
+                    }}
+                  </For>
+                </ul>
+              </div>
+            )}
+          </For>
         </details>
       )}
     </Show>
