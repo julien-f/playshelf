@@ -220,7 +220,16 @@ function storeEntry<T>(key: string, promise: Promise<T>): Promise<T> {
     (value) => {
       entry.value = value;
       delete entry.previous;
-      if (accountCache.get(key) !== entry) return void (entry.unannounced = true);
+      const current = accountCache.get(key);
+      if (current !== entry) {
+        entry.unannounced = true;
+        // A first fetch outrun by a ↻: readers see it until the ↻ lands.
+        if (current && !('value' in current) && current.previous === undefined) {
+          current.previous = value;
+          bump(settles);
+        }
+        return;
+      }
       bump(settles);
       if (replaced) bump(versions);
     },
@@ -228,7 +237,10 @@ function storeEntry<T>(key: string, promise: Promise<T>): Promise<T> {
       entry.failed = true;
       if (accountCache.get(key) !== entry) return;
       // A failed refresh keeps what it replaced unless that failed too; else the next caller asks again.
-      if (!replaced || replaced.failed) return void accountCache.delete(key);
+      if (!replaced || replaced.failed) {
+        accountCache.delete(key);
+        return void bump(settles);
+      }
       accountCache.set(key, replaced);
       bump(settles);
       if (replaced.unannounced) {

@@ -550,6 +550,47 @@ test('cachedAccountFriends: a refresh in flight still reads the list it replaces
   assert.equal(urls.length, 2);
 });
 
+// Every value cachedAccountFriends(members) gives a tracking reader, as Compare's suggestions read it.
+async function watchCachedFriends(t, members) {
+  const { createRoot, createEffect } = await import('solid-js');
+  const seen = [];
+  const dispose = createRoot((dispose) => {
+    createEffect(() => seen.push(cachedAccountFriends(members)));
+    return dispose;
+  });
+  t.after(dispose);
+  return seen;
+}
+
+test('cachedAccountFriends: two refreshes in a row both failing tell readers the cache emptied', async (t) => {
+  const state = { games: [] };
+  countingFetch(t, state);
+  const first = await fetchAccountFriends(['31']);
+  const seen = await watchCachedFriends(t, ['31']);
+  assert.equal(seen.at(-1), first);
+  state.fail = true;
+  const refreshes = [fetchAccountFriends(['31'], { refresh: true }), fetchAccountFriends(['31'], { refresh: true })];
+  for (const refresh of refreshes) await assert.rejects(refresh);
+  assert.equal(seen.at(-1), undefined);
+});
+
+test('cachedAccountFriends: a first fetch landing after a refresh started shows until the refresh lands', async (t) => {
+  let release;
+  const state = { games: [], hold: new Promise((resolve) => (release = resolve)) };
+  countingFetch(t, state);
+  const firstFetch = fetchAccountFriends(['32']);
+  const seen = await watchCachedFriends(t, ['32']);
+  let releaseRefresh;
+  state.hold = new Promise((resolve) => (releaseRefresh = resolve));
+  const refreshing = fetchAccountFriends(['32'], { refresh: true });
+  release();
+  const first = await firstFetch;
+  assert.equal(seen.at(-1), first);
+  releaseRefresh();
+  const refreshed = await refreshing;
+  assert.equal(seen.at(-1), refreshed);
+});
+
 test('account cache: a refresh replaces an in-flight fetch rather than joining it', async (t) => {
   let release;
   const state = { games: [440], hold: new Promise((resolve) => (release = resolve)) };
