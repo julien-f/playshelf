@@ -591,6 +591,27 @@ test('cachedAccountFriends: a first fetch landing after a refresh started shows 
   assert.equal(seen.at(-1), refreshed);
 });
 
+test('cachedAccountFriends: a first fetch outrun by two refreshes still shows once the newer one fails', async (t) => {
+  let release;
+  const state = { games: [], hold: new Promise((resolve) => (release = resolve)) };
+  countingFetch(t, state);
+  const firstFetch = fetchAccountFriends(['33']);
+  const seen = await watchCachedFriends(t, ['33']);
+  let releaseMiddle;
+  state.hold = new Promise((resolve) => (releaseMiddle = resolve));
+  const middle = fetchAccountFriends(['33'], { refresh: true });
+  let releaseFailure;
+  Object.assign(state, { fail: true, hold: new Promise((resolve) => (releaseFailure = resolve)) });
+  const failing = fetchAccountFriends(['33'], { refresh: true });
+  release();
+  const first = await firstFetch;
+  releaseFailure();
+  await assert.rejects(failing);
+  assert.equal(seen.at(-1), first);
+  releaseMiddle();
+  await middle;
+});
+
 test('account cache: a refresh replaces an in-flight fetch rather than joining it', async (t) => {
   let release;
   const state = { games: [440], hold: new Promise((resolve) => (release = resolve)) };

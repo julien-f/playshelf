@@ -241,6 +241,8 @@ function storeEntry<T>(key: string, promise: Promise<T>): Promise<T> {
         accountCache.delete(key);
         return void bump(settles);
       }
+      // A refresh still in flight keeps showing what this one showed meanwhile.
+      if (!('value' in replaced)) replaced.previous ??= entry.previous;
       accountCache.set(key, replaced);
       bump(settles);
       if (replaced.unannounced) {
