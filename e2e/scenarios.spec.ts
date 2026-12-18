@@ -305,10 +305,40 @@ test('A2.1-2,4: explore a friend, then switch back to my ★ account from the na
   await expect(page.getByRole('banner')).toContainText('Bob');
 
   await page.getByRole('banner').getByText('Bob', { exact: true }).click();
-  const back = page.getByRole('button', { name: /Alice/ }).filter({ has: page.getByTitle(/Your account/) });
+  const back = page.getByRole('link', { name: /Alice/ }).filter({ has: page.getByTitle(/Your account/) });
   await expect(back).toBeVisible();
   await back.click();
   await expect(page.getByRole('banner')).toContainText('Alice');
+});
+
+test('A2 edge: switching account is a link to this page as that account; a new tab leaves mine', async ({
+  page,
+  context,
+}) => {
+  await asPlayer(page, ALICE, { otherAccounts: ['Dana'] });
+  await page.goto('/lists/owned');
+  await page.locator('.btn--avatar-account').click();
+  await expect(page.locator('#account-chip-panel').getByRole('link', { name: /Dana/ })).toHaveAttribute(
+    'href',
+    '/lists/owned?u=9000',
+  );
+
+  await page.goto('/');
+  const tile = page.locator('.account-tiles li').filter({ hasText: 'Dana' }).getByRole('link');
+  await expect(tile).toHaveAttribute('href', '/?u=9000');
+  await page.getByText(/^Friends \(\d+\)$/).click();
+  const explore = page.locator('.account-friends-list li').filter({ hasText: 'Bob' }).getByRole('link', {
+    name: 'Explore',
+  });
+  await expect(explore).toHaveAttribute('href', `/?u=${BOB.vanity}`);
+
+  const [tab] = await Promise.all([context.waitForEvent('page'), explore.click({ modifiers: ['ControlOrMeta'] })]);
+  await expect(tab.locator('.btn--avatar-account')).toHaveAccessibleName(/Bob/);
+  await expect(page.locator('.btn--avatar-account')).toHaveAccessibleName(/Alice/);
+
+  await tile.click();
+  await expect(page.locator('.btn--avatar-account')).toHaveAccessibleName(/Dana/);
+  await expect(page).toHaveURL('/');
 });
 
 test('A2 edge: the nav chip reads as an account, not as a second selected route', async ({ page }) => {
@@ -420,7 +450,7 @@ test(
 
     await page.locator('.btn--avatar-account').click();
     await page
-      .getByRole('button', { name: /Alice/ })
+      .getByRole('link', { name: /Alice/ })
       .filter({ has: page.getByTitle(/Your account/) })
       .click();
     await expect(page.getByRole('banner')).toContainText('Alice');
@@ -890,7 +920,7 @@ test('A4: explore a friend from my friends list, who shows our mutual friends', 
   await page
     .locator('.account-friends-list li')
     .filter({ hasText: 'Bob' })
-    .getByRole('button', { name: 'Explore' })
+    .getByRole('link', { name: 'Explore' })
     .click();
   await expect(page.getByRole('banner')).toContainText('Bob');
   await page.getByText('Friends (2)').click();
@@ -3202,7 +3232,7 @@ async function compareAfterHomeFriends(page: Page): Promise<() => number> {
   await page.getByPlaceholder('Steam name, profile URL, or 64-bit ID…').fill('erin');
   await page.getByRole('button', { name: 'Look up', exact: true }).click();
   await expect(page.locator('.account-tiles li')).toHaveCount(2);
-  await page.locator('.account-tiles li').filter({ hasText: 'Alice' }).getByRole('button').first().click();
+  await page.locator('.account-tiles li').filter({ hasText: 'Alice' }).getByRole('link').click();
   await expect(page.getByText('Friends (3)')).toBeVisible();
   const homeRequests = friendRequests;
   await page.getByRole('navigation', { name: 'Main', exact: true }).getByRole('link', { name: 'Compare' }).click();

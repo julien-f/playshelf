@@ -163,7 +163,7 @@ test("I3 edge: a popover trigger's name follows an account switch and a rename",
   const chip = page.locator('.btn--avatar-account');
   await expect(chip).toHaveAccessibleName(/Alice/);
   await chip.click();
-  await page.locator('#account-chip-panel').getByRole('button', { name: /Bob/ }).first().click();
+  await page.locator('#account-chip-panel').getByRole('link', { name: /Bob/ }).click();
   await expect(chip).toHaveAccessibleName(/Bob/);
 
   await page.getByRole('button', { name: 'Manage Short' }).click();
@@ -177,11 +177,10 @@ test('I2 edge: a pick whose click left focus on the page still hands it to the t
   await page.goto('/lists/owned');
   const chip = page.locator('.btn--avatar-account');
   await chip.click();
-  // As Safari clicks: the button clicked doesn't take focus.
+  // As Safari clicks: the link clicked doesn't take focus.
   await page
     .locator('#account-chip-panel')
-    .getByRole('button', { name: /Bob/ })
-    .first()
+    .getByRole('link', { name: /Bob/ })
     .evaluate((b: HTMLElement) => {
       (document.activeElement as HTMLElement | null)?.blur();
       b.click();

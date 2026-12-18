@@ -8,7 +8,11 @@ const { makeMemoryLocalStorage } = require('./memoryStorage.js');
 // createAccountOverrideSync() is a factory precisely so each test gets a clean instance (see
 // its own comment) — but the override it hands to accountsStore.ts is module-level state there,
 // which persists between tests, so that half is cleared by hand.
-const { createAccountOverrideSync, accountOverrideStatusText } = require('../public/accountOverride.ts');
+const {
+  createAccountOverrideSync,
+  accountOverrideStatusText,
+  accountSwitchHref,
+} = require('../public/accountOverride.ts');
 const {
   getAccountOverride,
   setAccountOverride,
@@ -211,6 +215,14 @@ test('clear: a resolve still in flight cannot land afterward', async (t) => {
 
   assert.equal(getAccountOverride(), null);
   assert.equal(sync.getState().state, 'none');
+});
+
+test('accountSwitchHref: the current page as that account, replacing any u= and keeping the rest', () => {
+  const family = { id: 'f', members: ['1', '2'], rawInputs: [], vanities: { 1: 'alice' } };
+  assert.equal(
+    accountSwitchHref(family, { pathname: '/lists/owned', search: '?u=bob&game=440' }),
+    '/lists/owned?u=alice%2C2&game=440',
+  );
 });
 
 test('accountOverrideStatusText: explains a resolving/failed link, and says nothing otherwise', () => {

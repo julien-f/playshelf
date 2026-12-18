@@ -28,7 +28,12 @@ import {
   accountDisplayLabel,
   accountIdentifiers,
 } from './accountsStore.ts';
-import { getAccountOverrideState, adoptAccount, accountOverrideStatusText } from './accountOverride.ts';
+import {
+  getAccountOverrideState,
+  adoptAccount,
+  accountOverrideStatusText,
+  accountSwitchHref,
+} from './accountOverride.ts';
 import { withAccountParam } from './urlState.ts';
 import { Popover, type PopoverApi } from './Popover.tsx';
 import { CopyButton } from './CopyButton.tsx';
@@ -41,7 +46,7 @@ import {
   SESSION_EXPIRED_DETAIL,
 } from './authStore.ts';
 import type { AccountSlot } from './types.ts';
-import { initialOf } from './utils.ts';
+import { initialOf, isPlainClick } from './utils.ts';
 
 const EXPIRED_HINT = " — Steam sign-in expired, changes aren't syncing";
 
@@ -182,7 +187,15 @@ export function AccountChip(): JSX.Element {
                   <For each={otherRecents()}>
                     {(acc) => (
                       <li>
-                        <button type="button" class="menu-item menu-item--account" onClick={() => pick(popover, acc)}>
+                        <a
+                          class="menu-item menu-item--account"
+                          href={accountSwitchHref(acc, location)}
+                          onClick={(e) => {
+                            if (!isPlainClick(e)) return;
+                            e.preventDefault();
+                            pick(popover, acc);
+                          }}
+                        >
                           <Show
                             when={acc.avatarUrl}
                             fallback={<span class="account-chip-avatar account-chip-avatar--empty" />}
@@ -196,9 +209,9 @@ export function AccountChip(): JSX.Element {
                               <span class="visually-hidden">(yours)</span>
                             </span>
                           </Show>
-                        </button>
-                        {/* Beside the switch button rather than inside it — nesting a button in a
-                        button is invalid, and copying an identifier shouldn't also switch account. */}
+                        </a>
+                        {/* Beside the switch link rather than inside it — nesting a button in a
+                        link is invalid, and copying an identifier shouldn't also switch account. */}
                         <For each={accountIdentifiers(acc)}>
                           {({ identifier }) => (
                             <CopyButton

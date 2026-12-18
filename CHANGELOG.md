@@ -82,6 +82,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - A table's Clear all now returns to its default sort and grouping, and shows only once you've changed something
 - Games missing a number or date now sort last in both directions, instead of first when sorting high to low
 - The side panel's past bundles are grouped by shop, and each opens its games or its shop page
+- Switching account (the account menu, Home's account tiles, a friend's Explore) is now a link: open it in a new tab to browse that account without changing your own
 
 ### Fixed
 

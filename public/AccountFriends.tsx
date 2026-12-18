@@ -3,13 +3,14 @@
 // account card) so each fetch can key a `createResource` on a plain accountId string — Solid's
 // reactivity rules require a primitive resource source, not the AccountSlot object itself.
 import { createEffect, createResource, createMemo, createSignal, For, on, Show, type JSX } from 'solid-js';
-import { A } from '@solidjs/router';
+import { A, useLocation } from '@solidjs/router';
 import ArrowRight from 'lucide-solid/icons/arrow-right';
 import Handshake from 'lucide-solid/icons/handshake';
 import RefreshCw from 'lucide-solid/icons/refresh-cw';
 import { SteamPrivacyLink } from './SteamPrivacyLink.tsx';
 import { accountSlotFrom, fetchAccountFriends, membersFromAccountId, type AccountFriend } from './accountData.ts';
-import { fmtAge } from './utils.ts';
+import { fmtAge, isPlainClick } from './utils.ts';
+import { accountSwitchHref } from './accountOverride.ts';
 import { PlayerAvatar } from './PlayerProfile.tsx';
 import { compareUrl } from './urlState.ts';
 import type { AccountSlot } from './types.ts';
@@ -35,6 +36,7 @@ export function AccountFriends(props: {
   myAccountId: string | null;
   onExplore: (account: AccountSlot) => void;
 }): JSX.Element {
+  const location = useLocation();
   const [explored, { refetch: refetchExplored }] = createResource(() => props.accountId, loadFriends);
   // Only fetched when exploring somebody else's account — comparing an account's friends against
   // its own friends would mark every single one of them "mutual", which says nothing useful.
@@ -164,14 +166,18 @@ export function AccountFriends(props: {
                         <Handshake /> Mutual
                       </span>
                     </Show>
-                    <button
-                      type="button"
+                    <a
                       class="btn"
+                      href={accountSwitchHref(accountSlotFrom([f], [f.steamid]), location)}
                       title={`Explore ${f.name}'s library`}
-                      onClick={() => props.onExplore(accountSlotFrom([f], [f.steamid]))}
+                      onClick={(e) => {
+                        if (!isPlainClick(e)) return;
+                        e.preventDefault();
+                        props.onExplore(accountSlotFrom([f], [f.steamid]));
+                      }}
                     >
                       Explore <ArrowRight />
-                    </button>
+                    </a>
                   </li>
                 )}
               </For>
