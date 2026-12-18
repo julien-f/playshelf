@@ -856,7 +856,7 @@ function markFailedSources(columns: ColumnDef<Row>[]): ColumnDef<Row>[] {
         const mark = document.createElement('span');
         mark.className = 'cell-refused';
         mark.textContent = '⊘';
-        mark.title = refusalText();
+        mark.title = refusalText(); // read at render, not tracked: the message is noted before the rows it refuses
         return mark;
       }
       if (missing && sourceFailed(row, source)) {

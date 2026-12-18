@@ -134,6 +134,7 @@ import {
   smoothScroll,
   refusalMessage,
   noteLimitMessage,
+  resetLimitMessage,
 } from './utils.ts';
 import { inViewport, keepFocus, type FocusCandidate } from './focusHandoff.ts';
 import {
@@ -2264,6 +2265,7 @@ export default function ListRoute() {
         console.warn('[prices]', err);
         // Refused for this client's spent share: said once on the line, not counted as unanswered.
         const refusal = refusalMessage(err);
+        noteLimitMessage(refusal); // before the rows: a cell's tooltip reads it once, at render
         let kept = false;
         batch(() => {
           for (const g of chunk)
@@ -2273,7 +2275,6 @@ export default function ListRoute() {
         });
         if (kept && !refusal) setPriceStatusText(PRICES_KEPT);
         if (refusal) {
-          noteLimitMessage(refusal);
           setPriceStatusText(refusal);
           setPricesLimited(true);
         }
@@ -2666,6 +2667,7 @@ export default function ListRoute() {
     loadSamples = [];
     slowLoad = false;
     setDetailsLimited('');
+    resetLimitMessage();
     retryToken++;
     setDetailsRetry(null);
     setRetryOutcome(null);

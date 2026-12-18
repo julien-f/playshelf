@@ -29,6 +29,7 @@ import { withAccountParam } from './urlState.ts';
 import {
   computeSteamdbRating,
   detailsFields,
+  noteLimitMessage,
   fetchGameDetails,
   isTextEntry,
   scoreColor,
@@ -134,6 +135,7 @@ export default function RankRoute() {
 
   function setDetails(appid: number, data: GameDetailsReply): void {
     setGames(appid, { ...detailsFields(data), name: data.name || `App ${appid}` });
+    noteLimitMessage(data.limited);
     if (data.limited) setLimited(data.limited);
   }
 

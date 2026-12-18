@@ -6272,7 +6272,7 @@ test('D2 edge: a price Retry answered past its share drops every price Retry and
   await row(page, 'Overcooked! 2').getByText('Overcooked! 2').click();
   const card = await openCard(page, 'Price');
   await card.getByRole('button', { name: 'Retry' }).click();
-  await expect(card).toContainText('Not looked up');
+  await expect(card).toContainText(`Not looked up: ${LIMITED}`);
   await expect(card.getByRole('button', { name: 'Retry' })).toHaveCount(0);
   await expect(line).toContainText(`${LIMITED} · IsThereAnyDeal didn't answer for prices of 3 games`);
   await expect(line.getByRole('button', { name: 'Retry' })).toHaveCount(0);

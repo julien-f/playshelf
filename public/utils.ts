@@ -1,3 +1,4 @@
+import { createSignal } from 'solid-js';
 import { prefersReducedMotion } from './motion.ts';
 import type { Game, GameBasics, GameDetails, GameDetailsReply, GameMeta } from './types.ts';
 
@@ -516,19 +517,19 @@ export function fetchGameDetails(appid: number, { refresh = false } = {}): Promi
   );
 }
 
-// The last spent-share message the server sent: a refused source's tooltip quotes it. Set before the rows it refused.
-let limitMessage = '';
+// The last spent-share message the server sent, which a refused source quotes; a list's load starts it over.
+const [limitMessage, setLimitMessage] = createSignal('');
 export function noteLimitMessage(message: string | undefined): void {
-  if (message) limitMessage = message;
+  if (message) setLimitMessage(message);
 }
-export const refusalText = (): string => `Not looked up: ${limitMessage || 'too many new lookups from your network'}`;
+export const resetLimitMessage = (): void => void setLimitMessage('');
+export const refusalText = (): string => `Not looked up: ${limitMessage() || 'too many new lookups from your network'}`;
 
 // What a /api/game-details reply sets on a game outside a list's table (ListRoute's rows: applyDetailsEvent).
 export function detailsFields(
   data: GameDetailsReply,
 ): Pick<Game, 'details' | 'loading' | 'detailsFetchedAt' | 'detailsFetchedAts' | 'failedSources' | 'refusedSources'> {
-  const { limited, ...details } = data; // the reply's status, not the game's
-  noteLimitMessage(limited);
+  const { limited: _limited, ...details } = data; // the reply's status, not the game's
   return {
     details,
     loading: false,
