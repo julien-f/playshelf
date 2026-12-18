@@ -40,14 +40,17 @@ The words the UI uses, so a new label, doc line or backlog item says the same th
 
 ## Tables and views
 
-| On screen       | Means                                                                                                     | In code                  | Avoid               |
-| --------------- | --------------------------------------------------------------------------------------------------------- | ------------------------ | ------------------- |
-| layout          | a table's columns, sort, filters and grouping; a draft until **Save**                                     | table view prefs, `?tv=` | settings, view      |
-| view            | a named layout kept as a tab on Owned or Wishlist (Play next, Bargains)                                   | `listViews`              | filter, preset, tab |
-| Updated         | how old a list's data is; clicking it refreshes them ([freshness](../user/features.md#how-fresh-is-this)) | fetchedAt                | Refresh, Reload     |
-| Refresh prices  | the Prices tile's refresh: prices only, the rest of the list kept                                         | price reload             | Updated             |
-| Refresh details | the panel's refetch of one game's data from every source                                                  | details refresh          | Updated, Reload     |
-| Status          | the user's own Finished or Abandoned mark on a game they own, which Steam can't tell from hours           | `gameStatuses`           | completed, progress |
+| On screen       | Means                                                                                                            | In code                           | Avoid                  |
+| --------------- | ---------------------------------------------------------------------------------------------------------------- | --------------------------------- | ---------------------- |
+| layout          | a table's columns, sort, filters and grouping; a draft until **Save**                                            | table view prefs, `?tv=`          | settings, view         |
+| view            | a named layout kept as a tab on Owned or Wishlist (Play next, Bargains)                                          | `listViews`                       | filter, preset, tab    |
+| Updated         | how old a list's data is; clicking it refreshes them ([freshness](../user/features.md#how-fresh-is-this))        | fetchedAt                         | Refresh, Reload        |
+| Refresh prices  | the Prices tile's refresh: prices only, the rest of the list kept                                                | price reload                      | Updated                |
+| Refresh details | the panel's refetch of one game's data from every source                                                         | details refresh                   | Updated, Reload        |
+| Status          | the user's own Finished or Abandoned mark on a game they own, which Steam can't tell from hours                  | `gameStatuses`                    | completed, progress    |
+| didn't answer   | a source failed for a game: ⚠, retried by Retry ([features.md](../user/features.md#when-a-source-doesnt-answer)) | `failedSources`, `pricesFailed`   | failed, error, no data |
+| Not looked up   | a source refused for this network's spent share of lookups: ⊘, nothing to retry until later                      | `refusedSources`, `pricesRefused` | didn't answer, failed  |
+| Show only these | a status line's filter to the games it counts, never saved                                                       | `FAILED_KEY`, as New's `NEW_KEY`  | filter, show failed    |
 
 ## Scores and prices
 
