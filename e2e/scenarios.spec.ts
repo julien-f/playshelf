@@ -9567,6 +9567,35 @@ test('F2 edge: on /search, a failed refresh says so until one succeeds', { tag: 
 });
 
 test(
+  "F2 edge: on /search, a refresh landing after another pick's lookup failed keeps that failure",
+  { tag: '@any-width' },
+  async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name === 'phone', "a phone's panel covers the results");
+    // Both lookups fail, so the refresh landing adds Left 4 Dead 2 to Recently Looked Up, right after its status write.
+    await page.route(/\/api\/game-details\/(550|588650)$/, (route) =>
+      route.fulfill({ status: 502, json: { error: 'Steam store error 500' } }),
+    );
+    const refresh = await gate(page, /\/api\/game-details\/550\?refresh=1$/);
+    await page.goto('/search?q=dead&game=550');
+    await expect(cardButton(page, 'Rating')).toContainText("didn't answer");
+    await page.getByRole('button', { name: 'Refresh details' }).click();
+    await refresh.requested;
+    await row(page, 'Dead Cells').click();
+    await expect(page.locator('#panel-title')).toHaveText('Dead Cells');
+    const status = page.getByRole('status').filter({ hasText: 'Lookup failed' });
+    await expect(status).toBeVisible();
+    refresh.release();
+    await expect
+      .poll(async () => {
+        const prefs = await page.evaluate(() => localStorage.getItem('steam.isonoe.net:prefs'));
+        return JSON.parse(prefs!).recentGames?.value?.map((g: { appid: number }) => g.appid) ?? [];
+      })
+      .toContain(550);
+    await expect(status).toBeVisible();
+  },
+);
+
+test(
   'F2 edge: /search shows an image column only when a result has an image',
   { tag: '@any-width' },
   async ({ page }) => {

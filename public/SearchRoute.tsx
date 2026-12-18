@@ -187,16 +187,17 @@ export default function SearchRoute() {
   // The panel's ↻: forces fresh details onto the open game.
   async function refreshGame(game: Game): Promise<void> {
     const unresolved = !game.details?.meta;
+    const token = lookupGuard.current(); // a pick meanwhile owns the status line
     try {
       const data = await fetchGameDetails(game.appid, { refresh: true });
       const name = data.name || game.name;
       setGames(game.appid, { ...detailsFields(data), name });
       noteLimitMessage(data.limited);
-      setStatusText(data.limited ?? '');
+      if (!lookupGuard.isStale(token)) setStatusText(data.limited ?? '');
       // A lookup that failed lands only now.
       if (unresolved && data.meta) addRecentGame(game.appid, name, data.meta.capsule || null);
     } catch (err) {
-      setStatusText(`Refresh failed: ${(err as Error).message}`);
+      if (!lookupGuard.isStale(token)) setStatusText(`Refresh failed: ${(err as Error).message}`);
     }
   }
 
