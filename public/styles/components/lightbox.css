@@ -50,7 +50,7 @@
     outline: none;
     touch-action: none;
   }
-  .lb-surface :is(button, input) {
+  .lb-surface :is(button, a, input) {
     touch-action: manipulation;
   }
   /* No pull-to-refresh or rubber-band behind a swipe. */
@@ -154,14 +154,14 @@
   #screenshot-lightbox.lb--ff-android:has(.lb-video) .lb-glass {
     backdrop-filter: none;
   }
-  :is(button.lb-glass, .lb-glass button):hover:not(:disabled) {
+  :is(button.lb-glass, .lb-glass :is(button, a)):hover:not(:disabled) {
     background-color: var(--scrim-70);
   }
   #screenshot-lightbox .lucide {
     stroke-width: 1.75;
   }
   /* Two-tone, so it shows over any picture: white, with dark on both sides. */
-  #screenshot-lightbox :is(button, input):focus-visible {
+  #screenshot-lightbox :is(button, a, input):focus-visible {
     outline: var(--ring-w) solid var(--ring-on-media);
     outline-offset: var(--ring-offset);
     box-shadow: var(--ring-halo-shadow);
@@ -497,7 +497,7 @@
     white-space: nowrap;
   }
   /* The ↑/↓ pair steps the *list*, the axis the edge ‹ › don't cover. Inside the caption's pill. */
-  .lb-caption button {
+  .lb-caption a {
     flex: none;
     width: 30px;
     height: 30px;
@@ -512,7 +512,7 @@
     font-size: var(--fs-title);
     cursor: pointer;
   }
-  .lb-caption button:hover {
+  .lb-caption a:hover {
     background: var(--veil-15);
   }
   .lb-counter {
@@ -750,7 +750,7 @@
       width: 36px;
       height: 36px;
     }
-    .lb-caption button {
+    .lb-caption a {
       width: 34px;
       height: 34px;
     }
@@ -807,7 +807,7 @@
       background: Canvas;
       border: 1px solid CanvasText;
     }
-    #screenshot-lightbox :is(button, input):focus-visible {
+    #screenshot-lightbox :is(button, a, input):focus-visible {
       outline-color: Highlight;
     }
     .lb-vc-scrub {

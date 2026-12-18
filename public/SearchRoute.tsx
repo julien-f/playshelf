@@ -23,6 +23,7 @@ import type { GameSearchResult } from './gameSearch.ts';
 import type { Game } from './types.ts';
 import { detailsFields, failedLookupFields, fetchGameDetails, gameThumb } from './utils.ts';
 import { SearchClearButton } from './SearchClearButton.tsx';
+import { gameNameLink } from './gameLink.ts';
 import { createStaleGuard } from './staleGuard.ts';
 
 // CORE_COLUMNS' thumb + Name pair over a bare GameSearchResult; a cell is a tracked scope, so renderName's badge follows ownership landing.
@@ -33,7 +34,7 @@ function renderThumb(_value: unknown, row: GameSearchResult): Node {
 function renderName(_value: unknown, row: GameSearchResult): Node {
   const wrap = document.createElement('span');
   wrap.className = 'game-search-name';
-  wrap.appendChild(document.createTextNode(row.name));
+  wrap.appendChild(gameNameLink(row.appid, row.name));
   wrap.insertAdjacentHTML('beforeend', ownershipMarkersHtml(peekMyOwnershipStatus(row.appid)));
   return wrap;
 }

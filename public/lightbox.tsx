@@ -17,7 +17,9 @@ import { focusFirst, focusVisible, handOffFocus } from './focusHandoff.ts';
 import { gameMediaItems, resolveShotIndex, preferredShotIndex, mediaLabel } from './mediaItems.ts';
 import type { MediaItem, ShotKind } from './mediaItems.ts';
 import type { Game, ReadonlyGame } from './types.ts';
-import { detailsPending, fmtTime, MEDIA_FAILED } from './utils.ts';
+import { detailsPending, fmtTime, isPlainClick, MEDIA_FAILED } from './utils.ts';
+import { pointGameLink } from './gameLink.ts';
+import { stepTargets } from './panelNav.ts';
 import { loadedWhen, morph } from './viewTransition.ts';
 import { decideSwipeAxis, resolveSwipe, LB_SWIPE_RESISTANCE } from './lightboxSwipe.ts';
 import type { SwipeAxis } from './lightboxSwipe.ts';
@@ -891,7 +893,7 @@ function schedHideLbChrome() {
     // A keyboard user's focused control stays in sight (WCAG 2.4.7), as does one under a mouse (touch leaves
     // `:hover` stuck on the last tapped); checked again later.
     const held = matchMedia('(hover: hover)').matches ? ':is(:focus-visible, :hover)' : ':focus-visible';
-    if (lb.querySelector(`:is(button, input)${held}`)) schedHideLbChrome();
+    if (lb.querySelector(`:is(button, a, input)${held}`)) schedHideLbChrome();
     else lb.classList.add('lb-idle');
   }, 3000);
 }
@@ -956,7 +958,7 @@ function lbSurface(lb: HTMLElement): HTMLElement {
 
 // Rendered ones only: the trap's wrap landing on a CSS-hidden button (‹ › with one item) loses focus.
 function getFocusable(lb: HTMLElement): HTMLElement[] {
-  return [...lb.querySelectorAll<HTMLElement>('button:not([disabled])')].filter((el) =>
+  return [...lb.querySelectorAll<HTMLElement>('button:not([disabled]), a[href]')].filter((el) =>
     el.checkVisibility({ visibilityProperty: true }),
   );
 }
@@ -1049,12 +1051,12 @@ function LightboxDom() {
         <div class="lb-toolbar">
           {/* The list stepper, on the thing it changes; ↑/↓ first, so they stay put whatever the name's length. */}
           <div class="lb-caption lb-glass">
-            <button class="lb-game-prev" aria-label="Previous game">
+            <a class="lb-game-prev" aria-label="Previous game">
               <ChevronUp />
-            </button>
-            <button class="lb-game-next" aria-label="Next game">
+            </a>
+            <a class="lb-game-next" aria-label="Next game">
               <ChevronDown />
-            </button>
+            </a>
             <span class="lb-caption-text" id="lb-caption-text" />
             <span class="lb-caption-pos" />
           </div>
@@ -1136,8 +1138,17 @@ function wireButtons(lb: HTMLElement) {
   lb.querySelector('.btn--on-media-retry')!.addEventListener('click', retryCurrentShot);
   lb.querySelector('.lb-prev')!.addEventListener('click', () => stepLightbox(-1));
   lb.querySelector('.lb-next')!.addEventListener('click', () => stepLightbox(1));
-  lb.querySelector('.lb-game-prev')!.addEventListener('click', () => stepGameNav(-1));
-  lb.querySelector('.lb-game-next')!.addEventListener('click', () => stepGameNav(1));
+  // Links to the game they step to: a plain click steps here, any other is the browser's.
+  for (const [sel, dir] of [
+    ['.lb-game-prev', -1],
+    ['.lb-game-next', 1],
+  ] as const) {
+    lb.querySelector(sel)!.addEventListener('click', (e) => {
+      if (!isPlainClick(e as MouseEvent)) return;
+      e.preventDefault();
+      stepGameNav(dir);
+    });
+  }
   lb.querySelector('.lb-fullscreen')!.addEventListener('click', () => toggleLbFullscreen(lb));
   lb.querySelector('.lb-zoom')!.addEventListener('click', toggleLbZoom);
 }
@@ -1155,7 +1166,7 @@ function wireKeyboard(lb: HTMLElement) {
       if ((e.target as Element).classList.contains('lb-vc-scrub') && /^(Arrow|Home|End|Page)/.test(e.key))
         e.preventDefault();
       // The keyboard gets no chrome; Tab, moving focus onto it, does — and keeps it while focus is on a control.
-      if (e.key !== 'Tab' && e.key !== 'Shift' && !(e.target as Element).closest('button, input')) hideLbChrome();
+      if (e.key !== 'Tab' && e.key !== 'Shift' && !(e.target as Element).closest('button, a, input')) hideLbChrome();
 
       // Focus trap
       if (e.key === 'Tab') {
@@ -1718,7 +1729,7 @@ function wireVideoControls(lb: HTMLElement) {
       // Already taken by wireTouchHandlers' own touchend: a double-tap's zoom or seek, a seek streak.
       if (e.defaultPrevented) return;
       if (Math.abs(t.clientX - tapX) >= 10 || Math.abs(t.clientY - tapY) >= 10) return;
-      if ((e.target as HTMLElement).closest('button, input')) return revealLbChrome();
+      if ((e.target as HTMLElement).closest('button, a, input')) return revealLbChrome();
       if (lbShowingVideo() || lbTvTrailer()) e.preventDefault(); // its click would play or pause: the centre button does
       if (lb.classList.contains('lb--unstarted')) return toggleLbPlay();
       if (tapRevealedChrome) return revealLbChrome();
@@ -2031,10 +2042,16 @@ function renderLbCaption() {
   posEl.style.display = pos ? '' : 'none';
   caption.querySelector<HTMLElement>('.lb-caption-text')!.textContent = name;
   caption.style.display = name || pos ? '' : 'none';
-  // No list behind the open game (a standalone lookup) means nothing to step to. Hiding them
-  // inline also drops them out of the Tab focus trap — see getFocusable.
-  for (const sel of ['.lb-game-prev', '.lb-game-next']) {
-    caption.querySelector<HTMLElement>(sel)!.style.display = pos ? '' : 'none';
+  // Hidden with nothing to step to (a standalone lookup), out of the focus trap too (getFocusable);
+  // shown only with the panel bar's targets, so a shown link always has its href.
+  const to = stepTargets();
+  for (const [sel, appid] of [
+    ['.lb-game-prev', to?.prev],
+    ['.lb-game-next', to?.next],
+  ] as const) {
+    const a = caption.querySelector<HTMLAnchorElement>(sel)!;
+    a.style.display = pos && appid != null ? '' : 'none';
+    if (appid != null) pointGameLink(a, appid);
   }
 }
 

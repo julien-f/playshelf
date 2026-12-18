@@ -4,19 +4,35 @@
 // search/filter/sort order — the data shape differs enough per page that the list itself stays
 // local) and passes it in here.
 
-import { createComponent, createEffect, createRoot } from 'solid-js';
+import { createComponent, createEffect, createRoot, createSignal } from 'solid-js';
 import ChevronDown from 'lucide-solid/icons/chevron-down';
 import ChevronUp from 'lucide-solid/icons/chevron-up';
 import Dices from 'lucide-solid/icons/dices';
 import type { Game } from './types.ts';
+import { pointGameLink } from './gameLink.ts';
+import { isPlainClick } from './utils.ts';
 
 let disposeNav: (() => void) | null = null;
+
+// The games ↑/↓ lead to from the open one, for the lightbox's own ↑/↓ links; null with nothing to step to.
+const [stepTargets, setStepTargets] = createSignal<{ prev: number; next: number } | null>(null);
+export { stepTargets };
 
 // Empties the bar and stops its position tracking.
 export function clearPanelNav(): void {
   disposeNav?.();
   disposeNav = null;
+  setStepTargets(null);
   document.getElementById('panel-nav')?.replaceChildren();
+}
+
+// A plain click steps in place; any other opens the link's game the browser's way.
+function onStepClick(a: HTMLElement, step: () => void): void {
+  a.addEventListener('click', (e) => {
+    if (!isPlainClick(e)) return;
+    e.preventDefault();
+    step();
+  });
 }
 
 // Nothing to page through for a standalone lookup, or before ListRoute's table exists (`hasList`).
@@ -38,17 +54,17 @@ export function renderPanelNav({
   if (!hasList || game.standalone) return;
   const nav = document.getElementById('panel-nav')!;
   nav.innerHTML = `
-    <button class="icon-btn--outline icon-btn--outline-nav" id="panel-prev" aria-label="Previous game" title="Previous game (↑)"></button>
+    <a class="icon-btn--outline icon-btn--outline-nav" id="panel-prev" aria-label="Previous game" title="Previous game (↑)"></a>
     <output class="panel-nav-pos" aria-live="polite"></output>
-    <button class="icon-btn--outline icon-btn--outline-nav" id="panel-next" aria-label="Next game" title="Next game (↓)"></button>
+    <a class="icon-btn--outline icon-btn--outline-nav" id="panel-next" aria-label="Next game" title="Next game (↓)"></a>
     <button class="icon-btn--outline icon-btn--outline-nav panel-nav-reroll" id="panel-reroll" aria-label="Pick a random game" title="Pick a random game (R)"><span class="panel-nav-kbd">R</span></button>
   `;
-  const prev = document.getElementById('panel-prev')!;
-  const next = document.getElementById('panel-next')!;
+  const prev = document.getElementById('panel-prev') as HTMLAnchorElement;
+  const next = document.getElementById('panel-next') as HTMLAnchorElement;
   const reroll = document.getElementById('panel-reroll')!;
   const pos = nav.querySelector<HTMLElement>('.panel-nav-pos')!;
-  prev.addEventListener('click', () => onStep(-1));
-  next.addEventListener('click', () => onStep(1));
+  onStepClick(prev, () => onStep(-1));
+  onStepClick(next, () => onStep(1));
   reroll.addEventListener('click', onReroll);
   createRoot((dispose) => {
     disposeNav = dispose;
@@ -57,10 +73,16 @@ export function renderPanelNav({
     next.append(createComponent(ChevronDown, {}) as Node);
     reroll.prepend(createComponent(Dices, {}) as Node);
     createEffect(() => {
-      const at = listPosition(getGameList(), game.appid);
+      const list = getGameList();
+      const at = listPosition(list, game.appid);
       // A game the table no longer shows has no place to step from; `visibility` keeps the dice in place.
       prev.style.visibility = next.style.visibility = at ? '' : 'hidden';
       pos.textContent = at ? `${at.index + 1} / ${at.total}` : '';
+      const to = at && { prev: stepGameList(list, game, -1)!.appid, next: stepGameList(list, game, 1)!.appid };
+      setStepTargets(to);
+      if (!to) return;
+      pointGameLink(prev, to.prev);
+      pointGameLink(next, to.next);
     });
   });
 }

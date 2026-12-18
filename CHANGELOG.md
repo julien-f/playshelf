@@ -86,6 +86,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - The search box's results and See all rows are links: middle-click or Ctrl+click opens one in a new tab, and its address can be copied.
 - A bundle's title on Bundles is a link: open it in a new tab or copy its address
 - Compare's Switch to and Compare the others, and Owned's Play next once its view exists, are links: open them in a new tab or copy their address
+- A game's name in a table is a link to it: middle-click or Ctrl/⌘-click opens it in a new tab, and its address can be copied; a plain click still opens it beside the list
+- The panel's and lightbox's previous/next game, the panel's Open in lightbox and a bundle's previous/next bundle are links: middle-click or Ctrl/⌘-click opens where they lead in a new tab
 
 ### Fixed
 
