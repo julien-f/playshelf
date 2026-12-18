@@ -3626,7 +3626,7 @@ export default function ListRoute() {
     });
     const lowOf = (gid: string) => {
       const r = byAppid.get(appidsByGid.get(gid)![0])!;
-      if (r.pricesFailed) return 'failed' as const;
+      if (r.pricesFailed || r.pricesRefused) return 'failed' as const; // not known, not "no low"
       if (r.lowY1 === undefined) return undefined;
       return r.lowY1 == null ? null : { amount: r.lowY1, currency: r.priceCurrency ?? regionCurrency() };
     };
@@ -3648,6 +3648,8 @@ export default function ListRoute() {
         title,
       };
     if (v.state === 'loading') return { label, value: '…', sub: `${scope}loading 1-year lows`, title };
+    if (v.state === 'failed' && pricesLimited())
+      return { label, value: '—', sub: `${scope}1-year lows not looked up`, title: priceStatusText() };
     if (v.state === 'failed')
       return {
         label,

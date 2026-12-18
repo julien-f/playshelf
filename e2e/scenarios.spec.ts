@@ -4714,6 +4714,16 @@ test('B1 edge: the Wishlist tile waits for the wishlist, and says when a game fa
   await expect(tile).toHaveText(/^Wishlist\s*—\s*Steam didn't answer for some of this bundle's games$/i);
 });
 
+test('B1 edge: past its share, the Wishlist tile says the 1-year lows were not looked up', async ({ page }) => {
+  await asPlayer(page, ALICE);
+  await wishlistLowsBundle(page);
+  await page.route('**/api/prices*', (route) => route.fulfill({ status: 429, json: { error: LIMITED } }));
+  await page.goto(`/lists/bundle/${BUNDLE.id}?u=alice,carol`);
+  const tile = page.locator('.list-hero .list-stat').filter({ hasText: /^Wishlist/i });
+  await expect(tile).toHaveText(/^Wishlist\s*—\s*1-year lows not looked up$/i);
+  await expect(tile.getByRole('button')).toHaveCount(0);
+});
+
 test("B1 edge: the Wishlist tile says when IsThereAnyDeal didn't answer, and retries", async ({ page }) => {
   await asPlayer(page, ALICE);
   await wishlistLowsBundle(page);
