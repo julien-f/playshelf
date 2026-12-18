@@ -672,11 +672,20 @@ test("S3 edge: editing a shared layout warns it's lost on reload unless kept", a
   await expect(page.getByRole('button', { name: 'Share layout' })).toBeFocused(); // not dropped to <body>
 });
 
-test("S3 edge: another browser's list link explains lists are local", { tag: '@any-width' }, async ({ page }) => {
-  await page.goto('/lists/not-in-this-browser');
-  await expect(page.getByText("This list isn't in this browser")).toBeVisible();
-  await expect(page.getByText('Share list')).toBeVisible();
-});
+test(
+  "S3 edge: another browser's list link explains lists are local, under its own heading, and links Home",
+  {
+    tag: '@any-width',
+  },
+  async ({ page }) => {
+    await page.goto('/lists/not-in-this-browser');
+    await expect(page.getByRole('heading', { level: 1, name: 'List not found' })).toBeVisible();
+    await expect(page.getByText("This list isn't in this browser")).toBeVisible();
+    await expect(page.getByText('Share list')).toBeVisible();
+    await page.getByRole('link', { name: 'Go to Home' }).click();
+    await expect(page).toHaveURL('/');
+  },
+);
 
 test('A1 edge: an account stored without its name picks it up from Home', { tag: '@any-width' }, async ({ page }) => {
   await asPlayer(page, ALICE, { withLabel: false });
@@ -4976,6 +4985,21 @@ test("B1 edge: a pressed tier is this bundle's view, not the layout every bundle
   await expect(rows(page)).toHaveCount(4);
   await expect(page.locator('.list-hero button.chip--filter-tier[aria-pressed="true"]')).toHaveCount(0);
 });
+
+test(
+  'B1 edge: a dead bundle link says so under its own heading, without an error, and leads to All bundles',
+  {
+    tag: '@any-width',
+  },
+  async ({ page }) => {
+    await page.goto('/lists/bundle/999999');
+    await expect(page.getByRole('heading', { level: 1, name: 'Bundle not found' })).toBeVisible();
+    await expect(page.getByText('already fully expired')).toBeVisible();
+    await expect(page.getByText('Error:')).toHaveCount(0);
+    await page.getByRole('link', { name: 'All bundles' }).click();
+    await expect(page).toHaveURL('/bundles');
+  },
+);
 
 test("B1 edge: a bundle's hero keeps All bundles by its previous/next buttons, and one primary action among ghost ones", async ({
   page,
