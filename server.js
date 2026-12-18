@@ -1578,7 +1578,7 @@ app.post('/api/game-details/stream', detailsLimit, async (req, res) => {
             : fetchFastDetails(appid).then((fast) => ({ part: 'fast', ...fast })),
         (appid) =>
           whole.has(appid)
-            ? { ...nullFast, meta: null }
+            ? { ...nullFast, meta: null, failed: Object.keys(DETAILS_SOURCES) }
             : { part: 'fast', ...nullFast, failed: Object.keys(FAST_SOURCES) },
       ).then(() => (listedMs = Date.now() - loadStart)),
       pool(
