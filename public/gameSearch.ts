@@ -363,6 +363,8 @@ export function initGameSearch({
     if (lastResults.length) pick(lastResults[0]); // no arrow-key highlight yet — same as clicking the top match
   });
 
+  // Focus stays in the box, so the dropdown a modified click leaves open still answers the keyboard.
+  resultsEl.addEventListener('mousedown', (e) => e.preventDefault());
   // A modified click is left to the browser: a new tab or window on the option's link.
   resultsEl.addEventListener('click', (e) => {
     if (!isPlainClick(e) || !(e.target as Element).closest('[role="option"]')) return;

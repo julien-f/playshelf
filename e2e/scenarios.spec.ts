@@ -9369,6 +9369,8 @@ test(
     await recent.click({ modifiers: ['ControlOrMeta'] });
     expect(await page.evaluate(() => (window as unknown as { leftToBrowser: boolean }).leftToBrowser)).toBe(true);
     await expect(page).toHaveURL(/\/\?u=alice$/);
+    // The dropdown it stays open on still answers the keyboard.
+    await expect(box).toBeFocused();
     await seeAll.click();
     await expect(page).toHaveURL(/\/game\?u=alice$/);
 
