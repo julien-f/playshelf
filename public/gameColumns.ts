@@ -827,6 +827,15 @@ const COLUMN_SOURCE: Record<string, string> = {
   lowY1: 'prices',
   lowM3: 'prices',
 };
+// A source's columns, in table order: the ones Show only these reveals.
+export const sourceColumns = (source: string): string[] =>
+  Object.keys(COLUMN_SOURCE).filter((key) => COLUMN_SOURCE[key] === source);
+// Which of the status line's failure counts a row is in: its details, its price.
+export type FailedGroup = 'details' | 'prices';
+export const failedGroups = (row: { failedSources?: readonly string[]; pricesFailed?: boolean }): FailedGroup[] => [
+  ...(row.failedSources?.length ? (['details'] as const) : []),
+  ...(row.pricesFailed ? (['prices'] as const) : []),
+];
 // Prices come from the list's own batch, which the panel's ↻ doesn't re-fetch.
 const sourceFailed = (row: Row, source: string) =>
   source === 'prices' ? !!row.pricesFailed : !!row.failedSources?.includes(source);

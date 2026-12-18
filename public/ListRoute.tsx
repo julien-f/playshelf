@@ -107,6 +107,9 @@ import {
   OWNERSHIP_STATUS_COLUMN,
   PICK_OWNERSHIP_COLUMN,
   SOURCE_NAMES,
+  failedGroups,
+  sourceColumns,
+  type FailedGroup,
 } from './gameColumns.ts';
 import {
   ApiError,
@@ -139,6 +142,7 @@ import {
   prefViewStore,
   layoutDraft,
   type LayoutDraft,
+  type TemporaryKeys,
   type ViewStore,
 } from './tableViewPrefs.ts';
 import { listPosition, renderPanelNav, stepGameList } from './panelNav.ts';
@@ -587,6 +591,21 @@ function newColumn(newGames: () => ReadonlySet<number> | null): ColumnDef<Record
     groupable: false,
     filterable: false, // filtered from the New tile only, which also shows Arrived
     category: 'Play Time & Dates',
+  };
+}
+// Show only these on a failure line: its group's rows, read in the table's own memo; never part of a layout.
+const FAILED_KEY = 'failedLookup';
+function failedColumn(): ColumnDef<Record<string, any>> {
+  return {
+    key: FAILED_KEY,
+    label: "Didn't answer",
+    value: (row) => failedGroups(row),
+    format: fmt.arr,
+    searchable: false,
+    sortable: false,
+    groupable: false,
+    filterable: false, // filtered from the status line only, which also shows the failing sources' columns
+    category: 'Extras',
   };
 }
 function arrivedBefore(row: Record<string, any> | undefined): string {
@@ -2322,20 +2341,24 @@ export default function ListRoute() {
         : '';
     return { id: key + account + players, store: prefViewStore(key) };
   }
+  // The columns Show only these showed, per failure line: hidden again when it's turned off.
+  const [failedShown, setFailedShown] = createSignal<Partial<Record<FailedGroup, string[]>>>({});
+  // What the page's own controls set on the table, kept out of a saved or shared layout.
+  const temporaryKeys: TemporaryKeys = {
+    cols: [SIMILARITY_KEY, TAG_MATCH_KEY],
+    ranges: kind === 'bundle' ? ['tierPrice'] : [],
+    filters: [NEW_KEY, FAILED_KEY],
+    shown: () => Object.values(failedShown()).flat(),
+  };
   // The layout on screen as a draft over its stored one, rebound on each table build and view switch.
   let tableDefaults: TableViewState = {};
   const [layout, setLayout] = createSignal<LayoutDraft | null>(null);
   function bindLayout(): void {
     unsyncView?.();
     const { id, store } = storedLayout();
-    const l = layoutDraft(
-      viewTable,
-      id,
-      store,
-      { cols: [SIMILARITY_KEY, TAG_MATCH_KEY], ranges: kind === 'bundle' ? ['tierPrice'] : [], filters: [NEW_KEY] },
-      tableDefaults,
-    );
+    const l = layoutDraft(viewTable, id, store, temporaryKeys, tableDefaults);
     setLayout(l);
+    setFailedShown({}); // restoring a layout drops the temporary filter and the columns it showed
     l.restore();
     unsyncView = l.bind();
   }
@@ -2409,7 +2432,7 @@ export default function ListRoute() {
     // Owned/Wishlist are whoever is current — without `u=` the recipient would get their own.
     const account = kind === 'owned' || kind === 'wishlist' ? getEffectiveCurrentAccount() : null;
     const u = account && accountIdentifiers(account).map((m) => m.identifier);
-    shareTableView(table, btn, u ? { u: u.join(',') } : {}, ['view']);
+    shareTableView(table, btn, u ? { u: u.join(',') } : {}, ['view'], temporaryKeys, tableDefaults);
   }
   function handleResetView(): void {
     const l = layout();
@@ -2492,6 +2515,35 @@ export default function ListRoute() {
       arrivedShownByNew = false;
     }
   }
+  const failedOnly = (group: FailedGroup) => filterTable()?.filter.include()[FAILED_KEY]?.has(group) ?? false;
+  // While on, each failing source with no column showing gets its first one, as New shows Arrived.
+  function setFailedOnly(group: FailedGroup, on: boolean): void {
+    const t = filterTable();
+    if (!t) return;
+    if (on) {
+      const listed = new Set(t.columns.list().map((c) => c.key));
+      const visible = t.columns.visible();
+      const sources = group === 'prices' ? ['prices'] : [...new Set(rowsStore.flatMap((r) => r.failedSources ?? []))];
+      const keys = sources.flatMap((source) => {
+        const cols = sourceColumns(source).filter((key) => listed.has(key));
+        return cols.length && !cols.some((key) => visible.has(key)) ? [cols[0]] : [];
+      });
+      setFailedShown((shown) => ({ ...shown, [group]: keys })); // first: the layout then reads them as temporary
+      t.filter.setValues(FAILED_KEY, [group], true);
+      for (const key of keys) t.columns.toggleVisibility(key);
+    } else {
+      t.filter.setValues(FAILED_KEY, [group], false);
+      for (const key of failedShown()[group] ?? []) if (t.columns.visible().has(key)) t.columns.toggleVisibility(key);
+      setFailedShown(({ [group]: _, ...shown }) => shown);
+    }
+  }
+  // Its games all answered (a Retry, a panel's Refresh details): nothing left to show only.
+  createEffect(
+    on(
+      () => failedSummary()?.appids.length ?? 0,
+      (n) => n === 0 && failedOnly('details') && setFailedOnly('details', false),
+    ),
+  );
   // A Wishlist's seen time keeps today's games, which its day-only dates can't tell apart from later ones.
   function markListSeen(
     source: string,
@@ -2615,6 +2667,7 @@ export default function ListRoute() {
     let initialRows: Game[];
     arrivals = undefined;
     arrivedShownByNew = false;
+    setFailedShown({});
     setNewSource(null);
     let tiered = false; // rows carry a bundle source's Tier Price
     const tiers: ReturnType<typeof bundleTierFields> = new Map();
@@ -3139,6 +3192,7 @@ export default function ListRoute() {
           arrivals ? insertColumnsAfter(kindColumns, 'releaseDate', ARRIVED_COLUMN) : kindColumns,
           'releaseDate',
           ...(untrack(newSource) ? [newColumn(newGames)] : []),
+          failedColumn(),
         ),
         'tags',
         tagMatchColumn(
@@ -4889,16 +4943,26 @@ export default function ListRoute() {
           {(summary) => (
             <span class="list-failed">
               {summary().text}
-              <Show when={canRetryDetails()}>
+              <Show when={summary().appids.length}>
                 {' '}
                 <span class="list-failed-actions">
+                  <Show when={canRetryDetails()}>
+                    <button
+                      type="button"
+                      class="btn--sm"
+                      disabled={!!detailsRetry()}
+                      onClick={() => void retryFailedDetails()}
+                    >
+                      {detailsRetry() ? `Retrying… ${detailsRetry()!.done} / ${detailsRetry()!.total}` : 'Retry'}
+                    </button>
+                  </Show>
                   <button
                     type="button"
                     class="btn--sm"
-                    disabled={!!detailsRetry()}
-                    onClick={() => void retryFailedDetails()}
+                    aria-pressed={failedOnly('details')}
+                    onClick={() => setFailedOnly('details', !failedOnly('details'))}
                   >
-                    {detailsRetry() ? `Retrying… ${detailsRetry()!.done} / ${detailsRetry()!.total}` : 'Retry'}
+                    Show only these
                   </button>
                 </span>
               </Show>

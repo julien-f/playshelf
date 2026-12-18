@@ -277,6 +277,27 @@ test("layoutDraft: a temporary filter (the New tile's) is no change, never saved
   });
 });
 
+test('layoutDraft: a column a control shows for a while is no change, even when it makes the visible columns the default', () => {
+  withLocation('', () => {
+    const { setPref, getPref } = require('../public/prefs.ts');
+    const defaults = { visibleCols: ['name', 'hltbAll', 'genres'] };
+    setPref('libraryView', { visibleCols: ['name', 'genres'] });
+    const table = fakeTable();
+    let shown = [];
+    const temporary = { filters: ['failedLookup'], shown: () => shown };
+    const layout = layoutDraft(table, 'libraryView', prefViewStore('libraryView'), temporary, defaults);
+    layout.restore();
+    shown = ['hltbAll'];
+    // As the table reports it: the default visible columns are left out.
+    table.setViewState({ filters: { failedLookup: ['details'] } });
+    assert.deepEqual(layout.changes(), []);
+    layout.store.save(table.getViewState());
+    assert.deepEqual(layout.store.load().visibleCols, ['name', 'genres']);
+    layout.save();
+    assert.deepEqual(getPref('libraryView').visibleCols, ['name', 'genres']);
+  });
+});
+
 test('shareTableView: copies a link with the view snapshotted into the param, without touching the live URL', async () => {
   const originalNavDesc = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
   try {

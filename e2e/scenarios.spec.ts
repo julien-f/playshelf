@@ -6014,9 +6014,10 @@ test("D2.3: once the upstream is back, the panel's Refresh details fills in what
 });
 
 // The owned list with HowLongToBeat down for two games: its failed line and that line's Retry.
-async function twoGamesFailed(page: Page) {
+async function twoGamesFailed(page: Page, { hideHltb = false } = {}) {
   await mockApi(page, { states: ['hltb-two-down'] });
   await asPlayer(page, ALICE);
+  if (hideHltb) await hideHltbColumn(page);
   await page.goto('/lists/owned');
   await expect(rows(page)).toHaveCount(6);
   const line = page.locator('.list-status .list-failed');
@@ -6093,6 +6094,82 @@ test('D2 edge: a Retry answered past its share drops the Retry and says so', asy
   await retry.click();
   await expect(line).toContainText(LIMITED);
   await expect(retry).toHaveCount(0);
+});
+
+// Owned's stored layout without HowLongToBeat's column, which it shows by default: after asPlayer's seed.
+async function hideHltbColumn(page: Page) {
+  await page.addInitScript(() => {
+    const key = 'steam.isonoe.net:prefs';
+    const prefs = JSON.parse(localStorage.getItem(key) ?? '{}');
+    if (prefs.ownedListView) return;
+    const visibleCols = ['capsule', 'name', 'steamdbRating', 'releaseDate', 'genres', 'playtime'];
+    prefs.ownedListView = { value: { visibleCols }, updatedAt: 0 };
+    localStorage.setItem(key, JSON.stringify(prefs));
+  });
+}
+
+const hltbHeader = (page: Page) => page.getByRole('columnheader', { name: /^HLTB \(h\)/ });
+
+test("D2: Show only these filters the table to the games an upstream didn't answer for", async ({ page }) => {
+  const { line, retry } = await twoGamesFailed(page, { hideHltb: true });
+  await expect(hltbHeader(page)).toHaveCount(0);
+  const show = line.getByRole('button', { name: 'Show only these' });
+  await expect(show).toHaveAttribute('aria-pressed', 'false');
+  await show.click();
+  await expect(show).toHaveAttribute('aria-pressed', 'true');
+  await expect(rows(page)).toHaveCount(2);
+  await expect(row(page, 'Hades')).toBeVisible();
+  await expect(row(page, 'Portal 2')).toBeVisible();
+  await expect(hltbHeader(page)).not.toHaveCount(0);
+  await expect(page.getByText('Unsaved changes to')).toHaveCount(0);
+
+  await mockApi(page); // HowLongToBeat is back
+  await retry.click();
+  await expect(rows(page)).toHaveCount(6);
+  await expect(show).toHaveCount(0);
+  await expect(hltbHeader(page)).toHaveCount(0);
+  await expect(page.getByText('Unsaved changes to')).toHaveCount(0);
+});
+
+test('D2 edge: a Refresh details that fixes the shown games one by one ends the filter, its panel still open', async ({
+  page,
+}) => {
+  const { line } = await twoGamesFailed(page);
+  await line.getByRole('button', { name: 'Show only these' }).click();
+  await expect(rows(page)).toHaveCount(2);
+  await mockApi(page); // HowLongToBeat is back
+  await row(page, 'Hades').getByText('Hades').click();
+  await page.locator('.btn--sm-refresh').click();
+  await expect(line).toContainText("HowLongToBeat didn't answer for 1 game");
+  await expect(rows(page)).toHaveCount(1); // one failed game left
+  await page.keyboard.press('Escape'); // the phone's panel covers the table
+  await row(page, 'Portal 2').getByText('Portal 2').click();
+  await page.locator('.btn--sm-refresh').click();
+  await expect(page.locator('.list-status')).not.toContainText("didn't answer");
+  await expect(rows(page)).toHaveCount(6);
+  await expect(page.locator('#panel-title')).toHaveText('Portal 2');
+});
+
+test("D2 edge: a layout shared while Show only these is pressed doesn't carry the filter", async ({ page }) => {
+  const { line } = await twoGamesFailed(page);
+  await line.getByRole('button', { name: 'Show only these' }).click();
+  await expect(rows(page)).toHaveCount(2);
+  await page.evaluate(() => {
+    (window as unknown as { copied: string[] }).copied = [];
+    navigator.clipboard.writeText = async (text) => void (window as unknown as { copied: string[] }).copied.push(text);
+  });
+  await page.getByRole('button', { name: /Share layout/ }).click();
+  const link = await page.evaluate(() => (window as unknown as { copied: string[] }).copied[0]);
+  expect(new URL(link).searchParams.get('tv') ?? '').not.toContain('failed');
+});
+
+test('D2 edge: Show only these with a search matching none of them shows the empty table', async ({ page }) => {
+  const { line } = await twoGamesFailed(page);
+  await line.getByRole('button', { name: 'Show only these' }).click();
+  await expect(rows(page)).toHaveCount(2);
+  await page.locator('.dt-search-input').fill('terraria');
+  await expect(line).toContainText("HowLongToBeat didn't answer for 2 games");
+  await expect(page.locator('.dt-empty')).toBeVisible();
 });
 
 // The /api/game-meta paths the page asks for from now on.

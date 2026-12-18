@@ -49,17 +49,21 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
 // user makes one more change to the table, silently showing a snapshot that no longer matches
 // what's on screen. The layout draft (layoutDraft's bind) already captures live state on
 // every change; this link is only for handing the *current* view to someone else.
-// `extraParams` are added only where the URL doesn't already set them; `dropParams` mean nothing to the recipient.
+// `extraParams` are added only where the URL doesn't already set them; `dropParams` mean nothing to the recipient,
+// nor do `temporary` keys (a pressed New) over the table's `defaults`.
 export function shareTableView(
   table: ViewStateApi,
   btn: HTMLElement,
   extraParams: Record<string, string> = {},
   dropParams: string[] = [],
+  temporary: TemporaryKeys = {},
+  defaults: TableViewState = {},
 ): void {
   const params = new URLSearchParams(location.search);
   for (const key of dropParams) params.delete(key);
   for (const [key, value] of Object.entries(extraParams)) if (!params.has(key)) params.set(key, value);
-  const view = table.getViewState();
+  const { filters, ...rest } = withoutTemporary(table.getViewState(), temporary, defaults);
+  const view = filters && Object.keys(filters).length ? { ...rest, filters } : rest;
   // An unchanged view is the defaults: sending `{}` would only show the recipient a "shared layout" banner.
   if (Object.keys(view).length) params.set(VIEW_PARAM, JSON.stringify(view));
   else params.delete(VIEW_PARAM);
@@ -92,33 +96,47 @@ function writeDraft(id: string, view: TableViewState | null): void {
 
 // What a route manages itself, kept out of the layout: `cols` entirely (a similarity sort), `ranges`
 // only as range filters (a bundle's pressed tier, which means nothing on another bundle).
-interface TemporaryKeys {
+export interface TemporaryKeys {
   cols?: readonly string[];
   ranges?: readonly string[];
   filters?: readonly string[]; // value filters a control on the page sets, never part of a layout
+  shown?: () => readonly string[]; // columns such a control shows while on: hidden in the layout
 }
 
 function without<T>(map: Record<string, T> | undefined, keys: readonly string[]): Record<string, T> | undefined {
   return map && Object.fromEntries(Object.entries(map).filter(([k]) => !keys.includes(k)));
 }
 
-const withoutTemporary = (view: TableViewState, { ranges = [], filters = [] }: TemporaryKeys): TableViewState => ({
-  ...view,
-  ...(view.rangeFilters && ranges.length ? { rangeFilters: without(view.rangeFilters, ranges) } : {}),
-  ...(view.filters && filters.length ? { filters: without(view.filters, filters) } : {}),
-});
+// A shown column can make the visible ones the default, which the view then leaves out: read them from `defaults`.
+const visibleWithout = (view: TableViewState, shown: readonly string[], defaults: TableViewState) =>
+  shown.length ? (view.visibleCols ?? defaults.visibleCols)?.filter((key) => !shown.includes(key)) : view.visibleCols;
+
+const withoutTemporary = (
+  view: TableViewState,
+  { ranges = [], filters = [], shown = () => [] }: TemporaryKeys,
+  defaults: TableViewState = {},
+): TableViewState => {
+  const visibleCols = visibleWithout(view, shown(), defaults);
+  return {
+    ...view,
+    ...(view.rangeFilters && ranges.length ? { rangeFilters: without(view.rangeFilters, ranges) } : {}),
+    ...(view.filters && filters.length ? { filters: without(view.filters, filters) } : {}),
+    ...(visibleCols ? { visibleCols } : {}),
+  };
+};
 
 // What Save stores and the banner compares: no page, search or temporary keys, and a field back to
 // the table's default dropped, as getViewState drops it.
 function layoutOf(view: TableViewState, temporary: TemporaryKeys, defaults: TableViewState): TableViewState {
   const { cols = [], ranges = [], filters = [] } = temporary;
+  const shown = temporary.shown?.() ?? [];
   const v = stripTransientViewFields(view);
-  if (!cols.length && !ranges.length && !filters.length) return v;
+  if (!cols.length && !ranges.length && !filters.length && !shown.length) return v;
   const keep = (key: string) => !cols.includes(key);
   const keepRange = (key: string) => keep(key) && !ranges.includes(key);
   const fields: Partial<TableViewState> = {
     sorts: v.sorts?.filter((e) => keep(e.key)),
-    visibleCols: v.visibleCols?.filter(keep),
+    visibleCols: visibleWithout(v, shown, defaults)?.filter(keep),
     columnOrder: v.columnOrder?.filter(keep),
     rangeFilters: v.rangeFilters && Object.fromEntries(Object.entries(v.rangeFilters).filter(([k]) => keepRange(k))),
     filters: without(v.filters, filters),
@@ -126,7 +144,7 @@ function layoutOf(view: TableViewState, temporary: TemporaryKeys, defaults: Tabl
   for (const [field, value] of Object.entries(fields) as [keyof TableViewState, unknown][]) {
     if (value === undefined) continue;
     // Emptied by the filter: it held only temporary columns, over the default.
-    if (Array.isArray(value) && !value.length && (v[field] as unknown[]).length) {
+    if (Array.isArray(value) && !value.length && (v[field] as unknown[] | undefined)?.length) {
       delete v[field];
       continue;
     }
@@ -181,7 +199,7 @@ export function layoutDraft(
     save: (view) => {
       const { page, searchQuery } = view;
       const changed = diffViewLabels(untrack(baseline), layout(view)).length > 0;
-      writeDraft(id, changed || page || searchQuery ? withoutTemporary(view, temporary) : null);
+      writeDraft(id, changed || page || searchQuery ? withoutTemporary(view, temporary, defaults) : null);
     },
   };
   const draft: LayoutDraft = {
