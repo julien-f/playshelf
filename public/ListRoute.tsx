@@ -235,6 +235,7 @@ import {
 import { fmtDatePart, fmtDateTime, renderDateTime } from './dateTime.ts';
 import { loadRecentGames, addRecentGame, renameRecentGame, MAX_RECENT_GAMES, lookedUpValue } from './recentGames.ts';
 import {
+  BundleNotFoundError,
   fetchBundleById,
   loadErrorText,
   resolveBundleGames,
@@ -981,6 +982,18 @@ export default function ListRoute() {
   const [heroAccount, setHeroAccount] = createSignal<AccountSlot | null>(null);
   // Said where the table would be, for a list that loaded and has no games.
   const [emptyText, setEmptyText] = createSignal('');
+  // A link to a list this browser doesn't have, or a bundle the server can't find: a page of its own, as Page not found.
+  const [deadLink, setDeadLink] = createSignal<'list' | 'bundle' | null>(null);
+  function showDeadLink(dead: 'list' | 'bundle'): void {
+    // A refresh keeps the hero and rows until its own load lands; a dead link replaces them.
+    setHeroTitle('');
+    setHeroAccount(null);
+    clearTable();
+    setLoadedRows(null);
+    setStatusText('');
+    setDeadLink(dead);
+    setBaseTitle(dead === 'list' ? 'List not found' : 'Bundle not found');
+  }
   // kind === 'bundle' only, alongside bundleTitle above — ITAD's own page for this bundle
   // (`details`) and the real shop/affiliate purchase link exactly as ITAD returned it (`url`,
   // never rewritten or stripped of tracking params — see docs/dev/bundles-and-prices.md on why), and the
@@ -2713,6 +2726,7 @@ export default function ListRoute() {
       setLoadedRows(null);
     }
     setEmptyText('');
+    setDeadLink(null);
     total = 0;
     loaded = 0;
     answered.fast = answered.store = 0;
@@ -2937,9 +2951,7 @@ export default function ListRoute() {
       const list = getList(params.listId!);
       if (!list) {
         // Also what a /lists/<id> link from someone else's browser lands on.
-        setStatusText(
-          "This list isn't in this browser: it was deleted, or it was made in another one — lists live in the browser that created them. Ask for its Share list link instead (combined lists only, for now).",
-        );
+        showDeadLink('list');
         return;
       }
       setUserList(list);
@@ -3124,7 +3136,8 @@ export default function ListRoute() {
         });
       } catch (err) {
         if (loadGuard.isStale(gen)) return;
-        setStatusText(loadErrorText(err));
+        if (err instanceof BundleNotFoundError) showDeadLink('bundle');
+        else setStatusText(loadErrorText(err));
         return;
       }
     } else {
@@ -4888,6 +4901,21 @@ export default function ListRoute() {
           every other kind opened with two or three unlabelled gray lines ("Updated 3h ago", "104
           games", the region readout) that never even said which list — or, for Owned/Wishlist,
           whose account — was on screen. */}
+      <Show when={deadLink() === 'list'}>
+        <ListHero title="List not found" />
+        <p>
+          This list isn't in this browser: it was deleted, or it was made in another one — lists live in the browser
+          that created them. Ask for its Share list link instead (combined lists only, for now).{' '}
+          <A href="/">Go to Home</A>.
+        </p>
+      </Show>
+      <Show when={deadLink() === 'bundle'}>
+        <ListHero title="Bundle not found" />
+        <p>
+          It may be older than what we search, or already fully expired.{' '}
+          <A href={withAccountParam('/bundles', routerLocation.search)}>All bundles</A>.
+        </p>
+      </Show>
       <Show when={heroTitle()}>
         <ListHero
           title={heroTitle()}

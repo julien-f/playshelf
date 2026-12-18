@@ -459,9 +459,33 @@ test('index.html links the SVG favicon, and raster icons, which link previews fa
   assert.match(html, /<link rel="apple-touch-icon" href="\/apple-touch-icon\.png" \/>/);
 });
 
-test('GET /api/nonexistent-route: still 404s — the SPA fallback never shadows /api/*', async () => {
-  const res = await api.get('/api/nonexistent-route');
-  assert.equal(res.status, 404);
+test('an unknown /api path or method: 404 { error } in JSON — the SPA fallback never shadows /api', async () => {
+  for (const [method, route] of [
+    ['get', '/api/nonexistent-route'],
+    ['get', '/api/common-games'], // a POST route
+    ['get', '/api'],
+    ['get', '/API/nonexistent-route'],
+    ['post', '/api/nonexistent-route'],
+  ]) {
+    const res = await api[method](route);
+    assert.equal(res.status, 404, `${method} ${route}`);
+    assert.match(res.headers['content-type'], /json/, `${method} ${route}`);
+    assert.ok(res.body.error, `${method} ${route}`);
+  }
+});
+
+test('pre-SPA page links: 301 to their route, a Library link keeping its account but not its old table view', async () => {
+  for (const [from, to] of [
+    ['/library.html?u=76561198000000001&view=abc', '/lists/owned?u=76561198000000001'],
+    ['/library.html', '/lists/owned'],
+    ['/bundles.html', '/bundles'],
+    ['/bundles.html?bundle=123&country=FR', '/lists/bundle/123'],
+    ['/about.html', '/about'],
+  ]) {
+    const res = await api.get(from);
+    assert.equal(res.status, 301, from);
+    assert.equal(res.headers.location, to, from);
+  }
 });
 
 test('GET /some/path/that/looks/like/an/asset.js: 404s instead of being rewritten to the app shell', async () => {
