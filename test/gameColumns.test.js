@@ -253,3 +253,10 @@ test("Availability: Coming soon by Steam's flag, a column templates can exclude"
   const column = CORE_COLUMNS.find((c) => c.key === 'availability');
   assert.equal(column.value({ comingSoon: true }), 'Coming soon');
 });
+
+test("Demo: the filter list's stringified values read as their label, not both as Demo", () => {
+  const column = CORE_COLUMNS.find((c) => c.key === 'hasDemo');
+  assert.equal(column.format('true'), 'Demo');
+  assert.equal(column.format('false'), '—');
+  assert.equal(column.format(false), '—');
+});

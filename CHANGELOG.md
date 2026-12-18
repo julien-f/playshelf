@@ -171,6 +171,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - A game picked with a click in the search box keeps its thumbnail in Recently Looked Up
 - Last played and member-since dates show your own calendar day, not the UTC one
 - Compare suggests your friends as soon as their list loads, even while a refresh of it is still running
+- The Demo column's filter list tells games with a demo from games without one
 
 ### Development
 

@@ -1196,7 +1196,8 @@ export const CORE_COLUMNS: ColumnDef<Row>[] = markFailedSources([
     key: 'hasDemo',
     label: 'Demo',
     groupable: true,
-    format: (v) => (v === undefined ? '…' : v ? 'Demo' : '—'),
+    // The filter list passes values stringified: 'false' is truthy.
+    format: (v) => (v === undefined ? '…' : v === true || v === 'true' ? 'Demo' : '—'),
     render: renderDemoBadge,
     defaultSortDir: 'desc',
     category: 'Extras',
