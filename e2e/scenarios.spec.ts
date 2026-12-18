@@ -628,7 +628,7 @@ test('S3 edge: About names every data source, ProtonDB included', { tag: '@any-w
     'Microsoft',
   ])
     await expect(sources.getByText(name, { exact: true })).toBeVisible();
-  const stored = page.locator('section', { hasText: "What's stored" });
+  const stored = page.locator('#privacy');
   await expect(stored).toContainText('If you Sign in with Steam');
   await expect(stored).not.toContainText('no accounts');
 });
@@ -12618,4 +12618,15 @@ test("L6 edge: a friend's Wishlist counts what they added after my last look, th
   await newTile(page).getByRole('button').click();
   await expect(rows(page)).toHaveCount(1);
   await expect(row(page, 'Terraria')).toBeVisible();
+});
+
+test("A1 edge: the footer's Privacy link opens About at its privacy section", async ({ page }) => {
+  await asPlayer(page, ALICE);
+  await page.goto('/lists/owned');
+  await expect(rows(page)).toHaveCount(6);
+  await page.locator('.app-footer').getByRole('link', { name: 'Privacy' }).click();
+  await expect(page).toHaveURL(/\/about#privacy$/);
+  const heading = page.getByRole('heading', { name: 'Privacy' });
+  await expect(heading).toBeInViewport();
+  await expect(page.getByRole('heading', { name: 'Data sources' })).not.toBeInViewport();
 });

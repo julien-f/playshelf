@@ -1,6 +1,6 @@
 'use strict';
 
-// About's "Data sources" and "What's stored" are hand-written: they once missed Fanatical and PC Game Pass and stated stale cache durations (C325).
+// About's "Data sources" and "Privacy" are hand-written: they once missed Fanatical and PC Game Pass and stated stale cache durations (C325).
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
