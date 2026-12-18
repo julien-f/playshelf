@@ -936,10 +936,17 @@ export default function ListRoute() {
       setRetryingPrices(false);
     }
   }
-  // The Price card's Retry for one of this list's rows.
-  function retryPrice(game: Game): void {
+  // The Price card's Retry for one of this list's rows; one lookup per game at a time.
+  const retryingPrice = new Set<number>();
+  async function retryPrice(game: Game): Promise<void> {
     const target = priceTargets()?.find((t) => t.appid === game.appid);
-    if (target) void loadPrices([target], loadGuard.current(), false, true);
+    if (!target || retryingPrice.has(target.appid) || pricesLimited()) return;
+    retryingPrice.add(target.appid);
+    try {
+      await loadPrices([target], loadGuard.current(), false, true);
+    } finally {
+      retryingPrice.delete(target.appid);
+    }
   }
   // A bundle's games are priced by their resolved ITAD gid, a priced list's rows by appid.
   function priceTargets(): readonly { appid: number; gid?: string }[] | null {

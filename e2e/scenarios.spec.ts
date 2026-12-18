@@ -6247,6 +6247,23 @@ test('D2: a failed price batch retries from the list and from the Price card', a
   await expect(row(page, 'It Takes Two').getByTitle(/IsThereAnyDeal didn't answer/)).toHaveCount(0);
 });
 
+test("D2 edge: a Price card's Retry clicked twice asks once", async ({ page }) => {
+  await firstPricesFail(page);
+  await asPlayer(page, ALICE);
+  await page.goto('/lists/wishlist');
+  await expect(page.locator('.price-status')).toContainText("didn't answer for prices of 4 games");
+  await row(page, 'Overcooked! 2').getByText('Overcooked! 2').click();
+  const card = await openCard(page, 'Price');
+  const held = await gate(page, '**/api/prices**');
+  const retry = card.getByRole('button', { name: 'Retry' });
+  await retry.click();
+  await held.requested;
+  await retry.click();
+  held.release();
+  await expect(card).not.toContainText("didn't answer");
+  expect(held.count).toBe(1);
+});
+
 test('D2 edge: a price refresh that fails over loaded prices says so and keeps them', async ({ page }) => {
   await asPlayer(page, ALICE);
   await page.goto('/lists/wishlist');
