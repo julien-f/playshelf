@@ -21,6 +21,7 @@ const {
   fmtAge,
   oldestFetchedAt,
   isTextEntry,
+  isPlainClick,
   detailsPending,
   mediaPending,
   noStorePage,
@@ -400,6 +401,21 @@ test('isTextEntry: a text field, textarea or select swallows keys', () => {
 
 // The regression this exists for: the game table puts a checkbox on every row, and treating one
 // as text entry killed every page shortcut (R, ↑/↓, /, ?) for as long as focus sat on it.
+// ── isPlainClick ──────────────────────────────────────────────────────────────
+
+const click = (over = {}) => ({ button: 0, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, ...over });
+
+test('isPlainClick: a bare primary click stays in the app', () => {
+  assert.equal(isPlainClick(click()), true);
+});
+
+test('isPlainClick: a modified, middle or already handled click goes to the browser', () => {
+  for (const key of ['ctrlKey', 'metaKey', 'shiftKey', 'altKey'])
+    assert.equal(isPlainClick(click({ [key]: true })), false, key);
+  assert.equal(isPlainClick(click({ button: 1 })), false);
+  assert.equal(isPlainClick(click({ defaultPrevented: true })), false);
+});
+
 test('isTextEntry: a checkbox, radio or button does not', () => {
   assert.equal(isTextEntry({ tagName: 'INPUT', type: 'checkbox' }), false);
   assert.equal(isTextEntry({ tagName: 'INPUT', type: 'radio' }), false);

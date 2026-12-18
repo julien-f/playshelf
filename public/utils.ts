@@ -421,6 +421,13 @@ export function isTextEntry(
   return el.isContentEditable === true;
 }
 
+// A real link's click the app handles in place; any other (new tab, window, download) is the browser's.
+export function isPlainClick(
+  e: Pick<MouseEvent, 'button' | 'ctrlKey' | 'metaKey' | 'shiftKey' | 'altKey'> & { defaultPrevented?: boolean },
+): boolean {
+  return e.button === 0 && !e.defaultPrevented && !(e.ctrlKey || e.metaKey || e.shiftKey || e.altKey);
+}
+
 // Hours to one decimal, as the Played column shows them — so the filter's range bounds read
 // "20", not "20.016666666666666" (the table library prints them unformatted).
 export function hoursFromMinutes(minutes: number): number {

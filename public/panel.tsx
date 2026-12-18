@@ -14,6 +14,7 @@ import {
   fmtReleaseDate,
   MEDIA_FAILED,
   metaOrBasics,
+  isPlainClick,
 } from './utils.ts';
 import { openLightbox, openLightboxFrom, lightboxShot, lightboxOpen } from './lightbox.tsx';
 import { isMorphUpdating, loadedWhen, morph } from './viewTransition.ts';
@@ -1243,7 +1244,7 @@ function BaseGameLink(props: { game: ReadonlyGame }): JSX.Element {
   const fg = () => props.game.details?.meta?.fullgame;
   const onClick = (e: MouseEvent) => {
     const base = fg();
-    if (!base || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    if (!base || !isPlainClick(e)) return;
     e.preventDefault();
     navigateToGame(base.appid, base.name || '');
   };
@@ -1289,7 +1290,7 @@ function sortDlcByRelease(list: DlcEntry[]) {
 
 function DlcItem(props: { d: DlcEntry }): JSX.Element {
   const onClick = (e: MouseEvent) => {
-    if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    if (!isPlainClick(e)) return;
     e.preventDefault();
     navigateToGame(props.d.appid, props.d.name);
   };
