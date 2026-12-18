@@ -5830,6 +5830,10 @@ test(
     await expect(page.locator('.price-status')).toHaveClass(/list-failed/);
     // Refused, not unanswered: nothing to retry or show, no ⚠.
     await expect(row(page, 'Overcooked! 2').getByTitle(/IsThereAnyDeal didn't answer/)).toHaveCount(0);
+    await row(page, 'Overcooked! 2').getByText('Overcooked! 2').click();
+    const price = await openCard(page, 'Price');
+    await expect(price).toContainText(`Not looked up: ${LIMITED}`);
+    await expect(price.getByRole('button', { name: 'Retry' })).toHaveCount(0);
     await page.goto('/lists/owned?game=1145360');
     await expect(page.locator('#panel-section-price')).toContainText(LIMITED);
     await expect(await openCard(page, 'Achievements')).toContainText(LIMITED);
@@ -6058,6 +6062,26 @@ test('D2: Retry on the status line refetches only the failed games and clears th
   expect(bodies[0].refresh).toBeUndefined();
   await expect(row(page, 'Hades').getByTitle(/HowLongToBeat didn't answer/)).toHaveCount(0);
   await expect(row(page, 'Hades')).not.toContainText('⚠');
+  await expect(row(page, 'Hades').locator('[data-col-key="hltbAll"]')).toHaveText('44.5');
+});
+
+test("D2 edge: no Retry while the list's own details stream runs", async ({ page }) => {
+  const { line, retry } = await twoGamesFailed(page);
+  // The refresh lists one more game: only its details stream, the others' rows kept.
+  await page.route('**/api/common-games*', (route) => {
+    const req = route.request();
+    const body = JSON.parse(respond(req.method(), new URL(req.url()), req.postData()).body);
+    body.games.push({ appid: 1426210, name: 'It Takes Two' });
+    return route.fulfill({ json: body });
+  });
+  const held = await gate(page, '**/api/game-details/stream');
+  await page.getByRole('button', { name: /^Updated\b/ }).click();
+  await held.requested;
+  await expect(line).toContainText("HowLongToBeat didn't answer for 2 games");
+  await expect(line.getByRole('button', { name: 'Show only these' })).toBeVisible();
+  await expect(retry).toHaveCount(0);
+  held.release();
+  await expect(retry).toBeVisible();
 });
 
 test("D2 edge: a Retry that fails again says it still didn't answer and can be tried again", async ({ page }) => {
