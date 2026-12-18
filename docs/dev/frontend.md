@@ -62,7 +62,7 @@ Above [phone width](ui-guidelines.md#touch-and-phone) the shell is locked to the
 **Shell and routes**
 
 - `AppRoot.tsx` — mounts `<Router>` with `AppShell` as its `root`.
-- `AppShell.tsx` — the persistent shell: nav bar (`Home · Compare · Bundles`; About is in the footer), Preferences popover, global game search, the shared panel + lightbox (mounted once, not per route), and the app-wide `?u=` resolve effect. The Compare link alone opts out of `withAccountParam`: a comparison names its own players.
+- `AppShell.tsx` — the persistent shell: nav bar (`Home · Compare · Bundles`; About and Privacy, its `#privacy` section, are in the footer), Preferences popover, global game search, the shared panel + lightbox (mounted once, not per route), and the app-wide `?u=` resolve effect. The Compare link alone opts out of `withAccountParam`: a comparison names its own players.
   - Landmarks: the bar is the `<header>` (banner), holding the `Main` `<nav>` (`display: contents`, so its links stay items of the bar's flex row), the `<search>` box, the chip and Preferences; then `<main>`, the footer, and the panel as an `<aside>` named by its title. Every `<nav>` carries a name; Home's Explore cards are a list, not a second nav.
 - `AccountTiles.tsx` — Home's Accounts: one tile per known account (a Family's faces overlap), ✕ revealed on hover, focus or Edit (touch has no hover), a filter past 8. Removing one focuses the next tile's Remove, else the previous one's, else the filter, else the lookup field.
 - `AccountChip.tsx` — nav-bar chip saying whose lists are on screen, with Owned/Wishlist links (inline when wide, in its popover when narrow) and a recent-account switcher. Deliberately thinner than Home's account section.

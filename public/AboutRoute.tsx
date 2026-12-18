@@ -60,8 +60,8 @@ export default function AboutRoute() {
         </p>
       </section>
 
-      <section>
-        <h2>What's stored</h2>
+      <section id="privacy">
+        <h2>Privacy</h2>
         <ul>
           <li>
             <strong>On this site's server, for everyone:</strong> a cache of what the sources above return, including
@@ -76,8 +76,9 @@ export default function AboutRoute() {
             views. Signing out ends the session but keeps the synced copy; ask below to have it deleted.
           </li>
           <li>
-            <strong>In your browser:</strong> the same accounts, lists and layouts, in this site's local storage. They
-            stay after you sign out, until you clear the site's data.
+            <strong>In your browser:</strong> the same accounts, lists and layouts, in this site's local storage, plus
+            each looked-up account's play profile (its games' tags, read from its public library), which never leaves
+            the device. They stay after you sign out, until you clear the site's data.
           </li>
           <li>
             <strong>In chat apps:</strong> a shared link's preview (an account's name and avatar, or a game's or list's

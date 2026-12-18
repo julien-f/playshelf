@@ -396,6 +396,9 @@ export function AppShell(props: RouteSectionProps): JSX.Element {
           <A href="/about" class="app-footer-link">
             About
           </A>
+          <A href="/about#privacy" class="app-footer-link">
+            Privacy
+          </A>
         </footer>
       </div>
 
