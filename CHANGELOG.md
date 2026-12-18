@@ -169,6 +169,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - After closing a game, switching account no longer reopens it
 - Ranking the same list in two tabs no longer loses answers
 - A game picked with a click in the search box keeps its thumbnail in Recently Looked Up
+- Last played and member-since dates show your own calendar day, not the UTC one
 
 ### Development
 

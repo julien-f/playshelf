@@ -329,7 +329,7 @@ export function fmtPlaytime(mins: number | null | undefined): string {
 // launched — a real, meaningful state, not absent data).
 export function fmtLastPlayed(epochSec: number | null | undefined): string {
   if (!epochSec) return '';
-  return new Date(epochSec * 1000).toISOString().slice(0, 10);
+  return fmtLocalDate(new Date(epochSec * 1000));
 }
 
 export const pad2 = (n: number) => String(n).padStart(2, '0');
