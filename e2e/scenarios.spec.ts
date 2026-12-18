@@ -592,6 +592,17 @@ test('S3 edge: an unknown path says so and links Home', { tag: '@any-width' }, a
 });
 
 test(
+  'S3 edge: a malformed game or bundle id, or a fixed list as a user list, is Page not found',
+  { tag: '@any-width' },
+  async ({ page }) => {
+    for (const path of ['/game/abc', '/lists/bundle/abc', '/lists/owned/rank', '/lists/Owned/rank', '/lists/BUNDLE']) {
+      await page.goto(path);
+      await expect(page.getByRole('heading', { name: 'Page not found' }), path).toBeVisible();
+    }
+  },
+);
+
+test(
   'S3 edge: the page carries its own icon, so the browser asks for no favicon.ico',
   { tag: '@any-width' },
   async ({ page }) => {

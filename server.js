@@ -1751,6 +1751,7 @@ async function sendAppShell(
   req,
   res,
   { title = SITE_NAME, description = SITE_DESCRIPTION, image = '/og-image.jpg', card = 'summary_large_image' } = {},
+  status = 200,
 ) {
   // Read per request, as sendFile did: a rebuild replaces the hashed asset names it links.
   const shellHtml = await fs.promises.readFile(path.join(STATIC_DIR, 'index.html'), 'utf8');
@@ -1763,7 +1764,10 @@ async function sendAppShell(
     ['property', 'og:image', image.startsWith('/') ? origin + image : image],
     ['name', 'twitter:card', card],
   ].map(([attr, key, value]) => `<meta ${attr}="${key}" content="${escapeXml(value)}" />`);
-  res.type('html').send(shellHtml.replace('</head>', `${tags.join('\n')}\n</head>`));
+  res
+    .status(status)
+    .type('html')
+    .send(shellHtml.replace('</head>', `${tags.join('\n')}\n</head>`));
 }
 
 // Not recorded: a page load isn't a meta-tier lookup the cache metrics should count.
@@ -1871,14 +1875,28 @@ const FIXED_PREVIEWS = {
   '/bundles': { title: 'Current game bundles' },
 };
 
+// As the client router matches a path: any letter case, an optional trailing slash.
+const routedPath = (req) => req.path.toLowerCase().replace(/(.)\/$/, '$1');
+
+// public/AppRoot.tsx's routes and match filters; test/server.test.js checks the two agree.
+const FIXED_LISTS = ['owned', 'wishlist', 'compare', 'shared', 'developer', 'publisher', 'game-pass', 'bundle'];
+const PAGE_PATHS = [
+  /^\/$/,
+  new RegExp(`^/lists/(${FIXED_LISTS.filter((name) => name !== 'bundle').join('|')})$`),
+  /^\/lists\/bundle\/\d+$/,
+  new RegExp(`^/lists/(?!(${FIXED_LISTS.join('|')})(/|$))[^/]+(/rank)?$`),
+  /^\/(bundles|search|about)$/,
+  /^\/game(\/\d+)?$/,
+];
+const isPagePath = (pathname) => PAGE_PATHS.some((re) => re.test(pathname));
+
 // The page's card for chat apps' link previews; {} is the site's card. Cache only: a preview
 // mustn't cost an upstream request (integrations.md's trust tiers).
 async function linkPreview(req) {
   // Not req.query: Express 5 makes a repeated param an array.
   const query = new URL(req.url, 'http://x').searchParams;
+  const pathname = routedPath(req);
   // A list opened on a game: that game is what the page shows first.
-  // As the client router matches it: any letter case, an optional trailing slash.
-  const pathname = req.path.toLowerCase().replace(/(.)\/$/, '$1');
   const openGame = Number(query.get('game'));
   if (pathname.startsWith('/lists/') && Number.isInteger(openGame) && openGame > 0) return gamePreview(openGame);
   const bundleId = /^\/lists\/bundle\/(\d+)$/.exec(pathname)?.[1];
@@ -1918,7 +1936,10 @@ app.get('/about.html', (_req, res) => res.redirect(301, '/about'));
 // and real asset files are still served first; a path that looks like an asset (has a file
 // extension) but genuinely doesn't exist still 404s via Express's default handler instead of
 // being silently rewritten into the shell.
+// A path no client route matches still gets the shell, for its Page not found, but with a 404 so
+// crawlers and chat apps don't take it for a page.
 app.get(/^\/(?!.*\.[a-zA-Z0-9]+$).*/, async (req, res) => {
+  if (!isPagePath(routedPath(req))) return sendAppShell(req, res, {}, 404);
   await sendAppShell(req, res, await linkPreview(req));
 });
 

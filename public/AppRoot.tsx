@@ -8,6 +8,7 @@
 // static segment always outranks a dynamic `:param` at the same position) regardless of
 // declaration order, so this isn't strictly load-bearing the way a first-match-wins router would
 // need it to be, but the explicit ordering documents the intent and costs nothing to keep.
+// Their names aren't user list ids (FIXED_LISTS): a new one goes there and in server.js's copy.
 //
 // /game/:appid? (note the optional param) is the "Recently Looked Up" system list's own
 // address, not a separate standalone-lookup page — GameRoute.tsx (which used to back it, no
@@ -29,6 +30,11 @@ const ListRoute = lazy(() => import('./ListRoute.tsx'));
 const BundlesBrowseRoute = lazy(() => import('./BundlesBrowseRoute.tsx'));
 const SearchRoute = lazy(() => import('./SearchRoute.tsx'));
 
+// A malformed id or a fixed list's name falls through to Page not found; params keep their typed case.
+const FIXED_LISTS = ['owned', 'wishlist', 'compare', 'shared', 'developer', 'publisher', 'game-pass', 'bundle'];
+const numericId = /^\d+$/;
+const listIdFilter = { listId: (id: string) => !FIXED_LISTS.includes(id.toLowerCase()) };
+
 render(
   () => (
     <Router root={AppShell}>
@@ -40,12 +46,17 @@ render(
       <Route path="/lists/developer" component={ListRoute} info={{ kind: 'creator', role: 'developer' }} />
       <Route path="/lists/publisher" component={ListRoute} info={{ kind: 'creator', role: 'publisher' }} />
       <Route path="/lists/game-pass" component={ListRoute} info={{ kind: 'game-pass' }} />
-      <Route path="/lists/bundle/:bundleId" component={ListRoute} info={{ kind: 'bundle' }} />
-      <Route path="/lists/:listId" component={ListRoute} info={{ kind: 'user' }} />
-      <Route path="/lists/:listId/rank" component={RankRoute} />
+      <Route
+        path="/lists/bundle/:bundleId"
+        matchFilters={{ bundleId: numericId }}
+        component={ListRoute}
+        info={{ kind: 'bundle' }}
+      />
+      <Route path="/lists/:listId" matchFilters={listIdFilter} component={ListRoute} info={{ kind: 'user' }} />
+      <Route path="/lists/:listId/rank" matchFilters={listIdFilter} component={RankRoute} />
       <Route path="/bundles" component={BundlesBrowseRoute} />
       <Route path="/search" component={SearchRoute} />
-      <Route path="/game/:appid?" component={ListRoute} info={{ kind: 'recent' }} />
+      <Route path="/game/:appid?" matchFilters={{ appid: numericId }} component={ListRoute} info={{ kind: 'recent' }} />
       <Route path="/about" component={AboutRoute} />
       <Route path="*" component={NotFoundRoute} />
     </Router>
