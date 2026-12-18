@@ -4222,6 +4222,23 @@ test('L4 edge: Recently Looked Up lists the latest lookup first, and says it kee
   await expect(page.locator('.list-hero')).toContainText('last 500');
 });
 
+test('L4 edge: a game clicked in the search box, already in the list, keeps its thumbnail in the recents', async ({
+  page,
+}) => {
+  await asPlayer(page, ALICE);
+  await page.goto('/lists/owned');
+  await expect(rows(page)).toHaveCount(6);
+  const search = page.getByPlaceholder('Look up any game…');
+  await search.fill('Portal 2');
+  await page.locator('.game-search-result', { hasText: 'Portal 2' }).first().click();
+  await expect(page.locator('#panel-title')).toHaveText('Portal 2');
+  await page.getByRole('button', { name: 'Close', exact: true }).click(); // a phone's panel covers the search
+  await search.click();
+  await expect(
+    page.locator('.game-search-result', { hasText: 'Portal 2' }).locator('img.game-search-thumb'),
+  ).toBeVisible();
+});
+
 test(
   'L4 edge: Recently Looked Up shows when each game was looked up, undated ones last',
   { tag: '@any-width' },

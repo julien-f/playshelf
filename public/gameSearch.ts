@@ -374,8 +374,8 @@ export function initGameSearch({
       return;
     }
     const btn = (e.target as Element).closest('.game-search-result') as HTMLElement | null;
-    if (!btn) return;
-    pick({ appid: Number(btn.dataset.appid), name: btn.dataset.name ?? '', tinyImage: null });
+    const game = btn && lastResults.find((r) => r.appid === Number(btn.dataset.appid));
+    if (game) pick(game); // the whole result, thumbnail included, as Enter picks it
   });
 
   // Dismiss the dropdown on a click outside the input's wrapper (input, clear button, dropdown).

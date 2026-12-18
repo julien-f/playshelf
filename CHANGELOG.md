@@ -168,6 +168,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - A game opened right after closing the keyboard shortcuts (R, or a click) no longer closes again at once
 - After closing a game, switching account no longer reopens it
 - Ranking the same list in two tabs no longer loses answers
+- A game picked with a click in the search box keeps its thumbnail in Recently Looked Up
 
 ### Development
 
