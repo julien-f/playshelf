@@ -6213,6 +6213,21 @@ test('D2: a failed price batch retries from the list and from the Price card', a
   await expect(row(page, 'It Takes Two').getByTitle(/IsThereAnyDeal didn't answer/)).toHaveCount(0);
 });
 
+test('D2 edge: a price refresh that fails over loaded prices says so and keeps them', async ({ page }) => {
+  await asPlayer(page, ALICE);
+  await page.goto('/lists/wishlist');
+  await expect(rows(page)).toHaveCount(4);
+  const line = page.locator('.price-status');
+  await expect(row(page, 'Overcooked! 2')).toContainText('€');
+  await page.route('**/api/prices**', (route) =>
+    route.fulfill({ status: 502, json: { error: 'IsThereAnyDeal request failed' } }),
+  );
+  await page.getByTitle(/^Re-fetch current prices/).click();
+  await expect(line).toHaveText("IsThereAnyDeal didn't answer — prices shown are from an earlier lookup");
+  await expect(line).toHaveClass(/list-failed/);
+  await expect(row(page, 'Overcooked! 2')).toContainText('€');
+});
+
 test('D2 edge: a price Retry answered past its share drops every price Retry and says so', async ({ page }) => {
   await firstPricesFail(page);
   await asPlayer(page, ALICE);

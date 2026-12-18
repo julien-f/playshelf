@@ -22,6 +22,8 @@ export const BUNDLES_UNAVAILABLE =
 export const PRICES_UNAVAILABLE = "Prices aren't available on this instance: it isn't connected to IsThereAnyDeal.";
 // No closing period, like the other sources' warning shown above it.
 export const ITAD_NO_ANSWER = "IsThereAnyDeal didn't answer";
+// A failed lookup over rows an earlier one priced: they keep those prices, so no row counts as unanswered.
+export const PRICES_KEPT = `${ITAD_NO_ANSWER} — prices shown are from an earlier lookup`;
 export const pricesFailedText = (n: number) => `${ITAD_NO_ANSWER} for prices of ${n} game${n === 1 ? '' : 's'}`;
 
 export const PRICE_FIELDS = [

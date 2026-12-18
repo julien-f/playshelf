@@ -280,6 +280,7 @@ import {
   nullMissingPriceFields,
   failedPriceTargets,
   pricesFailedText,
+  PRICES_KEPT,
   PRICES_UNAVAILABLE,
   ITAD_NO_ANSWER,
   priceChunks,
@@ -2263,10 +2264,14 @@ export default function ListRoute() {
         console.warn('[prices]', err);
         // Refused for this client's spent share: said once on the line, not counted as unanswered.
         const refusal = refusalMessage(err);
+        let kept = false;
         batch(() => {
           for (const g of chunk)
-            rowStore.mutateRow(g.appid, (draft) => nullMissingPriceFields(draft, { refused: !!refusal }));
+            rowStore.mutateRow(g.appid, (draft) => {
+              if (!nullMissingPriceFields(draft, { refused: !!refusal })) kept = true;
+            });
         });
+        if (kept && !refusal) setPriceStatusText(PRICES_KEPT);
         if (refusal) {
           noteLimitMessage(refusal);
           setPriceStatusText(refusal);
