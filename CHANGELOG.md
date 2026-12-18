@@ -174,6 +174,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - The Demo column's filter list tells games with a demo from games without one
 - On the search page, refreshing a game then opening another no longer erases the second game's lookup error
 - At exactly 768 px wide, Compare's Players section starts folded like on other phone widths
+- Recently Looked Up's search-box list shows a thumbnail for games recorded without one
 
 ### Development
 

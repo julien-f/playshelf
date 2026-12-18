@@ -9965,6 +9965,23 @@ test('C1 edge: a wrapped game name keeps its ✓/♥ badge right after the last 
   for (const gap of gaps) expect(gap).toBeLessThanOrEqual(8);
 });
 
+test('F1 edge: a recently looked-up game recorded without a thumbnail shows its Steam capsule', async ({ page }) => {
+  // Served, else its load error swaps in the letter placeholder before the check.
+  await page.route('**/620/capsule_sm_120.jpg', (route) =>
+    route.fulfill({
+      contentType: 'image/svg+xml',
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="45"/>',
+    }),
+  );
+  await asPlayer(page, ALICE, { recentGames: [620] }); // seeded with no tinyImage, as older entries were
+  await page.goto('/lists/owned');
+  await expect(rows(page)).toHaveCount(6);
+  await page.getByPlaceholder('Look up any game…').click();
+  await expect(
+    page.locator('.game-search-result', { hasText: 'Portal 2' }).locator('img.game-search-thumb'),
+  ).toHaveAttribute('src', /\/apps\/620\/capsule_sm_120\.jpg$/);
+});
+
 test('F1 edge: Enter opens the highlighted recently looked-up game', { tag: '@any-width' }, async ({ page }) => {
   await asPlayer(page, ALICE, { recentGames: [620, 1145360] });
   await page.goto('/lists/owned');

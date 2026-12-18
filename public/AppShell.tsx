@@ -32,7 +32,7 @@ import { initAuth } from './authStore.ts';
 import { SearchClearButton } from './SearchClearButton.tsx';
 import { StorageFullBanner } from './StorageFullBanner.tsx';
 import { prefsWriteFailed } from './prefs.ts';
-import { detailsPending, mediaPending, smoothScroll } from './utils.ts';
+import { detailsPending, mediaPending, smoothScroll, steamAppAsset } from './utils.ts';
 import ArrowUp from 'lucide-solid/icons/arrow-up';
 import Settings from 'lucide-solid/icons/settings';
 import X from 'lucide-solid/icons/x';
@@ -290,7 +290,12 @@ export function AppShell(props: RouteSectionProps): JSX.Element {
       // list as a real route (/game — the Recently Looked Up system list, whose own store this
       // dropdown is reading). Read on each open rather than captured once: a lookup made a moment
       // ago has to be at the top of the list the next time the box is focused.
-      recents: loadRecentGames,
+      // An entry recorded without a thumbnail (a bare appid lookup, older clicks) gets Steam's capsule, as table rows do.
+      recents: () =>
+        loadRecentGames().map((g) => ({
+          ...g,
+          tinyImage: g.tinyImage || steamAppAsset(g.appid, 'capsule_sm_120.jpg'),
+        })),
       gameHref: lookupHref,
       recentsHref: () => withAccountParam('/game'),
       // Analogous "see all" for actual search matches (not recents) — the full-page results list
