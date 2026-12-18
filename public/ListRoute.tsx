@@ -1366,13 +1366,11 @@ export default function ListRoute() {
   const [compareFailures, setCompareFailures] = createSignal<
     { identifiers: string[]; label: string; message: string; isPrivate: boolean }[]
   >([]);
-  function compareOthers(): void {
+  function othersCompareUrl(): string {
     const failed = new Set(compareFailures().map((f) => f.identifiers.join(',')));
-    navigate(
-      compareUrl(
-        compareSlots().filter((slot) => !failed.has(slot.join(','))),
-        compareOp(),
-      ),
+    return compareUrl(
+      compareSlots().filter((slot) => !failed.has(slot.join(','))),
+      compareOp(),
     );
   }
   // kind === 'user', dynamic lists only — the hero's "Edit sources" action reopens the same
@@ -4036,13 +4034,9 @@ export default function ListRoute() {
           fallback={
             <p class="list-players-switch">
               Comparing the players' tastes needs their whole libraries.{' '}
-              <button
-                type="button"
-                class="btn"
-                onClick={() => navigate(compareUrl(compareSlots(), DEFAULT_COMPARE_OP))}
-              >
+              <A class="btn" href={compareUrl(compareSlots(), DEFAULT_COMPARE_OP)}>
                 Switch to {OP_LABELS[DEFAULT_COMPARE_OP]}
-              </button>
+              </A>
             </p>
           }
         >
@@ -4245,14 +4239,15 @@ export default function ListRoute() {
     return rows && !playtimeHidden() ? rows.filter((g) => isPlayNextCandidate(g, ownStatus(g))).length : 0;
   });
   const backlogShown = () => activeView()?.template === PLAY_NEXT;
-  // Opens the Play next view (created the first time), or back to All games when it's open.
-  function showBacklog(): void {
-    if (backlogShown()) return navigate(viewHref(routerLocation, null));
-    let view = templateView('owned', PLAY_NEXT);
-    if (!view) {
-      view = createFromTemplate(VIEW_TEMPLATES.find((t) => t.kind === 'owned' && t.id === PLAY_NEXT)!);
-      showSelectionStatus(`Saved view ${view.name}`);
-    }
+  // The Play next view, or back to All games when it's open; null until the view exists.
+  function backlogHref(): string | null {
+    if (backlogShown()) return viewHref(routerLocation, null);
+    const view = templateView('owned', PLAY_NEXT);
+    return view ? viewHref(routerLocation, view.id) : null;
+  }
+  function createBacklog(): void {
+    const view = createFromTemplate(VIEW_TEMPLATES.find((t) => t.kind === 'owned' && t.id === PLAY_NEXT)!);
+    showSelectionStatus(`Saved view ${view.name}`);
     navigate(viewHref(routerLocation, view.id));
   }
   // Out here: the hero note re-renders, which would close the breakdown.
@@ -4277,10 +4272,11 @@ export default function ListRoute() {
         onCreator={(role, name) => onTagClick(`${role}s`, name)}
         unplayed={unplayed()}
         backlogShown={backlogShown()}
+        backlogHref={backlogHref()}
         whyOpen={playsMostlyWhy()}
         isTagActive={(tag) => tableReady() && isTagActive('tags', tag)}
         onTag={(tag) => onTagClick('tags', tag)}
-        onBacklog={showBacklog}
+        onCreateBacklog={createBacklog}
         onWhy={() => setPlaysMostlyWhy((open) => !open)}
         game={(appid) => {
           const row = rowStore.getRow(appid);
@@ -4737,9 +4733,9 @@ export default function ListRoute() {
           </For>
           <div class="compare-failures-actions">
             <Show when={compareSlots().length - compareFailures().length >= 2}>
-              <button type="button" class="btn btn-primary" onClick={compareOthers}>
+              <A class="btn btn-primary" href={othersCompareUrl()}>
                 Compare the other {compareSlots().length - compareFailures().length}
-              </button>
+              </A>
             </Show>
             <button type="button" class="btn" onClick={() => setEditingPlayers(true)}>
               Edit players
