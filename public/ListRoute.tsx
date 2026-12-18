@@ -4258,7 +4258,7 @@ export default function ListRoute() {
       {tag}
     </Chip>
   );
-  const [playersOpen, setPlayersOpen] = createSignal(window.matchMedia('(min-width: 768px)').matches);
+  const [playersOpen, setPlayersOpen] = createSignal(window.matchMedia('(min-width: 769px)').matches); // the CSS's desktop breakpoint
   function playersSection(): JSX.Element | undefined {
     if (kind !== 'compare') return undefined;
     return (

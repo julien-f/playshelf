@@ -1573,6 +1573,14 @@ test("C7.2: Players shows each player's top tags and archetype, open on desktop,
   await expect(row(page, 'The Witcher 3: Wild Hunt')).toHaveCount(0);
 });
 
+test('C7 edge: at 768 px, the widest phone width, Players starts folded', { tag: '@any-width' }, async ({ page }) => {
+  await page.setViewportSize({ width: 768, height: 900 });
+  await page.goto('/lists/compare?u=dave&u=erin');
+  const players = page.locator('.list-players');
+  await expect(players.locator('summary')).toBeVisible();
+  await expect(players).toHaveJSProperty('open', false);
+});
+
 test('C1 edge: Players says what each player has been playing lately, each game opening its panel', async ({
   page,
 }) => {

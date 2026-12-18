@@ -173,6 +173,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Compare suggests your friends as soon as their list loads, even while a refresh of it is still running
 - The Demo column's filter list tells games with a demo from games without one
 - On the search page, refreshing a game then opening another no longer erases the second game's lookup error
+- At exactly 768 px wide, Compare's Players section starts folded like on other phone widths
 
 ### Development
 
