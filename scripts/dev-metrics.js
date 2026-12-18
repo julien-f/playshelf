@@ -7,12 +7,20 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { gitCommonDir } = require('./git');
 
-const ROOT = path.join(__dirname, '..');
+// Resolved on load: `merge.js finish` removes the worktree this file runs from before it records.
+// Outside a git checkout it stays an error, which record and history already absorb.
+let commonDir;
+try {
+  commonDir = gitCommonDir(path.join(__dirname, '..'));
+} catch (err) {
+  commonDir = err;
+}
 
 // METRICS_DIR: tests only.
 function file(name) {
   if (process.env.METRICS_DIR) return path.join(process.env.METRICS_DIR, `${name}.jsonl`);
-  return path.join(gitCommonDir(ROOT), 'dev-metrics', `${name}.jsonl`);
+  if (commonDir instanceof Error) throw commonDir;
+  return path.join(commonDir, 'dev-metrics', `${name}.jsonl`);
 }
 
 // Appends `row`, stamped with the time; a failure only warns, so it never fails a check or a commit.
