@@ -50,6 +50,7 @@ import {
   fadeInOnLoad,
   gameThumb,
   fmtReleaseDate,
+  refusalText,
   type DetailSource,
 } from './utils.ts';
 import { convert } from './currency.ts';
@@ -119,8 +120,9 @@ export function protonDbValue(tier: string | null | undefined): string | null {
 // float to the top just because "" sorts before every real tier name.
 const PROTON_NO_REPORT = 'No report';
 const PROTON_DIDNT_ANSWER = "Didn't answer";
+const PROTON_NOT_LOOKED_UP = 'Not looked up';
 const isProtonMissing = (v: unknown): boolean =>
-  v == null || v === '' || v === PROTON_NO_REPORT || v === PROTON_DIDNT_ANSWER;
+  v == null || v === '' || v === PROTON_NO_REPORT || v === PROTON_DIDNT_ANSWER || v === PROTON_NOT_LOOKED_UP;
 const compareProtonTier = compareMissingLast(
   compareByOrder(PROTON_TIER_ORDER, (v) => String(v).toLowerCase()),
   isProtonMissing,
@@ -841,6 +843,13 @@ function markFailedSources(columns: ColumnDef<Row>[]): ColumnDef<Row>[] {
       const missing = raw == null || (Array.isArray(raw) && raw.length === 0);
       // Its stream part hasn't arrived: "…", as for a row still loading, not "—" (no data).
       if (missing && row.pendingSources?.includes(source)) return document.createTextNode('…');
+      if (missing && row.refusedSources?.includes(source)) {
+        const mark = document.createElement('span');
+        mark.className = 'cell-refused';
+        mark.textContent = '⊘';
+        mark.title = refusalText();
+        return mark;
+      }
       if (missing && sourceFailed(row, source)) {
         const mark = document.createElement('span');
         mark.className = 'cell-failed';
@@ -1149,7 +1158,9 @@ export const CORE_COLUMNS: ColumnDef<Row>[] = markFailedSources([
         ? row.protondb
         : row.failedSources?.includes('protondb')
           ? PROTON_DIDNT_ANSWER
-          : PROTON_NO_REPORT,
+          : row.refusedSources?.includes('protondb')
+            ? PROTON_NOT_LOOKED_UP
+            : PROTON_NO_REPORT,
     format: fmt.str,
     render: renderProtonBadge,
     compare: compareProtonTier,

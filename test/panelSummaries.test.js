@@ -166,6 +166,21 @@ test('toBeatSummary: loading, failed, empty (no match, or a match with no times)
   assert.deepEqual(toBeatSummary(game({ details: { hltb: hltb({}) } })), empty);
 });
 
+test("a refused source reads as not looked up, not as didn't answer", () => {
+  const refused = { kind: 'figure', state: 'failed', fig: '⊘', qualifier: 'not looked up', tone: 'var(--muted)' };
+  assert.deepEqual(toBeatSummary(game({ refusedSources: ['hltb'] })), refused);
+  assert.deepEqual(ratingSummary(game({ refusedSources: ['rating'] })), refused);
+  assert.deepEqual(
+    aboutSummary(game({ refusedSources: ['meta'] }), (s) => s),
+    {
+      kind: 'text',
+      state: 'failed',
+      text: 'not looked up',
+      tone: 'var(--muted)',
+    },
+  );
+});
+
 const achievements = (fields) => ({
   achievements: [],
   total: 2,

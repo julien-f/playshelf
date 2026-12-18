@@ -20,7 +20,8 @@
 //   signed-in      signed in with Steam as Alice, whose account already has prefs (fixtures.ts's signedInPrefs)
 //   creator-capped a developer's/publisher's list is Steam's first page of 523 games
 //   tagless        no game has Steam tags
-//   client-limited this client spent its share of the outbound budgets: details say so (once per stream), achievements and prices 429
+//   client-limited this client spent its share of the outbound budgets: details say so (once per stream) and list Steam
+//                  reviews and HLTB as refused, achievements and prices 429; with upstream-down, ProtonDB fails too
 //   cdn-media      every game has 6 screenshots and a banner at Steam CDN URLs, no trailer (scripts/lightbox-measure.js)
 //   big-library    the library also owns bigLibrary.ts's 1200 synthetic games (scripts/perf-measure.js)
 import { test, type Page } from '@playwright/test';
@@ -365,7 +366,14 @@ export function respond(
     return json({ error: LIMITED }, 429);
   const detailsFor = (appid: number) =>
     limited
-      ? { ...details(appid, states), rating: null, hltb: null, failed: ['rating', 'hltb'] }
+      ? {
+          ...details(appid, states),
+          rating: null,
+          hltb: null,
+          refused: ['rating', 'hltb'],
+          // With upstream-down too: one source refused, another unanswered.
+          ...(states.has('upstream-down') && { protondb: null, failed: ['protondb'] }),
+        }
       : states.has('upstream-down')
         ? {
             ...details(appid, states),

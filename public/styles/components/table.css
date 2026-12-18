@@ -85,7 +85,11 @@
   .cell-failed {
     color: var(--warn);
   }
-  .cell-failed {
+  .cell-refused {
+    color: var(--muted);
+  }
+  .cell-failed,
+  .cell-refused {
     cursor: help;
   }
   .list-status > .list-failed:not(:first-child)::before,

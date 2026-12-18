@@ -396,7 +396,8 @@ test('the stream says once that this client is past its share, and still ends', 
   assert.deepEqual(stores.map((e) => e.appid).sort(), [30, 31, 32]);
   assert.equal(events.filter((e) => e.part === 'fast').length, 3);
   assert.ok(events.filter((e) => e.appid).every((e) => !('limited' in e)));
-  assert.ok(stores.every((e) => e.failed.includes('meta')));
+  // Refused, not unanswered: each row says which sources weren't looked up, the message comes once.
+  assert.ok(stores.every((e) => e.refused?.includes('meta') && !e.failed));
   assert.equal(events.at(-1).done, true);
   assert.deepEqual(
     warn.mock.calls.map((c) => c.arguments[0]).filter((l) => /\[game-details\]/.test(l)),
@@ -427,8 +428,27 @@ test('a client coalescing onto another client’s refused game details gets its 
     .then((r) => r);
   await until(() => getMetrics().sinceRestart.dedupHits.details === 1, 'b joining a’s lookup');
   open();
-  assert.ok((await a).body.failed.includes('meta'));
+  const refused = (await a).body;
+  assert.ok(refused.refused.includes('meta'));
+  assert.equal(refused.failed, undefined);
   const other = await b;
   assert.equal(other.body.meta?.name, 'Portal');
   assert.equal(other.body.failed, undefined);
+});
+
+test('a part with one refused and one failed source lists each apart', async (t) => {
+  const answer = detailsFetch();
+  setup(t, (url) =>
+    String(url).includes('protondb.com') ? { ok: false, status: 500, headers: new Headers() } : answer(url),
+  );
+  setCache('tagnames:all', { 1: 'Action' });
+  setCache('appdetails:60', { name: 'Portal' });
+  await runAsClient('203.0.113.8', async () => {
+    for (let i = 0; i < 2; i++) await createTrackedFetch('steam-reviews')('spend', 'https://example.com/');
+  });
+  const res = await api.get('/api/game-details/60').set('X-Forwarded-For', '203.0.113.8');
+  assert.equal(res.status, 200);
+  assert.deepEqual(res.body.refused, ['rating']);
+  assert.deepEqual(res.body.failed, ['protondb']);
+  assert.match(res.body.limited, /your network/);
 });

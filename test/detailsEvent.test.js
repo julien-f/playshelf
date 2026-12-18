@@ -116,6 +116,17 @@ test('applyDetailsEvent: a part fails only its own sources, and keeps the other 
   assert.equal(row.releaseDate, 'Apr 18, 2011');
 });
 
+test('applyDetailsEvent: refused sources are kept per part apart from failed ones, and cleared by a later answer', () => {
+  const row = newRow();
+  applyDetailsEvent(row, { ...store, meta: null, refused: ['meta'] });
+  applyDetailsEvent(row, { ...fast, hltb: null, protondb: null, refused: ['hltb'], failed: ['protondb'] });
+  assert.deepEqual(row.refusedSources, ['meta', 'hltb']);
+  assert.deepEqual(row.failedSources, ['protondb']);
+  applyDetailsEvent(row, fast);
+  assert.deepEqual(row.refusedSources, ['meta']);
+  assert.deepEqual(row.failedSources, []);
+});
+
 test("applyDetailsEvent: the stream's media-less store part keeps media an opened game already loaded", () => {
   const row = newRow();
   const screenshots = [{ id: 1, thumbnail: 't', full: 'f' }];

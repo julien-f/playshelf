@@ -31,21 +31,29 @@ export interface CardSummary {
   whole?: boolean; // the line says all the body would, so the card doesn't open (a text card's: unless cut)
 }
 
-type SummaryGame = Pick<ReadonlyGame, 'loading' | 'details' | 'pendingSources' | 'failedSources'>;
+type SummaryGame = Pick<ReadonlyGame, 'loading' | 'details' | 'pendingSources' | 'failedSources' | 'refusedSources'>;
 
 const loading = (kind: CardSummary['kind']): CardSummary => ({ kind, state: 'loading' });
 const failed = (kind: CardSummary['kind']): CardSummary =>
   kind === 'figure'
     ? { kind, state: 'failed', fig: '⚠', qualifier: "didn't answer", tone: 'var(--warn)' }
     : { kind, state: 'failed', text: "didn't answer", tone: 'var(--warn)' };
+// Not looked up (this client's spent share): muted, since no retry helps until later.
+const refused = (kind: CardSummary['kind']): CardSummary =>
+  kind === 'figure'
+    ? { kind, state: 'failed', fig: '⊘', qualifier: 'not looked up', tone: 'var(--muted)' }
+    : { kind, state: 'failed', text: 'not looked up', tone: 'var(--muted)' };
 const empty = (kind: CardSummary['kind'], reason: string): CardSummary =>
   kind === 'figure' ? { kind, state: 'empty', qualifier: reason } : { kind, state: 'empty', text: reason };
 
-// A details source with no value: still coming, errored, or answered with nothing (null).
+// A details source with no value: still coming, errored, refused, or answered with nothing (null).
 function missing(game: SummaryGame, sources: string[], kind: CardSummary['kind']): CardSummary | null {
   if (game.loading || !game.details || sources.some((s) => game.pendingSources?.includes(s))) return loading(kind);
-  if (sources.every((s) => game.failedSources?.includes(s))) return failed(kind);
-  return null;
+  const isFailed = (s: string) => !!game.failedSources?.includes(s);
+  const isRefused = (s: string) => !!game.refusedSources?.includes(s);
+  if (!sources.every((s) => isFailed(s) || isRefused(s))) return null;
+  // A retry can help once any of them merely didn't answer.
+  return sources.some(isFailed) ? failed(kind) : refused(kind);
 }
 
 // Compact count, e.g. 465234 -> "465k", 2100000 -> "2.1m"; from what would round to "1000k", in millions.

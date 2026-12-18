@@ -15,6 +15,7 @@ import {
   MEDIA_FAILED,
   metaOrBasics,
   isPlainClick,
+  refusalText,
 } from './utils.ts';
 import { openLightbox, openLightboxFrom, lightboxShot, lightboxOpen } from './lightbox.tsx';
 import { isMorphUpdating, loadedWhen, morph } from './viewTransition.ts';
@@ -1531,22 +1532,24 @@ const HLTB_PARTS = [
   ['completionist', 'Completionist'],
 ] as const;
 
-// A details source (the stream's) that didn't answer: ↻'s refetch is its retry.
-const detailsFailed = (source: string) => () => ({
-  message: `${source} didn't answer`,
-  retry: () => void handlePanelRefresh(),
-});
+// A details source (the stream's) that didn't answer: ↻'s refetch is its retry. One refused for this client offers none.
+const detailsFailed = (source: string, sources: string[]) => () =>
+  sources.some((s) => panelGame()?.failedSources?.includes(s))
+    ? { message: `${source} didn't answer`, retry: () => void handlePanelRefresh() }
+    : { message: refusalText() };
 
 function RatingBody(props: { game: ReadonlyGame }): JSX.Element {
   const r = () => props.game.details?.rating;
   const weighted = () => Math.round(computeSteamdbRating(r()?.positive ?? 0, r()?.total ?? 0) ?? 0);
   const steamPct = () => (r()?.total ? Math.round((r()!.positive / r()!.total) * 100) : 0);
   const mc = () => props.game.details?.meta?.metacritic;
-  const failed = detailsFailed('Steam reviews');
+  const failed = detailsFailed('Steam reviews', ['rating']);
   return (
     <>
       {/* Open with no Steam rating only for its Metacritic score (ratingSummary). */}
-      <Show when={!r() && props.game.failedSources?.includes('rating')}>
+      <Show
+        when={!r() && (props.game.failedSources?.includes('rating') || props.game.refusedSources?.includes('rating'))}
+      >
         <SourceFailed {...failed()} />
       </Show>
       <dl class="panel-figs">
@@ -1648,7 +1651,7 @@ function PanelTiles(props: { game: ReadonlyGame }): JSX.Element {
     icon: ThumbsUp,
     summary: () => ratingSummary(props.game),
     body: <RatingBody game={props.game} />,
-    failed: detailsFailed('Steam reviews'),
+    failed: detailsFailed('Steam reviews', ['rating']),
   };
   const linuxDeck: PanelCardDef = {
     card: 'linux-deck',
@@ -1664,7 +1667,7 @@ function PanelTiles(props: { game: ReadonlyGame }): JSX.Element {
     icon: Timer,
     summary: () => toBeatSummary(props.game),
     body: <ToBeatBody game={props.game} />,
-    failed: detailsFailed('HowLongToBeat'),
+    failed: detailsFailed('HowLongToBeat', ['hltb']),
     sectionId: 'panel-section-hltb',
   };
   const achievementsTile: PanelCardDef = {
@@ -2035,7 +2038,7 @@ function SimilarBody(props: {
 }
 
 function PanelLowerCards(props: { game: ReadonlyGame }): JSX.Element {
-  const storeFailed = detailsFailed('Steam store');
+  const storeFailed = detailsFailed('Steam store', ['meta']);
   const dlc: PanelCardDef = {
     card: 'dlc',
     title: 'DLC',
@@ -2074,7 +2077,7 @@ function PanelLowerCards(props: { game: ReadonlyGame }): JSX.Element {
     icon: Tag,
     summary: () => tagsSummary(props.game),
     body: <TagsBody game={props.game} />,
-    failed: detailsFailed('Steam'),
+    failed: detailsFailed('Steam', ['tags', 'meta']),
   };
   const account = () => getEffectiveCurrentAccount();
   // On Owned, a row's closest owned games are the list's own Sort list by similarity.

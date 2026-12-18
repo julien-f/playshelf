@@ -5820,8 +5820,29 @@ test(
     await page.goto('/lists/owned?game=1145360');
     await expect(page.locator('#panel-section-price')).toContainText(LIMITED);
     await expect(await openCard(page, 'Achievements')).toContainText(LIMITED);
+    // Refused sources are not looked up, not unanswered: muted, quoting the limit, with no retry.
+    await expect(row(page, 'Hades').getByTitle(`Not looked up: ${LIMITED}`).first()).toBeVisible();
+    await expect(row(page, 'Hades').getByTitle(/HowLongToBeat didn't answer/)).toHaveCount(0);
+    await expect(cardButton(page, 'To beat')).toContainText('not looked up');
+    const toBeat = await openCard(page, 'To beat');
+    await expect(toBeat).toContainText(`Not looked up: ${LIMITED}`);
+    await expect(toBeat.getByRole('button', { name: 'Retry' })).toHaveCount(0);
   },
 );
+
+test('D2 edge: refused and unanswered sources at once are each said for what they are', async ({ page }) => {
+  await mockApi(page, { states: ['client-limited', 'upstream-down'] });
+  await asPlayer(page, ALICE);
+  await page.goto('/lists/owned');
+  await expect(rows(page)).toHaveCount(6);
+  await expect(page.locator('.list-status .list-failed').first()).toContainText(
+    `${LIMITED} · ProtonDB didn't answer for 6 games`,
+  );
+  await expect(page.locator('.list-status')).not.toContainText('HowLongToBeat');
+  await row(page, 'Hades').getByText('Hades').click();
+  await expect(cardButton(page, 'To beat')).toContainText('not looked up');
+  await expect(cardButton(page, 'Linux/Deck')).toContainText("didn't answer");
+});
 
 test('D2 edge: past its share, Refresh details, a lookup and the ranking say so rather than inviting a retry', async ({
   page,
@@ -5924,7 +5945,7 @@ test("D2 edge: a Refresh details answered past its share after stepping to anoth
   await expect(rows(page)).not.toHaveCount(0);
   release();
   // The late reply still lands on the Hades row both bundles share.
-  await expect(row(page, 'Hades').getByTitle(/HowLongToBeat didn't answer/)).toHaveCount(1);
+  await expect(row(page, 'Hades').getByTitle(`Not looked up: ${LIMITED}`)).not.toHaveCount(0);
   await expect(page.locator('.list-status')).not.toContainText(LIMITED);
 });
 

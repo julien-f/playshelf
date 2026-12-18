@@ -48,6 +48,10 @@ export function applyDetailsEvent(row: Game, event: DetailsEvent) {
     ...(row.failedSources ?? []).filter((source) => !sources.includes(source)),
     ...(event.failed ?? []),
   ];
+  row.refusedSources = [
+    ...(row.refusedSources ?? []).filter((source) => !sources.includes(source)),
+    ...(event.refused ?? []),
+  ];
   if (event.fetchedAts) {
     row.detailsFetchedAts = event.part ? { ...row.detailsFetchedAts, ...event.fetchedAts } : event.fetchedAts;
     row.detailsFetchedAt = oldestOf(Object.values(row.detailsFetchedAts));

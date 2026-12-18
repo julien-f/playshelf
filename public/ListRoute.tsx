@@ -130,6 +130,7 @@ import {
   fmtLocalDate,
   smoothScroll,
   refusalMessage,
+  noteLimitMessage,
 } from './utils.ts';
 import { inViewport, keepFocus, type FocusCandidate } from './focusHandoff.ts';
 import {
@@ -983,8 +984,6 @@ export default function ListRoute() {
   const [loadedRows, setLoadedRows] = createSignal<Game[] | null>(null);
   // "HowLongToBeat didn't answer for 6 games", per source: a hidden column's failure still shows.
   const failedSummary = createMemo(() => {
-    // Refused for this client, not unanswered: one message, not a count per source.
-    if (detailsLimited()) return detailsLimited();
     const counts = new Map<string, number>();
     for (const row of rowsStore) for (const s of row.failedSources ?? []) counts.set(s, (counts.get(s) ?? 0) + 1);
     // Sources that failed for the same number of games share one phrase.
@@ -997,7 +996,9 @@ export default function ListRoute() {
       const who = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0];
       return `${who} didn't answer for ${n} game${n === 1 ? '' : 's'}`;
     });
-    return parts.length ? `${parts.join(' · ')} — Refresh details in a game's panel retries` : '';
+    // Refused for this client, not unanswered: one message, not a count per source.
+    const counted = parts.length ? `${parts.join(' · ')} — Refresh details in a game's panel retries` : '';
+    return [detailsLimited(), counted].filter(Boolean).join(' · ');
   });
   const rowStore = createRowStore<Game>(rowsStore, (idx, updater) => setRowsStore(idx, updater));
   // Games opened as a standalone aside rather than as one of this list's own rows (a nav-bar
@@ -1010,6 +1011,7 @@ export default function ListRoute() {
   const loadGuard = createStaleGuard();
   // A `{ limited }` reply marks only the load it was asked for, not one stepped to since.
   function noteLimited(gen: number, limited: string | undefined): void {
+    noteLimitMessage(limited);
     if (limited && !loadGuard.isStale(gen)) setDetailsLimited(limited);
   }
   let table: TableState<Game> | null = null;
