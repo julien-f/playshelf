@@ -96,11 +96,15 @@ export default function RankRoute() {
   const [games, setGames] = createStore<Record<number, Game>>({});
   const loadGuard = createStaleGuard();
 
+  // The ranking as this tab last read or wrote it: the state shown can be ahead (a pair's cursor isn't saved).
+  let lastStored = '';
   // Shows the next pair; `save` also stores the ranking it came with.
   function showNext(next: { state: RankingState; pair: RankingPair | null }, save = true): void {
     setState(next.state);
     setPair(next.pair);
-    if (save) setRanking(params.listId!, next.state);
+    if (!save) return;
+    lastStored = JSON.stringify(next.state); // first: the write reruns followStored's effect at once
+    setRanking(params.listId!, next.state);
   }
 
   function listHref(): string {
@@ -127,6 +131,7 @@ export default function RankRoute() {
       let stored = saved;
       if (Array.isArray(incoming) && incoming.length) stored = withFocus(saved, incoming);
       else if (saved.focus && !pendingFocus(saved, appids)) stored = withFocus(saved, undefined);
+      lastStored = JSON.stringify(stored);
       if (stored !== saved) setRanking(list.id, stored);
       setState(stored);
       setSource(appids);
@@ -234,7 +239,22 @@ export default function RankRoute() {
     });
   }
 
+  // Another tab ranking the same list wrote over this tab's copy: carry on from its state, with no
+  // undo across it, rather than writing this copy back over its answers. True when it did.
+  function followStored(): boolean {
+    const src = source();
+    const stored = getRanking(params.listId!);
+    if (!src || !lastStored || JSON.stringify(stored) === lastStored) return false;
+    lastStored = JSON.stringify(stored);
+    setUndoStack([]);
+    setArmed(null);
+    showNext(nextPair(stored, src, opts()), false);
+    return true;
+  }
+  createEffect(on(() => getRanking(params.listId!), followStored, { defer: true }));
+
   function respond(ans: RankingAnswer): void {
+    if (followStored()) return; // the pair answered may be gone: ask the current one
     const current = state();
     const src = source();
     if (!current || !src || !pair()) return;
@@ -242,6 +262,7 @@ export default function RankRoute() {
   }
 
   function undo(): void {
+    if (followStored()) return;
     const stack = undoStack();
     const src = source();
     if (!stack.length || !src) return;

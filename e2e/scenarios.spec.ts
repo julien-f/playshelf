@@ -11972,6 +11972,32 @@ test("Y3 edge: a game's lists edited in one tab show in the other without a relo
   await expect(panel.getByRole('button', { name: 'Add to list' })).toBeVisible();
 });
 
+test("Y3 edge: ranking one list in two tabs keeps both tabs' answers", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'phone', 'a keyboard path');
+  await asPlayer(page, ALICE);
+  await page.goto('/lists/owned');
+  await rankChosen(page, ['Portal 2', 'Terraria', 'Hades', 'Valheim']);
+  await expect(page.locator('.rank-card-pick')).toHaveCount(2);
+  const other = await page.context().newPage(); // same context: the tabs share localStorage
+  other.on('pageerror', (err) => pageErrors.push(err.message));
+  await other.goto(page.url());
+  await expect(other.locator('.rank-card-pick')).toHaveCount(2);
+  const excluded = () =>
+    page.evaluate(() => {
+      const blob = JSON.parse(localStorage.getItem('steam.isonoe.net:prefs')!);
+      const key = Object.keys(blob).find((k) => k.startsWith('ranking:'))!;
+      return (blob[key].value.excluded as number[]).length;
+    });
+
+  await page.keyboard.press('x');
+  await page.keyboard.press('ArrowLeft');
+  await expect.poll(excluded).toBe(1);
+  await other.bringToFront();
+  await other.keyboard.press('x');
+  await other.keyboard.press('ArrowLeft');
+  await expect.poll(excluded).toBe(2);
+});
+
 test('Y1 edge: signing out switches the account menu back to signing in', async ({ page }) => {
   await mockApi(page, { states: ['signed-in'] });
   await page.route('**/auth/logout', (route) => route.fulfill({ json: { ok: true } }));
