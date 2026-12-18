@@ -27,6 +27,8 @@ Confirm the changes first, then:
 
 1. `npm update` for in-range drift, `npm install <pkg>@latest` for a range bump.
 2. `npm run build` and `npm run test:e2e` — the pre-commit hook runs the rest, since the lockfile is staged. A 0.x minor bump can break like a major one even when its README and types show only additions. Report real output.
+   - A Playwright bump needs its browser first: `npx playwright install chromium-headless-shell` ([testing.md](../../../docs/dev/testing.md)).
+   - Tests failing after the update: rerun them with only the suspect package back at its old version (`npm install --no-save <pkg>@<old>`) to pin the culprit; ship the rest with `npm update <the others>` and file the culprit in code-backlog.md.
 3. A lockfile-only change is still a code change: `CHANGELOG.md` entry in the same commit, per `CLAUDE.md`.
 4. Surface new lint violations from a plugin bump rather than silencing them with `eslint-disable`.
 5. An updated `@vates/data-table-solid` (or any package an improvements.md item waits on): re-check every item citing its issues (`grep -n 'vatesfr/data-table' docs/dev/improvements.md`) on `dev:mock`, and drop or narrow the ones it fixed — 0.16 shipped five such fixes that sat unnoticed.
