@@ -262,6 +262,9 @@ test('every client route answers 200, its params filled with an id', async () =>
 test('an unknown page path gets the app shell with a 404 and the site card', async () => {
   setCache('appdetails:620', { name: 'Portal 2', header_image: null, short_description: null });
   const fixedLists = clientPaths.filter((p) => /^\/lists\/[a-z-]+$/.test(p));
+  // The client's reserved list names: every fixed list, and each one the server rejects too.
+  const clientReserved = JSON.parse(/const FIXED_LISTS = (\[[^\]]+\])/.exec(appRoot)[1].replaceAll("'", '"'));
+  for (const p of [...fixedLists, '/lists/bundle']) assert.ok(clientReserved.includes(p.slice(7)), p);
   const unknown = [
     '/nope',
     '/game/abc',
@@ -271,7 +274,7 @@ test('an unknown page path gets the app shell with a 404 and the site card', asy
     '/Lists/Bundle',
     '/lists//owned',
     '/lists/owned/rank?game=620',
-    ...fixedLists.map((p) => `${p}/rank`),
+    ...clientReserved.map((name) => `/lists/${name}/rank`),
   ];
   for (const route of unknown) {
     const res = await api.get(route);
