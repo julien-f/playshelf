@@ -96,15 +96,19 @@ export default function RankRoute() {
   const [games, setGames] = createStore<Record<number, Game>>({});
   const loadGuard = createStaleGuard();
 
-  // The ranking as this tab last read or wrote it: the state shown can be ahead (a pair's cursor isn't saved).
+  // The ranking as this tab last stored or read it: the state shown can be ahead (a pair's cursor
+  // isn't saved, a refused write isn't stored), so another tab's write is told apart from it.
   let lastStored = '';
+  function store(listId: string, ranking: RankingState): void {
+    lastStored = ''; // the write reruns followStored's effect at once: not another tab's
+    setRanking(listId, ranking);
+    lastStored = JSON.stringify(getRanking(listId));
+  }
   // Shows the next pair; `save` also stores the ranking it came with.
   function showNext(next: { state: RankingState; pair: RankingPair | null }, save = true): void {
     setState(next.state);
     setPair(next.pair);
-    if (!save) return;
-    lastStored = JSON.stringify(next.state); // first: the write reruns followStored's effect at once
-    setRanking(params.listId!, next.state);
+    if (save) store(params.listId!, next.state);
   }
 
   function listHref(): string {
@@ -113,6 +117,7 @@ export default function RankRoute() {
 
   async function load(): Promise<void> {
     const token = loadGuard.next();
+    lastStored = ''; // until this list's ranking is read
     const list = getList(params.listId!);
     if (!list || list.kind !== 'ranked') {
       setStatus("This ranked list isn't in this browser: it was deleted, or it was made in another one.");
@@ -131,8 +136,8 @@ export default function RankRoute() {
       let stored = saved;
       if (Array.isArray(incoming) && incoming.length) stored = withFocus(saved, incoming);
       else if (saved.focus && !pendingFocus(saved, appids)) stored = withFocus(saved, undefined);
-      lastStored = JSON.stringify(stored);
-      if (stored !== saved) setRanking(list.id, stored);
+      if (stored !== saved) store(list.id, stored);
+      else lastStored = JSON.stringify(saved);
       setState(stored);
       setSource(appids);
       showNext(nextPair(stored, appids, opts()), false);
@@ -229,11 +234,15 @@ export default function RankRoute() {
     );
   }
 
-  function showAnswered(next: { state: RankingState; pair: RankingPair | null }, stack: RankingState[]): void {
+  function showAnswered(
+    next: { state: RankingState; pair: RankingPair | null },
+    stack: RankingState[],
+    save = true,
+  ): void {
     // eslint-disable-next-line solid/reactivity -- runs at once inside the handler, not as a tracked scope
     keepPairFocus(() => {
       setUndoStack(stack);
-      showNext(next);
+      showNext(next, save);
       setArmed(null);
       syncPanel();
     });
@@ -246,12 +255,17 @@ export default function RankRoute() {
     const stored = getRanking(params.listId!);
     if (!src || !lastStored || JSON.stringify(stored) === lastStored) return false;
     lastStored = JSON.stringify(stored);
-    setUndoStack([]);
-    setArmed(null);
-    showNext(nextPair(stored, src, opts()), false);
+    showAnswered(nextPair(stored, src, opts()), [], false);
     return true;
   }
-  createEffect(on(() => getRanking(params.listId!), followStored, { defer: true }));
+  // Out of the effect, whose writes would only render after keepPairFocus has looked for a lost focus.
+  createEffect(
+    on(
+      () => getRanking(params.listId!),
+      () => queueMicrotask(followStored),
+      { defer: true },
+    ),
+  );
 
   function respond(ans: RankingAnswer): void {
     if (followStored()) return; // the pair answered may be gone: ask the current one
