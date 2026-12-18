@@ -14,6 +14,7 @@ import type { PlayedTag } from './tagTaste.ts';
 import { fadeInOnLoad, fmtHours, initialOf, roundHours, thumbPlaceholder } from './utils.ts';
 import { PLAY_NEXT_MAX_HOURS } from './listViews.ts';
 import Chip from './Chip.tsx';
+import { focusFirst, keepFocus } from './focusHandoff.ts';
 
 const ARCHETYPE_ICONS = { 'book-open': BookOpen, compass: Compass, handshake: Handshake, swords: Swords, users: Users };
 
@@ -277,6 +278,8 @@ function StoryList(props: {
 
 // Owned's profile: the archetype and the tags it plays most, beside its story and no-playtime tiles.
 // Why these? opens each figure's evidence in place: games under each tag, the story games in their tile.
+const BACKLOG_TITLE = 'Open Play next: these games, best Taste Fit first';
+
 export function OwnedProfile(props: {
   archetype: Archetype | null;
   tags: PlayedTag[];
@@ -289,15 +292,18 @@ export function OwnedProfile(props: {
   onCreator: (role: CreatorRole, name: string) => void;
   unplayed: number; // games played PLAY_NEXT_MAX_HOURS or less
   backlogShown: boolean;
+  backlogHref: string | null; // null until the Play next view exists
   whyOpen: boolean;
   isTagActive: (tag: string) => boolean;
   onTag: (tag: string) => void;
-  onBacklog: () => void;
+  onCreateBacklog: () => void;
   onWhy: () => void;
   game: (appid: number) => ProfileGameInfo | undefined;
   onGame: (appid: number) => void;
 }): JSX.Element {
   const hasCreators = () => props.creators.developers.length + props.creators.publishers.length > 0;
+  const backlogLabel = () =>
+    `Play next: ${props.unplayed} ${props.unplayed === 1 ? 'game' : 'games'} played ${PLAY_NEXT_MAX_HOURS} h or less`;
   const tiles = () => !!props.story || hasCreators() || props.unplayed > 0;
   return (
     <Show when={props.tags.length || tiles()}>
@@ -417,16 +423,34 @@ export function OwnedProfile(props: {
                   <span>
                     {props.unplayed === 1 ? 'game' : 'games'} played {PLAY_NEXT_MAX_HOURS} h or less
                   </span>
-                  <button
-                    type="button"
-                    class="btn"
-                    aria-pressed={props.backlogShown}
-                    aria-label={`Play next: ${props.unplayed} ${props.unplayed === 1 ? 'game' : 'games'} played ${PLAY_NEXT_MAX_HOURS} h or less`}
-                    title="Open Play next: these games, best Taste Fit first"
-                    onClick={() => props.onBacklog()}
+                  {/* A link once the view exists; the first time, a button that creates it. */}
+                  <Show
+                    when={props.backlogHref}
+                    fallback={
+                      <button
+                        type="button"
+                        class="btn"
+                        aria-label={backlogLabel()}
+                        title={BACKLOG_TITLE}
+                        onClick={(e) =>
+                          keepFocus(e.currentTarget, props.onCreateBacklog, focusFirst('.profile-backlog'))
+                        }
+                      >
+                        Play next
+                      </button>
+                    }
                   >
-                    Play next
-                  </button>
+                    {(href) => (
+                      <a
+                        class="btn profile-backlog"
+                        href={href()}
+                        aria-label={props.backlogShown ? `${backlogLabel()}, open: back to All games` : backlogLabel()}
+                        title={props.backlogShown ? 'Back to All games' : BACKLOG_TITLE}
+                      >
+                        Play next
+                      </a>
+                    )}
+                  </Show>
                 </div>
               </div>
             </Show>

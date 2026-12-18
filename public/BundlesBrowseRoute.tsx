@@ -19,15 +19,15 @@
 // from gameColumns.ts — but it reuses that file's generic bucket/compare helpers (price tiers,
 // missing-value grouping) so a price/date/count column here groups and sorts the same way its
 // counterpart does in a game table.
-import { createSignal, createEffect, createMemo, on, onMount, onCleanup, Show } from 'solid-js';
-import { useNavigate } from '@solidjs/router';
+import { createSignal, createEffect, createMemo, createRenderEffect, on, onMount, onCleanup, Show } from 'solid-js';
+import { useLocation, useNavigate } from '@solidjs/router';
 import { withAccountParam } from './urlState.ts';
 import { createTableState, DataTableView, datePartGroup, numericRangeGroup } from '@vates/data-table-solid';
 import { cascadeFirstRows, slideRowsOnViewChange } from './motion.ts';
 import type { ColumnDef } from '@vates/data-table-solid';
 import { fmt, compareDateMissingLast, compareNumMissingLast, priceTierGroup } from './gameColumns.ts';
 import { fmtDateTime, renderDateTime } from './dateTime.ts';
-import { fadeInOnLoad, fmtAge, formatMoney, oldestFetchedAt, scoreColor } from './utils.ts';
+import { fadeInOnLoad, fmtAge, formatMoney, isPlainClick, oldestFetchedAt, scoreColor } from './utils.ts';
 import { wishlistHeart } from './wishlistMark.ts';
 import {
   toBundleRow,
@@ -109,11 +109,21 @@ function renderCovers(_value: unknown, row: BundleRow): Node {
   return wrap;
 }
 
-function renderBundleTitle(value: unknown): Node {
-  const span = document.createElement('span');
-  span.className = 'bundle-title';
-  span.textContent = value == null || value === '' ? '—' : String(value);
-  return span;
+// A link to the bundle, so it can be opened in a new tab or copied; a plain click is left to the row's.
+function renderBundleTitle(value: unknown, row: BundleRow): Node {
+  const a = document.createElement('a');
+  a.className = 'bundle-title';
+  // Rendered under the table's owner: the href follows `?u=` without the rows re-rendering.
+  const location = useLocation();
+  createRenderEffect(() => (a.href = withAccountParam(`/lists/bundle/${row.id}`, location.search)));
+  // The row is the keyboard stop: a link per row would add one each.
+  a.tabIndex = -1;
+  a.textContent = value == null || value === '' ? '—' : String(value);
+  a.addEventListener('click', (e) => {
+    if (isPlainClick(e)) e.preventDefault();
+    else e.stopPropagation();
+  });
+  return a;
 }
 
 // A neutral label chip: a hue per shop could land on amber, which says owned or a warning. Doubles as

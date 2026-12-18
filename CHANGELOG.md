@@ -84,6 +84,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - The side panel's past bundles are grouped by shop, and each opens its games or its shop page
 - Switching account (the account menu, Home's account tiles, a friend's Explore) is now a link: open it in a new tab to browse that account without changing your own
 - The search box's results and See all rows are links: middle-click or Ctrl+click opens one in a new tab, and its address can be copied.
+- A bundle's title on Bundles is a link: open it in a new tab or copy its address
+- Compare's Switch to and Compare the others, and Owned's Play next once its view exists, are links: open them in a new tab or copy their address
 
 ### Fixed
 

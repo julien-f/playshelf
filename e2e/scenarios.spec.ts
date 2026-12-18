@@ -1151,13 +1151,19 @@ test('A5.4: the barely-played count opens Play next, best Taste Fit first, on a 
   await page.goto('/lists/owned');
   await expect(rows(page)).toHaveCount(DAVE.owned.length);
   const backlog = page.getByRole('button', { name: 'Play next: 3 games played 2 h or less' });
-  await backlog.click();
+  await backlog.focus();
+  await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/view=/);
   await expect(
     page.getByRole('navigation', { name: 'Views' }).getByRole('link', { name: 'Play next' }),
   ).toHaveAttribute('aria-current', 'page');
   await expect(rows(page)).toHaveCount(3);
-  await expect(backlog).toHaveAttribute('aria-pressed', 'true');
+  // Once the view exists it's a link, here back to All games.
+  const backlogLink = page.getByRole('link', { name: 'Play next: 3 games played 2 h or less' });
+  await expect(backlogLink).toHaveAttribute('href', '/lists/owned');
+  await expect(backlogLink).toHaveAccessibleName(/, open: back to All games$/);
+  // The button it replaced had focus: the link takes it over.
+  await expect(backlogLink).toBeFocused();
   await expect(page.getByRole('columnheader', { name: /Taste Fit/ })).toBeVisible();
   // Scored against the taste this visit just learned: nothing was stored before it.
   await expect(
@@ -1165,12 +1171,13 @@ test('A5.4: the barely-played count opens Play next, best Taste Fit first, on a 
       .first()
       .getByRole('cell', { name: /^\d+%$/ }),
   ).toBeVisible();
-  await backlog.click(); // back to All games, the view kept
+  await backlogLink.click(); // back to All games, the view kept
   await expect(rows(page)).toHaveCount(DAVE.owned.length);
   await expect(page.getByRole('navigation', { name: 'Views' }).getByRole('link')).toHaveText([
     'All games',
     'Play next',
   ]);
+  await expect(backlogLink).toHaveAttribute('href', /^\/lists\/owned\?view=[^&]+$/);
 });
 
 test(
@@ -1220,7 +1227,7 @@ test('A5 edge: a Play next view saved before leaves the preorder out too', { tag
   await asPlayer(page, DAVE, { listViews: { owned: [STATUS_ERA_PLAY_NEXT] } });
   await page.goto('/lists/owned');
   await expect(rows(page)).toHaveCount(DAVE.owned.length);
-  await page.getByRole('button', { name: 'Play next: 3 games played 2 h or less' }).click();
+  await page.getByRole('link', { name: 'Play next: 3 games played 2 h or less' }).click();
   await expect(page).toHaveURL(/view=pn/);
   await expect(rows(page)).toHaveCount(3);
   await expect(row(page, 'Someday Saga')).toHaveCount(0);
@@ -1238,11 +1245,11 @@ test('F3 edge: a game marked Finished in its panel leaves Play next and its coun
   const status = page.locator('.game-panel').getByRole('combobox', { name: 'Status' });
   await status.selectOption('Finished');
   await expect(rows(page)).toHaveCount(2);
-  await expect(page.getByRole('button', { name: 'Play next: 2 games played 2 h or less' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Play next: 2 games played 2 h or less' })).toBeVisible();
   await page.reload();
   await expect(rows(page)).toHaveCount(2);
   await page.keyboard.press('Escape'); // the reload reopened the panel, over the page on a phone
-  await page.getByRole('button', { name: 'Play next: 2 games played 2 h or less' }).click(); // back to All games
+  await page.getByRole('link', { name: 'Play next: 2 games played 2 h or less' }).click(); // back to All games
   await expect(row(page, 'Counter-Strike 2').getByRole('cell', { name: 'Finished' })).toHaveCount(0); // Status is hidden
   await row(page, 'Counter-Strike 2').getByText('Counter-Strike 2').click();
   await expect(status).toHaveValue('finished');
@@ -1654,7 +1661,9 @@ test(
   async ({ page }) => {
     await page.goto('/lists/compare?u=dave&u=erin&op=intersect');
     await expect(rows(page)).toHaveCount(3);
-    await page.getByRole('button', { name: 'Switch to Grouped by membership' }).click();
+    const switchBack = page.getByRole('link', { name: 'Switch to Grouped by membership' });
+    await expect(switchBack).toHaveAttribute('href', /^\/lists\/compare\?u=[^&]+&u=[^&]+$/);
+    await switchBack.click();
     await expect(page.locator('.list-players summary')).toHaveText(
       'Players · Dave & Erin share 2 of their top 10 tags',
     );
@@ -3337,7 +3346,9 @@ test('C1 edge: an unknown player is named, and the others still compare', { tag:
   await expect(page.locator('.compare-token.is-invalid')).toHaveText(/nobody-here/);
   await page.getByRole('button', { name: 'Cancel' }).first().click();
 
-  await page.getByRole('button', { name: 'Compare the other 2' }).click();
+  const others = page.getByRole('link', { name: 'Compare the other 2' });
+  await expect(others).toHaveAttribute('href', /^\/lists\/compare\?u=[^&]+&u=[^&]+$/);
+  await others.click();
   // Checked by what's gone: the route also rewrites players to canonical steam64 ids.
   await expect(page).not.toHaveURL(/nobody-here/);
   await expect(groupRows(page)).toHaveCount(3);
@@ -4569,6 +4580,41 @@ test('B1.1,3-4: a bundle, then what it adds to my library', async ({ page }) => 
   await expect(page.getByRole('heading', { name: 'Test Co-op Pack − Alice — Owned' })).toBeVisible();
   await expect(rows(page)).toHaveCount(2);
 });
+
+test("B1 edge: a bundle's title on /bundles is a link to it: a plain click stays in the app, a modified one opens a tab", async ({
+  page,
+}) => {
+  await asPlayer(page, ALICE);
+  await page.goto('/bundles?u=bob');
+  const link = row(page, BUNDLE.title).getByRole('link', { name: BUNDLE.title });
+  await expect(link).toHaveAttribute('href', `/lists/bundle/${BUNDLE.id}?u=bob`);
+  const opened = page.context().waitForEvent('page');
+  await link.click({ modifiers: ['ControlOrMeta'] });
+  expect((await opened).url()).toContain(`/lists/bundle/${BUNDLE.id}?u=bob`);
+  await expect(page).toHaveURL(/\/bundles\?u=bob$/);
+  await page.evaluate(() => ((window as unknown as { e2eSamePage: boolean }).e2eSamePage = true));
+  await link.click();
+  await expect(page.getByRole('heading', { name: BUNDLE.title })).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`/lists/bundle/${BUNDLE.id}\\?u=bob$`));
+  expect(await page.evaluate(() => (window as unknown as { e2eSamePage?: boolean }).e2eSamePage)).toBe(true);
+});
+
+test(
+  "B1 edge: a bundle's title link follows the account explored as the URL changes",
+  { tag: '@any-width' },
+  async ({ page }) => {
+    await asPlayer(page, ALICE);
+    await page.goto('/bundles');
+    const link = row(page, BUNDLE.title).getByRole('link', { name: BUNDLE.title });
+    await expect(link).toHaveAttribute('href', `/lists/bundle/${BUNDLE.id}`);
+    // An in-app move to the same route: the rows stay, the URL's account changes.
+    await page.evaluate(() => {
+      history.pushState(null, '', '/bundles?u=bob');
+      dispatchEvent(new PopStateEvent('popstate'));
+    });
+    await expect(link).toHaveAttribute('href', `/lists/bundle/${BUNDLE.id}?u=bob`);
+  },
+);
 
 test('B1.4: a tier shows what paying it gets, and what of that is new to me', async ({ page }) => {
   await asPlayer(page, ALICE);
