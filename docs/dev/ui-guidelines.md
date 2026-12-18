@@ -7,6 +7,7 @@ How the UI should behave where [journeys.md](journeys.md) and the feature docs a
 - One way to do each thing; a second path is a shortcut to the same action, not a variant. A control that states a fact also acts on it (the Updated tile refreshes) instead of a separate button doing so.
 - Every state the user can reach, they can leave: an active filter, sort, group, shared view or selection is visible and undone in one action.
 - No hidden affordances: every keyboard shortcut, swipe and drag has a visible equivalent. The lightbox is the exception, for the media's sake: its controls show for a mouse or a touch and stay off for the keyboard, the `?` dialog lists its keys, and its first open shows a one-time hint.
+- Going somewhere is a link: a control that leads to a state the URL holds (a route, an open game, an account, a view) is an `<a href>` to that URL, so it can be copied and opened in a new tab or window; a button only acts in place (sort, save, open a menu).
 - Defaults that work without settings; a new preference is the last resort, not a way to avoid deciding.
 - The user's own setup is never changed behind their back: a shared link or another account shows its view without overwriting theirs, until they choose to keep it.
 - A setting (a table layout) changes only on an explicit **Save**: until then the change is a draft, named with **Save** / **Discard**. Data (lists, rankings, statuses) saves and syncs as it changes. A one-pick preference (region) is its own Save.
@@ -105,6 +106,7 @@ How each rule is built (helpers, View Transitions, reduced motion): [frontend.md
 
 - Keyboard path and touch equivalent.
 - Its inverse, and where its state shows while active.
+- A link, not a button, for each control that changes the URL.
 - Empty, loading, failed and disabled states.
 - Accessible names and exposed state.
 - Phone width: no page overflow, nothing clipped, targets ≥ 24 px (`node scripts/ux-measure.js` reports both).
