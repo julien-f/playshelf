@@ -81,15 +81,15 @@
     margin-top: var(--space-3);
     accent-color: var(--accent);
   }
-  .list-failed,
+  .list-failed {
+    color: var(--warn);
+  }
   .cell-failed {
     color: var(--warn);
+    cursor: help;
   }
   .cell-refused {
     color: var(--muted);
-  }
-  .cell-failed,
-  .cell-refused {
     cursor: help;
   }
   /* Its buttons wrap together, below the text on a phone. */
