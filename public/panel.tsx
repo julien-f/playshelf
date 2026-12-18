@@ -77,6 +77,7 @@ import { nextHopHistory } from './panelHistory.ts';
 import { similarInLibrary } from './tagTaste.ts';
 import { loadTaste } from './tasteCache.ts';
 import { clearPanelNav } from './panelNav.ts';
+import { pointGameLink } from './gameLink.ts';
 import type { PanelHistoryEntry } from './panelHistory.ts';
 import { setGameTitle } from './pageTitle.ts';
 import { TIER_RANGE_TITLE } from './bundleData.ts';
@@ -1345,10 +1346,17 @@ function HeroMain(props: { items: MediaItem[]; idx: number }): JSX.Element {
   // While presenting (and not private), the lightbox it opens puts it on the TV and steers it there.
   const toTv = () => !!presented() && !privateMode();
   // A pointer click on a loaded picture morphs it into the lightbox's; a key or a video opens at once.
-  const openCurrent = (e: MouseEvent & { currentTarget: HTMLElement }) => {
+  // Any other than a plain click opens the link's address the browser's way.
+  let openLink!: HTMLAnchorElement;
+  createEffect(() => {
     const g = panelGame();
-    if (!g) return;
-    const img = e.currentTarget.querySelector<HTMLImageElement>('.panel-hero-img');
+    if (g) pointGameLink(openLink, g.appid, current().shotId);
+  });
+  const openCurrent = (e: MouseEvent) => {
+    const g = panelGame();
+    if (!g || !isPlainClick(e)) return;
+    e.preventDefault();
+    const img = (e.currentTarget as HTMLElement).querySelector<HTMLImageElement>('.panel-hero-img');
     if (e.detail > 0 && img && current().type === 'image' && !loading() && !broken()) openLightboxFrom(img, g, idx());
     else openLightbox(g, idx());
   };
@@ -1363,11 +1371,15 @@ function HeroMain(props: { items: MediaItem[]; idx: number }): JSX.Element {
       // Always an object: an `undefined` style drops the whole attribute, the morph's view-transition-name with it.
       style={{ 'background-image': src() && loading() && standIn() !== src() ? `url("${standIn()}")` : undefined }}
     >
-      <button
+      <a
         class="panel-hero-open"
         classList={{ 'panel-hero-open--present': toTv() }}
         aria-label={isOnTv() ? 'On TV: open in the lightbox' : toTv() ? 'Present this media' : 'Open in lightbox'}
-        onClick={openCurrent}
+        ref={openLink}
+        on:click={openCurrent}
+        // Space too, as when it was a button: on release, so the lightbox's Close doesn't take it as well.
+        on:keydown={(e) => e.key === ' ' && e.preventDefault()}
+        on:keyup={(e) => e.key === ' ' && e.currentTarget.click()}
       >
         {/* Said on the picture, not only in its label: a click presents it, or it's what the TV shows. */}
         <Show when={presented()}>
@@ -1395,7 +1407,7 @@ function HeroMain(props: { items: MediaItem[]; idx: number }): JSX.Element {
             </Show>
           </span>
         </Show>
-      </button>
+      </a>
       <Show when={hasMany()}>
         <button
           class="icon-btn--scrim icon-btn--scrim-hero panel-hero-btn panel-hero-prev"

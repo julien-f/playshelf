@@ -130,6 +130,7 @@ import {
   fmtLocalDate,
   smoothScroll,
   refusalMessage,
+  isPlainClick,
 } from './utils.ts';
 import { inViewport, keepFocus, type FocusCandidate } from './focusHandoff.ts';
 import {
@@ -4302,11 +4303,14 @@ export default function ListRoute() {
   // A step reloads the hero (load() clears heroTitle), so the pressed ‹/› gets focus back once it's
   // back on screen, unless focus went elsewhere in the meantime.
   let bundleStepFocus: { btn: HTMLElement; id: number } | undefined;
-  function stepBundle(id: number | null, btn: HTMLElement): void {
-    if (id == null) return;
-    bundleStepFocus = { btn, id };
+  function stepBundle(e: MouseEvent, id: number | null): void {
+    if (id == null || !isPlainClick(e)) return;
+    e.preventDefault();
+    bundleStepFocus = { btn: e.currentTarget as HTMLElement, id };
     navigate(withAccountParam(`/lists/bundle/${id}`));
   }
+  const bundleHref = (id: number | null) =>
+    id == null ? undefined : withAccountParam(`/lists/bundle/${id}`, routerLocation.search);
   createEffect(() => {
     if (!heroTitle() || !bundleStepFocus) return;
     if (document.activeElement === document.body) bundleStepFocus.btn.focus();
@@ -4320,30 +4324,32 @@ export default function ListRoute() {
   const heroLead: JSX.Element | undefined =
     kind !== 'bundle' ? undefined : (
       <div class="list-hero-nav">
-        {/* aria-disabled at the list's ends: a disabled button can't take focus back on the last bundle.
-            Plainly disabled off the list (a deep link), where no step could have led. */}
-        <button
-          type="button"
+        {/* Links to the bundle they step to. With none, still focusable at the list's ends, so the press that
+            led there keeps focus; out of the Tab order off the list (a deep link), where no step could have led. */}
+        <a
           class="btn"
+          role="link"
           aria-label="Previous bundle"
           title="Previous bundle"
-          disabled={bundleNavIndex() === -1}
-          aria-disabled={bundleNavIndex() !== -1 && prevBundleId() == null ? 'true' : undefined}
-          onClick={(e) => stepBundle(prevBundleId(), e.currentTarget)}
+          href={bundleHref(prevBundleId())}
+          aria-disabled={prevBundleId() == null ? 'true' : undefined}
+          tabindex={prevBundleId() == null && bundleNavIndex() !== -1 ? 0 : undefined}
+          on:click={(e) => stepBundle(e, prevBundleId())}
         >
           <ChevronLeft />
-        </button>
-        <button
-          type="button"
+        </a>
+        <a
           class="btn"
+          role="link"
           aria-label="Next bundle"
           title="Next bundle"
-          disabled={bundleNavIndex() === -1}
-          aria-disabled={bundleNavIndex() !== -1 && nextBundleId() == null ? 'true' : undefined}
-          onClick={(e) => stepBundle(nextBundleId(), e.currentTarget)}
+          href={bundleHref(nextBundleId())}
+          aria-disabled={nextBundleId() == null ? 'true' : undefined}
+          tabindex={nextBundleId() == null && bundleNavIndex() !== -1 ? 0 : undefined}
+          on:click={(e) => stepBundle(e, nextBundleId())}
         >
           <ChevronRight />
-        </button>
+        </a>
         <A class="btn" href={withAccountParam('/bundles', routerLocation.search)}>
           <ArrowLeft /> All bundles
         </A>

@@ -83,6 +83,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Games missing a number or date now sort last in both directions, instead of first when sorting high to low
 - The side panel's past bundles are grouped by shop, and each opens its games or its shop page
 - A game's name in a table is a link to it: middle-click or Ctrl/⌘-click opens it in a new tab, and its address can be copied; a plain click still opens it beside the list
+- The panel's and lightbox's previous/next game, the panel's Open in lightbox and a bundle's previous/next bundle are links: middle-click or Ctrl/⌘-click opens where they lead in a new tab
 
 ### Fixed
 

@@ -2164,7 +2164,7 @@ test.describe(() => {
     await page.getByRole('button', { name: 'Screenshot 3 of 3' }).click();
     const picture = () => shown.locator('img.pres-media').getAttribute('src');
     expect(await picture()).toContain('header.jpg'); // browsing the panel moves nothing: still the Cover
-    await page.getByRole('button', { name: 'Present this media' }).click();
+    await page.getByRole('link', { name: 'Present this media' }).click();
     const lightbox = page.locator('#screenshot-lightbox');
     await expect(lightbox).toHaveAttribute('open');
     await expect.poll(picture).toContain('Screenshot%203');
@@ -2261,7 +2261,7 @@ test.describe(() => {
     await page.keyboard.press('ArrowLeft');
     await page.keyboard.press('Escape');
     // Reopened from the panel: still private, and nothing sent.
-    await page.getByRole('button', { name: 'Open in lightbox' }).click();
+    await page.getByRole('link', { name: 'Open in lightbox' }).click();
     await expect(lightbox).toHaveAttribute('open');
     await expect(page.locator('.panel-hero-present')).toHaveText('Open');
     await page.clock.runFor(500);
@@ -2660,7 +2660,7 @@ test.describe(() => {
     await page.goto('/game/1145360');
     await expect(page.locator('#panel-title')).toHaveText('Hades');
     await page.getByRole('button', { name: 'Screenshot 3 of 3' }).click();
-    await page.getByRole('button', { name: 'Open in lightbox' }).click();
+    await page.getByRole('link', { name: 'Open in lightbox' }).click();
     const lightbox = page.locator('#screenshot-lightbox');
     await expect(lightbox).toHaveAttribute('open');
     let popups = 0;
@@ -4583,7 +4583,7 @@ test('B1.4: a tier shows what paying it gets, and what of that is new to me', as
 
   // A tier filter stays with its bundle; a pick-and-mix's tiers aren't filters.
   await five.click();
-  await page.getByRole('button', { name: 'Next bundle' }).click();
+  await page.getByRole('link', { name: 'Next bundle' }).click();
   await expect(page.getByRole('heading', { name: PICK_BUNDLE.title })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Clear filters' })).toHaveCount(0);
   await expect(hero.locator(':is(.chip--label-tier, .chip--filter-tier)')).toHaveCount(2);
@@ -4762,7 +4762,7 @@ test("B1 edge: a bundle's hero keeps All bundles by its previous/next buttons, a
   await page.goto(`/lists/bundle/${BUNDLE.id}`);
   await expect(rows(page)).toHaveCount(4);
   const titlebar = page.locator('.list-hero-titlebar');
-  await expect(titlebar.getByRole('button', { name: 'Previous bundle' })).toBeVisible();
+  await expect(titlebar.getByRole('link', { name: 'Previous bundle' })).toBeVisible();
   await expect(titlebar.getByRole('link', { name: 'All bundles' })).toBeVisible();
   await unfoldHeroActions(page);
   const classes = await page
@@ -5357,7 +5357,7 @@ test(
     await page.getByPlaceholder('Look up any game…').fill('Hades');
     await page.locator('.game-search-result', { hasText: 'Hades' }).first().click();
     await expect(page.locator('#panel-title')).toHaveText('Hades');
-    await page.getByRole('button', { name: 'Open in lightbox' }).first().click();
+    await page.getByRole('link', { name: 'Open in lightbox' }).first().click();
     await expect(page.locator('#screenshot-lightbox')).toHaveAttribute('open');
     await page.goBack();
     await expect(page.locator('#screenshot-lightbox')).not.toHaveAttribute('open');
@@ -5489,11 +5489,13 @@ test(
     await asPlayer(page, ALICE);
     await page.goto('/bundles');
     await page.getByRole('cell', { name: BUNDLE.title }).click();
-    const next = page.getByRole('button', { name: 'Next bundle' });
+    const next = page.getByRole('link', { name: 'Next bundle' });
+    await expect(next).toHaveAttribute('href', `/lists/bundle/${PICK_BUNDLE.id}`);
     await next.focus();
     await next.press('Enter');
     await expect(page).toHaveURL(new RegExp(`/lists/bundle/${PICK_BUNDLE.id}(\\?|$)`));
     await expect(next).toHaveAttribute('aria-disabled', 'true');
+    await expect(next).not.toHaveAttribute('href');
     await expect(next).toBeFocused();
     await next.press('Enter');
     await expect(page).toHaveURL(new RegExp(`/lists/bundle/${PICK_BUNDLE.id}(\\?|$)`));
@@ -5507,9 +5509,13 @@ test(
     await asPlayer(page, ALICE);
     await page.goto(`/lists/bundle/${BUNDLE.id}`);
     await expect(page.getByRole('heading', { level: 1, name: BUNDLE.title })).toBeVisible();
-    // `disabled`, not just aria-disabled: no dead Tab stops.
-    await expect(page.getByRole('button', { name: 'Previous bundle' })).toHaveJSProperty('disabled', true);
-    await expect(page.getByRole('button', { name: 'Next bundle' })).toHaveJSProperty('disabled', true);
+    // Out of the Tab order too: no dead Tab stops.
+    for (const name of ['Previous bundle', 'Next bundle']) {
+      const link = page.getByRole('link', { name });
+      await expect(link).toHaveAttribute('aria-disabled', 'true');
+      await expect(link).not.toHaveAttribute('href');
+      await expect(link).not.toHaveAttribute('tabindex');
+    }
   },
 );
 
@@ -5525,7 +5531,7 @@ test(
     await page.getByRole('cell', { name: BUNDLE.title }).click();
     const hero = page.getByRole('heading', { level: 1, name: BUNDLE.title });
     await expect(hero).toBeVisible();
-    const next = page.getByRole('button', { name: 'Next bundle' });
+    const next = page.getByRole('link', { name: 'Next bundle' });
     await next.focus();
     await next.press('Enter');
     await expect(page.getByRole('main')).toContainText('ITAD is down');
@@ -5919,7 +5925,7 @@ test("D2 edge: a Refresh details answered past its share after stepping to anoth
   await page.locator('.btn--sm-refresh').click();
   await requested;
   await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: 'Next bundle' }).click();
+  await page.getByRole('link', { name: 'Next bundle' }).click();
   await expect(page.getByRole('heading', { level: 1, name: PICK_BUNDLE.title })).toBeVisible();
   await expect(rows(page)).not.toHaveCount(0);
   release();
@@ -5942,7 +5948,7 @@ test("D2 edge: a Refresh details that fails after stepping to another bundle doe
   await page.locator('.btn--sm-refresh').click();
   await refresh.requested;
   await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: 'Next bundle' }).click();
+  await page.getByRole('link', { name: 'Next bundle' }).click();
   await expect(page.getByRole('heading', { level: 1, name: PICK_BUNDLE.title })).toBeVisible();
   await expect(rows(page)).not.toHaveCount(0);
   refresh.release();
@@ -5967,7 +5973,7 @@ test("D2 edge: a lookup answered past its share after stepping to another bundle
   await card.locator('.panel-dlc-item').first().click();
   await lookup.requested;
   await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: 'Next bundle' }).click();
+  await page.getByRole('link', { name: 'Next bundle' }).click();
   await expect(page.getByRole('heading', { level: 1, name: PICK_BUNDLE.title })).toBeVisible();
   await expect(rows(page)).not.toHaveCount(0);
   lookup.release();
@@ -6229,7 +6235,7 @@ test(
     await expect(page.locator('.panel-bundle').first()).toBeVisible();
     const held = await gate(page, '**/api/game-offers/**');
     const asked = page.waitForRequest(/\/api\/game-offers\//);
-    await page.getByRole('button', { name: 'Next game' }).click();
+    await page.getByRole('link', { name: 'Next game' }).click();
     await asked;
     await expect(page.locator('#panel-section-price')).toBeVisible();
     await expect(page.locator('.panel-bundles')).toHaveCount(0);
@@ -6298,7 +6304,7 @@ test(
     await expect(humble).toHaveAttribute('href', 'https://www.humblebundle.com/home/keys');
     await expect(humble).toHaveAttribute('target', '_blank');
 
-    await page.getByRole('button', { name: 'Next game' }).click();
+    await page.getByRole('link', { name: 'Next game' }).click();
     await expect(past.locator('summary')).toHaveText(/^In 1 past bundle,/); // Hades
     await expect(past).not.toHaveAttribute('open');
   },
@@ -6558,7 +6564,7 @@ test('F1 edge: an opened card stays open on the next game, on its own page and a
   await asPlayer(page, ALICE);
   await page.goto('/lists/owned?game=1145360');
   await openCard(page, 'To beat');
-  await page.getByRole('button', { name: 'Next game' }).click();
+  await page.getByRole('link', { name: 'Next game' }).click();
   await expect(page.locator('#panel-title')).not.toHaveText('Hades');
   await expect(cardButton(page, 'To beat')).toHaveAttribute('aria-expanded', 'true');
   await expect(cardButton(page, 'Rating')).toHaveAttribute('aria-expanded', 'false');
@@ -6623,7 +6629,7 @@ test('F2 edge: a search shows the Owned by tile with an account, and DLC alone a
   await expect(dlcRow).toHaveCount(1);
   await expect(cardButton(page, 'Owned by')).toHaveCount(0);
   const first = await page.locator('#panel-title').textContent();
-  await page.getByRole('button', { name: 'Next game' }).click();
+  await page.getByRole('link', { name: 'Next game' }).click();
   await expect(page.locator('#panel-title')).not.toHaveText(first!);
   // Stays a row: what the tiles hold doesn't depend on the game.
   await expect(dlcRow).toHaveCount(1);
@@ -6819,7 +6825,7 @@ test('M3 edge: fullscreen media turns a phone to landscape, and keeps it there',
   await asPlayer(page, ALICE);
   await page.goto('/lists/owned');
   await row(page, 'Hades').getByText('Hades').click();
-  await page.getByRole('button', { name: 'Open in lightbox' }).click();
+  await page.getByRole('link', { name: 'Open in lightbox' }).click();
   await page.getByRole('button', { name: 'Enter fullscreen' }).click();
   const locks = () => page.evaluate(() => (window as Window & { locks?: string[] }).locks);
   await expect.poll(locks).toEqual(['landscape']);
@@ -7475,7 +7481,7 @@ for (const [route, next] of [
       await asPlayer(page, ALICE, { recentGames: [620, 1145360, 892970] });
       await page.goto(route);
       for (const close of ['button', 'back'] as const) {
-        await page.getByRole('button', { name: 'Open in lightbox' }).click();
+        await page.getByRole('link', { name: 'Open in lightbox' }).click();
         await page.keyboard.press(close === 'button' ? 'ArrowDown' : 'ArrowUp');
         await expect(page.locator('#panel-title')).toHaveText(close === 'button' ? next.name : 'Hades');
         if (close === 'button') {
@@ -7497,7 +7503,7 @@ test(
   async ({ page }) => {
     await asPlayer(page, ALICE);
     await page.goto('/lists/owned?game=1145360');
-    await page.getByRole('button', { name: 'Open in lightbox' }).click();
+    await page.getByRole('link', { name: 'Open in lightbox' }).click();
     await page.getByRole('button', { name: 'Next screenshot' }).click();
     await page.getByRole('button', { name: 'Next screenshot' }).click();
     await expect(page.locator('.lb-status')).toContainText('Screenshot 1 of 3');
@@ -7536,7 +7542,7 @@ test("F1 edge: the panel's hero never shows the previous item while the next one
   await expect(img).not.toHaveClass(/loading/);
 
   // Another game: its title doesn't sit over this game's picture.
-  await page.getByRole('button', { name: 'Next game' }).click();
+  await page.getByRole('link', { name: 'Next game' }).click();
   await expect(page.locator('#panel-title')).not.toHaveText('Hades');
   await expect(img).toHaveCSS('opacity', '0');
   await expect(img).not.toHaveClass(/loading/);
@@ -7586,7 +7592,7 @@ test(
         page.locator('.panel-film-thumb').evaluateAll((imgs) => imgs.every((i) => (i as HTMLImageElement).complete)),
       )
       .toBe(true);
-    await page.getByRole('button', { name: 'Open in lightbox' }).click();
+    await page.getByRole('link', { name: 'Open in lightbox' }).click();
     await page.keyboard.press('ArrowRight'); // past the trailer
     await page.keyboard.press('ArrowRight');
     const lb = page.locator('#screenshot-lightbox');
@@ -8104,7 +8110,7 @@ test('I2 edge: opened from the keyboard, the lightbox shows only the media; a ke
   await fakePlayback(page);
   await asPlayer(page, ALICE);
   await page.goto('/lists/owned?game=1145360');
-  await page.getByRole('button', { name: 'Open in lightbox' }).focus();
+  await page.getByRole('link', { name: 'Open in lightbox' }).focus();
   await page.keyboard.press('Enter');
   const lb = page.locator('#screenshot-lightbox');
   await expect(lb).toHaveAttribute('open');
@@ -8127,7 +8133,7 @@ test('M1 edge: the first open shows a hint at the hidden controls, once', async 
   await asPlayer(page, ALICE);
   await page.goto('/lists/owned?game=1145360');
   await expect(rows(page)).toHaveCount(6); // the list's there: ↑↓ have games to step to
-  await page.getByRole('button', { name: 'Open in lightbox' }).click();
+  await page.getByRole('link', { name: 'Open in lightbox' }).click();
   const hint = page.locator('.lb-hint');
   await expect(hint).toHaveClass(/lb-hint--show/);
   await expect(hint).toHaveText(
@@ -8312,11 +8318,11 @@ test(
 
     await search.fill('Hollow');
     await expect(pos).toHaveText(''); // Hades isn't in the search any more
-    await expect(page.getByRole('button', { name: 'Next game' })).toBeHidden();
+    await expect(page.getByRole('link', { name: 'Next game' })).toBeHidden();
 
     await search.fill('Ha');
     await expect(pos).toHaveText('1 / 1');
-    await page.getByRole('button', { name: 'Next game' }).click(); // the search's only game: itself
+    await page.getByRole('link', { name: 'Next game' }).click(); // the search's only game: itself
     await expect(page.locator('#panel-title')).toHaveText('Hades');
   },
 );
@@ -8515,7 +8521,7 @@ test(
     await page.getByRole('button', { name: 'Play trailer' }).click();
     await page.getByRole('button', { name: 'Close lightbox' }).click();
     await page.clock.runFor(3500);
-    await page.getByRole('button', { name: 'Open in lightbox' }).click();
+    await page.getByRole('link', { name: 'Open in lightbox' }).click();
     const lb = page.locator('#screenshot-lightbox');
     await expect(lb).toHaveAttribute('open');
     expect(await lb.getAttribute('class')).not.toMatch(/lb-idle/); // read once: the idle timer runs again
@@ -8793,6 +8799,37 @@ test(
 );
 
 test(
+  'F1 edge: the game steppers and Open in lightbox are links to where they lead, stepping in place on a plain click',
+  { tag: '@any-width' },
+  async ({ page, context }) => {
+    await asPlayer(page, ALICE);
+    await page.goto('/lists/owned?game=1145360');
+    const panel = page.locator('#game-panel');
+    const next = panel.getByRole('link', { name: 'Next game' });
+    await expect(next).toHaveAttribute('href', /^\/lists\/owned\?game=\d+$/);
+    const target = (await next.getAttribute('href'))!;
+    expect(target).not.toBe('/lists/owned?game=1145360');
+    await expect(panel.getByRole('link', { name: 'Previous game' })).toHaveAttribute(
+      'href',
+      /^\/lists\/owned\?game=\d+$/,
+    );
+    const popup = context.waitForEvent('page');
+    await next.click({ modifiers: ['ControlOrMeta'] });
+    expect((await popup).url()).toMatch(new RegExp(`${target.replace('?', '\\?')}$`));
+    await expect(page).toHaveURL(/\/lists\/owned\?game=1145360$/);
+    const open = panel.getByRole('link', { name: 'Open in lightbox' });
+    await expect(open).toHaveAttribute('href', '/lists/owned?game=1145360&shot=banner');
+    await open.click();
+    await expect(page).toHaveURL(/\/lists\/owned\?game=1145360&shot=banner$/);
+    const lbNext = page.locator('#screenshot-lightbox').getByRole('link', { name: 'Next game' });
+    await expect(lbNext).toHaveAttribute('href', target);
+    await lbNext.click();
+    await expect(page).toHaveURL(new RegExp(`${target.replace('?', '\\?')}(&|$)`));
+    await expect(page.locator('#screenshot-lightbox')).toHaveAttribute('open');
+  },
+);
+
+test(
   "F1 edge: Back closes the lightbox, then the game, in a tab past the browser's 50-entry history cap",
   { tag: '@any-width' },
   async ({ page }) => {
@@ -8803,7 +8840,7 @@ test(
       for (let i = 0; i < 52; i++) history.pushState({ ...history.state, _depth: history.length - 1 }, '');
     });
     await row(page, 'Hades').getByText('Hades').click();
-    await page.getByRole('button', { name: 'Open in lightbox' }).click();
+    await page.getByRole('link', { name: 'Open in lightbox' }).click();
     await expect(page).toHaveURL(/&shot=banner/);
     await page.goBack();
     await expect(page.locator('#screenshot-lightbox')).not.toHaveAttribute('open');
@@ -8819,7 +8856,7 @@ test('F1 edge: Back closes the lightbox before the game behind it', { tag: '@any
   await asPlayer(page, ALICE);
   await page.goto('/lists/owned');
   await row(page, 'Hades').getByText('Hades').click();
-  await page.getByRole('button', { name: 'Open in lightbox' }).click();
+  await page.getByRole('link', { name: 'Open in lightbox' }).click();
   await expect(page).toHaveURL(/&shot=banner/);
   await page.goBack();
   await expect(page.locator('#screenshot-lightbox')).not.toHaveAttribute('open');
@@ -9658,7 +9695,7 @@ test('I2 edge: the lightbox opens focused on its media, with no ring; Tab brings
 }, testInfo) => {
   await asPlayer(page, ALICE);
   await page.goto('/lists/owned?game=1145360');
-  const hero = page.getByRole('button', { name: 'Open in lightbox' });
+  const hero = page.getByRole('link', { name: 'Open in lightbox' });
   const ring = () => page.evaluate(() => document.activeElement!.matches(':focus-visible'));
   if (testInfo.project.name === 'phone') await hero.tap();
   else {
@@ -9680,7 +9717,7 @@ test('I2 edge: Tab cycles the lightbox controls on a game with a single item', a
   await mockApi(page, { states: ['slow-media'] });
   await asPlayer(page, ALICE);
   await page.goto('/lists/owned?game=620');
-  await page.getByRole('button', { name: 'Open in lightbox' }).focus();
+  await page.getByRole('link', { name: 'Open in lightbox' }).focus();
   await page.keyboard.press('Enter');
   const img = page.locator('.lb-img');
   await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(0);
@@ -9709,7 +9746,7 @@ test('I2 edge: a focused lightbox control stays visible while the controls idle 
   await page.goto('/lists/owned?game=1145360&shot=s1');
   await expect(page.locator('.lb-surface')).toBeFocused();
   await page.keyboard.press('Tab');
-  const focused = page.locator('#screenshot-lightbox button:focus-visible');
+  const focused = page.locator('#screenshot-lightbox :is(button, a):focus-visible');
   await expect(focused).toHaveCount(1);
   await page.clock.runFor(4000);
   await expect(page.locator('#screenshot-lightbox')).not.toHaveClass(/lb-idle/);
@@ -9745,7 +9782,7 @@ test(
     await asPlayer(page, ALICE);
     await page.goto('/lists/owned');
     await row(page, 'Hades').getByText('Hades').click();
-    await page.getByRole('button', { name: 'Open in lightbox' }).click();
+    await page.getByRole('link', { name: 'Open in lightbox' }).click();
     await expect(page).toHaveURL(/&shot=/);
     // As the browser does when it won't let `cancel` be cancelled (no user activation since the last).
     await page.locator('#screenshot-lightbox').evaluate((d) => (d as HTMLDialogElement).close());
@@ -9839,7 +9876,7 @@ test('F1 edge: closing the lightbox moves the list only to a game stepped to und
     document.querySelector('.app-scroll')?.scrollTo(0, 0);
   });
   await expect(target).not.toBeInViewport();
-  await page.getByRole('button', { name: 'Open in lightbox' }).click();
+  await page.getByRole('link', { name: 'Open in lightbox' }).click();
   await expect(page.locator('#screenshot-lightbox')).toHaveAttribute('open', '');
   await page.keyboard.press('Escape');
   await expect(page.locator('#screenshot-lightbox')).toBeHidden();
@@ -9987,7 +10024,7 @@ test(
       const start = document.startViewTransition.bind(document);
       document.startViewTransition = (cb) => (w.transitions++, start(cb));
     });
-    await page.getByRole('button', { name: 'Open in lightbox' }).click();
+    await page.getByRole('link', { name: 'Open in lightbox' }).click();
     await expect(page.locator('#screenshot-lightbox')).toHaveAttribute('open');
     await page.keyboard.press('ArrowRight');
     await expect(page.locator('.lb-status')).toContainText('Trailer 1 of 1');
@@ -10235,9 +10272,9 @@ test.describe('with motion on', () => {
       await expect(body).toHaveCount(0);
       await toggle.click();
       await finishAll();
-      await page.getByRole('button', { name: 'Next game' }).click();
+      await page.getByRole('link', { name: 'Next game' }).click();
       await expect(page.locator('#panel-title')).not.toHaveText('Hades');
-      await page.getByRole('button', { name: 'Previous game' }).click();
+      await page.getByRole('link', { name: 'Previous game' }).click();
       await expect(page.locator('#panel-title')).toHaveText('Hades');
       await expect(body).toBeVisible();
       expect(await body.evaluate((b) => b.getAnimations().length)).toBe(0);
@@ -10372,7 +10409,7 @@ test.describe('with motion on', () => {
             document.startViewTransition = (cb) => (resolve(true), start(cb));
           }),
       );
-      await page.getByRole('button', { name: 'Open in lightbox' }).click();
+      await page.getByRole('link', { name: 'Open in lightbox' }).click();
       expect(await started).toBe(true);
       await expect(page.locator('.lb-surface')).toBeFocused();
       await expect(page.locator('#screenshot-lightbox')).toHaveCSS('opacity', '1');
@@ -10393,7 +10430,7 @@ test.describe('with motion on', () => {
       await page.goto('/lists/owned?game=1145360');
       await page.getByRole('button', { name: 'Screenshot 1 of 3' }).click();
       await expect(page.locator('.panel-hero-img')).not.toHaveClass(/loading/);
-      await page.getByRole('button', { name: 'Open in lightbox' }).click();
+      await page.getByRole('link', { name: 'Open in lightbox' }).click();
       await expect(page.locator('#screenshot-lightbox')).toHaveCSS('opacity', '1');
       await expect(page.locator('.lb-img')).not.toHaveClass(/lb-anim/);
       // Recorded as they happen: the ghost and the entry class live only as long as the animation, which load can outrun.
@@ -11037,8 +11074,8 @@ test('I2 edge: icon-only controls have names', { tag: '@any-width' }, async ({ p
   await asPlayer(page, ALICE);
   await page.goto(`/lists/bundle/${BUNDLE.id}`);
   await expect(rows(page)).toHaveCount(4);
-  await expect(page.getByRole('button', { name: 'Previous bundle' })).toHaveCount(1);
-  await expect(page.getByRole('button', { name: 'Next bundle' })).toHaveCount(1);
+  await expect(page.getByRole('link', { name: 'Previous bundle' })).toHaveCount(1);
+  await expect(page.getByRole('link', { name: 'Next bundle' })).toHaveCount(1);
   await page.getByRole('button', { name: 'Columns', exact: true }).click();
   await expect(page.locator('.dt-dd')).toContainText('Image');
 });
@@ -11051,7 +11088,7 @@ test(
     await page.goto('/about');
     await page.goto('/lists/owned');
     await row(page, 'Hades').getByText('Hades').click();
-    await page.getByRole('button', { name: 'Open in lightbox' }).click();
+    await page.getByRole('link', { name: 'Open in lightbox' }).click();
     await expect(page).toHaveURL(/&shot=banner/);
     await page.keyboard.press('Escape');
     await expect(page.locator('#screenshot-lightbox')).not.toHaveAttribute('open');
@@ -11151,7 +11188,7 @@ test("I2 edge: Enter or Space on the panel's hero opens the lightbox once", { ta
   const entries = await page.evaluate(() => history.length);
   // A button takes Enter on keydown, Space on keyup: neither may also press the lightbox's Close.
   for (const key of ['Enter', ' ']) {
-    await page.getByRole('button', { name: 'Open in lightbox' }).focus();
+    await page.getByRole('link', { name: 'Open in lightbox' }).focus();
     await page.keyboard.press(key);
     await expect(page.locator('.lb-surface')).toBeFocused();
     await page.clock.runFor(200); // past a second activation's close

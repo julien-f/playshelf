@@ -236,7 +236,7 @@ async function openHadesFromList(page: Page) {
 
 test('I2 edge: Back closes the shortcuts dialog, then the lightbox, then the game', async ({ page }) => {
   await openHadesFromList(page);
-  await page.getByRole('button', { name: 'Open in lightbox' }).click();
+  await page.getByRole('link', { name: 'Open in lightbox' }).click();
   const lb = page.locator('#screenshot-lightbox');
   await expect(lb).toHaveAttribute('open');
   await page.keyboard.press('?');
