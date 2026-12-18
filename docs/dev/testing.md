@@ -3,7 +3,7 @@
 ## Unit tests
 
 - `node:test` + `supertest`, flat in `test/*.test.{js,ts}`.
-- `npm test` (~6 s) runs with `DB_FILE=`, so no real database is touched.
+- `npm test` (~6 s) runs with `DB_FILE=`, so no real database is touched, and `TZ=UTC`, so date checks pass in any timezone (a test about local days sets its own `TZ`).
 - Single file: `npm run test:one test/<name>.test.js` — same env as `npm test` (upstream pacing at 0, unlike a bare `node --test`), which hardcodes its glob.
 - Both preload `test/gitEnv.js`, which strips `GIT_*` from the environment: hooks and `git rebase -x` export `GIT_DIR`/`GIT_INDEX_FILE`, which would point a test's git calls at the real repo.
 - `--conditions=browser` loads solid-js's browser build: under Node's default (server build) effects and memos never re-run and `createResource` throws, so reactivity couldn't be tested.
