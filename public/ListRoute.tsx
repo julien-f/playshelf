@@ -985,6 +985,11 @@ export default function ListRoute() {
   // A link to a list this browser doesn't have, or a bundle the server can't find: a page of its own, as Page not found.
   const [deadLink, setDeadLink] = createSignal<'list' | 'bundle' | null>(null);
   function showDeadLink(dead: 'list' | 'bundle'): void {
+    // A refresh keeps the hero and rows until its own load lands; a dead link replaces them.
+    setHeroTitle('');
+    setHeroAccount(null);
+    clearTable();
+    setLoadedRows(null);
     setStatusText('');
     setDeadLink(dead);
     setBaseTitle(dead === 'list' ? 'List not found' : 'Bundle not found');
