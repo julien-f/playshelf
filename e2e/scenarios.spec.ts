@@ -341,6 +341,30 @@ test('A2 edge: switching account is a link to this page as that account; a new t
   await expect(page).toHaveURL('/');
 });
 
+test('A2 edge: a switch link and a switch follow the panel opened or closed since the page loaded', async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name === 'phone', "a phone's panel covers the nav");
+  await asPlayer(page, ALICE, { otherAccounts: ['Dana'] });
+  await page.goto('/lists/owned');
+  await rows(page).first().click();
+  await expect(page).toHaveURL(/[?&]game=\d+/);
+  const appid = new URL(page.url()).searchParams.get('game');
+  await page.locator('.btn--avatar-account').click();
+  const dana = page.locator('#account-chip-panel').getByRole('link', { name: /Dana/ });
+  await expect(dana).toHaveAttribute('href', `/lists/owned?u=9000&game=${appid}`);
+  await page.keyboard.press('Escape');
+
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(page).toHaveURL('/lists/owned');
+  await page.locator('.btn--avatar-account').click();
+  await expect(dana).toHaveAttribute('href', '/lists/owned?u=9000');
+  await dana.click();
+  await expect(page.locator('.btn--avatar-account')).toHaveAccessibleName(/Dana/);
+  await expect(page).toHaveURL('/lists/owned');
+  await expect(page.locator('#panel-title')).toBeHidden();
+});
+
 test('A2 edge: the nav chip reads as an account, not as a second selected route', async ({ page }) => {
   await asPlayer(page, CAROL);
   await page.goto('/lists/owned');

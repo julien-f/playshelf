@@ -34,7 +34,7 @@ import {
   accountOverrideStatusText,
   accountSwitchHref,
 } from './accountOverride.ts';
-import { withAccountParam } from './urlState.ts';
+import { liveLocation, withAccountParam } from './urlState.ts';
 import { Popover, type PopoverApi } from './Popover.tsx';
 import { CopyButton } from './CopyButton.tsx';
 import {
@@ -189,7 +189,7 @@ export function AccountChip(): JSX.Element {
                       <li>
                         <a
                           class="menu-item menu-item--account"
-                          href={accountSwitchHref(acc, location)}
+                          href={accountSwitchHref(acc, liveLocation(location))}
                           onClick={(e) => {
                             if (!isPlainClick(e)) return;
                             e.preventDefault();

@@ -166,6 +166,7 @@ import {
   normalizeSlots,
   compareUrl,
   DEFAULT_COMPARE_OP,
+  liveLocation,
 } from './urlState.ts';
 import { SharedViewBanner } from './SharedViewBanner.tsx';
 import { SteamPrivacyLink } from './SteamPrivacyLink.tsx';
@@ -4290,14 +4291,14 @@ export default function ListRoute() {
   const backlogShown = () => activeView()?.template === PLAY_NEXT;
   // The Play next view, or back to All games when it's open; null until the view exists.
   function backlogHref(): string | null {
-    if (backlogShown()) return viewHref(routerLocation, null);
+    if (backlogShown()) return viewHref(liveLocation(routerLocation), null);
     const view = templateView('owned', PLAY_NEXT);
-    return view ? viewHref(routerLocation, view.id) : null;
+    return view ? viewHref(liveLocation(routerLocation), view.id) : null;
   }
   function createBacklog(): void {
     const view = createFromTemplate(VIEW_TEMPLATES.find((t) => t.kind === 'owned' && t.id === PLAY_NEXT)!);
     showSelectionStatus(`Saved view ${view.name}`);
-    navigate(viewHref(routerLocation, view.id));
+    navigate(viewHref(liveLocation(routerLocation), view.id));
   }
   // Out here: the hero note re-renders, which would close the breakdown.
   const [playsMostlyWhy, setPlaysMostlyWhy] = createSignal(false);
@@ -4455,7 +4456,7 @@ export default function ListRoute() {
               pricesShown={!itadOff()}
               currentView={viewTable.getViewState}
               onCreated={(view) => {
-                navigate(viewHref(routerLocation, view.id));
+                navigate(viewHref(liveLocation(routerLocation), view.id));
                 showSelectionStatus(`Saved view ${view.name}`);
               }}
             />
