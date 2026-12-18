@@ -19,8 +19,8 @@
 // from gameColumns.ts — but it reuses that file's generic bucket/compare helpers (price tiers,
 // missing-value grouping) so a price/date/count column here groups and sorts the same way its
 // counterpart does in a game table.
-import { createSignal, createEffect, createMemo, on, onMount, onCleanup, Show } from 'solid-js';
-import { useNavigate } from '@solidjs/router';
+import { createSignal, createEffect, createMemo, createRenderEffect, on, onMount, onCleanup, Show } from 'solid-js';
+import { useLocation, useNavigate } from '@solidjs/router';
 import { withAccountParam } from './urlState.ts';
 import { createTableState, DataTableView, datePartGroup, numericRangeGroup } from '@vates/data-table-solid';
 import { cascadeFirstRows, slideRowsOnViewChange } from './motion.ts';
@@ -113,7 +113,9 @@ function renderCovers(_value: unknown, row: BundleRow): Node {
 function renderBundleTitle(value: unknown, row: BundleRow): Node {
   const a = document.createElement('a');
   a.className = 'bundle-title';
-  a.href = withAccountParam(`/lists/bundle/${row.id}`);
+  // Rendered under the table's owner: the href follows `?u=` without the rows re-rendering.
+  const location = useLocation();
+  createRenderEffect(() => (a.href = withAccountParam(`/lists/bundle/${row.id}`, location.search)));
   // The row is the keyboard stop: a link per row would add one each.
   a.tabIndex = -1;
   a.textContent = value == null || value === '' ? '—' : String(value);

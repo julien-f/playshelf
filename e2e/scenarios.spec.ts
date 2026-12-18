@@ -4565,6 +4565,23 @@ test("B1 edge: a bundle's title on /bundles is a link to it: a plain click stays
   expect(await page.evaluate(() => (window as unknown as { e2eSamePage?: boolean }).e2eSamePage)).toBe(true);
 });
 
+test(
+  "B1 edge: a bundle's title link follows the account explored as the URL changes",
+  { tag: '@any-width' },
+  async ({ page }) => {
+    await asPlayer(page, ALICE);
+    await page.goto('/bundles');
+    const link = row(page, BUNDLE.title).getByRole('link', { name: BUNDLE.title });
+    await expect(link).toHaveAttribute('href', `/lists/bundle/${BUNDLE.id}`);
+    // An in-app move to the same route: the rows stay, the URL's account changes.
+    await page.evaluate(() => {
+      history.pushState(null, '', '/bundles?u=bob');
+      dispatchEvent(new PopStateEvent('popstate'));
+    });
+    await expect(link).toHaveAttribute('href', `/lists/bundle/${BUNDLE.id}?u=bob`);
+  },
+);
+
 test('B1.4: a tier shows what paying it gets, and what of that is new to me', async ({ page }) => {
   await asPlayer(page, ALICE);
   await page.goto('/bundles');
