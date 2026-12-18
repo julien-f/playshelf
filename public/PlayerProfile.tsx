@@ -14,6 +14,7 @@ import type { PlayedTag } from './tagTaste.ts';
 import { fadeInOnLoad, fmtHours, initialOf, roundHours, thumbPlaceholder } from './utils.ts';
 import { PLAY_NEXT_MAX_HOURS } from './listViews.ts';
 import Chip from './Chip.tsx';
+import { focusFirst, keepFocus } from './focusHandoff.ts';
 
 const ARCHETYPE_ICONS = { 'book-open': BookOpen, compass: Compass, handshake: Handshake, swords: Swords, users: Users };
 
@@ -431,7 +432,9 @@ export function OwnedProfile(props: {
                         class="btn"
                         aria-label={backlogLabel()}
                         title={BACKLOG_TITLE}
-                        onClick={() => props.onCreateBacklog()}
+                        onClick={(e) =>
+                          keepFocus(e.currentTarget, props.onCreateBacklog, focusFirst('.profile-backlog'))
+                        }
                       >
                         Play next
                       </button>
@@ -439,9 +442,9 @@ export function OwnedProfile(props: {
                   >
                     {(href) => (
                       <a
-                        class="btn"
+                        class="btn profile-backlog"
                         href={href()}
-                        aria-label={backlogLabel()}
+                        aria-label={props.backlogShown ? `${backlogLabel()}, open: back to All games` : backlogLabel()}
                         title={props.backlogShown ? 'Back to All games' : BACKLOG_TITLE}
                       >
                         Play next

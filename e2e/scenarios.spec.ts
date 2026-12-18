@@ -1121,7 +1121,8 @@ test('A5.4: the barely-played count opens Play next, best Taste Fit first, on a 
   await page.goto('/lists/owned');
   await expect(rows(page)).toHaveCount(DAVE.owned.length);
   const backlog = page.getByRole('button', { name: 'Play next: 3 games played 2 h or less' });
-  await backlog.click();
+  await backlog.focus();
+  await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/view=/);
   await expect(
     page.getByRole('navigation', { name: 'Views' }).getByRole('link', { name: 'Play next' }),
@@ -1130,6 +1131,9 @@ test('A5.4: the barely-played count opens Play next, best Taste Fit first, on a 
   // Once the view exists it's a link, here back to All games.
   const backlogLink = page.getByRole('link', { name: 'Play next: 3 games played 2 h or less' });
   await expect(backlogLink).toHaveAttribute('href', '/lists/owned');
+  await expect(backlogLink).toHaveAccessibleName(/, open: back to All games$/);
+  // The button it replaced had focus: the link takes it over.
+  await expect(backlogLink).toBeFocused();
   await expect(page.getByRole('columnheader', { name: /Taste Fit/ })).toBeVisible();
   // Scored against the taste this visit just learned: nothing was stored before it.
   await expect(
