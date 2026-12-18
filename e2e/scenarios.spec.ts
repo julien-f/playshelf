@@ -9346,6 +9346,49 @@ test('F1 edge: Enter opens the highlighted recently looked-up game', { tag: '@an
   await expect(page).toHaveURL(/[?&]game=1145360\b/);
 });
 
+test(
+  "F1 edge: the nav search dropdown's options are links, picked in place by a click, arrows and Enter",
+  { tag: '@any-width' },
+  async ({ page }) => {
+    await asPlayer(page, ALICE, { recentGames: [620] });
+    await page.goto('/?u=alice');
+    const box = page.getByPlaceholder('Look up any game…');
+    await box.click();
+    const recent = page.getByRole('option', { name: /Portal 2/ });
+    await expect(recent).toHaveAttribute('href', '/game/620?u=alice');
+    const seeAll = page.getByRole('option', { name: 'See all Recently Looked Up' });
+    await expect(seeAll).toHaveAttribute('href', '/game?u=alice');
+
+    // A modified click is left to the browser (stopped here, once seen, so no tab opens).
+    await page.evaluate(() =>
+      window.addEventListener('click', (e) => {
+        (window as unknown as { leftToBrowser: boolean }).leftToBrowser = !e.defaultPrevented;
+        e.preventDefault();
+      }),
+    );
+    await recent.click({ modifiers: ['ControlOrMeta'] });
+    expect(await page.evaluate(() => (window as unknown as { leftToBrowser: boolean }).leftToBrowser)).toBe(true);
+    await expect(page).toHaveURL(/\/\?u=alice$/);
+    await seeAll.click();
+    await expect(page).toHaveURL(/\/game\?u=alice$/);
+
+    await box.fill('hollow');
+    const match = page.getByRole('option', { name: /Hollow Knight/ });
+    await expect(match).toHaveAttribute('href', /^\/game\/\d+\?u=alice$/);
+    const more = page.getByRole('option', { name: 'See all results for "hollow"' });
+    await expect(more).toHaveAttribute('href', '/search?u=alice&q=hollow');
+    // The highlight moves, not focus: it stays in the box.
+    await page.keyboard.press('ArrowUp');
+    await expect(box).toBeFocused();
+    await expect(box).toHaveAttribute('aria-activedescendant', 'game-search-more-opt');
+    await page.keyboard.press('ArrowDown');
+    await expect(box).toHaveAttribute('aria-activedescendant', (await match.getAttribute('id'))!);
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#panel-title')).toHaveText('Hollow Knight');
+    await expect(page).toHaveURL(/\/game\/\d+\?u=alice$/);
+  },
+);
+
 test("I1 edge: on a phone, a bundle's table starts high, its other actions behind More actions", async ({
   page,
 }, testInfo) => {

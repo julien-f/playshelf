@@ -1,4 +1,4 @@
-import { esc, fetchJson, initialOf, isTextEntry, thumbPlaceholder } from './utils.ts';
+import { esc, fetchJson, initialOf, isPlainClick, isTextEntry, thumbPlaceholder } from './utils.ts';
 import { focusVisible, handOffFocus, inViewport } from './focusHandoff.ts';
 import { createComponent, createEffect, untrack } from 'solid-js';
 import ArrowRight from 'lucide-solid/icons/arrow-right';
@@ -14,17 +14,6 @@ export interface GameSearchResult {
 
 // The nav bar's "look up any game" widget (AppShell), opening the side panel for an arbitrary
 // Steam game, independent of anyone's library or wishlist.
-//
-// initGameSearch({ inputEl, resultsEl, onSelect, recents, onSeeAllRecents, onSeeAllResults }):
-//  - inputEl:   the text input the user types a name, appid, or store URL into
-//  - resultsEl: container the dropdown of name-search matches renders into (hidden when empty)
-//  - onSelect({ appid, name }): called when the user picks a result, or presses Enter with a
-//    raw appid/store URL typed in (name is '' in that case — the caller derives it from store
-//    metadata once /api/game-details resolves)
-//  - recents(): recently looked-up games, shown in the same dropdown whenever the box is
-//    focused/clicked while empty. Picked exactly like a search match (same shape, same onSelect).
-//  - onSeeAllRecents(): the "see all" row under that list
-//  - onSeeAllResults(term): the analogous trailing row under actual search matches
 
 export const GAME_SEARCH_DEBOUNCE_MS = 300;
 export const GAME_SEARCH_MIN_CHARS = 2;
@@ -65,8 +54,10 @@ export function ownershipMarkersHtml(status: OwnershipStatus | null): string {
 // `id` + `role="option"` back `inputEl`'s `aria-activedescendant` in initGameSearch below;
 // `tabindex="-1"` keeps real DOM focus on the input the whole time, same combobox pattern
 // as a native `<select>`'s listbox — arrow keys move the highlight, not focus itself.
+// A link to where picking it leads, so it can be opened in a new tab or copied.
 export function gameSearchResultHtml(
   r: GameSearchResult,
+  href: string,
   active: boolean,
   ownership: OwnershipStatus | null = null,
 ): string {
@@ -74,12 +65,12 @@ export function gameSearchResultHtml(
     ? `<img class="game-search-thumb" src="${esc(r.tinyImage)}" alt="" loading="lazy">`
     : `<span class="game-search-thumb thumb-placeholder" aria-hidden="true" data-initial="${esc(initialOf(r.name))}"></span>`;
   return `
-    <button type="button" id="game-search-opt-${esc(r.appid)}" role="option" aria-selected="${active}" tabindex="-1"
+    <a href="${esc(href)}" id="game-search-opt-${esc(r.appid)}" role="option" aria-selected="${active}" tabindex="-1"
       class="game-search-result${active ? ' active' : ''}" data-appid="${esc(r.appid)}" data-name="${esc(r.name)}">
       ${thumb}
       <span class="game-search-name">${esc(r.name)}</span>
       ${ownershipMarkersHtml(ownership)}
-    </button>
+    </a>
   `;
 }
 
@@ -98,9 +89,9 @@ export function gameSearchEmptyHtml(term: string, failed = false): string {
   return `<div class="game-search-empty" role="status">${esc(text)}</div>`;
 }
 
-export function gameSearchMoreHtml(label: string, active = false): string {
-  return `<button type="button" id="game-search-more-opt" role="option" aria-selected="${active}" tabindex="-1"
-    class="game-search-more${active ? ' active' : ''}">${esc(label)}</button>`;
+export function gameSearchMoreHtml(label: string, href: string, active = false): string {
+  return `<a href="${esc(href)}" id="game-search-more-opt" role="option" aria-selected="${active}" tabindex="-1"
+    class="game-search-more${active ? ' active' : ''}">${esc(label)}</a>`;
 }
 
 // Should the dropdown show recently looked-up games rather than search matches? Only for a
@@ -119,19 +110,25 @@ export function initGameSearch({
   resultsEl,
   onSelect,
   recents,
-  onSeeAllRecents,
-  onSeeAllResults,
+  gameHref,
+  recentsHref,
+  resultsHref,
+  navigate,
 }: {
   inputEl: HTMLInputElement;
   resultsEl: HTMLElement;
+  // A picked result, or Enter on a raw appid/store URL (then name is '': the caller derives it).
   onSelect: (game: GameSearchResult) => void;
   // Recently looked-up games, shown when the box is focused but empty — the storage behind them
   // (recentGames.ts) is injected rather than imported so this file stays the combobox/debounce UI
   // it was carved down to, and so the caller owns what "see all" means (a route to navigate to,
   // which this module knows nothing about).
   recents: () => GameSearchResult[];
-  onSeeAllRecents: () => void;
-  onSeeAllResults: (term: string) => void;
+  // Each option's link; a plain click or Enter picks it in place instead (onSelect, navigate).
+  gameHref: (appid: number) => string;
+  recentsHref: () => string;
+  resultsHref: (term: string) => string;
+  navigate: (href: string) => void;
 }) {
   let debounceTimer: ReturnType<typeof setTimeout> | null = null;
   let lastResults: GameSearchResult[] = [];
@@ -173,11 +170,14 @@ export function initGameSearch({
   function renderResults() {
     const moreActive = moreRowShown() && activeIdx === lastResults.length;
     const peek = peekMyOwnership();
-    const options = lastResults.map((r, i) => gameSearchResultHtml(r, i === activeIdx, peek.status(r.appid))).join('');
+    const options = lastResults
+      .map((r, i) => gameSearchResultHtml(r, gameHref(r.appid), i === activeIdx, peek.status(r.appid)))
+      .join('');
     const moreHtml = !moreRowShown()
       ? ''
       : gameSearchMoreHtml(
-          showingRecents ? 'See all Recently Looked Up ' : `See all results for "${lastTerm}" `,
+          showingRecents ? 'See all Recently Looked Up' : `See all results for "${lastTerm}"`,
+          moreHref(),
           moreActive,
         );
     resultsEl.innerHTML = showingRecents
@@ -262,12 +262,14 @@ export function initGameSearch({
     onSelect(game);
   }
 
+  function moreHref(): string {
+    return showingRecents ? recentsHref() : resultsHref(lastTerm);
+  }
+
   function activateMore() {
-    const term = lastTerm;
-    const wasRecents = showingRecents;
+    const href = moreHref();
     hideResults();
-    if (wasRecents) onSeeAllRecents();
-    else onSeeAllResults(term);
+    navigate(href);
   }
 
   // Recently looked-up games in the same dropdown, on an empty box — the convention every store
@@ -361,7 +363,10 @@ export function initGameSearch({
     if (lastResults.length) pick(lastResults[0]); // no arrow-key highlight yet — same as clicking the top match
   });
 
+  // A modified click is left to the browser: a new tab or window on the option's link.
   resultsEl.addEventListener('click', (e) => {
+    if (!isPlainClick(e) || !(e.target as Element).closest('[role="option"]')) return;
+    e.preventDefault();
     if ((e.target as Element).closest('.game-search-more')) {
       activateMore();
       return;

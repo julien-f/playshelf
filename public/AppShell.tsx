@@ -166,11 +166,13 @@ export function AppShell(props: RouteSectionProps): JSX.Element {
   // game in place, never navigating away from whatever list/page is on screen), or `/game/:appid`
   // (the Recently Looked Up list) as the fallback for a route with no game/list context of its
   // own at all (Home, Bundles browse, About, Rank, 404) — see registerRouteHandlers's own comment above.
+  // withAccountParam: a `?u=` link being explored has to survive this navigation, or looking
+  // up a game from Home would silently drop back to the stored account (see urlState.ts).
+  const lookupHref = (appid: number) => withAccountParam(`/game/${appid}`);
+
   function openGameGlobally(appid: number): void {
     if (routeHandlers.openGame?.(appid)) return;
-    // withAccountParam: a `?u=` link being explored has to survive this navigation, or looking
-    // up a game from Home would silently drop back to the stored account (see urlState.ts).
-    navigate(withAccountParam(`/game/${appid}`, location.search), { state: { lookup: true } }); // closes back here: overlayHistory.ts's `ownPage`
+    navigate(lookupHref(appid), { state: { lookup: true } }); // closes back here: overlayHistory.ts's `ownPage`
   }
 
   // Opens what's on the TV in the lightbox, steering it without sending it again: the panel on its game
@@ -285,10 +287,12 @@ export function AppShell(props: RouteSectionProps): JSX.Element {
       // dropdown is reading). Read on each open rather than captured once: a lookup made a moment
       // ago has to be at the top of the list the next time the box is focused.
       recents: loadRecentGames,
-      onSeeAllRecents: () => navigate(withAccountParam('/game', location.search)),
+      gameHref: lookupHref,
+      recentsHref: () => withAccountParam('/game'),
       // Analogous "see all" for actual search matches (not recents) — the full-page results list
       // with a shareable, editable URL, rather than the dropdown's capped/transient one.
-      onSeeAllResults: (term) => navigate(withAccountParam(`/search?q=${encodeURIComponent(term)}`, location.search)),
+      resultsHref: (term) => withAccountParam(`/search?q=${encodeURIComponent(term)}`),
+      navigate: (href) => navigate(href),
     });
 
     bindPanelKeyboardShortcuts({

@@ -61,14 +61,14 @@
     min-height: 36px;
     padding: 0 var(--space-6);
     border: 0;
+    display: flex;
+    align-items: center;
     color: var(--text);
     font-size: var(--fs-ui);
-    text-align: left;
+    text-decoration: none;
     cursor: pointer;
   }
   .game-search-result {
-    display: flex;
-    align-items: center;
     gap: var(--space-4);
     background: none;
   }
@@ -104,7 +104,7 @@
   .game-search-more {
     position: sticky;
     bottom: 0;
-    display: block;
+    gap: var(--space-2);
     border-top: 1px solid var(--line);
     background: var(--surface);
     color: var(--muted);
