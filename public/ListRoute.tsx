@@ -279,7 +279,6 @@ import {
   postPrices,
   applyPriceInfo,
   nullMissingPriceFields,
-  failedPriceTargets,
   pricesFailedText,
   PRICES_KEPT,
   PRICES_UNAVAILABLE,
@@ -927,7 +926,7 @@ export default function ListRoute() {
   async function retryFailedPrices(): Promise<void> {
     const targets = priceTargets();
     if (!targets || retryingPrices() || pricesLimited()) return;
-    const failed = failedPriceTargets(targets, (appid) => !!rowStore.getRow(appid)?.pricesFailed);
+    const failed = targets.filter((t) => rowStore.getRow(t.appid)?.pricesFailed); // a bundle's keep their gid
     if (!failed.length) return;
     setRetryingPrices(true);
     try {

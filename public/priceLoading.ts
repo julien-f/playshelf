@@ -85,14 +85,6 @@ export function nullMissingPriceFields(row: PriceFields, { refused = false } = {
   return true;
 }
 
-// The Retry of a list's failed prices: its price targets (a bundle's carry their gid) whose lookup didn't answer.
-export function failedPriceTargets<T extends { appid: number }>(
-  targets: readonly T[],
-  failed: (appid: number) => boolean,
-): T[] {
-  return targets.filter((t) => failed(t.appid));
-}
-
 // `fetchedAt` is when the oldest price in this batch was written to the server's cache (epoch
 // ms), or null when it was fetched fresh — backs the "Updated <when>" beside a list's own
 // "↻ Refresh prices", the same shape /api/common-games' own fetchedAt has.
