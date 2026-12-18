@@ -1,0 +1,15 @@
+# Chat apps' link-preview fetchers read only the page's cached card, never Steam: let them fetch any link.
+User-agent: Slackbot-LinkExpanding
+User-agent: WhatsApp
+User-agent: facebookexternalhit
+User-agent: Discordbot
+User-agent: TelegramBot
+User-agent: Twitterbot
+User-agent: LinkedInBot
+Allow: /
+
+# A crawler running the app on a list or a ?u= account page would drive Steam requests through it.
+User-agent: *
+Disallow: /lists/
+Disallow: /*?u=
+Disallow: /*&u=

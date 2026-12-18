@@ -502,6 +502,50 @@ test('index.html links the SVG favicon, and raster icons, which link previews fa
   assert.match(html, /<link rel="apple-touch-icon" href="\/apple-touch-icon\.png" \/>/);
 });
 
+// RFC 9309: the group naming the crawler's token, else `*`; the longest matching rule wins, Allow on a tie.
+function robotsAllows(robots, token, url) {
+  const groups = [];
+  let group = null;
+  for (const line of robots.split('\n')) {
+    const [, key, value] = line.replace(/#.*/, '').match(/^\s*([\w-]+)\s*:\s*(.*?)\s*$/) ?? [];
+    if (!key) continue;
+    if (key.toLowerCase() === 'user-agent') {
+      if (!group || group.rules.length) groups.push((group = { agents: [], rules: [] }));
+      group.agents.push(value.toLowerCase());
+    } else if (group && /^(allow|disallow)$/i.test(key) && value) {
+      group.rules.push({ allow: key.toLowerCase() === 'allow', path: value });
+    }
+  }
+  const rules = (
+    groups.find((g) => g.agents.includes(token.toLowerCase())) ?? groups.find((g) => g.agents.includes('*'))
+  ).rules;
+  // `*` matches anything, a trailing `$` anchors the end; every other character is literal.
+  const toRegex = (p) => new RegExp('^' + p.replace(/[.+?^{}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*'));
+  const best = rules
+    .filter((r) => toRegex(r.path).test(url))
+    .sort((a, b) => b.path.length - a.path.length || b.allow - a.allow)[0];
+  return best?.allow ?? true;
+}
+
+test('robots.txt keeps crawlers off account pages but lets chat apps fetch every link preview', () => {
+  const robots = fs.readFileSync(path.join(__dirname, '../static/robots.txt'), 'utf8');
+  for (const url of ['/lists/owned?u=alice', '/lists/compare?u=a,b', '/game/440?u=alice', '/bundles?x=1&u=alice']) {
+    assert.equal(robotsAllows(robots, 'Googlebot', url), false, url);
+  }
+  for (const url of ['/', '/game/440', '/bundles', '/about'])
+    assert.equal(robotsAllows(robots, 'Googlebot', url), true, url);
+  for (const bot of [
+    'Slackbot-LinkExpanding',
+    'WhatsApp',
+    'facebookexternalhit',
+    'Discordbot',
+    'TelegramBot',
+    'Twitterbot',
+  ]) {
+    assert.equal(robotsAllows(robots, bot, '/lists/owned?u=alice'), true, bot);
+  }
+});
+
 test('an unknown /api path or method: 404 { error } in JSON — the SPA fallback never shadows /api', async () => {
   for (const [method, route] of [
     ['get', '/api/nonexistent-route'],

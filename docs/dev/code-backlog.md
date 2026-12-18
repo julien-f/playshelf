@@ -80,7 +80,6 @@ Baseline for these items (2026-10-28, a 1196-game account, warm cache, real dev 
 ## Compliance
 
 - **C270 · minor · S** — the site has no privacy page, though Valve's API terms ask for a privacy policy on non-public end-user data and for telling users what Steam data is stored ([steamcommunity.com/dev/apiterms](https://steamcommunity.com/dev/apiterms)); `AboutRoute.tsx`'s "What's stored" is the start of one: nothing deletes a user's synced copy server-side (`/auth/logout` only ends the session), and the only removal channel is a public GitHub issue. Add one: what is cached and for how long ([data.md](data.md)), the synced prefs, and that chat apps keep their own copy of a link preview. Also that signing out leaves the per-account tastes and local prefs (recently looked-up games) on the device.
-- **C271 · minor · S** — no `robots.txt`, so a crawler that runs JavaScript and follows links can open `?u=` pages and drive Steam requests through the app. `Disallow: /lists/`, after checking that WhatsApp's and Slack's preview fetchers ignore it.
 
 ## Tests
 
