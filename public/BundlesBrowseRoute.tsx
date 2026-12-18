@@ -27,7 +27,7 @@ import { cascadeFirstRows, slideRowsOnViewChange } from './motion.ts';
 import type { ColumnDef } from '@vates/data-table-solid';
 import { fmt, compareDateMissingLast, compareNumMissingLast, priceTierGroup } from './gameColumns.ts';
 import { fmtDateTime, renderDateTime } from './dateTime.ts';
-import { fadeInOnLoad, fmtAge, formatMoney, oldestFetchedAt, scoreColor } from './utils.ts';
+import { fadeInOnLoad, fmtAge, formatMoney, isPlainClick, oldestFetchedAt, scoreColor } from './utils.ts';
 import { wishlistHeart } from './wishlistMark.ts';
 import {
   toBundleRow,
@@ -109,11 +109,19 @@ function renderCovers(_value: unknown, row: BundleRow): Node {
   return wrap;
 }
 
-function renderBundleTitle(value: unknown): Node {
-  const span = document.createElement('span');
-  span.className = 'bundle-title';
-  span.textContent = value == null || value === '' ? '—' : String(value);
-  return span;
+// A link to the bundle, so it can be opened in a new tab or copied; a plain click is left to the row's.
+function renderBundleTitle(value: unknown, row: BundleRow): Node {
+  const a = document.createElement('a');
+  a.className = 'bundle-title';
+  a.href = withAccountParam(`/lists/bundle/${row.id}`);
+  // The row is the keyboard stop: a link per row would add one each.
+  a.tabIndex = -1;
+  a.textContent = value == null || value === '' ? '—' : String(value);
+  a.addEventListener('click', (e) => {
+    if (isPlainClick(e)) e.preventDefault();
+    else e.stopPropagation();
+  });
+  return a;
 }
 
 // A neutral label chip: a hue per shop could land on amber, which says owned or a warning. Doubles as

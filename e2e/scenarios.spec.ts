@@ -4540,6 +4540,24 @@ test('B1.1,3-4: a bundle, then what it adds to my library', async ({ page }) => 
   await expect(rows(page)).toHaveCount(2);
 });
 
+test("B1 edge: a bundle's title on /bundles is a link to it: a plain click stays in the app, a modified one opens a tab", async ({
+  page,
+}) => {
+  await asPlayer(page, ALICE);
+  await page.goto('/bundles?u=bob');
+  const link = row(page, BUNDLE.title).getByRole('link', { name: BUNDLE.title });
+  await expect(link).toHaveAttribute('href', `/lists/bundle/${BUNDLE.id}?u=bob`);
+  const opened = page.context().waitForEvent('page');
+  await link.click({ modifiers: ['ControlOrMeta'] });
+  expect((await opened).url()).toContain(`/lists/bundle/${BUNDLE.id}?u=bob`);
+  await expect(page).toHaveURL(/\/bundles\?u=bob$/);
+  await page.evaluate(() => ((window as unknown as { e2eSamePage: boolean }).e2eSamePage = true));
+  await link.click();
+  await expect(page.getByRole('heading', { name: BUNDLE.title })).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`/lists/bundle/${BUNDLE.id}\\?u=bob$`));
+  expect(await page.evaluate(() => (window as unknown as { e2eSamePage?: boolean }).e2eSamePage)).toBe(true);
+});
+
 test('B1.4: a tier shows what paying it gets, and what of that is new to me', async ({ page }) => {
   await asPlayer(page, ALICE);
   await page.goto('/bundles');

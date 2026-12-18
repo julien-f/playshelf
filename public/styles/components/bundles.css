@@ -28,6 +28,13 @@
     object-fit: cover;
     background: var(--surface);
   }
+  /* The bundle's title links to it; the whole row is already clickable, so no underline until hovered. */
+  .bundle-title {
+    text-decoration: none;
+  }
+  .bundle-title:hover {
+    text-decoration: underline;
+  }
   /* A date-time cell (dateTime.ts): the date, its time under it, so the column costs only the date's width. */
   .datetime {
     display: flex;
