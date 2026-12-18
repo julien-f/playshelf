@@ -8772,6 +8772,27 @@ test('F1 edge: Back closes the open game, then leaves the list', { tag: '@any-wi
 });
 
 test(
+  "F1 edge: a game's name in a table links to it: a plain click opens it in place, a Ctrl/⌘-click in a new tab",
+  { tag: '@any-width' },
+  async ({ page, context }) => {
+    await asPlayer(page, ALICE);
+    await page.goto('/lists/owned');
+    const link = row(page, 'Hades').getByRole('link', { name: 'Hades' });
+    await expect(link).toHaveAttribute('href', '/lists/owned?game=1145360');
+    const popup = context.waitForEvent('page');
+    await link.click({ modifiers: ['ControlOrMeta'] });
+    await expect((await popup).url()).toMatch(/\/lists\/owned\?game=1145360$/);
+    await expect(page.locator('#game-panel')).toBeHidden();
+    await link.click();
+    await expect(page.locator('#game-panel')).toBeVisible();
+    await expect(page).toHaveURL(/\/lists\/owned\?game=1145360$/);
+    // Recently Looked Up names its game in the path.
+    await page.goto('/game/1145360');
+    await expect(row(page, 'Hades').getByRole('link', { name: 'Hades' })).toHaveAttribute('href', '/game/1145360');
+  },
+);
+
+test(
   "F1 edge: Back closes the lightbox, then the game, in a tab past the browser's 50-entry history cap",
   { tag: '@any-width' },
   async ({ page }) => {
@@ -9500,6 +9521,8 @@ async function tapMisses(page: Page, scope: string): Promise<{ checked: number; 
       // A label takes its input's tap; a header cell sorts from anywhere (the test above).
       const targets = [el, ...((el as HTMLInputElement).labels ?? [])];
       if (el.matches('.dt-th-sort')) targets.push(el.closest('.dt-th')!);
+      // A row's game name opens what a tap anywhere on its row opens.
+      if (el.matches('.game-name-link')) targets.push(el.closest('tr')!);
       const [x, y] = [r.left + r.width / 2, r.top + r.height / 2];
       const d = 11.99;
       const hit = [

@@ -54,6 +54,7 @@ import {
 } from './utils.ts';
 import { convert } from './currency.ts';
 import { wishlistHeart } from './wishlistMark.ts';
+import { gameNameLink } from './gameLink.ts';
 
 // Rows are assembled in the still-untyped library.js/bundles.js from several independent async
 // sources (the game-details stream, price lookups, ...), so `any`-valued access is the honest
@@ -183,7 +184,7 @@ export function renderNameCell(v: unknown, row: Row): Node {
   wrap.className = 'game-name-cell';
   if (tier?.color) wrap.style.color = tier.color;
   if (tier?.bold) wrap.style.fontWeight = '600';
-  wrap.appendChild(document.createTextNode(nameText));
+  wrap.appendChild(gameNameLink(row.appid, nameText));
   if (row.inLibrary) {
     const b = document.createElement('span');
     b.className = 'status-mark owned';

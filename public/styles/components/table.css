@@ -29,6 +29,16 @@
     }
   }
 
+  /* A row's game name (gameLink.ts): the cell's own color, underlined only under the pointer. */
+  .game-name-link {
+    color: inherit;
+    text-decoration: none;
+  }
+  .game-name-link:hover {
+    color: inherit;
+    text-decoration: underline;
+  }
+
   /* A bundle's games with no Steam listing (ListRoute.tsx), collapsed under a count. */
   .unresolved-games {
     margin-bottom: var(--space-9);

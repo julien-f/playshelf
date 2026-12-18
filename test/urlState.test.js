@@ -13,6 +13,7 @@ const {
   normalizeSlots,
   compareUrl,
   COMPARE_PATH,
+  gameUrl,
 } = require('../public/urlState.ts');
 const { encodeListFormula, shareListUrl } = require('../public/listShare.ts');
 
@@ -103,6 +104,26 @@ test("urlWithParams: keeps a shared formula's :;(), literal, its leaves' escapes
   const params = new URLSearchParams(url.split('?')[1]);
   params.set('game', '440');
   assert.equal(urlWithParams(params, '/lists/shared'), `${url}&game=440`);
+});
+
+// ── gameUrl ─────────────────────────────────────────────────────────────────
+
+const at = (path) => new URL(path, 'http://localhost');
+
+test("gameUrl: the page's own URL with the game open, replacing the one open and its shot", () => {
+  assert.equal(
+    gameUrl(440, undefined, at('/lists/owned?tv=x&game=620&shot=s1&u=alice')),
+    '/lists/owned?u=alice&game=440&tv=x',
+  );
+});
+
+test('gameUrl: a shot opens that media of the game in the lightbox', () => {
+  assert.equal(gameUrl(440, 'banner', at('/search?q=hades')), '/search?q=hades&game=440&shot=banner');
+});
+
+test('gameUrl: Recently Looked Up names its game in the path', () => {
+  assert.equal(gameUrl(440, undefined, at('/game')), '/game/440');
+  assert.equal(gameUrl(440, 's2', at('/game/620?shot=s1&u=alice')), '/game/440?u=alice&shot=s2');
 });
 
 // What the address bar shows: browsers re-encode some characters (`'`) in an http(s) query.

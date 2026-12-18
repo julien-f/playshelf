@@ -98,6 +98,18 @@ export function urlWithoutPanel(url: Location | URL = location): string {
   return urlWithParams(params, url.pathname.replace(/^\/game\/\d+$/, '/game'));
 }
 
+// The page at `url` with `appid` open in its panel, and `shot` in the lightbox over it: what a link to a
+// game or one of its media points to. Recently Looked Up names its game in the path.
+export function gameUrl(appid: number, shot?: string, url: Location | URL = location): string {
+  const params = new URLSearchParams(url.search);
+  const recent = /^\/game(\/\d+)?$/.test(url.pathname);
+  if (recent) params.delete('game');
+  else params.set('game', String(appid));
+  if (shot) params.set('shot', shot);
+  else params.delete('shot');
+  return urlWithParams(params, recent ? `/game/${appid}` : url.pathname);
+}
+
 export function urlWithoutShot(url: Location | URL = location): string {
   const params = new URLSearchParams(url.search);
   params.delete('shot');
