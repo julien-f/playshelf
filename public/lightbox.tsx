@@ -2042,10 +2042,16 @@ function renderLbCaption() {
   posEl.style.display = pos ? '' : 'none';
   caption.querySelector<HTMLElement>('.lb-caption-text')!.textContent = name;
   caption.style.display = name || pos ? '' : 'none';
-  // No list behind the open game (a standalone lookup) means nothing to step to. Hiding them
-  // inline also drops them out of the Tab focus trap — see getFocusable.
-  for (const sel of ['.lb-game-prev', '.lb-game-next']) {
-    caption.querySelector<HTMLElement>(sel)!.style.display = pos ? '' : 'none';
+  // Hidden with nothing to step to (a standalone lookup), out of the focus trap too (getFocusable);
+  // shown only with the panel bar's targets, so a shown link always has its href.
+  const to = stepTargets();
+  for (const [sel, appid] of [
+    ['.lb-game-prev', to?.prev],
+    ['.lb-game-next', to?.next],
+  ] as const) {
+    const a = caption.querySelector<HTMLAnchorElement>(sel)!;
+    a.style.display = pos && appid != null ? '' : 'none';
+    if (appid != null) pointGameLink(a, appid);
   }
 }
 
@@ -2412,12 +2418,5 @@ createRoot(() => {
   });
   createEffect(() => {
     if (shots().length) renderLbCaption();
-  });
-  createEffect(() => {
-    const to = stepTargets();
-    const lb = document.getElementById('screenshot-lightbox');
-    if (!to || !lb) return;
-    pointGameLink(lb.querySelector('.lb-game-prev')!, to.prev);
-    pointGameLink(lb.querySelector('.lb-game-next')!, to.next);
   });
 });
