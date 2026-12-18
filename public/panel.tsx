@@ -150,6 +150,7 @@ interface PanelOptions {
   isTagActive: (dim: string, val: string) => boolean;
   onRefresh: (game: ReadonlyGame) => void;
   onRetryPrice: (game: ReadonlyGame) => void; // a price the host route's own batch didn't get
+  canRetryPrice: () => boolean; // false once the host route's price lookup was refused
   onListChanged: (listId: string) => void; // a manual list gained or lost the open game
   onNavigateGame: (appid: number, name: string) => void;
   onClose: (opts?: { leavingRoute?: boolean }) => void;
@@ -609,6 +610,9 @@ function panelPriceFields(game: ReadonlyGame): PriceFields | null | undefined {
   return game.bestDealPrice !== undefined ? game : panelData.price();
 }
 
+// A host route's row gets no Retry once that route's price lookup was refused for this client.
+const canRetryPrice = (game: ReadonlyGame): boolean => game.bestDealPrice === undefined || panelOptions.canRetryPrice();
+
 // The Price card's Retry, unforced: the host route re-prices its own row, else the panel's own lookup runs again.
 function retryPrice(game: ReadonlyGame): void {
   if (game.bestDealPrice !== undefined) panelOptions.onRetryPrice(game);
@@ -1031,7 +1035,12 @@ function PriceBody(props: { game: ReadonlyGame }): JSX.Element {
             <Match when={p() === null || p()?.pricesFailed}>
               <Show
                 when={priceRefusal(props.game.appid, currentRegion())}
-                fallback={<SourceFailed message="IsThereAnyDeal didn't answer." retry={() => retryPrice(props.game)} />}
+                fallback={
+                  <SourceFailed
+                    message="IsThereAnyDeal didn't answer."
+                    retry={canRetryPrice(props.game) ? () => retryPrice(props.game) : undefined}
+                  />
+                }
               >
                 {(refusal) => <div class="panel-no-data">{refusal()}</div>}
               </Show>

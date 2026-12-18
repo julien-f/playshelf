@@ -869,6 +869,8 @@ export default function ListRoute() {
   }[] = [];
   const [statusText, setStatusText] = createSignal('');
   const [priceStatusText, setPriceStatusText] = createSignal('');
+  // A price lookup was refused for this client's spent share: retrying would be refused too.
+  const [pricesLimited, setPricesLimited] = createSignal(false);
   // The details stream's `{ limited }` message: this client spent its share, said once for the load.
   const [detailsLimited, setDetailsLimited] = createSignal('');
   // kind === 'bundle' only: the currently open bundle's Steam-resolved games, kept at component
@@ -922,7 +924,7 @@ export default function ListRoute() {
   const [retryingPrices, setRetryingPrices] = createSignal(false);
   async function retryFailedPrices(): Promise<void> {
     const targets = priceTargets();
-    if (!targets || retryingPrices()) return;
+    if (!targets || retryingPrices() || pricesLimited()) return;
     const failed = failedPriceTargets(targets, (appid) => !!rowStore.getRow(appid)?.pricesFailed);
     if (!failed.length) return;
     setRetryingPrices(true);
@@ -2223,7 +2225,10 @@ export default function ListRoute() {
     refresh = false,
     retry = false,
   ): Promise<void> {
-    if (!retry) setPriceStatusText('');
+    if (!retry) {
+      setPriceStatusText('');
+      setPricesLimited(false);
+    }
     const configured = await itadConfiguredPromise;
     if (loadGuard.isStale(gen)) return;
     if (!configured) {
@@ -2265,6 +2270,7 @@ export default function ListRoute() {
         if (refusal) {
           noteLimitMessage(refusal);
           setPriceStatusText(refusal);
+          setPricesLimited(true);
         }
       }
     }
@@ -2662,6 +2668,7 @@ export default function ListRoute() {
     // Prices are re-fetched for whatever this load lists; the previous list's age and error don't apply.
     setPriceFetchedAt(undefined);
     setPriceStatusText('');
+    setPricesLimited(false);
     // Bundle-detail state belongs to the bundle being left — stepping ‹/› to the next one reuses
     // this component instance, so a stale card/"not on Steam" list would otherwise sit there
     // describing the previous bundle until the new fetch resolved.
@@ -4727,6 +4734,7 @@ export default function ListRoute() {
       onGameClose: handleGameClose,
       refreshGame,
       retryPrice,
+      canRetryPrice: () => !pricesLimited(),
       // The panel changed this list's games: rows come from its stored appids, read at load.
       onListChanged: (listId) => {
         if (untrack(userList)?.id === listId) void load();
@@ -5025,14 +5033,16 @@ export default function ListRoute() {
                 {priceStatusText() ? ' · ' : ''}
                 {pricesFailedText(n())}{' '}
                 <span class="list-failed-actions">
-                  <button
-                    type="button"
-                    class="btn--sm"
-                    disabled={retryingPrices() || refreshingPrices()}
-                    onClick={() => void retryFailedPrices()}
-                  >
-                    {retryingPrices() ? 'Retrying…' : 'Retry'}
-                  </button>
+                  <Show when={!pricesLimited()}>
+                    <button
+                      type="button"
+                      class="btn--sm"
+                      disabled={retryingPrices() || refreshingPrices()}
+                      onClick={() => void retryFailedPrices()}
+                    >
+                      {retryingPrices() ? 'Retrying…' : 'Retry'}
+                    </button>
+                  </Show>
                   <button
                     type="button"
                     class="btn--sm"

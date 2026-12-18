@@ -73,13 +73,14 @@ export function applyPriceInfo(row: PriceFields, info: PriceInfo | null | undefi
 // got a value for, flagged so it renders as "didn't answer" rather than "no data" — used for a
 // lookup that may have partially succeeded before failing. A row an earlier lookup answered keeps
 // that answer unflagged: its nulls still mean ITAD has no data. `refused`: this client's spent share, not ITAD.
-export function nullMissingPriceFields(row: PriceFields, { refused = false } = {}): void {
-  for (const f of PRICE_FIELDS) {
-    if (row[f] !== undefined) continue;
-    row[f] = null;
-    if (refused) row.pricesRefused = true;
-    else row.pricesFailed = true;
-  }
+// Returns whether the row holds no answered price, so this outcome is what it shows.
+export function nullMissingPriceFields(row: PriceFields, { refused = false } = {}): boolean {
+  const unanswered = row.pricesFailed || row.pricesRefused || PRICE_FIELDS.some((f) => row[f] === undefined);
+  if (!unanswered) return false;
+  for (const f of PRICE_FIELDS) row[f] ??= null;
+  row.pricesRefused = refused;
+  row.pricesFailed = !refused;
+  return true;
 }
 
 // The Retry of a list's failed prices: its price targets (a bundle's carry their gid) whose lookup didn't answer.

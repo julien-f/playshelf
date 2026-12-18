@@ -128,7 +128,18 @@ test('nullMissingPriceFields: a refused lookup marks the row refused, not failed
   nullMissingPriceFields(row, { refused: true });
   assert.equal(row.bestDealPrice, null);
   assert.equal(row.pricesRefused, true);
-  assert.equal(row.pricesFailed, undefined);
+  assert.equal(row.pricesFailed, false);
   applyPriceInfo(row, {});
+  assert.equal(row.pricesRefused, false);
+});
+
+test("nullMissingPriceFields: a row no lookup answered takes the latest outcome's flag, not the first's", () => {
+  const row = {};
+  nullMissingPriceFields(row);
+  nullMissingPriceFields(row, { refused: true });
+  assert.equal(row.pricesRefused, true, 'refused after failing');
+  assert.equal(row.pricesFailed, false);
+  nullMissingPriceFields(row);
+  assert.equal(row.pricesFailed, true, 'failed after being refused');
   assert.equal(row.pricesRefused, false);
 });

@@ -6213,6 +6213,27 @@ test('D2: a failed price batch retries from the list and from the Price card', a
   await expect(row(page, 'It Takes Two').getByTitle(/IsThereAnyDeal didn't answer/)).toHaveCount(0);
 });
 
+test('D2 edge: a price Retry answered past its share drops every price Retry and says so', async ({ page }) => {
+  await firstPricesFail(page);
+  await asPlayer(page, ALICE);
+  await page.goto('/lists/wishlist');
+  const line = page.locator('.price-status');
+  await expect(line).toContainText("IsThereAnyDeal didn't answer for prices of 4 games");
+  await page.route('**/api/prices**', (route) => route.fulfill({ status: 429, json: { error: LIMITED } }));
+  await row(page, 'Overcooked! 2').getByText('Overcooked! 2').click();
+  const card = await openCard(page, 'Price');
+  await card.getByRole('button', { name: 'Retry' }).click();
+  await expect(card).toContainText('Not looked up');
+  await expect(card.getByRole('button', { name: 'Retry' })).toHaveCount(0);
+  await expect(line).toContainText(`${LIMITED} · IsThereAnyDeal didn't answer for prices of 3 games`);
+  await expect(line.getByRole('button', { name: 'Retry' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await row(page, 'It Takes Two').getByText('It Takes Two').click();
+  const other = await openCard(page, 'Price');
+  await expect(other).toContainText("IsThereAnyDeal didn't answer");
+  await expect(other.getByRole('button', { name: 'Retry' })).toHaveCount(0);
+});
+
 test("D2 edge: a bundle's failed prices retry by its games' IsThereAnyDeal ids", async ({ page }) => {
   const bodies = await firstPricesFail(page);
   await asPlayer(page, ALICE);
