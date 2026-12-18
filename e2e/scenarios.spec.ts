@@ -12101,6 +12101,7 @@ test('L6.3-4: New counts what arrived since my last look, shows only those, and 
   await expect(rows(page)).toHaveCount(1);
   await expect(row(page, "Don't Starve Together")).toBeVisible();
   await expect(page.getByRole('columnheader', { name: /Arrived/ })).toBeVisible();
+  await expect(page.getByText(/Unsaved changes/)).toHaveCount(0); // Arrived shows only while New is pressed
 
   await page.getByRole('button', { name: 'Mark as seen' }).click();
   await expect(newTile(page)).toHaveCount(0);

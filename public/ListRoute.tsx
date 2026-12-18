@@ -2388,14 +2388,14 @@ export default function ListRoute() {
         : '';
     return { id: key + account + players, store: prefViewStore(key) };
   }
-  // The columns Show only these showed, per failure line: hidden again when it's turned off.
-  const [failedShown, setFailedShown] = createSignal<Partial<Record<FailedGroup, string[]>>>({});
+  // The columns New or a line's Show only these showed: hidden again when it's turned off.
+  const [controlShown, setControlShown] = createSignal<Partial<Record<FailedGroup | 'new', string[]>>>({});
   // What the page's own controls set on the table, kept out of a saved or shared layout.
   const temporaryKeys: TemporaryKeys = {
     cols: [SIMILARITY_KEY, TAG_MATCH_KEY],
     ranges: kind === 'bundle' ? ['tierPrice'] : [],
     filters: [NEW_KEY, FAILED_KEY],
-    shown: () => Object.values(failedShown()).flat(),
+    shown: () => Object.values(controlShown()).flat(),
   };
   // The layout on screen as a draft over its stored one, rebound on each table build and view switch.
   let tableDefaults: TableViewState = {};
@@ -2405,7 +2405,7 @@ export default function ListRoute() {
     const { id, store } = storedLayout();
     const l = layoutDraft(viewTable, id, store, temporaryKeys, tableDefaults);
     setLayout(l);
-    setFailedShown({}); // restoring a layout drops the temporary filter and the columns it showed
+    setControlShown({}); // restoring a layout drops the temporary filter and the columns it showed
     l.restore();
     unsyncView = l.bind();
   }
@@ -2548,18 +2548,16 @@ export default function ListRoute() {
   };
   const newOnly = () => filterTable()?.filter.include()[NEW_KEY]?.has(NEW_VALUE) ?? false;
   // Arrived shows with the New filter, and goes with it if that's what showed it: no layout change left behind.
-  let arrivedShownByNew = false;
   function setNewOnly(on: boolean): void {
     const t = filterTable();
     if (!t) return;
+    const showArrived = on && t.columns.list().some((c) => c.key === 'arrived') && !t.columns.visible().has('arrived');
+    if (showArrived) setControlShown((shown) => ({ ...shown, new: ['arrived'] })); // first: the layout then reads it as temporary
     t.filter.setValues(NEW_KEY, [NEW_VALUE], on);
-    const hasArrived = t.columns.list().some((c) => c.key === 'arrived');
-    if (on && hasArrived && !t.columns.visible().has('arrived')) {
-      t.columns.toggleVisibility('arrived');
-      arrivedShownByNew = true;
-    } else if (!on && arrivedShownByNew) {
-      if (t.columns.visible().has('arrived')) t.columns.toggleVisibility('arrived');
-      arrivedShownByNew = false;
+    if (showArrived) t.columns.toggleVisibility('arrived');
+    else if (!on) {
+      for (const key of controlShown().new ?? []) if (t.columns.visible().has(key)) t.columns.toggleVisibility(key);
+      setControlShown(({ new: _, ...shown }) => shown);
     }
   }
   const failedOnly = (group: FailedGroup) => filterTable()?.filter.include()[FAILED_KEY]?.has(group) ?? false;
@@ -2575,13 +2573,13 @@ export default function ListRoute() {
         const cols = sourceColumns(source).filter((key) => listed.has(key));
         return cols.length && !cols.some((key) => visible.has(key)) ? [cols[0]] : [];
       });
-      setFailedShown((shown) => ({ ...shown, [group]: keys })); // first: the layout then reads them as temporary
+      setControlShown((shown) => ({ ...shown, [group]: keys })); // first: the layout then reads them as temporary
       t.filter.setValues(FAILED_KEY, [group], true);
       for (const key of keys) t.columns.toggleVisibility(key);
     } else {
       t.filter.setValues(FAILED_KEY, [group], false);
-      for (const key of failedShown()[group] ?? []) if (t.columns.visible().has(key)) t.columns.toggleVisibility(key);
-      setFailedShown(({ [group]: _, ...shown }) => shown);
+      for (const key of controlShown()[group] ?? []) if (t.columns.visible().has(key)) t.columns.toggleVisibility(key);
+      setControlShown(({ [group]: _, ...shown }) => shown);
     }
   }
   // Its games all answered (a Retry, a panel's Refresh details): nothing left to show only.
@@ -2716,8 +2714,7 @@ export default function ListRoute() {
 
     let initialRows: Game[];
     arrivals = undefined;
-    arrivedShownByNew = false;
-    setFailedShown({});
+    setControlShown({});
     setNewSource(null);
     let tiered = false; // rows carry a bundle source's Tier Price
     const tiers: ReturnType<typeof bundleTierFields> = new Map();
