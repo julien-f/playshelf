@@ -4199,7 +4199,7 @@ test(
     await asPlayer(page, ALICE, { openCards: ['similar'] });
     await page.goto('/lists/owned');
     await rankChosen(page, ['Portal 2', 'Hades']);
-    await page.getByRole('button', { name: 'Details', exact: true }).first().click();
+    await page.getByRole('link', { name: 'Details', exact: true }).first().click();
     const similar = page.locator('#panel-section-similar');
     await expect(similar.locator('.panel-similar-item').first()).toBeVisible();
     // Its line names the closest owned games.
@@ -4213,7 +4213,7 @@ test("R1 edge: the ranking's side panel shows tags as plain pills and its Refres
   await asPlayer(page, ALICE, { openCards: ['tags'] });
   await page.goto('/lists/owned');
   await rankChosen(page, ['Portal 2', 'Hades']);
-  await page.getByRole('button', { name: 'Details', exact: true }).first().click();
+  await page.getByRole('link', { name: 'Details', exact: true }).first().click();
 
   const panel = page.locator('.panel-tags');
   await expect(panel.locator(':is(.chip--label-tag, .chip--filter-tag)').first()).toBeVisible();
@@ -4240,7 +4240,7 @@ test("R1 edge: a failed Refresh on the ranking's side panel says so", { tag: '@a
   await asPlayer(page, ALICE);
   await page.goto('/lists/owned');
   await rankChosen(page, ['Portal 2', 'Hades']);
-  await page.getByRole('button', { name: 'Details', exact: true }).first().click();
+  await page.getByRole('link', { name: 'Details', exact: true }).first().click();
   await page.route(/\/api\/game-details\/\d+\?refresh=1$/, (route) =>
     route.fulfill({ status: 502, json: { error: 'Steam did not answer' } }),
   );
@@ -4354,7 +4354,7 @@ test(
     await asPlayer(page, ALICE);
     await page.goto('/lists/owned');
     await rankChosen(page, ['Portal 2', 'Hades']);
-    const details = page.getByRole('button', { name: 'Details', exact: true }).first();
+    const details = page.getByRole('link', { name: 'Details', exact: true }).first();
     await details.click();
     await expect(page.locator('.game-panel')).toBeVisible();
     await page.getByRole('button', { name: 'Close', exact: true }).click();
@@ -4368,7 +4368,7 @@ test(
     await expect(page.locator('.game-panel')).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(page.locator('.game-panel')).toBeHidden();
-    await expect(page.getByRole('button', { name: 'Details', exact: true }).nth(1)).toBeFocused();
+    await expect(page.getByRole('link', { name: 'Details', exact: true }).nth(1)).toBeFocused();
   },
 );
 
@@ -4381,7 +4381,7 @@ test(
     await rankChosen(page, ['Portal 2', 'Hades']);
     const tie = page.getByRole('button', { name: /^Tie/ });
     await expect(tie).toContainText('↓');
-    await page.getByRole('button', { name: 'Details', exact: true }).first().click();
+    await page.getByRole('link', { name: 'Details', exact: true }).first().click();
     await expect(page.locator('.game-panel')).toBeVisible();
     // Its key hints go too: the keys don't answer now.
     await expect(tie).not.toContainText('↓');
@@ -5886,7 +5886,7 @@ test("D2 edge: on the ranking, a later card's past-its-share reply doesn't hide 
   const shown = await cards.allTextContents();
   const third = names.find((name) => !shown.includes(name))!;
 
-  await page.getByRole('button', { name: 'Details', exact: true }).first().click();
+  await page.getByRole('link', { name: 'Details', exact: true }).first().click();
   await page.locator('.btn--sm-refresh').click();
   const status = page.locator('.rank-route .list-status');
   await expect(status).toContainText('Refresh failed');
@@ -5912,7 +5912,7 @@ test('D2 edge: on the ranking, a retried Refresh details answered past its share
   });
   await page.goto('/lists/owned');
   await rankChosen(page, ['Portal 2', 'Hades']);
-  await page.getByRole('button', { name: 'Details', exact: true }).first().click();
+  await page.getByRole('link', { name: 'Details', exact: true }).first().click();
   const refresh = page.locator('.btn--sm-refresh');
   const status = page.locator('.rank-route .list-status');
   await refresh.click();

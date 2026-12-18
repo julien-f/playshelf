@@ -25,11 +25,12 @@ import {
 import { setBaseTitle } from './pageTitle.ts';
 import { panelOpen, panelClose, isPanelOpen, getPanelGame } from './panel.tsx';
 import { isLightboxOpen } from './lightbox.tsx';
-import { withAccountParam } from './urlState.ts';
+import { parseUrlState, setPanelParam, urlWithParams, withAccountParam } from './urlState.ts';
 import {
   computeSteamdbRating,
   detailsFields,
   fetchGameDetails,
+  isPlainClick,
   isTextEntry,
   scoreColor,
   steamAppAsset,
@@ -66,7 +67,11 @@ export default function RankRoute() {
   function compareAll(): void {
     const current = state();
     const src = source();
-    navigate(location.pathname, { replace: true, state: { rankOrder: location.state?.rankOrder } });
+    // window's search: the router's misses an open panel's `game=` (setPanelParam's replaceState).
+    navigate(location.pathname + window.location.search, {
+      replace: true,
+      state: { rankOrder: location.state?.rankOrder },
+    });
     if (!current || !src) return;
     showNext(nextPair(withFocus(current, undefined), src, { order: opts().order }));
   }
@@ -125,6 +130,7 @@ export default function RankRoute() {
       setState(stored);
       setSource(appids);
       showNext(nextPair(stored, appids, opts()), false);
+      restorePanel();
       setUndoStack([]);
       setStatus('');
       setRefreshFailure(null);
@@ -168,11 +174,26 @@ export default function RankRoute() {
   });
 
   // Focused before opening, so closing returns focus there however the panel was opened (I + ←/→ too).
-  const detailsButtons = new Map<number, HTMLButtonElement>();
+  const detailsButtons = new Map<number, HTMLAnchorElement>();
   function openPanel(appid: number): void {
     fetchDetails(appid);
     detailsButtons.get(appid)?.focus();
     panelOpen(games[appid]);
+    setPanelParam(appid);
+  }
+  function gameHref(appid: number): string {
+    const params = new URLSearchParams(location.search);
+    params.delete('shot');
+    params.set('game', String(appid));
+    return urlWithParams(params, location.pathname);
+  }
+  // A reload or a copied address reopens its game, while it's still one of the pair.
+  function restorePanel(): void {
+    const appid = parseUrlState(window.location.search).game;
+    if (!appid || isPanelOpen()) return;
+    const p = pair();
+    if (p && (appid === p.candidate || appid === p.opponent)) openPanel(appid);
+    else setPanelParam(null);
   }
   // The panel's ↻ Refresh; tags stay plain pills, since nothing here filters by them.
   async function refreshGame(game: Game): Promise<void> {
@@ -362,15 +383,19 @@ export default function RankRoute() {
           <span class="rank-card-note">{note}</span>
         </button>
         <div class="rank-card-actions">
-          <button
-            type="button"
+          <a
             class="btn"
+            href={gameHref(appid)}
             title="Open this game's details in the side panel"
             ref={(el) => detailsButtons.set(appid, el)}
-            onClick={() => openPanel(appid)}
+            onClick={(e) => {
+              if (!isPlainClick(e)) return;
+              e.preventDefault();
+              openPanel(appid);
+            }}
           >
             <Info /> Details
-          </button>
+          </a>
           <button
             type="button"
             class="btn"

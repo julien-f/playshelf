@@ -90,9 +90,8 @@ const HOSTS: Host[] = [
       await page.getByRole('button', { name: 'Rank 2 games' }).click();
       await expect(page).toHaveURL(/\/rank$/);
     },
-    opener: (page) => page.getByRole('button', { name: 'Details', exact: true }).first(),
-    // A peek at one of the pair: no `?game=` (frontend.md).
-    openUrl: null,
+    opener: (page) => page.getByRole('link', { name: 'Details', exact: true }).first(),
+    openUrl: /\/rank\?game=\d+$/,
     closedUrl: /\/lists\/[^/]+\/rank$/,
     hasList: false,
   },
