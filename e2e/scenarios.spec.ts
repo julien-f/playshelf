@@ -11972,6 +11972,72 @@ test("Y3 edge: a game's lists edited in one tab show in the other without a relo
   await expect(panel.getByRole('button', { name: 'Add to list' })).toBeVisible();
 });
 
+test("Y3 edge: ranking one list in two tabs keeps both tabs' answers", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'phone', 'a keyboard path');
+  await asPlayer(page, ALICE);
+  await page.goto('/lists/owned');
+  await rankChosen(page, ['Portal 2', 'Terraria', 'Hades', 'Valheim']);
+  await expect(page.locator('.rank-card-pick')).toHaveCount(2);
+  const other = await page.context().newPage(); // same context: the tabs share localStorage
+  other.on('pageerror', (err) => pageErrors.push(err.message));
+  await other.goto(page.url());
+  await expect(other.locator('.rank-card-pick')).toHaveCount(2);
+  const excluded = () =>
+    page.evaluate(() => {
+      const blob = JSON.parse(localStorage.getItem('steam.isonoe.net:prefs')!);
+      const key = Object.keys(blob).find((k) => k.startsWith('ranking:'))!;
+      return (blob[key].value.excluded as number[]).length;
+    });
+
+  // The other tab shows the details of the game both tabs ask about (Portal 2, on the right), which this tab excludes.
+  const right = (p: Page) => p.locator('.rank-card').nth(1);
+  await expect(right(page)).toContainText('Portal 2');
+  await expect(right(other)).toContainText('Portal 2');
+  await other.bringToFront();
+  await other.keyboard.press('i');
+  await other.keyboard.press('ArrowRight');
+  await expect(other.locator('#panel-title')).toHaveText('Portal 2');
+  await page.bringToFront();
+  await page.keyboard.press('x');
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(excluded).toBe(1);
+  // It follows: a new pair, and the panel on the game gone from it closes.
+  await expect(right(other)).not.toContainText('Portal 2');
+  await expect(other.locator('#panel-title')).toBeHidden();
+
+  // A pick holding focus there keeps it as the pair changes under it.
+  await other.locator('.rank-card-pick').first().focus();
+  await page.keyboard.press('x');
+  await page.keyboard.press('ArrowLeft');
+  await expect.poll(excluded).toBe(2);
+  await expect.poll(() => other.evaluate(() => document.activeElement?.className)).toContain('rank-card-pick');
+  await other.bringToFront();
+  await other.keyboard.press('x');
+  await other.keyboard.press('ArrowLeft');
+  await expect.poll(excluded).toBe(3);
+});
+
+test("R1 edge: an answer the browser can't store still moves the ranking on", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'phone', 'a keyboard path');
+  await asPlayer(page, ALICE);
+  await page.addInitScript(() => {
+    const setItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key: string, value: string) {
+      if ((window as { storageFull?: boolean }).storageFull && key === 'steam.isonoe.net:prefs')
+        throw new DOMException('full', 'QuotaExceededError');
+      setItem.call(this, key, value);
+    };
+  });
+  await page.goto('/lists/owned');
+  await rankChosen(page, ['Portal 2', 'Terraria', 'Hades', 'Valheim']);
+  await expect(page.locator('.rank-card-pick')).toHaveCount(2);
+  await page.evaluate(() => ((window as { storageFull?: boolean }).storageFull = true));
+  const left = (await page.locator('.rank-card').first().textContent())!;
+  await page.keyboard.press('x');
+  await page.keyboard.press('ArrowLeft');
+  await expect(page.locator('.rank-card').first()).not.toHaveText(left);
+});
+
 test('Y1 edge: signing out switches the account menu back to signing in', async ({ page }) => {
   await mockApi(page, { states: ['signed-in'] });
   await page.route('**/auth/logout', (route) => route.fulfill({ json: { ok: true } }));

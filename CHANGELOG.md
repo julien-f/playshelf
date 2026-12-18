@@ -167,6 +167,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Year, month and day groups no longer show the period before in time zones west of UTC (e.g. a Fall 2026 release under 2025)
 - A game opened right after closing the keyboard shortcuts (R, or a click) no longer closes again at once
 - After closing a game, switching account no longer reopens it
+- Ranking the same list in two tabs no longer loses answers
 
 ### Development
 
