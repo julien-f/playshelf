@@ -30,6 +30,9 @@
   }
   /* The bundle's title links to it; the whole row is already clickable, so no underline until hovered. */
   .bundle-title {
+    display: flex;
+    align-items: center;
+    min-height: var(--space-9); /* a 24px tap */
     text-decoration: none;
   }
   .bundle-title:hover {
