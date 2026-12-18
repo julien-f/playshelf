@@ -474,6 +474,20 @@ test('an unknown /api path or method: 404 { error } in JSON — the SPA fallback
   }
 });
 
+test('pre-SPA page links: 301 to their route, a Library link keeping its account but not its old table view', async () => {
+  for (const [from, to] of [
+    ['/library.html?u=76561198000000001&view=abc', '/lists/owned?u=76561198000000001'],
+    ['/library.html', '/lists/owned'],
+    ['/bundles.html', '/bundles'],
+    ['/bundles.html?bundle=123&country=FR', '/lists/bundle/123'],
+    ['/about.html', '/about'],
+  ]) {
+    const res = await api.get(from);
+    assert.equal(res.status, 301, from);
+    assert.equal(res.headers.location, to, from);
+  }
+});
+
 test('GET /some/path/that/looks/like/an/asset.js: 404s instead of being rewritten to the app shell', async () => {
   const res = await api.get('/some/path/that/looks/like/an/asset.js');
   assert.equal(res.status, 404);

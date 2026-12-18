@@ -1898,6 +1898,17 @@ app.use('/api', (_req, res) => {
   res.status(404).json({ error: 'Not found' });
 });
 
+// The pre-SPA pages, whose links are still out there (an extension keeps them from the fallback).
+app.get('/library.html', (req, res) => {
+  const u = typeof req.query.u === 'string' ? req.query.u : '';
+  res.redirect(301, u ? `/lists/owned?u=${encodeURIComponent(u)}` : '/lists/owned');
+});
+app.get('/bundles.html', (req, res) => {
+  const id = Number(req.query.bundle);
+  res.redirect(301, Number.isInteger(id) && id > 0 ? `/lists/bundle/${id}` : '/bundles');
+});
+app.get('/about.html', (_req, res) => res.redirect(301, '/about'));
+
 // SPA fallback: any GET that isn't an /api/* call and doesn't look like a static-asset request
 // (no dot-extension in its path) falls through to the app shell, letting the client-side
 // router (see public/App.tsx) render the right view from the URL — needed once navigation
