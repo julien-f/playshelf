@@ -78,6 +78,7 @@
     color: var(--text);
     font-size: var(--fs-ui);
     text-align: left;
+    text-decoration: none;
     cursor: pointer;
   }
   .menu-item--account:hover {

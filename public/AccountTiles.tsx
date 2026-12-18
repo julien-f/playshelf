@@ -1,7 +1,9 @@
 // Home's "Accounts": every account the user keeps, one tile each (docs/dev/frontend.md).
 import { createSignal, For, Index, Show } from 'solid-js';
 import { accountDisplayLabel, clearRecentAccounts, getRecentAccounts, removeRecentAccount } from './accountsStore.ts';
-import { fadeInOnLoad } from './utils.ts';
+import { useLocation } from '@solidjs/router';
+import { accountSwitchHref } from './accountOverride.ts';
+import { fadeInOnLoad, isPlainClick } from './utils.ts';
 import Star from 'lucide-solid/icons/star';
 import X from 'lucide-solid/icons/x';
 import type { AccountSlot } from './types.ts';
@@ -66,6 +68,7 @@ function Faces(props: { account: AccountSlot }) {
 }
 
 export function AccountTiles(props: Props) {
+  const location = useLocation();
   const recents = () => getRecentAccounts();
   const [query, setQuery] = createSignal('');
   const [editing, setEditing] = createSignal(false);
@@ -157,12 +160,16 @@ export function AccountTiles(props: Props) {
             <For each={shown()}>
               {(account) => (
                 <li data-account-id={account.id}>
-                  <button
-                    type="button"
+                  <a
                     class="account-tile"
+                    href={accountSwitchHref(account, location)}
                     aria-current={account.id === props.currentAccountId ? 'true' : undefined}
                     title={accountDisplayLabel(account)}
-                    onClick={() => props.onPick(account)}
+                    onClick={(e) => {
+                      if (!isPlainClick(e)) return;
+                      e.preventDefault();
+                      props.onPick(account);
+                    }}
                   >
                     <Faces account={account} />
                     <span class="account-tile-name">{accountDisplayLabel(account)}</span>
@@ -175,7 +182,7 @@ export function AccountTiles(props: Props) {
                         <span class="visually-hidden">(yours)</span>
                       </span>
                     </Show>
-                  </button>
+                  </a>
                   <button
                     type="button"
                     class="icon-btn--filled icon-btn--filled-remove"
