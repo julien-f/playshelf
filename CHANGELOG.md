@@ -176,6 +176,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - At exactly 768 px wide, Compare's Players section starts folded like on other phone widths
 - Recently Looked Up's search-box list shows a thumbnail for games recorded without one
 - A dead link to a list or bundle now says so under its own heading, with a way back; old /library.html, /bundles.html and /about.html links lead to their pages again; an unknown API address answers with a JSON error.
+- A mistyped or unknown address answers “not found” to search engines and chat apps, and a malformed game or bundle link shows Page not found instead of another page
 
 ### Development
 

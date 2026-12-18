@@ -236,10 +236,53 @@ test('static icons are cached for a day, so the browser stops re-checking the fa
 
 // ── SPA fallback (public/index.html serves every client-routed path) ───────────
 
-test('GET /some/client-side/route: 200 with the app shell HTML, not a 404', async () => {
+test('GET /lists/owned: a client-routed path gets 200 with the app shell HTML', async () => {
   const res = await api.get('/lists/owned');
   assert.equal(res.status, 200);
   assert.match(res.headers['content-type'], /html/);
+});
+
+// The server's page list mirrors the client router's: a route added to one side only fails here.
+const appRoot = fs.readFileSync(path.join(__dirname, '../public/AppRoot.tsx'), 'utf8');
+const clientPaths = [...appRoot.matchAll(/<Route\s+path="([^"]+)"/g)].map((m) => m[1]).filter((p) => p !== '*');
+
+test('every client route answers 200, its params filled with an id', async () => {
+  assert.equal(clientPaths.length + 1, appRoot.match(/<Route\b/g).length, 'a <Route> without a literal path');
+  assert.ok(clientPaths.length >= 15);
+  const samples = clientPaths.flatMap((p) => {
+    const filled = p.replace(/:\w+/g, '1');
+    return filled.endsWith('?') ? [filled.slice(0, -1), filled.replace(/\/1\?$/, '')] : [filled];
+  });
+  for (const route of [...samples, '/game/', '/game/620/', '/Lists/OWNED/']) {
+    const res = await api.get(route);
+    assert.equal(res.status, 200, route);
+  }
+});
+
+test('an unknown page path gets the app shell with a 404 and the site card', async () => {
+  setCache('appdetails:620', { name: 'Portal 2', header_image: null, short_description: null });
+  const fixedLists = clientPaths.filter((p) => /^\/lists\/[a-z-]+$/.test(p));
+  // The client's reserved list names: every fixed list, and each one the server rejects too.
+  const clientReserved = JSON.parse(/const FIXED_LISTS = (\[[^\]]+\])/.exec(appRoot)[1].replaceAll("'", '"'));
+  for (const p of [...fixedLists, '/lists/bundle']) assert.ok(clientReserved.includes(p.slice(7)), p);
+  const unknown = [
+    '/nope',
+    '/game/abc',
+    '/game/1/x',
+    '/game/620//',
+    '/lists/bundle/abc',
+    '/Lists/Bundle',
+    '/lists//owned',
+    '/lists/owned/rank?game=620',
+    ...clientReserved.map((name) => `/lists/${name}/rank`),
+  ];
+  for (const route of unknown) {
+    const res = await api.get(route);
+    assert.equal(res.status, 404, route);
+    assert.match(res.headers['content-type'], /html/, route);
+    assert.match(res.text, /<meta property="og:title" content="Playshelf" \/>/, route);
+  }
+  await api.head('/nope').expect(404);
 });
 
 test('GET / and /lists/owned: the app shell carries Open Graph tags with an absolute image URL, for chat link previews', async () => {
