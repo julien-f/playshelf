@@ -4240,7 +4240,7 @@ test(
     await asPlayer(page, ALICE, { openCards: ['similar'] });
     await page.goto('/lists/owned');
     await rankChosen(page, ['Portal 2', 'Hades']);
-    await page.getByRole('button', { name: 'Details', exact: true }).first().click();
+    await page.getByRole('link', { name: 'Details', exact: true }).first().click();
     const similar = page.locator('#panel-section-similar');
     await expect(similar.locator('.panel-similar-item').first()).toBeVisible();
     // Its line names the closest owned games.
@@ -4254,7 +4254,7 @@ test("R1 edge: the ranking's side panel shows tags as plain pills and its Refres
   await asPlayer(page, ALICE, { openCards: ['tags'] });
   await page.goto('/lists/owned');
   await rankChosen(page, ['Portal 2', 'Hades']);
-  await page.getByRole('button', { name: 'Details', exact: true }).first().click();
+  await page.getByRole('link', { name: 'Details', exact: true }).first().click();
 
   const panel = page.locator('.panel-tags');
   await expect(panel.locator(':is(.chip--label-tag, .chip--filter-tag)').first()).toBeVisible();
@@ -4281,7 +4281,7 @@ test("R1 edge: a failed Refresh on the ranking's side panel says so", { tag: '@a
   await asPlayer(page, ALICE);
   await page.goto('/lists/owned');
   await rankChosen(page, ['Portal 2', 'Hades']);
-  await page.getByRole('button', { name: 'Details', exact: true }).first().click();
+  await page.getByRole('link', { name: 'Details', exact: true }).first().click();
   await page.route(/\/api\/game-details\/\d+\?refresh=1$/, (route) =>
     route.fulfill({ status: 502, json: { error: 'Steam did not answer' } }),
   );
@@ -4382,7 +4382,7 @@ test('R1.1,3-6: rank chosen games, stop, resume on the same ones', async ({ page
   await page.keyboard.press('ArrowLeft');
   await page.keyboard.press('Escape');
 
-  const resume = page.getByRole('button', { name: /^Continue: \d+ chosen left$/ });
+  const resume = page.getByRole('link', { name: /^Continue: \d+ chosen left$/ });
   await expect(resume).toBeVisible();
   await resume.click();
   await expect(page.getByText('Comparing 3 chosen games.')).toBeVisible();
@@ -4395,7 +4395,7 @@ test(
     await asPlayer(page, ALICE);
     await page.goto('/lists/owned');
     await rankChosen(page, ['Portal 2', 'Hades']);
-    const details = page.getByRole('button', { name: 'Details', exact: true }).first();
+    const details = page.getByRole('link', { name: 'Details', exact: true }).first();
     await details.click();
     await expect(page.locator('.game-panel')).toBeVisible();
     await page.getByRole('button', { name: 'Close', exact: true }).click();
@@ -4409,9 +4409,46 @@ test(
     await expect(page.locator('.game-panel')).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(page.locator('.game-panel')).toBeHidden();
-    await expect(page.getByRole('button', { name: 'Details', exact: true }).nth(1)).toBeFocused();
+    await expect(page.getByRole('link', { name: 'Details', exact: true }).nth(1)).toBeFocused();
   },
 );
+
+test("R1 edge: the ranking's Details opens the game's own page in a new tab, and its address names only an open panel", async ({
+  page,
+}) => {
+  await asPlayer(page, ALICE);
+  await page.goto('/lists/owned');
+  await rankChosen(page, ['Portal 2', 'Hades']);
+  const details = page.getByRole('link', { name: 'Details', exact: true }).first();
+  // Not the rank screen again: a second live one would answer the same ranking.
+  await expect(details).toHaveAttribute('href', /^\/game\/\d+$/);
+  await details.click();
+  await expect(page).toHaveURL(/\/rank\?game=\d+$/);
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(page.locator('.game-panel')).toBeHidden();
+  // The closed panel's entry lost its `game=` on close: Forward shows no game, nor claims one.
+  await page.goForward();
+  await expect(page).toHaveURL(/\/rank$/);
+  await expect(page.locator('.game-panel')).toBeHidden();
+});
+
+test('R2 edge: a ranking narrowed to the chosen games stays a button: a new tab would rank them all', async ({
+  page,
+}) => {
+  await asPlayer(page, ALICE);
+  await page.goto('/lists/wishlist');
+  await page.getByRole('button', { name: /Rank this list/ }).click();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('heading', { name: 'Ranking of Alice — Wishlist' })).toBeVisible();
+
+  await page.goto('/lists/wishlist');
+  await expect(rows(page)).toHaveCount(4);
+  for (const i of [0, 1]) await rows(page).nth(i).getByRole('checkbox').check();
+  await page.getByRole('button', { name: /^Rank 2 games/ }).click();
+  const menu = page.locator('.rank-menu-panel');
+  await expect(menu.getByRole('button', { name: /Ranking of Alice — Wishlist/ })).toBeVisible();
+  await expect(menu.getByRole('link')).toHaveCount(0);
+});
 
 test(
   "R1 edge: the answer keys wait while the ranking's side panel is open",
@@ -4422,7 +4459,7 @@ test(
     await rankChosen(page, ['Portal 2', 'Hades']);
     const tie = page.getByRole('button', { name: /^Tie/ });
     await expect(tie).toContainText('↓');
-    await page.getByRole('button', { name: 'Details', exact: true }).first().click();
+    await page.getByRole('link', { name: 'Details', exact: true }).first().click();
     await expect(page.locator('.game-panel')).toBeVisible();
     // Its key hints go too: the keys don't answer now.
     await expect(tie).not.toContainText('↓');
@@ -4501,7 +4538,7 @@ test(
     await page.goto('/lists/wishlist');
     await page.getByRole('button', { name: /Rank this list/ }).click();
     const menu = page.locator('.rank-menu-panel');
-    await expect(menu.getByRole('button', { name: /Ranking of Alice — Wishlist/ })).toBeVisible();
+    await expect(menu.getByRole('link', { name: /Ranking of Alice — Wishlist/ })).toBeVisible();
     await menu.getByRole('textbox', { name: 'What are you ranking by?' }).fill('co-op');
     await menu.getByRole('button', { name: 'New ranking' }).click();
     await page.keyboard.press('Escape');
@@ -4518,8 +4555,31 @@ test(
     await page.getByRole('button', { name: /Rank this list/ }).click();
     await page.keyboard.press('Escape');
     await expect(page.getByRole('heading', { name: 'Ranking of Alice — Wishlist' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Continue ranking' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Continue ranking' })).toBeVisible();
     await expect(page.getByRole('main').getByRole('button', { name: /^Compare/ })).toHaveCount(0);
+  },
+);
+
+test(
+  "R1 edge: Continue ranking and the rank menu's rankings are links that open on their own",
+  { tag: '@any-width' },
+  async ({ page }) => {
+    await asPlayer(page, ALICE);
+    await page.goto('/lists/wishlist');
+    await page.getByRole('button', { name: /Rank this list/ }).click();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('heading', { name: 'Ranking of Alice — Wishlist' })).toBeVisible();
+    const href = await page.getByRole('link', { name: 'Continue ranking' }).getAttribute('href');
+    expect(href).toMatch(/^\/lists\/[^/?]+\/rank$/);
+
+    await page.goto('/lists/wishlist');
+    await page.getByRole('button', { name: /Rank this list/ }).click();
+    await expect(
+      page.locator('.rank-menu-panel').getByRole('link', { name: /Ranking of Alice — Wishlist/ }),
+    ).toHaveAttribute('href', href!);
+    // As in a new tab: no history state from the list page.
+    await page.goto(href!);
+    await expect(page.locator('.rank-question')).toBeVisible();
   },
 );
 
@@ -5945,7 +6005,7 @@ test("D2 edge: on the ranking, a later card's past-its-share reply doesn't hide 
   const shown = await cards.allTextContents();
   const third = names.find((name) => !shown.includes(name))!;
 
-  await page.getByRole('button', { name: 'Details', exact: true }).first().click();
+  await page.getByRole('link', { name: 'Details', exact: true }).first().click();
   await page.locator('.btn--sm-refresh').click();
   const status = page.locator('.rank-route .list-status');
   await expect(status).toContainText('Refresh failed');
@@ -5971,7 +6031,7 @@ test('D2 edge: on the ranking, a retried Refresh details answered past its share
   });
   await page.goto('/lists/owned');
   await rankChosen(page, ['Portal 2', 'Hades']);
-  await page.getByRole('button', { name: 'Details', exact: true }).first().click();
+  await page.getByRole('link', { name: 'Details', exact: true }).first().click();
   const refresh = page.locator('.btn--sm-refresh');
   const status = page.locator('.rank-route .list-status');
   await refresh.click();

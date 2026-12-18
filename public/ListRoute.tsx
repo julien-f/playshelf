@@ -124,13 +124,13 @@ import {
   gameRowEl,
   formatMoney,
   hoursFromMinutes,
+  isPlainClick,
   oldestFetchedAt,
   scoreColor,
   fmtHours,
   fmtLocalDate,
   smoothScroll,
   refusalMessage,
-  isPlainClick,
 } from './utils.ts';
 import { inViewport, keepFocus, type FocusCandidate } from './focusHandoff.ts';
 import {
@@ -321,6 +321,7 @@ import {
   listDeps,
 } from './listsStore.ts';
 import { ranks, progress, pendingFocus, rerank, exclude, type RankingState, type RankingProgress } from './ranking.ts';
+import type { RankState } from './RankRoute.tsx';
 import {
   resolveListWithSources,
   flattenCombineResult,
@@ -1152,9 +1153,58 @@ export default function ListRoute() {
       : undefined;
     openRanking(createList({ kind: 'ranked', source, name }).id);
   }
+  function rankHref(listId: string): string {
+    return withAccountParam(`/lists/${listId}/rank`, routerLocation.search);
+  }
+  function rankingState(): RankState {
+    return {
+      rankFocus: rankThisListFocus() ?? undefined,
+      rankOrder: (table?.processedData() ?? []).map((r) => r.appid),
+    };
+  }
   function openRanking(listId: string): void {
-    const rankOrder = (table?.processedData() ?? []).map((r) => r.appid);
-    navigate(`/lists/${listId}/rank`, { state: { rankFocus: rankThisListFocus() ?? undefined, rankOrder } });
+    navigate(rankHref(listId), { state: rankingState() });
+  }
+  // A plain click hands over the table's focus and order as history state, which a new tab lacks:
+  // `narrowed` (a selection or filter only that state carries) makes it a button, as a new tab would ask others.
+  function RankLink(props: {
+    listId: string;
+    class: string;
+    disabled: boolean;
+    narrowed: boolean;
+    title?: string;
+    state: () => RankState;
+    children: JSX.Element;
+  }): JSX.Element {
+    return (
+      <Show
+        when={!props.disabled && !props.narrowed}
+        fallback={
+          <button
+            type="button"
+            class={props.class}
+            title={props.title}
+            disabled={props.disabled}
+            onClick={() => navigate(rankHref(props.listId), { state: props.state() })}
+          >
+            {props.children}
+          </button>
+        }
+      >
+        <a
+          class={props.class}
+          title={props.title}
+          href={rankHref(props.listId)}
+          onClick={(e) => {
+            if (!isPlainClick(e)) return;
+            e.preventDefault();
+            navigate(rankHref(props.listId), { state: props.state() });
+          }}
+        >
+          {props.children}
+        </a>
+      </Show>
+    );
   }
   // Read when the menu renders; a ranking made here navigates away, so nothing goes stale on screen.
   function existingRankings(): GameList[] {
@@ -1189,15 +1239,16 @@ export default function ListRoute() {
           <h2 class="rank-menu-heading">Continue</h2>
           <For each={existingRankings()}>
             {(list) => (
-              <button
-                type="button"
+              <RankLink
+                listId={list.id}
                 class="menu-item menu-item--rank"
                 disabled={rankThisListFocus()?.length === 0}
-                onClick={() => openRanking(list.id)}
+                narrowed={rankThisListFocus() != null}
+                state={rankingState}
               >
                 <span>{listDisplayName(list, createDefaultNaming())}</span>
                 <small>{rankingProgressText(list)}</small>
-              </button>
+              </RankLink>
             )}
           </For>
           <form
@@ -1239,7 +1290,7 @@ export default function ListRoute() {
     const focus = selectedRows().map((r) => r.appid);
     applyRanking(focus.reduce((s, appid) => rerank(s, appid), state));
     table?.selection.clear();
-    navigate(`/lists/${list.id}/rank`, { state: { rankFocus: focus, rankOrder: focus } });
+    navigate(rankHref(list.id), { state: { rankFocus: focus, rankOrder: focus } });
   }
   // Those of `rows` neither ranked nor excluded yet.
   function unrankedOf(rows: readonly Game[]): number[] {
@@ -1270,17 +1321,14 @@ export default function ListRoute() {
     // Not "Compare": the nav's Compare means comparing libraries.
     return rankingProgress()?.pending === 0 ? 'All ranked' : 'Continue ranking';
   }
-  function handleCompare(): void {
-    const list = userList();
-    const focus = filteredUnranked();
-    if (!list || focus?.length === 0) return;
-    navigate(`/lists/${list.id}/rank`, { state: { rankFocus: focus ?? undefined, rankOrder: unrankedInTableOrder() } });
+  function compareState(): RankState {
+    return { rankFocus: filteredUnranked() ?? undefined, rankOrder: unrankedInTableOrder() };
   }
   function handleCompareSelected(): void {
     const list = userList();
     const focus = selectedUnranked();
     if (!list || !focus.length) return;
-    navigate(`/lists/${list.id}/rank`, { state: { rankFocus: focus, rankOrder: unrankedInTableOrder() } });
+    navigate(rankHref(list.id), { state: { rankFocus: focus, rankOrder: unrankedInTableOrder() } });
   }
   function handleExcludeSelected(): void {
     const state = ranking();
@@ -4386,15 +4434,16 @@ export default function ListRoute() {
           </button>
         </Show>
         <Show when={userList()?.kind === 'ranked'}>
-          <button
-            type="button"
+          <RankLink
+            listId={userList()!.id}
             class="btn btn-primary"
             title="Asks about unranked games in the table's current sort order (only the shown ones, when filtered)"
             disabled={filteredUnranked()?.length === 0}
-            onClick={handleCompare}
+            narrowed={filteredUnranked() != null}
+            state={compareState}
           >
             {compareLabel()}
-          </button>
+          </RankLink>
           <button type="button" class="btn" onClick={() => setEditingRankedSource((v) => !v)}>
             {editingRankedSource() ? 'Cancel' : 'Change source'}
           </button>

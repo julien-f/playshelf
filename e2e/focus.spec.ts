@@ -156,7 +156,7 @@ test('F1 edge: opening the panel from a row focuses its title', async ({ page })
 
 test("F1 edge: opening the panel from a ranking card's Details focuses its title", async ({ page }) => {
   await startRanking(page);
-  await page.getByRole('button', { name: 'Details', exact: true }).first().click();
+  await page.getByRole('link', { name: 'Details', exact: true }).first().click();
   await expect(title(page)).not.toBeEmpty();
   await expect(title(page)).toBeFocused();
 });

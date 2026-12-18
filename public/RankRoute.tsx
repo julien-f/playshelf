@@ -25,11 +25,12 @@ import {
 import { setBaseTitle } from './pageTitle.ts';
 import { panelOpen, panelClose, isPanelOpen, getPanelGame } from './panel.tsx';
 import { isLightboxOpen } from './lightbox.tsx';
-import { withAccountParam } from './urlState.ts';
+import { parseUrlState, setPanelParam, withAccountParam } from './urlState.ts';
 import {
   computeSteamdbRating,
   detailsFields,
   fetchGameDetails,
+  isPlainClick,
   isTextEntry,
   scoreColor,
   steamAppAsset,
@@ -40,6 +41,9 @@ import { focusFirst, focusLost, handOffFocus, keepFocus } from './focusHandoff.t
 import type { Game, GameDetails, GameDetailsReply } from './types.ts';
 import { createStaleGuard } from './staleGuard.ts';
 
+// What a list page hands over as history state; a rank screen opened without it still works.
+export type RankState = { rankFocus?: number[]; rankOrder?: number[] };
+
 const MAX_UNDO = 100;
 // Tie, Skip and Undo's keys, which wait while the details panel is open.
 const ANSWER_KEYS = new Set(['ArrowDown', '=', 's', 'S', 'z', 'Z', 'Backspace']);
@@ -47,7 +51,7 @@ const ANSWER_KEYS = new Set(['ArrowDown', '=', 's', 'S', 'z', 'Z', 'Backspace'])
 export default function RankRoute() {
   const params = useParams();
   const navigate = useNavigate();
-  const location = useLocation<{ rankFocus?: number[]; rankOrder?: number[] } | undefined>();
+  const location = useLocation<RankState | undefined>();
   // The chosen games — from the list page's "Compare selected"/"Rank N games" (history state),
   // stored on the ranking by load() so a later visit resumes on them.
   function focus(): Set<number> | undefined {
@@ -63,7 +67,11 @@ export default function RankRoute() {
   function compareAll(): void {
     const current = state();
     const src = source();
-    navigate(location.pathname, { replace: true, state: { rankOrder: location.state?.rankOrder } });
+    // window's search: the router's misses an open panel's `game=` (setPanelParam's replaceState).
+    navigate(location.pathname + window.location.search, {
+      replace: true,
+      state: { rankOrder: location.state?.rankOrder },
+    });
     if (!current || !src) return;
     showNext(nextPair(withFocus(current, undefined), src, { order: opts().order }));
   }
@@ -122,6 +130,7 @@ export default function RankRoute() {
       setState(stored);
       setSource(appids);
       showNext(nextPair(stored, appids, opts()), false);
+      restorePanel();
       setUndoStack([]);
       setStatus('');
       setRefreshFailure(null);
@@ -165,11 +174,20 @@ export default function RankRoute() {
   });
 
   // Focused before opening, so closing returns focus there however the panel was opened (I + ←/→ too).
-  const detailsButtons = new Map<number, HTMLButtonElement>();
+  const detailsButtons = new Map<number, HTMLAnchorElement>();
   function openPanel(appid: number): void {
     fetchDetails(appid);
     detailsButtons.get(appid)?.focus();
     panelOpen(games[appid]);
+    setPanelParam(appid);
+  }
+  // A reload or a copied address reopens its game, while it's still one of the pair.
+  function restorePanel(): void {
+    const appid = parseUrlState(window.location.search).game;
+    if (!appid || isPanelOpen()) return;
+    const p = pair();
+    if (p && (appid === p.candidate || appid === p.opponent)) openPanel(appid);
+    else setPanelParam(null);
   }
   // The panel's ↻ Refresh; tags stay plain pills, since nothing here filters by them.
   async function refreshGame(game: Game): Promise<void> {
@@ -359,15 +377,20 @@ export default function RankRoute() {
           <span class="rank-card-note">{note}</span>
         </button>
         <div class="rank-card-actions">
-          <button
-            type="button"
+          <a
             class="btn"
+            // The game's own page: this screen again in a new tab would answer the same ranking.
+            href={withAccountParam(`/game/${appid}`, location.search)}
             title="Open this game's details in the side panel"
             ref={(el) => detailsButtons.set(appid, el)}
-            onClick={() => openPanel(appid)}
+            onClick={(e) => {
+              if (!isPlainClick(e)) return;
+              e.preventDefault();
+              openPanel(appid);
+            }}
           >
             <Info /> Details
-          </button>
+          </a>
           <button
             type="button"
             class="btn"
