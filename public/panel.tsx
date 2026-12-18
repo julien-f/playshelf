@@ -15,6 +15,7 @@ import {
   MEDIA_FAILED,
   metaOrBasics,
   isPlainClick,
+  pressOnSpace,
 } from './utils.ts';
 import { openLightbox, openLightboxFrom, lightboxShot, lightboxOpen } from './lightbox.tsx';
 import { isMorphUpdating, loadedWhen, morph } from './viewTransition.ts';
@@ -1375,11 +1376,12 @@ function HeroMain(props: { items: MediaItem[]; idx: number }): JSX.Element {
         class="panel-hero-open"
         classList={{ 'panel-hero-open--present': toTv() }}
         aria-label={isOnTv() ? 'On TV: open in the lightbox' : toTv() ? 'Present this media' : 'Open in lightbox'}
-        ref={openLink}
-        on:click={openCurrent}
         // Space too, as when it was a button: on release, so the lightbox's Close doesn't take it as well.
-        on:keydown={(e) => e.key === ' ' && e.preventDefault()}
-        on:keyup={(e) => e.key === ' ' && e.currentTarget.click()}
+        ref={(el) => {
+          openLink = el;
+          pressOnSpace(el);
+        }}
+        on:click={openCurrent}
       >
         {/* Said on the picture, not only in its label: a click presents it, or it's what the TV shows. */}
         <Show when={presented()}>

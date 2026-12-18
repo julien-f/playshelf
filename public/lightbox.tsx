@@ -17,7 +17,7 @@ import { focusFirst, focusVisible, handOffFocus } from './focusHandoff.ts';
 import { gameMediaItems, resolveShotIndex, preferredShotIndex, mediaLabel } from './mediaItems.ts';
 import type { MediaItem, ShotKind } from './mediaItems.ts';
 import type { Game, ReadonlyGame } from './types.ts';
-import { detailsPending, fmtTime, isPlainClick, MEDIA_FAILED } from './utils.ts';
+import { detailsPending, fmtTime, isPlainClick, MEDIA_FAILED, pressOnSpace } from './utils.ts';
 import { pointGameLink } from './gameLink.ts';
 import { stepTargets } from './panelNav.ts';
 import { loadedWhen, morph } from './viewTransition.ts';
@@ -1143,7 +1143,9 @@ function wireButtons(lb: HTMLElement) {
     ['.lb-game-prev', -1],
     ['.lb-game-next', 1],
   ] as const) {
-    lb.querySelector(sel)!.addEventListener('click', (e) => {
+    const link = lb.querySelector<HTMLElement>(sel)!;
+    pressOnSpace(link);
+    link.addEventListener('click', (e) => {
       if (!isPlainClick(e as MouseEvent)) return;
       e.preventDefault();
       stepGameNav(dir);
@@ -1236,8 +1238,8 @@ function wireKeyboard(lb: HTMLElement) {
       if (e.key === 'f' || e.key === 'F') toggleLbFullscreen(lb);
       if ((e.key === 'z' || e.key === 'Z') && !trailer) toggleLbZoom();
       if (trailer) {
-        // A focused button takes Space as its own press.
-        if (e.key === ' ' && !(e.target as HTMLElement).closest('button')) {
+        // A focused button or link takes Space as its own press.
+        if (e.key === ' ' && !(e.target as HTMLElement).closest('button, a')) {
           e.preventDefault();
           osdLb(lbPausedNow() ? 'play' : 'pause');
           toggleLbPlay();

@@ -125,6 +125,7 @@ import {
   formatMoney,
   hoursFromMinutes,
   isPlainClick,
+  pressOnSpace,
   oldestFetchedAt,
   scoreColor,
   fmtHours,
@@ -4376,6 +4377,7 @@ export default function ListRoute() {
           role="link"
           aria-label="Previous bundle"
           title="Previous bundle"
+          ref={pressOnSpace}
           href={bundleHref(prevBundleId())}
           aria-disabled={prevBundleId() == null ? 'true' : undefined}
           tabindex={prevBundleId() == null && bundleNavIndex() !== -1 ? 0 : undefined}
@@ -4388,6 +4390,7 @@ export default function ListRoute() {
           role="link"
           aria-label="Next bundle"
           title="Next bundle"
+          ref={pressOnSpace}
           href={bundleHref(nextBundleId())}
           aria-disabled={nextBundleId() == null ? 'true' : undefined}
           tabindex={nextBundleId() == null && bundleNavIndex() !== -1 ? 0 : undefined}

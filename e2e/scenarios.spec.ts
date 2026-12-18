@@ -365,6 +365,33 @@ test('A2 edge: a switch link and a switch follow the panel opened or closed sinc
   await expect(page.locator('#panel-title')).toBeHidden();
 });
 
+test('F1 edge: Space presses a focused previous/next link, as it did the button', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'phone', 'a keyboard path');
+  await mockApi(page, { states: ['playable-trailers'] });
+  await asPlayer(page, ALICE);
+  await page.goto('/lists/owned?game=1145360');
+  const title = page.locator('#panel-title');
+  await expect(title).toHaveText('Hades');
+  await page.locator('#panel-next').focus();
+  await page.keyboard.press(' ');
+  await expect(title).not.toHaveText('Hades');
+
+  // Over a trailer, Space on the link steps instead of playing or pausing it.
+  await page.goto('/lists/owned?game=1145360&shot=v1');
+  const caption = page.locator('#screenshot-lightbox .lb-game-next');
+  await expect(caption).toHaveAttribute('href', /game=\d+/);
+  await caption.focus();
+  await expect(caption).toBeFocused();
+  await page.keyboard.press(' ');
+  await expect(page).not.toHaveURL(/game=1145360/);
+
+  await page.goto('/bundles');
+  await page.getByRole('cell', { name: BUNDLE.title }).click();
+  await page.getByRole('link', { name: 'Next bundle' }).focus();
+  await page.keyboard.press(' ');
+  await expect(page).toHaveURL(new RegExp(`/lists/bundle/${PICK_BUNDLE.id}(\\?|$)`));
+});
+
 test('A2 edge: the nav chip reads as an account, not as a second selected route', async ({ page }) => {
   await asPlayer(page, CAROL);
   await page.goto('/lists/owned');
