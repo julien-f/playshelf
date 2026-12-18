@@ -225,6 +225,11 @@ test('accountSwitchHref: the current page as that account, replacing any u= and 
   );
 });
 
+test('accountSwitchHref: from a comparison, Home as that account, not a one-player comparison', () => {
+  const dana = { id: '9', members: ['9'], rawInputs: [] };
+  assert.equal(accountSwitchHref(dana, { pathname: '/lists/compare', search: '?u=alice&u=bob' }), '/?u=9');
+});
+
 test('accountOverrideStatusText: explains a resolving/failed link, and says nothing otherwise', () => {
   assert.equal(
     accountOverrideStatusText({ state: 'resolving', identifiers: ['alice', 'bob'] }),

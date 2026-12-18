@@ -14,7 +14,7 @@
 // `location.search`), rather than each route doing it — the shell outlives every navigation, and
 // a `?u=` link is honored identically on all of them.
 import { createSignal } from 'solid-js';
-import { parseAccountParam, urlWithParams, urlWithoutAccountParam } from './urlState.ts';
+import { COMPARE_PATH, parseAccountParam, urlWithParams, urlWithoutAccountParam } from './urlState.ts';
 import { resolveAccountSlot } from './accountData.ts';
 import { accountIdentifiers, setAccountOverride, setCurrentAccount } from './accountsStore.ts';
 import { createStaleGuard } from './staleGuard.ts';
@@ -110,17 +110,18 @@ export function adoptAccount(
   navigate(urlWithoutAccountParam(location.pathname, location.search), { replace: true });
 }
 
-// The current page as `account`: a switch's href, so a new tab explores it as a `?u=` override
-// while a plain click adopts it in place (adoptAccount).
+// A switch's href: a new tab explores `account` as a `?u=` override, a plain click adopts it.
+// The current page, but Home from a comparison, whose `u=` are its players.
 export function accountSwitchHref(account: AccountSlot, location: { pathname: string; search: string }): string {
-  const params = new URLSearchParams(location.search);
+  const onCompare = location.pathname === COMPARE_PATH;
+  const params = new URLSearchParams(onCompare ? '' : location.search);
   params.set(
     'u',
     accountIdentifiers(account)
       .map((m) => m.identifier)
       .join(','),
   );
-  return urlWithParams(params, location.pathname);
+  return urlWithParams(params, onCompare ? '/' : location.pathname);
 }
 
 // The one-line status a route shows in place of its own content while a `?u=` link is being
