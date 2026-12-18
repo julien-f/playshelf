@@ -1,3 +1,4 @@
+import { createSignal } from 'solid-js';
 import { prefersReducedMotion } from './motion.ts';
 import type { Game, GameBasics, GameDetails, GameDetailsReply, GameMeta } from './types.ts';
 
@@ -496,11 +497,14 @@ export const steamAppAsset = (appid: number | string, file: string) =>
   `https://cdn.akamai.steamstatic.com/steam/apps/${appid}/${file}`;
 
 // Details are in and the store answered that it has no page for this game (delisted, region-locked…).
-export function noStorePage(game: Pick<Game, 'details' | 'failedSources' | 'pendingSources'>): boolean {
+export function noStorePage(
+  game: Pick<Game, 'details' | 'failedSources' | 'refusedSources' | 'pendingSources'>,
+): boolean {
   return (
     !!game.details &&
     !game.details.meta &&
     !game.failedSources?.includes('meta') &&
+    !game.refusedSources?.includes('meta') &&
     !game.pendingSources?.includes('meta')
   );
 }
@@ -519,10 +523,18 @@ export function fetchGameDetails(appid: number, { refresh = false } = {}): Promi
   );
 }
 
+// The last spent-share message the server sent, which a refused source quotes; a list's load starts it over.
+const [limitMessage, setLimitMessage] = createSignal('');
+export function noteLimitMessage(message: string | undefined): void {
+  if (message) setLimitMessage(message);
+}
+export const resetLimitMessage = (): void => void setLimitMessage('');
+export const refusalText = (): string => `Not looked up: ${limitMessage() || 'too many new lookups from your network'}`;
+
 // What a /api/game-details reply sets on a game outside a list's table (ListRoute's rows: applyDetailsEvent).
 export function detailsFields(
   data: GameDetailsReply,
-): Pick<Game, 'details' | 'loading' | 'detailsFetchedAt' | 'detailsFetchedAts' | 'failedSources'> {
+): Pick<Game, 'details' | 'loading' | 'detailsFetchedAt' | 'detailsFetchedAts' | 'failedSources' | 'refusedSources'> {
   const { limited: _limited, ...details } = data; // the reply's status, not the game's
   return {
     details,
@@ -530,6 +542,7 @@ export function detailsFields(
     detailsFetchedAt: data.fetchedAt, // absent when nothing was fetched: no age
     detailsFetchedAts: data.fetchedAts ?? null,
     failedSources: data.failed ?? [],
+    refusedSources: data.refused ?? [],
   };
 }
 
@@ -546,7 +559,7 @@ export function failedLookupFields(): ReturnType<typeof detailsFields> {
   return detailsFields({ ...NO_DETAILS, failed: [...DETAIL_SOURCES] });
 }
 
-type MediaState = Pick<Game, 'details' | 'failedSources' | 'pendingSources' | 'mediaFailed'>;
+type MediaState = Pick<Game, 'details' | 'failedSources' | 'refusedSources' | 'pendingSources' | 'mediaFailed'>;
 
 // Its media are loading (the details stream leaves them out); a failed load gives up until the game is opened again.
 export function mediaPending(game: MediaState): boolean {
@@ -564,6 +577,7 @@ export function detailsPending(game: MediaState): boolean {
   return (
     !game.details ||
     !!game.failedSources?.includes('meta') ||
+    !!game.refusedSources?.includes('meta') ||
     !!game.pendingSources?.includes('meta') ||
     mediaPending(game)
   );

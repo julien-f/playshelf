@@ -84,6 +84,7 @@ export interface GameDetailsReply extends GameDetails {
   fetchedAt?: number | null;
   fetchedAts?: DetailsAges | null;
   failed?: string[];
+  refused?: string[]; // not looked up: this client spent its share (`limited` says so)
   limited?: string; // the server's message when this client's spent share left sources unfetched
 }
 
@@ -176,6 +177,8 @@ export interface Game extends PriceFields {
   detailsFetchedAts?: DetailsAges | null;
   // Detail sources that errored on the last fetch (server.js's `failed`), as opposed to having no data.
   failedSources?: string[];
+  // Detail sources not looked up because this client spent its share (server.js's `refused`): no retry helps yet.
+  refusedSources?: string[];
   // Detail sources whose stream part hasn't arrived yet (the store part trails the fast one).
   pendingSources?: string[];
   // Its screenshots and trailers didn't load (GET /api/game-meta failed): opening the game again retries.
@@ -259,6 +262,7 @@ export interface PriceFields {
   lowM3?: number | null;
   priceCurrency?: string | null;
   pricesFailed?: boolean; // the last lookup errored: a missing price is "didn't answer", not "no data"
+  pricesRefused?: boolean; // the last lookup was refused for this client's spent share: not looked up
 }
 
 // ── List-centric redesign (see docs/dev/lists-and-accounts.md) ──────────────────────────────

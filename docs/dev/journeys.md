@@ -524,8 +524,8 @@ Tests map to journeys by title ([testing.md](testing.md#end-to-end-tests)).
 - **Steps**:
   1. open a large Owned or Wishlist
   2. watch the affected column
-  3. retry with Refresh details in the panel once the upstream is back
-- **Done when**: the failing column says it failed rather than looking empty; other columns and the rest of the table are unaffected; the Refresh details retry works.
+  3. find the affected games with Show only these on the status line, then Retry there once the upstream is back (HowLongToBeat holds a failed lookup for 10 minutes: a Retry before then fails again), or Refresh details in one game's panel
+- **Done when**: the failing column says it failed rather than looking empty; other columns and the rest of the table are unaffected; Retry and Refresh details fill in what failed; sources refused for this client's spent share read as not looked up, with nothing to retry.
 
 ### D3 Back after a month
 

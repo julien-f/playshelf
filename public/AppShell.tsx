@@ -69,6 +69,8 @@ interface RouteHandlers {
   openGame?: (appid: number) => boolean;
   onGameClose?: () => void;
   refreshGame?: (game: Game) => Promise<void>;
+  retryPrice?: (game: Game) => void; // the Price card's Retry, for a game the route priced itself
+  canRetryPrice?: () => boolean; // false once the route's price lookup was refused for this client
   onListChanged?: (listId: string) => void; // the panel added or removed the open game
   onTagClick?: (dim: string, value: string) => void;
   isTagActive?: (dim: string, value: string) => boolean;
@@ -264,6 +266,8 @@ export function AppShell(props: RouteSectionProps): JSX.Element {
       // DLC). Delegated to the mounted route rather than implemented here: the refreshed details
       // have to land on that route's own store-backed row, not just on the panel's plain copy.
       onRefresh: (game) => routeHandlers.refreshGame?.(game),
+      onRetryPrice: (game) => routeHandlers.retryPrice?.(game),
+      canRetryPrice: () => routeHandlers.canRetryPrice?.() ?? true,
       onListChanged: (listId) => routeHandlers.onListChanged?.(listId),
       onTagClick: (dim, value) => routeHandlers.onTagClick?.(dim, value),
       tagsFilterable,

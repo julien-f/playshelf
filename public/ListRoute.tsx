@@ -107,6 +107,9 @@ import {
   OWNERSHIP_STATUS_COLUMN,
   PICK_OWNERSHIP_COLUMN,
   SOURCE_NAMES,
+  failedGroups,
+  sourceColumns,
+  type FailedGroup,
 } from './gameColumns.ts';
 import {
   ApiError,
@@ -132,6 +135,8 @@ import {
   fmtLocalDate,
   smoothScroll,
   refusalMessage,
+  noteLimitMessage,
+  resetLimitMessage,
 } from './utils.ts';
 import { inViewport, keepFocus, type FocusCandidate } from './focusHandoff.ts';
 import {
@@ -140,6 +145,7 @@ import {
   prefViewStore,
   layoutDraft,
   type LayoutDraft,
+  type TemporaryKeys,
   type ViewStore,
 } from './tableViewPrefs.ts';
 import { listPosition, renderPanelNav, stepGameList } from './panelNav.ts';
@@ -276,8 +282,9 @@ import {
   postPrices,
   applyPriceInfo,
   nullMissingPriceFields,
+  pricesFailedText,
+  PRICES_KEPT,
   PRICES_UNAVAILABLE,
-  PRICES_FAILED,
   ITAD_NO_ANSWER,
   priceChunks,
 } from './priceLoading.ts';
@@ -592,6 +599,21 @@ function newColumn(newGames: () => ReadonlySet<number> | null): ColumnDef<Record
     category: 'Play Time & Dates',
   };
 }
+// Show only these on a failure line: its group's rows, read in the table's own memo; never part of a layout.
+const FAILED_KEY = 'failedLookup';
+function failedColumn(): ColumnDef<Record<string, any>> {
+  return {
+    key: FAILED_KEY,
+    label: "Didn't answer",
+    value: (row) => failedGroups(row),
+    format: fmt.arr,
+    searchable: false,
+    sortable: false,
+    groupable: false,
+    filterable: false, // filtered from the status line only, which also shows the failing sources' columns
+    category: 'Extras',
+  };
+}
 function arrivedBefore(row: Record<string, any> | undefined): string {
   return row?.arrivedBefore ? `before ${fmtDatePart(row.arrivedBefore)}` : '—';
 }
@@ -852,6 +874,8 @@ export default function ListRoute() {
   }[] = [];
   const [statusText, setStatusText] = createSignal('');
   const [priceStatusText, setPriceStatusText] = createSignal('');
+  // A price lookup was refused for this client's spent share: retrying would be refused too.
+  const [pricesLimited, setPricesLimited] = createSignal(false);
   // The details stream's `{ limited }` message: this client spent its share, said once for the load.
   const [detailsLimited, setDetailsLimited] = createSignal('');
   // kind === 'bundle' only: the currently open bundle's Steam-resolved games, kept at component
@@ -899,6 +923,32 @@ export default function ListRoute() {
       if (targets) await loadPrices(targets, loadGuard.current(), true);
     } finally {
       setRefreshingPrices(false);
+    }
+  }
+  // The price line's Retry: re-prices, unforced, only the games whose lookup didn't answer.
+  const [retryingPrices, setRetryingPrices] = createSignal(false);
+  async function retryFailedPrices(): Promise<void> {
+    const targets = priceTargets();
+    if (!targets || retryingPrices() || pricesLimited()) return;
+    const failed = targets.filter((t) => rowStore.getRow(t.appid)?.pricesFailed); // a bundle's keep their gid
+    if (!failed.length) return;
+    setRetryingPrices(true);
+    try {
+      await loadPrices(failed, loadGuard.current(), false, true);
+    } finally {
+      setRetryingPrices(false);
+    }
+  }
+  // The Price card's Retry for one of this list's rows; one lookup per game at a time.
+  const retryingPrice = new Set<number>();
+  async function retryPrice(game: Game): Promise<void> {
+    const target = priceTargets()?.find((t) => t.appid === game.appid);
+    if (!target || retryingPrice.has(target.appid) || pricesLimited()) return;
+    retryingPrice.add(target.appid);
+    try {
+      await loadPrices([target], loadGuard.current(), false, true);
+    } finally {
+      retryingPrice.delete(target.appid);
     }
   }
   // A bundle's games are priced by their resolved ITAD gid, a priced list's rows by appid.
@@ -985,12 +1035,25 @@ export default function ListRoute() {
   // The rows once every one's details are in, unwrapped (updateStatus): what's computed from them reads
   // ~10× faster than through store proxies, and later row writes (prices, a panel ↻) don't redo it.
   const [loadedRows, setLoadedRows] = createSignal<Game[] | null>(null);
-  // "HowLongToBeat didn't answer for 6 games", per source: a hidden column's failure still shows.
+  // The status line's Retry of the games whose details didn't answer: its progress while it runs.
+  const [detailsRetry, setDetailsRetry] = createSignal<{ done: number; total: number } | null>(null);
+  // How the last Retry ended: its stream's error, refused past this client's share, or no failure cleared.
+  const [retryOutcome, setRetryOutcome] = createSignal<{ error?: string; limited?: boolean; still?: boolean } | null>(
+    null,
+  );
+  let retryToken = 0; // a load or a newer Retry supersedes a running one
+  // The list's own details streams in flight: Retry waits for them, since the server runs 2 per client at once.
+  const [listStreams, setListStreams] = createSignal(0);
+  // "HowLongToBeat didn't answer for 6 games", per source: a hidden column's failure still shows. `appids`: Retry's games.
   const failedSummary = createMemo(() => {
-    // Refused for this client, not unanswered: one message, not a count per source.
-    if (detailsLimited()) return detailsLimited();
     const counts = new Map<string, number>();
-    for (const row of rowsStore) for (const s of row.failedSources ?? []) counts.set(s, (counts.get(s) ?? 0) + 1);
+    const appids: number[] = [];
+    for (const row of rowsStore) {
+      const failed = row.failedSources ?? [];
+      if (failed.length) appids.push(row.appid);
+      for (const s of failed) counts.set(s, (counts.get(s) ?? 0) + 1);
+    }
+    const still = retryOutcome()?.still ? ' still' : '';
     // Sources that failed for the same number of games share one phrase.
     const byCount = new Map<number, string[]>();
     for (const s of Object.keys(SOURCE_NAMES)) {
@@ -999,10 +1062,19 @@ export default function ListRoute() {
     }
     const parts = [...byCount].map(([n, names]) => {
       const who = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0];
-      return `${who} didn't answer for ${n} game${n === 1 ? '' : 's'}`;
+      return `${who}${still} didn't answer for ${n} game${n === 1 ? '' : 's'}`;
     });
-    return parts.length ? `${parts.join(' · ')} — Refresh details in a game's panel retries` : '';
+    // HowLongToBeat holds a failed lookup for minutes: a Retry at once fails again.
+    const counted = parts.join(' · ') + (still && parts.length ? ' — try again in a few minutes' : '');
+    const error = retryOutcome()?.error;
+    // Refused for this client, not unanswered: one message, not a count per source.
+    const text = [detailsLimited(), counted, error && `Retry failed: ${error}`].filter(Boolean).join(' · ');
+    return text ? { text, appids } : null;
   });
+  // The price line's count: games whose price lookup didn't answer.
+  const priceFailedCount = createMemo(() => rowsStore.filter((r) => r.pricesFailed).length);
+  // Not while the list's own stream runs, nor once a Retry was refused for this client.
+  const canRetryDetails = () => !!failedSummary()?.appids.length && listStreams() === 0 && !retryOutcome()?.limited;
   const rowStore = createRowStore<Game>(rowsStore, (idx, updater) => setRowsStore(idx, updater));
   // Games opened as a standalone aside rather than as one of this list's own rows (a nav-bar
   // lookup, or a DLC/base-game hop out of the open panel — see openStandaloneInPlace). Their data
@@ -1014,6 +1086,7 @@ export default function ListRoute() {
   const loadGuard = createStaleGuard();
   // A `{ limited }` reply marks only the load it was asked for, not one stepped to since.
   function noteLimited(gen: number, limited: string | undefined): void {
+    noteLimitMessage(limited);
     if (limited && !loadGuard.isStale(gen)) setDetailsLimited(limited);
   }
   let table: TableState<Game> | null = null;
@@ -1714,6 +1787,8 @@ export default function ListRoute() {
   }
 
   function updateStatus(): void {
+    // A Retry's rows land through the same flushes; the load's progress and status are not its.
+    if (detailsRetry()) return;
     if (total > 0 && loaded < total) {
       const now = Date.now();
       // Rows fill with the fast part; once all are in, what's left is the store part's columns.
@@ -1742,6 +1817,10 @@ export default function ListRoute() {
       measureLoadStep('list:listed');
       measureLoadStep('list:done');
     }
+    snapshotLoadedRows();
+  }
+
+  function snapshotLoadedRows(): void {
     if (!loadedRowsDue) return;
     loadedRowsDue = false;
     clearTimeout(loadedRowsTimer);
@@ -2068,13 +2147,22 @@ export default function ListRoute() {
     },
   });
 
-  async function streamGameDetails(games: { appid: number }[], gen: number): Promise<void> {
+  // `retry`: the status line's Retry, which leaves the load's progress, status and unanswered rows alone and
+  // reports its games done and how it ended instead.
+  async function streamGameDetails(
+    games: { appid: number }[],
+    gen: number,
+    retry?: { onDone: (done: number) => void },
+  ): Promise<{ failure: string | null; limited: boolean }> {
     // Per part: a game counts as loaded once neither is missing.
     const unanswered = {
       fast: new Set(games.map((g) => g.appid)),
       store: new Set(games.map((g) => g.appid)),
     };
     let failure: string | null = null;
+    let limited = false;
+    let retried = 0;
+    if (!retry) setListStreams((n) => n + 1);
     try {
       const resp = await fetch('/api/game-details/stream', {
         method: 'POST',
@@ -2091,7 +2179,7 @@ export default function ListRoute() {
       while (true) {
         if (loadGuard.isStale(gen)) {
           reader.cancel();
-          return;
+          return { failure, limited };
         }
         const { done, value } = await reader.read();
         if (done) break;
@@ -2109,22 +2197,33 @@ export default function ListRoute() {
           }
           if (event.done) continue;
           if (event.limited) {
+            limited = true;
             noteLimited(gen, event.limited);
             continue;
           }
           const parts = event.part ? [event.part] : (['fast', 'store'] as const);
           const wasLoading = unanswered.fast.has(event.appid) || unanswered.store.has(event.appid);
-          for (const part of parts) if (unanswered[part].delete(event.appid)) answered[part]++;
+          for (const part of parts) if (unanswered[part].delete(event.appid) && !retry) answered[part]++;
           // On receipt, not at a status update: one flush can bring the last fast and store parts together.
-          if (answered.fast === total) measureLoadStep('list:listed');
+          if (!retry && answered.fast === total) measureLoadStep('list:listed');
           detailBatcher.push(event, gen);
-          if (wasLoading && !unanswered.fast.has(event.appid) && !unanswered.store.has(event.appid)) loaded++;
+          if (wasLoading && !unanswered.fast.has(event.appid) && !unanswered.store.has(event.appid)) {
+            if (retry) retry.onDone(++retried);
+            else loaded++;
+          }
         }
       }
     } catch (err) {
       failure = (err as Error).message;
+    } finally {
+      if (!retry) setListStreams((n) => n - 1);
     }
-    if (loadGuard.isStale(gen)) return;
+    if (loadGuard.isStale(gen)) return { failure, limited };
+    // A Retry cut short keeps its rows as they were: what it never answered still didn't answer.
+    if (retry) {
+      detailBatcher.flushNow();
+      return { failure, limited };
+    }
     // Rows the stream never answered (refused, dropped, cut short) would otherwise stay loading: only the
     // missing part's sources fail.
     for (const appid of new Set([...unanswered.fast, ...unanswered.store])) {
@@ -2139,6 +2238,36 @@ export default function ListRoute() {
     }
     detailBatcher.flushNow();
     if (failure) setStatusText(`Details stream failed: ${failure}`);
+    return { failure, limited };
+  }
+
+  // The status line's Retry: re-streams the games with a source that didn't answer, unforced, so only those
+  // sources are asked again (failures aren't cached) and the rest are cache hits.
+  async function retryFailedDetails(): Promise<void> {
+    const appids = failedSummary()?.appids ?? [];
+    if (!appids.length || detailsRetry()) return;
+    const token = ++retryToken;
+    const gen = loadGuard.current();
+    const failures = () => rowsStore.reduce((n, row) => n + (row.failedSources?.length ?? 0), 0);
+    const before = failures();
+    setRetryOutcome(null);
+    setDetailsRetry({ done: 0, total: appids.length });
+    try {
+      const { failure, limited } = await streamGameDetails(
+        appids.map((appid) => ({ appid })),
+        gen,
+        { onDone: (done) => token === retryToken && setDetailsRetry({ done, total: appids.length }) },
+      );
+      if (token !== retryToken || loadGuard.isStale(gen)) return;
+      setRetryOutcome(
+        failure ? { error: failure } : limited ? { limited } : failures() >= before ? { still: true } : null,
+      );
+      // Similarity, profiles and fits read the snapshot: give them the new values.
+      loadedRowsDue = true;
+      snapshotLoadedRows();
+    } finally {
+      if (token === retryToken) setDetailsRetry(null);
+    }
   }
 
   // A health check that didn't answer isn't "off": the price lookup itself says if ITAD is down.
@@ -2146,14 +2275,17 @@ export default function ListRoute() {
   const [itadOff, setItadOff] = createSignal(false);
   void itadConfiguredPromise.then((ok) => setItadOff(!ok));
 
-  // Looked up by appid, or by ITAD gid for a bundle's games (already known from its resolve). Chunked:
-  // a wishlist can run past the server's own cap.
+  // By appid, or a bundle's games by ITAD gid; chunked past the server's cap. `retry` keeps the line's text meanwhile.
   async function loadPrices(
     games: readonly { appid: number; gid?: string }[],
     gen: number,
     refresh = false,
+    retry = false,
   ): Promise<void> {
-    setPriceStatusText('');
+    if (!retry) {
+      setPriceStatusText('');
+      setPricesLimited(false);
+    }
     const configured = await itadConfiguredPromise;
     if (loadGuard.isStale(gen)) return;
     if (!configured) {
@@ -2186,10 +2318,21 @@ export default function ListRoute() {
       } catch (err) {
         if (loadGuard.isStale(gen)) return;
         console.warn('[prices]', err);
+        // Refused for this client's spent share: said once on the line, not counted as unanswered.
+        const refusal = refusalMessage(err);
+        noteLimitMessage(refusal); // before the rows: a cell's tooltip reads it once, at render
+        let kept = false;
         batch(() => {
-          for (const g of chunk) rowStore.mutateRow(g.appid, (draft) => nullMissingPriceFields(draft));
+          for (const g of chunk)
+            rowStore.mutateRow(g.appid, (draft) => {
+              if (!nullMissingPriceFields(draft, { refused: !!refusal })) kept = true;
+            });
         });
-        setPriceStatusText(refusalMessage(err) ?? PRICES_FAILED);
+        if (kept && !refusal) setPriceStatusText(PRICES_KEPT);
+        if (refusal) {
+          setPriceStatusText(refusal);
+          setPricesLimited(true);
+        }
       }
     }
   }
@@ -2293,20 +2436,24 @@ export default function ListRoute() {
         : '';
     return { id: key + account + players, store: prefViewStore(key) };
   }
+  // The columns New or a line's Show only these showed: hidden again when it's turned off.
+  const [controlShown, setControlShown] = createSignal<Partial<Record<FailedGroup | 'new', string[]>>>({});
+  // What the page's own controls set on the table, kept out of a saved or shared layout.
+  const temporaryKeys: TemporaryKeys = {
+    cols: [SIMILARITY_KEY, TAG_MATCH_KEY],
+    ranges: kind === 'bundle' ? ['tierPrice'] : [],
+    filters: [NEW_KEY, FAILED_KEY],
+    shown: () => Object.values(controlShown()).flat(),
+  };
   // The layout on screen as a draft over its stored one, rebound on each table build and view switch.
   let tableDefaults: TableViewState = {};
   const [layout, setLayout] = createSignal<LayoutDraft | null>(null);
   function bindLayout(): void {
     unsyncView?.();
     const { id, store } = storedLayout();
-    const l = layoutDraft(
-      viewTable,
-      id,
-      store,
-      { cols: [SIMILARITY_KEY, TAG_MATCH_KEY], ranges: kind === 'bundle' ? ['tierPrice'] : [], filters: [NEW_KEY] },
-      tableDefaults,
-    );
+    const l = layoutDraft(viewTable, id, store, temporaryKeys, tableDefaults);
     setLayout(l);
+    setControlShown({}); // restoring a layout drops the temporary filter and the columns it showed
     l.restore();
     unsyncView = l.bind();
   }
@@ -2380,7 +2527,7 @@ export default function ListRoute() {
     // Owned/Wishlist are whoever is current — without `u=` the recipient would get their own.
     const account = kind === 'owned' || kind === 'wishlist' ? getEffectiveCurrentAccount() : null;
     const u = account && accountIdentifiers(account).map((m) => m.identifier);
-    shareTableView(table, btn, u ? { u: u.join(',') } : {}, ['view']);
+    shareTableView(table, btn, u ? { u: u.join(',') } : {}, ['view'], temporaryKeys, tableDefaults);
   }
   function handleResetView(): void {
     const l = layout();
@@ -2449,20 +2596,48 @@ export default function ListRoute() {
   };
   const newOnly = () => filterTable()?.filter.include()[NEW_KEY]?.has(NEW_VALUE) ?? false;
   // Arrived shows with the New filter, and goes with it if that's what showed it: no layout change left behind.
-  let arrivedShownByNew = false;
   function setNewOnly(on: boolean): void {
     const t = filterTable();
     if (!t) return;
+    const showArrived = on && t.columns.list().some((c) => c.key === 'arrived') && !t.columns.visible().has('arrived');
+    if (showArrived) setControlShown((shown) => ({ ...shown, new: ['arrived'] })); // first: the layout then reads it as temporary
     t.filter.setValues(NEW_KEY, [NEW_VALUE], on);
-    const hasArrived = t.columns.list().some((c) => c.key === 'arrived');
-    if (on && hasArrived && !t.columns.visible().has('arrived')) {
-      t.columns.toggleVisibility('arrived');
-      arrivedShownByNew = true;
-    } else if (!on && arrivedShownByNew) {
-      if (t.columns.visible().has('arrived')) t.columns.toggleVisibility('arrived');
-      arrivedShownByNew = false;
+    if (showArrived) t.columns.toggleVisibility('arrived');
+    else if (!on) {
+      for (const key of controlShown().new ?? []) if (t.columns.visible().has(key)) t.columns.toggleVisibility(key);
+      setControlShown(({ new: _, ...shown }) => shown);
     }
   }
+  const failedOnly = (group: FailedGroup) => filterTable()?.filter.include()[FAILED_KEY]?.has(group) ?? false;
+  // While on, each failing source with no column showing gets its first one, as New shows Arrived.
+  function setFailedOnly(group: FailedGroup, on: boolean): void {
+    const t = filterTable();
+    if (!t) return;
+    if (on) {
+      const listed = new Set(t.columns.list().map((c) => c.key));
+      const visible = t.columns.visible();
+      const sources = group === 'prices' ? ['prices'] : [...new Set(rowsStore.flatMap((r) => r.failedSources ?? []))];
+      const keys = sources.flatMap((source) => {
+        const cols = sourceColumns(source).filter((key) => listed.has(key));
+        return cols.length && !cols.some((key) => visible.has(key)) ? [cols[0]] : [];
+      });
+      setControlShown((shown) => ({ ...shown, [group]: keys })); // first: the layout then reads them as temporary
+      t.filter.setValues(FAILED_KEY, [group], true);
+      for (const key of keys) t.columns.toggleVisibility(key);
+    } else {
+      t.filter.setValues(FAILED_KEY, [group], false);
+      for (const key of controlShown()[group] ?? []) if (t.columns.visible().has(key)) t.columns.toggleVisibility(key);
+      setControlShown(({ [group]: _, ...shown }) => shown);
+    }
+  }
+  // Its games all answered (a Retry, a panel's Refresh details): nothing left to show only.
+  createEffect(
+    on(
+      () => failedSummary()?.appids.length ?? 0,
+      (n) => n === 0 && failedOnly('details') && setFailedOnly('details', false),
+    ),
+  );
+  createEffect(on(priceFailedCount, (n) => n === 0 && failedOnly('prices') && setFailedOnly('prices', false)));
   // A Wishlist's seen time keeps today's games, which its day-only dates can't tell apart from later ones.
   function markListSeen(
     source: string,
@@ -2545,10 +2720,15 @@ export default function ListRoute() {
     loadSamples = [];
     slowLoad = false;
     setDetailsLimited('');
+    resetLimitMessage();
+    retryToken++;
+    setDetailsRetry(null);
+    setRetryOutcome(null);
     setLoadFraction(null);
     // Prices are re-fetched for whatever this load lists; the previous list's age and error don't apply.
     setPriceFetchedAt(undefined);
     setPriceStatusText('');
+    setPricesLimited(false);
     // Bundle-detail state belongs to the bundle being left — stepping ‹/› to the next one reuses
     // this component instance, so a stale card/"not on Steam" list would otherwise sit there
     // describing the previous bundle until the new fetch resolved.
@@ -2582,7 +2762,7 @@ export default function ListRoute() {
 
     let initialRows: Game[];
     arrivals = undefined;
-    arrivedShownByNew = false;
+    setControlShown({});
     setNewSource(null);
     let tiered = false; // rows carry a bundle source's Tier Price
     const tiers: ReturnType<typeof bundleTierFields> = new Map();
@@ -3107,6 +3287,7 @@ export default function ListRoute() {
           arrivals ? insertColumnsAfter(kindColumns, 'releaseDate', ARRIVED_COLUMN) : kindColumns,
           'releaseDate',
           ...(untrack(newSource) ? [newColumn(newGames)] : []),
+          failedColumn(),
         ),
         'tags',
         tagMatchColumn(
@@ -3499,7 +3680,7 @@ export default function ListRoute() {
     });
     const lowOf = (gid: string) => {
       const r = byAppid.get(appidsByGid.get(gid)![0])!;
-      if (r.pricesFailed) return 'failed' as const;
+      if (r.pricesFailed || r.pricesRefused) return 'failed' as const; // not known, not "no low"
       if (r.lowY1 === undefined) return undefined;
       return r.lowY1 == null ? null : { amount: r.lowY1, currency: r.priceCurrency ?? regionCurrency() };
     };
@@ -3521,6 +3702,8 @@ export default function ListRoute() {
         title,
       };
     if (v.state === 'loading') return { label, value: '…', sub: `${scope}loading 1-year lows`, title };
+    if (v.state === 'failed' && pricesLimited())
+      return { label, value: '—', sub: `${scope}1-year lows not looked up`, title: priceStatusText() };
     if (v.state === 'failed')
       return {
         label,
@@ -4617,6 +4800,8 @@ export default function ListRoute() {
       openGame: handleOpenGameRequest,
       onGameClose: handleGameClose,
       refreshGame,
+      retryPrice,
+      canRetryPrice: () => !pricesLimited(),
       // The panel changed this list's games: rows come from its stored appids, read at load.
       onListChanged: (listId) => {
         if (untrack(userList)?.id === listId) void load();
@@ -4859,7 +5044,36 @@ export default function ListRoute() {
             <progress class="list-progress" value={fraction()} max={1} aria-label="Loading game details" />
           )}
         </Show>
-        <Show when={failedSummary()}>{(text) => <span class="list-failed">{text()}</span>}</Show>
+        <Show when={failedSummary()}>
+          {(summary) => (
+            <span class="list-failed">
+              {summary().text}
+              <Show when={summary().appids.length}>
+                {' '}
+                <span class="list-failed-actions">
+                  <Show when={canRetryDetails()}>
+                    <button
+                      type="button"
+                      class="btn--sm"
+                      disabled={!!detailsRetry()}
+                      onClick={() => void retryFailedDetails()}
+                    >
+                      {detailsRetry() ? `Retrying… ${detailsRetry()!.done} / ${detailsRetry()!.total}` : 'Retry'}
+                    </button>
+                  </Show>
+                  <button
+                    type="button"
+                    class="btn--sm"
+                    aria-pressed={failedOnly('details')}
+                    onClick={() => setFailedOnly('details', !failedOnly('details'))}
+                  >
+                    Show only these
+                  </button>
+                </span>
+              </Show>
+            </span>
+          )}
+        </Show>
         <For each={scoreNotes()}>{(note) => <span class="list-score-note">{note}</span>}</For>
         <Show when={bundleFailedCount()}>
           {(n) => (
@@ -4875,9 +5089,39 @@ export default function ListRoute() {
       <Show when={hasPrices() || kind === 'bundle'}>
         <div
           class="price-status"
-          classList={{ 'list-failed': !!priceStatusText() && priceStatusText() !== PRICES_UNAVAILABLE }}
+          classList={{
+            'list-failed': (!!priceStatusText() && priceStatusText() !== PRICES_UNAVAILABLE) || priceFailedCount() > 0,
+          }}
         >
           {priceStatusText()}
+          <Show when={priceFailedCount()}>
+            {(n) => (
+              <>
+                {priceStatusText() ? ' · ' : ''}
+                {pricesFailedText(n())}{' '}
+                <span class="list-failed-actions">
+                  <Show when={!pricesLimited()}>
+                    <button
+                      type="button"
+                      class="btn--sm"
+                      disabled={retryingPrices() || refreshingPrices()}
+                      onClick={() => void retryFailedPrices()}
+                    >
+                      {retryingPrices() ? 'Retrying…' : 'Retry'}
+                    </button>
+                  </Show>
+                  <button
+                    type="button"
+                    class="btn--sm"
+                    aria-pressed={failedOnly('prices')}
+                    onClick={() => setFailedOnly('prices', !failedOnly('prices'))}
+                  >
+                    Show only these
+                  </button>
+                </span>
+              </>
+            )}
+          </Show>
         </div>
       </Show>
       {/* Outside the selection-gated block below on purpose — "Add"/"Remove" both clear the

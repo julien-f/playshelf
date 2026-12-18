@@ -56,3 +56,16 @@ test('mockApi: big-library adds 1200 synthetic games, streamed at a real event s
   assert.ok(raw > 2400 && raw < 4000, `raw ${Math.round(raw)} B/game`);
   assert.ok(gzipped > 430 && gzipped < 720, `gzipped ${Math.round(gzipped)} B/game (raw ${Math.round(raw)})`);
 });
+
+test('mockApi: hltb-two-down fails HowLongToBeat for its two games only', async () => {
+  const { respond, HLTB_DOWN_APPIDS } = await import('../e2e/mockApi.ts');
+  const states = new Set(['hltb-two-down']);
+  const reply = (appid) =>
+    JSON.parse(respond('GET', new URL(`/api/game-details/${appid}`, 'http://localhost'), null, states).body);
+  for (const appid of HLTB_DOWN_APPIDS) {
+    assert.deepEqual(reply(appid).failed, ['hltb']);
+    assert.equal(reply(appid).hltb, null);
+  }
+  assert.equal(reply(105600).failed, undefined);
+  assert.notEqual(reply(105600).hltb, null);
+});

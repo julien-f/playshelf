@@ -872,11 +872,12 @@ function logDetailsError(appid, label, err) {
   console.warn(`[game-details] ${label} (appid ${appid}):`, err?.message, err?.cause ?? '');
 }
 
-// The part's sources' `failed` names, refusal message and per-source ages, from its settled results.
+// The part's sources' `failed` and `refused` names, refusal message and per-source ages, from its settled results.
 function settleSources(appid, sources, results) {
-  const failed = Object.keys(results).filter((source) => results[source].status === 'rejected');
-  // A source refused because this client spent its share: the stream says so once, not per game.
-  const refused = Object.values(results).find((r) => r.status === 'rejected' && r.reason?.isClientBudgetExhausted);
+  const rejected = Object.keys(results).filter((source) => results[source].status === 'rejected');
+  // Refused because this client spent its share: not looked up rather than unanswered. The message goes once a stream.
+  const refused = rejected.filter((source) => results[source].reason?.isClientBudgetExhausted);
+  const failed = rejected.filter((source) => !refused.includes(source));
   // Each source's own age: one untouched store page mustn't date the rating fetched yesterday. An expired row's
   // is the age of a value served after a failed refetch.
   const fetchedAts = Object.fromEntries(
@@ -885,7 +886,11 @@ function settleSources(appid, sources, results) {
       getCachedAt(cacheKey(appid), { expired: true }) ?? null,
     ]),
   );
-  return { fetchedAts, ...(failed.length && { failed }), ...(refused && { limited: refused.reason.message }) };
+  return {
+    fetchedAts,
+    ...(failed.length && { failed }),
+    ...(refused.length && { refused, limited: results[refused[0]].reason.message }),
+  };
 }
 
 const value = (res) => (res.status === 'fulfilled' ? res.value : null);
@@ -1002,6 +1007,7 @@ async function fetchGameDetails(appid, options) {
   const [fast, store] = await Promise.all([fetchFastDetails(appid, { ...options, storeDetails }), storePromise]);
   const fetchedAts = { ...fast.fetchedAts, ...store.fetchedAts };
   const failed = [...(fast.failed ?? []), ...(store.failed ?? [])];
+  const refused = [...(fast.refused ?? []), ...(store.refused ?? [])];
   const limited = fast.limited ?? store.limited;
   return {
     ...fast,
@@ -1009,6 +1015,7 @@ async function fetchGameDetails(appid, options) {
     fetchedAt: oldestOf(Object.values(fetchedAts)),
     fetchedAts,
     failed: failed.length ? failed : undefined,
+    refused: refused.length ? refused : undefined,
     limited,
   };
 }
@@ -1578,7 +1585,7 @@ app.post('/api/game-details/stream', detailsLimit, async (req, res) => {
             : fetchFastDetails(appid).then((fast) => ({ part: 'fast', ...fast })),
         (appid) =>
           whole.has(appid)
-            ? { ...nullFast, meta: null }
+            ? { ...nullFast, meta: null, failed: Object.keys(DETAILS_SOURCES) }
             : { part: 'fast', ...nullFast, failed: Object.keys(FAST_SOURCES) },
       ).then(() => (listedMs = Date.now() - loadStart)),
       pool(

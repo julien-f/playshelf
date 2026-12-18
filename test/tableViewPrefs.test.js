@@ -277,6 +277,27 @@ test("layoutDraft: a temporary filter (the New tile's) is no change, never saved
   });
 });
 
+test('layoutDraft: a column a control shows for a while is no change, even when it makes the visible columns the default', () => {
+  withLocation('', () => {
+    const { setPref, getPref } = require('../public/prefs.ts');
+    const defaults = { visibleCols: ['name', 'hltbAll', 'genres'] };
+    setPref('libraryView', { visibleCols: ['name', 'genres'] });
+    const table = fakeTable();
+    let shown = [];
+    const temporary = { filters: ['failedLookup'], shown: () => shown };
+    const layout = layoutDraft(table, 'libraryView', prefViewStore('libraryView'), temporary, defaults);
+    layout.restore();
+    shown = ['hltbAll'];
+    // As the table reports it: the default visible columns are left out.
+    table.setViewState({ filters: { failedLookup: ['details'] } });
+    assert.deepEqual(layout.changes(), []);
+    layout.store.save(table.getViewState());
+    assert.deepEqual(layout.store.load().visibleCols, ['name', 'genres']);
+    layout.save();
+    assert.deepEqual(getPref('libraryView').visibleCols, ['name', 'genres']);
+  });
+});
+
 test('shareTableView: copies a link with the view snapshotted into the param, without touching the live URL', async () => {
   const originalNavDesc = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
   try {
@@ -381,6 +402,36 @@ test('shareTableView: drops the params the recipient has no use for', async () =
       assert.equal(params.has('view'), false);
       assert.equal(params.get('u'), 'alice');
       assert.equal(location.search, '?u=alice&view=abc', 'live URL left untouched');
+    });
+  } finally {
+    if (originalNavDesc) Object.defineProperty(globalThis, 'navigator', originalNavDesc);
+  }
+});
+
+test("shareTableView: drops a pressed control's filter and shown column, but keeps a bundle's pressed tier", async () => {
+  const originalNavDesc = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  try {
+    await withLocation('', async () => {
+      let copied = null;
+      const stubNav = { clipboard: { writeText: async (text) => (copied = text) } };
+      Object.defineProperty(globalThis, 'navigator', { value: stubNav, configurable: true });
+      const table = fakeTable({
+        filters: { failedLookup: ['details'] },
+        rangeFilters: { tierPrice: { min: 5, max: 5 } },
+        visibleCols: ['name', 'hltbAll'],
+      });
+      const temporary = { ranges: ['tierPrice'], filters: ['failedLookup'], shown: () => ['hltbAll'] };
+      const btn = {
+        textContent: 'Share layout',
+        childNodes: [],
+        replaceChildren() {},
+        classList: { add() {}, remove() {} },
+      };
+      shareTableView(table, btn, {}, [], temporary);
+      await Promise.resolve();
+      await Promise.resolve();
+      const view = JSON.parse(new URL(copied).searchParams.get('tv'));
+      assert.deepEqual(view, { rangeFilters: { tierPrice: { min: 5, max: 5 } }, visibleCols: ['name'] });
     });
   } finally {
     if (originalNavDesc) Object.defineProperty(globalThis, 'navigator', originalNavDesc);

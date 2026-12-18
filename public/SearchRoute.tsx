@@ -21,7 +21,7 @@ import { peekMyOwnershipStatus } from './myOwnership.ts';
 import { GAME_SEARCH_DEBOUNCE_MS, GAME_SEARCH_MIN_CHARS, ownershipMarkersHtml, searchGames } from './gameSearch.ts';
 import type { GameSearchResult } from './gameSearch.ts';
 import type { Game } from './types.ts';
-import { detailsFields, failedLookupFields, fetchGameDetails, gameThumb } from './utils.ts';
+import { detailsFields, failedLookupFields, fetchGameDetails, gameThumb, noteLimitMessage } from './utils.ts';
 import { SearchClearButton } from './SearchClearButton.tsx';
 import { gameNameLink } from './gameLink.ts';
 import { createStaleGuard } from './staleGuard.ts';
@@ -174,6 +174,7 @@ export default function SearchRoute() {
       const data = await fetchGameDetails(appid);
       if (lookupGuard.isStale(token)) return; // a newer pick has since taken over
       setGames(appid, { ...detailsFields(data), name: data.name || name });
+      noteLimitMessage(data.limited);
       setStatusText(data.limited ?? '');
       addRecentGame(appid, data.name || name, data.meta?.capsule || tinyImage);
     } catch (err) {
@@ -190,6 +191,7 @@ export default function SearchRoute() {
       const data = await fetchGameDetails(game.appid, { refresh: true });
       const name = data.name || game.name;
       setGames(game.appid, { ...detailsFields(data), name });
+      noteLimitMessage(data.limited);
       setStatusText(data.limited ?? '');
       // A lookup that failed lands only now.
       if (unresolved && data.meta) addRecentGame(game.appid, name, data.meta.capsule || null);

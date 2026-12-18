@@ -50,6 +50,7 @@ import {
   fadeInOnLoad,
   gameThumb,
   fmtReleaseDate,
+  refusalText,
   type DetailSource,
 } from './utils.ts';
 import { convert } from './currency.ts';
@@ -120,8 +121,9 @@ export function protonDbValue(tier: string | null | undefined): string | null {
 // float to the top just because "" sorts before every real tier name.
 const PROTON_NO_REPORT = 'No report';
 const PROTON_DIDNT_ANSWER = "Didn't answer";
+const PROTON_NOT_LOOKED_UP = 'Not looked up';
 const isProtonMissing = (v: unknown): boolean =>
-  v == null || v === '' || v === PROTON_NO_REPORT || v === PROTON_DIDNT_ANSWER;
+  v == null || v === '' || v === PROTON_NO_REPORT || v === PROTON_DIDNT_ANSWER || v === PROTON_NOT_LOOKED_UP;
 const compareProtonTier = compareMissingLast(
   compareByOrder(PROTON_TIER_ORDER, (v) => String(v).toLowerCase()),
   isProtonMissing,
@@ -826,6 +828,15 @@ const COLUMN_SOURCE: Record<string, string> = {
   lowY1: 'prices',
   lowM3: 'prices',
 };
+// A source's columns, in table order: the ones Show only these reveals.
+export const sourceColumns = (source: string): string[] =>
+  Object.keys(COLUMN_SOURCE).filter((key) => COLUMN_SOURCE[key] === source);
+// Which of the status line's failure counts a row is in: its details, its price.
+export type FailedGroup = 'details' | 'prices';
+export const failedGroups = (row: { failedSources?: readonly string[]; pricesFailed?: boolean }): FailedGroup[] => [
+  ...(row.failedSources?.length ? (['details'] as const) : []),
+  ...(row.pricesFailed ? (['prices'] as const) : []),
+];
 // Prices come from the list's own batch, which the panel's ↻ doesn't re-fetch.
 const sourceFailed = (row: Row, source: string) =>
   source === 'prices' ? !!row.pricesFailed : !!row.failedSources?.includes(source);
@@ -842,14 +853,21 @@ function markFailedSources(columns: ColumnDef<Row>[]): ColumnDef<Row>[] {
       const missing = raw == null || (Array.isArray(raw) && raw.length === 0);
       // Its stream part hasn't arrived: "…", as for a row still loading, not "—" (no data).
       if (missing && row.pendingSources?.includes(source)) return document.createTextNode('…');
+      if (missing && (source === 'prices' ? row.pricesRefused : row.refusedSources?.includes(source))) {
+        const mark = document.createElement('span');
+        mark.className = 'cell-refused';
+        mark.textContent = '⊘';
+        mark.title = refusalText(); // read at render, not tracked: the message is noted before the rows it refuses
+        return mark;
+      }
       if (missing && sourceFailed(row, source)) {
         const mark = document.createElement('span');
         mark.className = 'cell-failed';
         mark.textContent = '⚠';
         mark.title =
           source === 'prices'
-            ? "IsThereAnyDeal didn't answer — refresh prices on the list's Prices tile"
-            : `${SOURCE_NAMES[source]} didn't answer — Refresh details in the game's panel retries`;
+            ? "IsThereAnyDeal didn't answer — Retry above the table"
+            : `${SOURCE_NAMES[source]} didn't answer — Retry above the table, or Refresh details in the game's panel`;
         return mark;
       }
       return col.render ? col.render(v, row) : document.createTextNode(col.format ? col.format(v, row) : String(v));
@@ -1150,7 +1168,9 @@ export const CORE_COLUMNS: ColumnDef<Row>[] = markFailedSources([
         ? row.protondb
         : row.failedSources?.includes('protondb')
           ? PROTON_DIDNT_ANSWER
-          : PROTON_NO_REPORT,
+          : row.refusedSources?.includes('protondb')
+            ? PROTON_NOT_LOOKED_UP
+            : PROTON_NO_REPORT,
     format: fmt.str,
     render: renderProtonBadge,
     compare: compareProtonTier,

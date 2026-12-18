@@ -19,6 +19,7 @@ There is no account to create. The accounts you look at, the lists you build and
 - [Sync](#sync)
 - [Keyboard shortcuts](#keyboard-shortcuts)
 - [How fresh is this?](#how-fresh-is-this)
+- [When a source doesn't answer](#when-a-source-doesnt-answer)
 
 ## Accounts
 
@@ -239,3 +240,11 @@ Press `?` for the full list. The essentials: `/` focuses search, `Esc` closes wh
 ## How fresh is this?
 
 Everything is cached, and every screen that shows cached data says how old it is — and the age itself is the button that fetches fresh. That's the account card and the friends list on the home page, the "Updated" figure in a list's header (your library, a wishlist, a comparison, any list built from them, the bundle browser), and Refresh details beside a game's name in the panel. Prices come from a different source, so they carry their own age and their own refresh on the second line of the "Prices" figure — the first line names the region and opens the setting. One exception: a single bundle's page states its age but can't force a re-fetch — finding one bundle means searching several pages of IsThereAnyDeal's list — so refresh its prices, or an individual game, instead.
+
+## When a source doesn't answer
+
+- A value a source didn't answer for shows ⚠ (its tooltip names the source), not "—"; the line under the list's header counts them per source ("HowLongToBeat didn't answer for 3 games"), and the price line counts the prices IsThereAnyDeal didn't answer for.
+- **Retry** on that line asks again for just those games. HowLongToBeat waits a few minutes before asking again about a game it failed on, so a Retry right away can fail again: the line then says to try in a few minutes.
+- **Show only these** keeps only those games in the table, showing the source's column if it was hidden. It ends once they've all answered, and is never part of a saved or shared layout.
+- One game: **Refresh details** in its panel; the **Price** card has its own **Retry**.
+- Past your network's share of lookups, what wasn't looked up shows ⊘ ("Not looked up") and the line says so once: nothing to retry until later.

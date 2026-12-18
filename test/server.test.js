@@ -2123,6 +2123,32 @@ test('POST /api/game-details/stream: a long warm stream spreads its rows over ev
   assert.ok(rowTurns.size > 1, `rows written in ${rowTurns.size} turn(s)`);
 });
 
+test('POST /api/game-details/stream: a cached game whose lookup throws reads as every source failed', async (t) => {
+  _reset();
+  _resetAuth();
+  const appid = 2101;
+  setCache(`rating:${appid}`, { total_reviews: 10, total_positive: 9, review_score_desc: 'Positive' });
+  setCache(`hltb:${appid}`, []);
+  setCache(`appdetails:${appid}`, { name: 'Broken' });
+  // A malformed cached browse item makes the fast part's own settling throw: the stream's backstop answers.
+  setCache(`browse:${appid}`, { basic_info: { developers: 5 }, assets: {} });
+  setCache(`protondb:${appid}`, null);
+  setCache('tagnames:all', TAG_NAME_MAP);
+  t.mock.method(globalThis, 'fetch', async () => {
+    throw new Error('should not fetch');
+  });
+  const error = t.mock.method(console, 'error', () => {});
+  t.mock.method(console, 'warn', () => {});
+  const server = app.listen(0);
+  t.after(() => new Promise((r) => server.close(r)));
+  await new Promise((r) => server.once('listening', r));
+
+  const res = await ssePost(server.address().port, '/api/game-details/stream', { games: [{ appid }] });
+  const game = streamedGames(res.body).get(appid);
+  assert.match(String(error.mock.calls[0]?.arguments[0]), /\[bug:stream\]/);
+  assert.deepEqual(game.failed?.toSorted(), ['hltb', 'meta', 'protondb', 'rating', 'tags']);
+});
+
 // The stream is the one large response (a whole library's details), so it is gzipped for
 // clients that accept it, flushed once per event-loop turn so rows still arrive as each game resolves.
 for (const encoding of ['gzip', 'identity']) {

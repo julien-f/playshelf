@@ -29,6 +29,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Trailers show their Steam title (Launch Trailer, Gameplay Trailer…) in the viewer, on the TV and as the panel thumbnail's tooltip
 - A trailer shows the month Steam got it, beside its title in the viewer and the panel's thumbnail tooltip
 - Bundles: a Wishlist tile on a bundle's page and a Wishlist vs Lows column on /bundles weigh the best tier for your wishlisted games against their 1-year lows
+- A list's "didn't answer" line now has Retry, which asks again only for what failed, and Show only these, which filters the table to those games; the panel's Price card can retry too, and a source refused because your share is spent shows ⊘ Not looked up instead of ⚠
 
 ### Changed
 
