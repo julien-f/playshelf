@@ -50,7 +50,7 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
 // what's on screen. The layout draft (layoutDraft's bind) already captures live state on
 // every change; this link is only for handing the *current* view to someone else.
 // `extraParams` are added only where the URL doesn't already set them; `dropParams` mean nothing to the recipient,
-// nor do `temporary` keys (a pressed New) over the table's `defaults`.
+// nor do `temporary` filters (a pressed New) and the columns they show; a temporary range (a bundle's pressed tier) is shared.
 export function shareTableView(
   table: ViewStateApi,
   btn: HTMLElement,
@@ -62,7 +62,8 @@ export function shareTableView(
   const params = new URLSearchParams(location.search);
   for (const key of dropParams) params.delete(key);
   for (const [key, value] of Object.entries(extraParams)) if (!params.has(key)) params.set(key, value);
-  const { filters, ...rest } = withoutTemporary(table.getViewState(), temporary, defaults);
+  const { filters: temporaryFilters, shown } = temporary;
+  const { filters, ...rest } = withoutTemporary(table.getViewState(), { filters: temporaryFilters, shown }, defaults);
   const view = filters && Object.keys(filters).length ? { ...rest, filters } : rest;
   // An unchanged view is the defaults: sending `{}` would only show the recipient a "shared layout" banner.
   if (Object.keys(view).length) params.set(VIEW_PARAM, JSON.stringify(view));

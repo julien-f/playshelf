@@ -407,3 +407,33 @@ test('shareTableView: drops the params the recipient has no use for', async () =
     if (originalNavDesc) Object.defineProperty(globalThis, 'navigator', originalNavDesc);
   }
 });
+
+test("shareTableView: drops a pressed control's filter and shown column, but keeps a bundle's pressed tier", async () => {
+  const originalNavDesc = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  try {
+    await withLocation('', async () => {
+      let copied = null;
+      const stubNav = { clipboard: { writeText: async (text) => (copied = text) } };
+      Object.defineProperty(globalThis, 'navigator', { value: stubNav, configurable: true });
+      const table = fakeTable({
+        filters: { failedLookup: ['details'] },
+        rangeFilters: { tierPrice: { min: 5, max: 5 } },
+        visibleCols: ['name', 'hltbAll'],
+      });
+      const temporary = { ranges: ['tierPrice'], filters: ['failedLookup'], shown: () => ['hltbAll'] };
+      const btn = {
+        textContent: 'Share layout',
+        childNodes: [],
+        replaceChildren() {},
+        classList: { add() {}, remove() {} },
+      };
+      shareTableView(table, btn, {}, [], temporary);
+      await Promise.resolve();
+      await Promise.resolve();
+      const view = JSON.parse(new URL(copied).searchParams.get('tv'));
+      assert.deepEqual(view, { rangeFilters: { tierPrice: { min: 5, max: 5 } }, visibleCols: ['name'] });
+    });
+  } finally {
+    if (originalNavDesc) Object.defineProperty(globalThis, 'navigator', originalNavDesc);
+  }
+});
