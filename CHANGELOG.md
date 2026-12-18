@@ -82,8 +82,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - A table's Clear all now returns to its default sort and grouping, and shows only once you've changed something
 - Games missing a number or date now sort last in both directions, instead of first when sorting high to low
 - The side panel's past bundles are grouped by shop, and each opens its games or its shop page
-- A ranked list's Continue ranking and the Rank this list menu's rankings are links, so they open in a new tab or copy
-- The ranking's Details is a link and puts the game in the address, so a reload or a copied link reopens its panel
+- A ranked list's Continue ranking and the Rank this list menu's rankings are links, unless a selection or filter narrows them, so they open in a new tab or copy
+- The ranking's Details puts the game in the address, so a reload or a copied link reopens its panel, and opens the game's page in a new tab
 
 ### Fixed
 

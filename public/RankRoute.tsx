@@ -25,7 +25,7 @@ import {
 import { setBaseTitle } from './pageTitle.ts';
 import { panelOpen, panelClose, isPanelOpen, getPanelGame } from './panel.tsx';
 import { isLightboxOpen } from './lightbox.tsx';
-import { parseUrlState, setPanelParam, urlWithParams, withAccountParam } from './urlState.ts';
+import { parseUrlState, setPanelParam, withAccountParam } from './urlState.ts';
 import {
   computeSteamdbRating,
   detailsFields,
@@ -180,12 +180,6 @@ export default function RankRoute() {
     detailsButtons.get(appid)?.focus();
     panelOpen(games[appid]);
     setPanelParam(appid);
-  }
-  function gameHref(appid: number): string {
-    const params = new URLSearchParams(location.search);
-    params.delete('shot');
-    params.set('game', String(appid));
-    return urlWithParams(params, location.pathname);
   }
   // A reload or a copied address reopens its game, while it's still one of the pair.
   function restorePanel(): void {
@@ -385,7 +379,8 @@ export default function RankRoute() {
         <div class="rank-card-actions">
           <a
             class="btn"
-            href={gameHref(appid)}
+            // The game's own page: this screen again in a new tab would answer the same ranking.
+            href={withAccountParam(`/game/${appid}`, location.search)}
             title="Open this game's details in the side panel"
             ref={(el) => detailsButtons.set(appid, el)}
             onClick={(e) => {

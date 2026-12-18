@@ -1165,21 +1165,28 @@ export default function ListRoute() {
   function openRanking(listId: string): void {
     navigate(rankHref(listId), { state: rankingState() });
   }
-  // A link to an existing ranking: a plain click hands over the table's focus and order as history
-  // state; opened elsewhere, the rank screen resumes from what the ranking stored.
+  // A plain click hands over the table's focus and order as history state, which a new tab lacks:
+  // `narrowed` (a selection or filter only that state carries) makes it a button, as a new tab would ask others.
   function RankLink(props: {
     listId: string;
     class: string;
     disabled: boolean;
+    narrowed: boolean;
     title?: string;
     state: () => RankState;
     children: JSX.Element;
   }): JSX.Element {
     return (
       <Show
-        when={!props.disabled}
+        when={!props.disabled && !props.narrowed}
         fallback={
-          <button type="button" class={props.class} title={props.title} disabled>
+          <button
+            type="button"
+            class={props.class}
+            title={props.title}
+            disabled={props.disabled}
+            onClick={() => navigate(rankHref(props.listId), { state: props.state() })}
+          >
             {props.children}
           </button>
         }
@@ -1236,6 +1243,7 @@ export default function ListRoute() {
                 listId={list.id}
                 class="menu-item menu-item--rank"
                 disabled={rankThisListFocus()?.length === 0}
+                narrowed={rankThisListFocus() != null}
                 state={rankingState}
               >
                 <span>{listDisplayName(list, createDefaultNaming())}</span>
@@ -4430,6 +4438,7 @@ export default function ListRoute() {
             class="btn btn-primary"
             title="Asks about unranked games in the table's current sort order (only the shown ones, when filtered)"
             disabled={filteredUnranked()?.length === 0}
+            narrowed={filteredUnranked() != null}
             state={compareState}
           >
             {compareLabel()}

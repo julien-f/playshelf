@@ -4372,6 +4372,43 @@ test(
   },
 );
 
+test("R1 edge: the ranking's Details opens the game's own page in a new tab, and its address names only an open panel", async ({
+  page,
+}) => {
+  await asPlayer(page, ALICE);
+  await page.goto('/lists/owned');
+  await rankChosen(page, ['Portal 2', 'Hades']);
+  const details = page.getByRole('link', { name: 'Details', exact: true }).first();
+  // Not the rank screen again: a second live one would answer the same ranking.
+  await expect(details).toHaveAttribute('href', /^\/game\/\d+$/);
+  await details.click();
+  await expect(page).toHaveURL(/\/rank\?game=\d+$/);
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(page.locator('.game-panel')).toBeHidden();
+  // The closed panel's entry lost its `game=` on close: Forward shows no game, nor claims one.
+  await page.goForward();
+  await expect(page).toHaveURL(/\/rank$/);
+  await expect(page.locator('.game-panel')).toBeHidden();
+});
+
+test('R2 edge: a ranking narrowed to the chosen games stays a button: a new tab would rank them all', async ({
+  page,
+}) => {
+  await asPlayer(page, ALICE);
+  await page.goto('/lists/wishlist');
+  await page.getByRole('button', { name: /Rank this list/ }).click();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('heading', { name: 'Ranking of Alice — Wishlist' })).toBeVisible();
+
+  await page.goto('/lists/wishlist');
+  await expect(rows(page)).toHaveCount(4);
+  for (const i of [0, 1]) await rows(page).nth(i).getByRole('checkbox').check();
+  await page.getByRole('button', { name: /^Rank 2 games/ }).click();
+  const menu = page.locator('.rank-menu-panel');
+  await expect(menu.getByRole('button', { name: /Ranking of Alice — Wishlist/ })).toBeVisible();
+  await expect(menu.getByRole('link')).toHaveCount(0);
+});
+
 test(
   "R1 edge: the answer keys wait while the ranking's side panel is open",
   { tag: '@any-width' },
