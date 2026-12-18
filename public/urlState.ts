@@ -13,6 +13,8 @@
 // (VIEW_PARAM). Unlike most other params here, it's not
 // written automatically on every table interaction — only by the table's own "🔗 Share layout" button.
 
+import { createSignal } from 'solid-js';
+
 // The params naming the list (`f`, `name`) and its saved table layout (`view`) come before the overlays opened on it.
 const PARAM_ORDER = ['u', 'op', 'f', 'name', 'view', 'q', 'game', 'shot', 'tv'];
 
@@ -78,14 +80,28 @@ export function setPanelParam(appid: number | string | null): void {
   params.delete('shot');
   if (appid == null) params.delete('game');
   else params.set('game', String(appid));
-  history.replaceState(history.state, '', urlWithParams(params));
+  replaceAddress(urlWithParams(params));
 }
 
 export function setLightboxParam(idx: number | string | null): void {
   const params = new URLSearchParams(location.search);
   if (idx == null) params.delete('shot');
   else params.set('shot', String(idx));
-  history.replaceState(history.state, '', urlWithParams(params));
+  replaceAddress(urlWithParams(params));
+}
+
+// The router can't see these rewrites, so links built from its location would keep the old address.
+const [addressRewrites, setAddressRewrites] = createSignal(0);
+function replaceAddress(url: string): void {
+  history.replaceState(history.state, '', url);
+  setAddressRewrites((n) => n + 1);
+}
+// The address as the address bar shows it, tracking the router's navigations and the rewrites above.
+export function liveLocation(router: { pathname: string; search: string }): { pathname: string; search: string } {
+  void router.pathname;
+  void router.search;
+  addressRewrites();
+  return { pathname: location.pathname, search: location.search };
 }
 
 // The addresses Back returns to from the panel's and the lightbox's own history entries
@@ -123,7 +139,7 @@ export function setSearchQueryParam(term: string): void {
   const params = new URLSearchParams(location.search);
   if (term) params.set('q', term);
   else params.delete('q');
-  history.replaceState(history.state, '', urlWithParams(params));
+  replaceAddress(urlWithParams(params));
 }
 
 export interface UrlState {

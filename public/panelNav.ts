@@ -10,7 +10,7 @@ import ChevronUp from 'lucide-solid/icons/chevron-up';
 import Dices from 'lucide-solid/icons/dices';
 import type { Game } from './types.ts';
 import { pointGameLink } from './gameLink.ts';
-import { isPlainClick } from './utils.ts';
+import { isPlainClick, pressOnSpace } from './utils.ts';
 
 let disposeNav: (() => void) | null = null;
 
@@ -28,6 +28,7 @@ export function clearPanelNav(): void {
 
 // A plain click steps in place; any other opens the link's game the browser's way.
 function onStepClick(a: HTMLElement, step: () => void): void {
+  pressOnSpace(a);
   a.addEventListener('click', (e) => {
     if (!isPlainClick(e)) return;
     e.preventDefault();

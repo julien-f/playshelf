@@ -15,7 +15,7 @@ import {
 } from './listViews.ts';
 import { Popover, type PopoverApi } from './Popover.tsx';
 import { focusFirst, focusVisible, type FocusCandidate } from './focusHandoff.ts';
-import { urlWithParams } from './urlState.ts';
+import { urlWithParams, liveLocation } from './urlState.ts';
 import { VIEW_PARAM } from './tableViewPrefs.ts';
 import type { SavedView } from './types.ts';
 
@@ -30,7 +30,7 @@ export function viewHref(location: { pathname: string; search: string }, id: str
 
 export function ViewTabs(props: { kind: ViewKind; activeId: string | null }): JSX.Element {
   const location = useLocation();
-  const href = (id: string | null) => viewHref(location, id);
+  const href = (id: string | null) => viewHref(liveLocation(location), id);
   const views = () => getListViews(props.kind);
   let allTab!: HTMLAnchorElement;
   let nav: HTMLElement | undefined;
@@ -88,7 +88,7 @@ function ManageView(props: { kind: ViewKind; view: SavedView; fallback: FocusCan
     void popover.close({
       change: async () => {
         deleteListView(props.kind, props.view.id);
-        navigate(viewHref(location, null));
+        navigate(viewHref(liveLocation(location), null));
         await Promise.resolve(); // the tabs re-render a microtask later
       },
       fallback: props.fallback,

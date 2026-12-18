@@ -3,6 +3,7 @@ import { createSignal, For, Index, Show } from 'solid-js';
 import { accountDisplayLabel, clearRecentAccounts, getRecentAccounts, removeRecentAccount } from './accountsStore.ts';
 import { useLocation } from '@solidjs/router';
 import { accountSwitchHref } from './accountOverride.ts';
+import { liveLocation } from './urlState.ts';
 import { fadeInOnLoad, isPlainClick } from './utils.ts';
 import Star from 'lucide-solid/icons/star';
 import X from 'lucide-solid/icons/x';
@@ -162,7 +163,7 @@ export function AccountTiles(props: Props) {
                 <li data-account-id={account.id}>
                   <a
                     class="account-tile"
-                    href={accountSwitchHref(account, location)}
+                    href={accountSwitchHref(account, liveLocation(location))}
                     aria-current={account.id === props.currentAccountId ? 'true' : undefined}
                     title={accountDisplayLabel(account)}
                     onClick={(e) => {

@@ -428,6 +428,12 @@ export function isPlainClick(
   return e.button === 0 && !e.defaultPrevented && !(e.ctrlKey || e.metaKey || e.shiftKey || e.altKey);
 }
 
+// A link standing in for a button still takes Space, on release as a button does.
+export function pressOnSpace(el: HTMLElement): void {
+  el.addEventListener('keydown', (e) => e.key === ' ' && e.preventDefault());
+  el.addEventListener('keyup', (e) => e.key === ' ' && el.click());
+}
+
 // Hours to one decimal, as the Played column shows them — so the filter's range bounds read
 // "20", not "20.016666666666666" (the table library prints them unformatted).
 export function hoursFromMinutes(minutes: number): number {

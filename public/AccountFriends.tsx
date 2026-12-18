@@ -12,7 +12,7 @@ import { accountSlotFrom, fetchAccountFriends, membersFromAccountId, type Accoun
 import { fmtAge, isPlainClick } from './utils.ts';
 import { accountSwitchHref } from './accountOverride.ts';
 import { PlayerAvatar } from './PlayerProfile.tsx';
-import { compareUrl } from './urlState.ts';
+import { compareUrl, liveLocation } from './urlState.ts';
 import type { AccountSlot } from './types.ts';
 
 // `info.refetching` is what the ↻ below sets — the same "a refetch means force" convention the
@@ -168,7 +168,7 @@ export function AccountFriends(props: {
                     </Show>
                     <a
                       class="btn"
-                      href={accountSwitchHref(accountSlotFrom([f], [f.steamid]), location)}
+                      href={accountSwitchHref(accountSlotFrom([f], [f.steamid]), liveLocation(location))}
                       title={`Explore ${f.name}'s library`}
                       onClick={(e) => {
                         if (!isPlainClick(e)) return;
