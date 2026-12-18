@@ -40,6 +40,9 @@ import { focusFirst, focusLost, handOffFocus, keepFocus } from './focusHandoff.t
 import type { Game, GameDetails, GameDetailsReply } from './types.ts';
 import { createStaleGuard } from './staleGuard.ts';
 
+// What a list page hands over as history state; a rank screen opened without it still works.
+export type RankState = { rankFocus?: number[]; rankOrder?: number[] };
+
 const MAX_UNDO = 100;
 // Tie, Skip and Undo's keys, which wait while the details panel is open.
 const ANSWER_KEYS = new Set(['ArrowDown', '=', 's', 'S', 'z', 'Z', 'Backspace']);
@@ -47,7 +50,7 @@ const ANSWER_KEYS = new Set(['ArrowDown', '=', 's', 'S', 'z', 'Z', 'Backspace'])
 export default function RankRoute() {
   const params = useParams();
   const navigate = useNavigate();
-  const location = useLocation<{ rankFocus?: number[]; rankOrder?: number[] } | undefined>();
+  const location = useLocation<RankState | undefined>();
   // The chosen games — from the list page's "Compare selected"/"Rank N games" (history state),
   // stored on the ranking by load() so a later visit resumes on them.
   function focus(): Set<number> | undefined {

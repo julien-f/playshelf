@@ -4341,7 +4341,7 @@ test('R1.1,3-6: rank chosen games, stop, resume on the same ones', async ({ page
   await page.keyboard.press('ArrowLeft');
   await page.keyboard.press('Escape');
 
-  const resume = page.getByRole('button', { name: /^Continue: \d+ chosen left$/ });
+  const resume = page.getByRole('link', { name: /^Continue: \d+ chosen left$/ });
   await expect(resume).toBeVisible();
   await resume.click();
   await expect(page.getByText('Comparing 3 chosen games.')).toBeVisible();
@@ -4460,7 +4460,7 @@ test(
     await page.goto('/lists/wishlist');
     await page.getByRole('button', { name: /Rank this list/ }).click();
     const menu = page.locator('.rank-menu-panel');
-    await expect(menu.getByRole('button', { name: /Ranking of Alice — Wishlist/ })).toBeVisible();
+    await expect(menu.getByRole('link', { name: /Ranking of Alice — Wishlist/ })).toBeVisible();
     await menu.getByRole('textbox', { name: 'What are you ranking by?' }).fill('co-op');
     await menu.getByRole('button', { name: 'New ranking' }).click();
     await page.keyboard.press('Escape');
@@ -4477,8 +4477,31 @@ test(
     await page.getByRole('button', { name: /Rank this list/ }).click();
     await page.keyboard.press('Escape');
     await expect(page.getByRole('heading', { name: 'Ranking of Alice — Wishlist' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Continue ranking' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Continue ranking' })).toBeVisible();
     await expect(page.getByRole('main').getByRole('button', { name: /^Compare/ })).toHaveCount(0);
+  },
+);
+
+test(
+  "R1 edge: Continue ranking and the rank menu's rankings are links that open on their own",
+  { tag: '@any-width' },
+  async ({ page }) => {
+    await asPlayer(page, ALICE);
+    await page.goto('/lists/wishlist');
+    await page.getByRole('button', { name: /Rank this list/ }).click();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('heading', { name: 'Ranking of Alice — Wishlist' })).toBeVisible();
+    const href = await page.getByRole('link', { name: 'Continue ranking' }).getAttribute('href');
+    expect(href).toMatch(/^\/lists\/[^/?]+\/rank$/);
+
+    await page.goto('/lists/wishlist');
+    await page.getByRole('button', { name: /Rank this list/ }).click();
+    await expect(
+      page.locator('.rank-menu-panel').getByRole('link', { name: /Ranking of Alice — Wishlist/ }),
+    ).toHaveAttribute('href', href!);
+    // As in a new tab: no history state from the list page.
+    await page.goto(href!);
+    await expect(page.locator('.rank-question')).toBeVisible();
   },
 );
 
