@@ -1,6 +1,6 @@
 # Improvements
 
-UX backlog from `ux-review` runs against [journeys.md](journeys.md) and [ui-guidelines.md](ui-guidelines.md); last run 2026-11-13. Each item names the scenarios it blocks or slows. Severity: **blocker** (goal unreachable) · **major** (reached with confusion or a workaround) · **minor** · **polish**. Fix items with the `fix` skill; remove an item once it ships.
+UX backlog from `ux-review` runs against [journeys.md](journeys.md) and [ui-guidelines.md](ui-guidelines.md); last run 2026-12-18. Each item names the scenarios it blocks or slows. Severity: **blocker** (goal unreachable) · **major** (reached with confusion or a workaround) · **minor** · **polish**. Fix items with the `fix` skill; remove an item once it ships.
 
 - [Sharing](#sharing)
 - [Loading and feedback](#loading-and-feedback)
@@ -20,7 +20,11 @@ UX backlog from `ux-review` runs against [journeys.md](journeys.md) and [ui-guid
 - **U298 · major · S2, F1, M2, L5** — a game in any table opens only by a row click that sets `?game=` by script: no link, so it can't be middle-clicked, opened in a new tab or window, or have its address copied from the table (S2 needs the panel, then Copy link). Make the name cell an `<a href>` to the current URL with `game=<appid>`; a plain click keeps opening the panel in place (thumbnail morph), a modified or middle click goes to the browser.
 - **U299 · minor · B1, B3** — `/bundles` rows open their bundle (`/lists/bundle/<id>`) by row click only, as U298. Make the bundle's title a link to it.
 - **U300 · minor · F1, M1, B1** — stepping controls are buttons that change the URL: the panel's and lightbox's previous/next game (`game=`), the hero's Open in lightbox (`shot=`), the bundle hero's ‹/› (`/lists/bundle/<id>`). Make each a link to its target, like a pager's.
-- **U301 · polish · C1, F3** — buttons that lead to another URL without creating anything: Compare's "Switch to Common" and "Compare the others" (a compare URL), and Play next once its view exists (`?view=`). Make them links. The search box's results and "See all" rows (`/game/<appid>`, `/search?q=`) navigate by script too, but they're combobox options, which can't hold a link without breaking arrow-key selection: leave them unless the combobox pattern changes.
+- **U301 · polish · C1, F3** — buttons that lead to another URL without creating anything: Compare's "Switch to Common" and "Compare the others" (a compare URL), and Play next once its view exists (`?view=`). Make them links.
+- **U302 · minor · F1, S2** — the search box's dropdown navigates by script: each game result (`/game/<appid>`, through AppShell's `navigate`) and the "See all" rows (`/search?q=`, `/game`) are `<button role="option">`, so they can't be middle-clicked, opened in a new tab or have their address copied. Render them as `<a role="option" href tabindex="-1">`: focus stays in the input (`aria-activedescendant`), so arrow-key selection is unchanged; a plain click handled as now.
+- **U303 · minor · A2, A4** — switching account is a button that changes the stored account with no URL: the chip's Switch account items, Home's Accounts tiles and a friend's **Explore** (which adds no history entry either, so Back doesn't return to one's own account). A friend can't be opened in a new tab without changing one's own setup. Make each an `<a href>` to the current route with `?u=<id>`; a plain click keeps the switch, a modified or middle click opens the friend as a `?u=` override, A2's goal without touching the ★ account.
+- **U304 · minor · R1** — a ranked list's **Continue ranking** and the Rank this list menu's Continue items are buttons leading to an existing `/lists/<id>/rank`. Make them links (New ranking, which creates one, stays a button).
+- **U305 · polish · R1, F1** — the rank screen's **Details** opens the side panel without `?game=`, unlike every list: its address can't be copied or reopened, and a reload loses it. Put `game=` in the rank screen's URL as on lists.
 - **U172 · minor · S3, B1, I3** — a dead link to a list (`/lists/<unknown id>`) or a bundle (`/lists/bundle/<unknown id>`) shows one bare status line: no h1, no way back, and the bundle's reads "Error: Bundle not found". Page not found has a heading and Go to Home; give these the same, with All bundles for a bundle.
 - **U229 · minor · R3, L1, S1** — manual and ranked lists can't be shared by link ("my top 10 co-op games"); the share grammar has no token for a list of appids or an order ([lists-and-accounts.md](lists-and-accounts.md#ranked-lists)). A snapshot token (appids in order), read-only on arrival. From the Backloggd study (2026-10-30). With it, one Share action carrying formula and layout (`?f=…&tv=…`) instead of today's split (formula without layout on dynamic lists, `?tv=` only on Owned/Wishlist); closes C292 alongside. Folding compare into shared stays in C174.
 - **U239 · polish · S3** — a reload with `?game=` reopens the game only on list routes and `/search`: Home, `/bundles` and `/about` register no route handler with the shell and the rank screen only `refreshGame`, so `/?game=440` doesn't reopen. Rarely reachable: a lookup from those routes goes to `/game/:appid`.
@@ -60,6 +64,7 @@ UX backlog from `ux-review` runs against [journeys.md](journeys.md) and [ui-guid
 
 ## Comparing
 
+- **U306 · minor · C1, C7** — a comparison whose players have too few games played for a profile still shows the whole Players section open: three "too few games played here for a profile" cards, then "needs two players with a profile", "none yet" and a Suggest select over another "too few" line, so the first row starts at 677 px of 900 at 1440 (mocked Alice, Bob, Carol). A5 asks figures to stay silent below their threshold, with no empty box. Collapse the section to one line saying why when no player has a profile (U213 is its open/closed default; this is its empty content).
 - **U259 · minor · A4** — Back from **Compare with Alice (2)** lands on Home with the friends list collapsed and the ticks cleared, so adding a third friend means reopening it and ticking everyone again. Keep the list open with the selection while the tab lives (or pre-tick from the comparison just left).
 - **U261 · minor · C1** — filtering a comparison by tag adds **Tag Match** as the last column, past Genres, off-screen at 1440 px (the table scrolls sideways), so the host doesn't see why the rows reordered. Insert it next to Name, as the lead sort it becomes.
 - **U213 · polish · C7, C1** — **Players** is open by default on desktop and costs ~210 px every visit (the table starts at 638 of 900 px). Remember the viewer's open/closed choice (a per-viewer convenience).
@@ -118,6 +123,8 @@ States `npm run dev:mock` can't show yet — each needs a fixture or state in `e
 - prices in any currency but EUR, so B2's repricing can't be judged;
 - a library of thousands of games: `big-library` adds 1200 (A1's edge, how high the table starts at scale);
 - a friends list over 5 (A4's "sixth friend" edge, and whether **Compare with** stays in view below a long list): Alice has 3.
+
+- **U307 · polish · A1** — on `dev:mock`, fixture game 3999990's thumbnail loads from Steam's CDN (`cdn.akamai.steamstatic.com/…/capsule_231x87.jpg`), blocked by CORS: two console errors on any list holding it (Bob's Owned, Alice's Wishlist) and a broken image. Serve it from `/api/mock-media/` like the other fixtures.
 
 ## Not yet reviewed
 
