@@ -982,10 +982,25 @@ export default function ListRoute() {
   // The rows once every one's details are in, unwrapped (updateStatus): what's computed from them reads
   // ~10× faster than through store proxies, and later row writes (prices, a panel ↻) don't redo it.
   const [loadedRows, setLoadedRows] = createSignal<Game[] | null>(null);
-  // "HowLongToBeat didn't answer for 6 games", per source: a hidden column's failure still shows.
+  // The status line's Retry of the games whose details didn't answer: its progress while it runs.
+  const [detailsRetry, setDetailsRetry] = createSignal<{ done: number; total: number } | null>(null);
+  // How the last Retry ended: its stream's error, refused past this client's share, or no failure cleared.
+  const [retryOutcome, setRetryOutcome] = createSignal<{ error?: string; limited?: boolean; still?: boolean } | null>(
+    null,
+  );
+  let retryToken = 0; // a load or a newer Retry supersedes a running one
+  // The list's own details streams in flight: Retry waits for them, since the server runs 2 per client at once.
+  const [listStreams, setListStreams] = createSignal(0);
+  // "HowLongToBeat didn't answer for 6 games", per source: a hidden column's failure still shows. `appids`: Retry's games.
   const failedSummary = createMemo(() => {
     const counts = new Map<string, number>();
-    for (const row of rowsStore) for (const s of row.failedSources ?? []) counts.set(s, (counts.get(s) ?? 0) + 1);
+    const appids: number[] = [];
+    for (const row of rowsStore) {
+      const failed = row.failedSources ?? [];
+      if (failed.length) appids.push(row.appid);
+      for (const s of failed) counts.set(s, (counts.get(s) ?? 0) + 1);
+    }
+    const still = retryOutcome()?.still ? ' still' : '';
     // Sources that failed for the same number of games share one phrase.
     const byCount = new Map<number, string[]>();
     for (const s of Object.keys(SOURCE_NAMES)) {
@@ -994,12 +1009,17 @@ export default function ListRoute() {
     }
     const parts = [...byCount].map(([n, names]) => {
       const who = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0];
-      return `${who} didn't answer for ${n} game${n === 1 ? '' : 's'}`;
+      return `${who}${still} didn't answer for ${n} game${n === 1 ? '' : 's'}`;
     });
+    // HowLongToBeat holds a failed lookup for minutes: a Retry at once fails again.
+    const counted = parts.join(' · ') + (still && parts.length ? ' — try again in a few minutes' : '');
+    const error = retryOutcome()?.error;
     // Refused for this client, not unanswered: one message, not a count per source.
-    const counted = parts.length ? `${parts.join(' · ')} — Refresh details in a game's panel retries` : '';
-    return [detailsLimited(), counted].filter(Boolean).join(' · ');
+    const text = [detailsLimited(), counted, error && `Retry failed: ${error}`].filter(Boolean).join(' · ');
+    return text ? { text, appids } : null;
   });
+  // Not while the list's own stream runs, nor once a Retry was refused for this client.
+  const canRetryDetails = () => !!failedSummary()?.appids.length && listStreams() === 0 && !retryOutcome()?.limited;
   const rowStore = createRowStore<Game>(rowsStore, (idx, updater) => setRowsStore(idx, updater));
   // Games opened as a standalone aside rather than as one of this list's own rows (a nav-bar
   // lookup, or a DLC/base-game hop out of the open panel — see openStandaloneInPlace). Their data
@@ -1667,6 +1687,8 @@ export default function ListRoute() {
   }
 
   function updateStatus(): void {
+    // A Retry's rows land through the same flushes; the load's progress and status are not its.
+    if (detailsRetry()) return;
     if (total > 0 && loaded < total) {
       const now = Date.now();
       // Rows fill with the fast part; once all are in, what's left is the store part's columns.
@@ -1695,6 +1717,10 @@ export default function ListRoute() {
       measureLoadStep('list:listed');
       measureLoadStep('list:done');
     }
+    snapshotLoadedRows();
+  }
+
+  function snapshotLoadedRows(): void {
     if (!loadedRowsDue) return;
     loadedRowsDue = false;
     clearTimeout(loadedRowsTimer);
@@ -2021,13 +2047,22 @@ export default function ListRoute() {
     },
   });
 
-  async function streamGameDetails(games: { appid: number }[], gen: number): Promise<void> {
+  // `retry`: the status line's Retry, which leaves the load's progress, status and unanswered rows alone and
+  // reports its games done and how it ended instead.
+  async function streamGameDetails(
+    games: { appid: number }[],
+    gen: number,
+    retry?: { onDone: (done: number) => void },
+  ): Promise<{ failure: string | null; limited: boolean }> {
     // Per part: a game counts as loaded once neither is missing.
     const unanswered = {
       fast: new Set(games.map((g) => g.appid)),
       store: new Set(games.map((g) => g.appid)),
     };
     let failure: string | null = null;
+    let limited = false;
+    let retried = 0;
+    if (!retry) setListStreams((n) => n + 1);
     try {
       const resp = await fetch('/api/game-details/stream', {
         method: 'POST',
@@ -2044,7 +2079,7 @@ export default function ListRoute() {
       while (true) {
         if (loadGuard.isStale(gen)) {
           reader.cancel();
-          return;
+          return { failure, limited };
         }
         const { done, value } = await reader.read();
         if (done) break;
@@ -2062,22 +2097,33 @@ export default function ListRoute() {
           }
           if (event.done) continue;
           if (event.limited) {
+            limited = true;
             noteLimited(gen, event.limited);
             continue;
           }
           const parts = event.part ? [event.part] : (['fast', 'store'] as const);
           const wasLoading = unanswered.fast.has(event.appid) || unanswered.store.has(event.appid);
-          for (const part of parts) if (unanswered[part].delete(event.appid)) answered[part]++;
+          for (const part of parts) if (unanswered[part].delete(event.appid) && !retry) answered[part]++;
           // On receipt, not at a status update: one flush can bring the last fast and store parts together.
-          if (answered.fast === total) measureLoadStep('list:listed');
+          if (!retry && answered.fast === total) measureLoadStep('list:listed');
           detailBatcher.push(event, gen);
-          if (wasLoading && !unanswered.fast.has(event.appid) && !unanswered.store.has(event.appid)) loaded++;
+          if (wasLoading && !unanswered.fast.has(event.appid) && !unanswered.store.has(event.appid)) {
+            if (retry) retry.onDone(++retried);
+            else loaded++;
+          }
         }
       }
     } catch (err) {
       failure = (err as Error).message;
+    } finally {
+      if (!retry) setListStreams((n) => n - 1);
     }
-    if (loadGuard.isStale(gen)) return;
+    if (loadGuard.isStale(gen)) return { failure, limited };
+    // A Retry cut short keeps its rows as they were: what it never answered still didn't answer.
+    if (retry) {
+      detailBatcher.flushNow();
+      return { failure, limited };
+    }
     // Rows the stream never answered (refused, dropped, cut short) would otherwise stay loading: only the
     // missing part's sources fail.
     for (const appid of new Set([...unanswered.fast, ...unanswered.store])) {
@@ -2092,6 +2138,36 @@ export default function ListRoute() {
     }
     detailBatcher.flushNow();
     if (failure) setStatusText(`Details stream failed: ${failure}`);
+    return { failure, limited };
+  }
+
+  // The status line's Retry: re-streams the games with a source that didn't answer, unforced, so only those
+  // sources are asked again (failures aren't cached) and the rest are cache hits.
+  async function retryFailedDetails(): Promise<void> {
+    const appids = failedSummary()?.appids ?? [];
+    if (!appids.length || detailsRetry()) return;
+    const token = ++retryToken;
+    const gen = loadGuard.current();
+    const failures = () => rowsStore.reduce((n, row) => n + (row.failedSources?.length ?? 0), 0);
+    const before = failures();
+    setRetryOutcome(null);
+    setDetailsRetry({ done: 0, total: appids.length });
+    try {
+      const { failure, limited } = await streamGameDetails(
+        appids.map((appid) => ({ appid })),
+        gen,
+        { onDone: (done) => token === retryToken && setDetailsRetry({ done, total: appids.length }) },
+      );
+      if (token !== retryToken || loadGuard.isStale(gen)) return;
+      setRetryOutcome(
+        failure ? { error: failure } : limited ? { limited } : failures() >= before ? { still: true } : null,
+      );
+      // Similarity, profiles and fits read the snapshot: give them the new values.
+      loadedRowsDue = true;
+      snapshotLoadedRows();
+    } finally {
+      if (token === retryToken) setDetailsRetry(null);
+    }
   }
 
   // A health check that didn't answer isn't "off": the price lookup itself says if ITAD is down.
@@ -2498,6 +2574,9 @@ export default function ListRoute() {
     loadSamples = [];
     slowLoad = false;
     setDetailsLimited('');
+    retryToken++;
+    setDetailsRetry(null);
+    setRetryOutcome(null);
     setLoadFraction(null);
     // Prices are re-fetched for whatever this load lists; the previous list's age and error don't apply.
     setPriceFetchedAt(undefined);
@@ -4806,7 +4885,26 @@ export default function ListRoute() {
             <progress class="list-progress" value={fraction()} max={1} aria-label="Loading game details" />
           )}
         </Show>
-        <Show when={failedSummary()}>{(text) => <span class="list-failed">{text()}</span>}</Show>
+        <Show when={failedSummary()}>
+          {(summary) => (
+            <span class="list-failed">
+              {summary().text}
+              <Show when={canRetryDetails()}>
+                {' '}
+                <span class="list-failed-actions">
+                  <button
+                    type="button"
+                    class="btn--sm"
+                    disabled={!!detailsRetry()}
+                    onClick={() => void retryFailedDetails()}
+                  >
+                    {detailsRetry() ? `Retrying… ${detailsRetry()!.done} / ${detailsRetry()!.total}` : 'Retry'}
+                  </button>
+                </span>
+              </Show>
+            </span>
+          )}
+        </Show>
         <For each={scoreNotes()}>{(note) => <span class="list-score-note">{note}</span>}</For>
         <Show when={bundleFailedCount()}>
           {(n) => (

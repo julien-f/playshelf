@@ -1,6 +1,6 @@
 // docs/dev/journeys.md's journeys, end to end against mocked data (mockApi.ts).
 import { test, expect, type Locator, type Page } from '@playwright/test';
-import { DEMO_OF, LIMITED, mockApi, respond } from './mockApi.ts';
+import { DEMO_OF, HLTB_DOWN_APPIDS, LIMITED, mockApi, respond } from './mockApi.ts';
 import { HEARTBEAT_MS, PRESENTATION_CHANNEL } from '../public/presentationProtocol.ts';
 import { hookPresentation, type PresTest } from './presentationHooks.ts';
 import { asPlayer, cardButton, gate, openCard, shot, visibleBox } from './state.ts';
@@ -5815,6 +5815,7 @@ test(
     const status = page.locator('.list-status');
     await expect(status.locator('.list-failed')).toHaveText(LIMITED);
     await expect(status).not.toContainText("didn't answer");
+    await expect(status.getByRole('button', { name: 'Retry' })).toHaveCount(0); // only refusals: nothing to retry
     await expect(page.locator('.price-status')).toHaveText(LIMITED);
     await expect(page.locator('.price-status')).toHaveClass(/list-failed/);
     await page.goto('/lists/owned?game=1145360');
@@ -6010,6 +6011,88 @@ test("D2.3: once the upstream is back, the panel's Refresh details fills in what
   await page.locator('.btn--sm-refresh').click();
   await expect(hltb).not.toContainText("didn't answer");
   await expect(row(page, 'Hades').getByTitle(/HowLongToBeat didn't answer/)).toHaveCount(0);
+});
+
+// The owned list with HowLongToBeat down for two games: its failed line and that line's Retry.
+async function twoGamesFailed(page: Page) {
+  await mockApi(page, { states: ['hltb-two-down'] });
+  await asPlayer(page, ALICE);
+  await page.goto('/lists/owned');
+  await expect(rows(page)).toHaveCount(6);
+  const line = page.locator('.list-status .list-failed');
+  await expect(line).toContainText("HowLongToBeat didn't answer for 2 games");
+  return { line, retry: line.getByRole('button', { name: /^Retry/ }) };
+}
+
+// The bodies of the details streams the page asks for from now on.
+function streamBodies(page: Page): { games: { appid: number }[]; refresh?: unknown }[] {
+  const bodies: { games: { appid: number }[] }[] = [];
+  page.on('request', (req) => {
+    if (new URL(req.url()).pathname === '/api/game-details/stream') bodies.push(req.postDataJSON());
+  });
+  return bodies;
+}
+
+test('D2: Retry on the status line refetches only the failed games and clears the ⚠', async ({ page }) => {
+  const { line, retry } = await twoGamesFailed(page);
+  await expect(line).not.toContainText('Refresh details');
+  await expect(row(page, 'Hades').getByTitle(/HowLongToBeat didn't answer — Retry above the table/)).toBeVisible();
+  await mockApi(page); // HowLongToBeat is back: routes registered last take precedence
+  const bodies = streamBodies(page);
+  await retry.click();
+  await expect(page.locator('.list-status')).not.toContainText("didn't answer");
+  expect(bodies.map((b) => b.games.map((g) => g.appid).toSorted())).toEqual([HLTB_DOWN_APPIDS.toSorted()]);
+  expect(bodies[0].refresh).toBeUndefined();
+  await expect(row(page, 'Hades').getByTitle(/HowLongToBeat didn't answer/)).toHaveCount(0);
+  await expect(row(page, 'Hades')).not.toContainText('⚠');
+});
+
+test("D2 edge: a Retry that fails again says it still didn't answer and can be tried again", async ({ page }) => {
+  const { line, retry } = await twoGamesFailed(page);
+  await retry.click();
+  await expect(line).toContainText("HowLongToBeat still didn't answer for 2 games — try again in a few minutes");
+  await expect(retry).toHaveText('Retry');
+  await expect(retry).toBeEnabled();
+});
+
+test('D2 edge: a Retry the server refuses leaves the rows as they were and says why on the line', async ({ page }) => {
+  const { line, retry } = await twoGamesFailed(page);
+  await page.route('**/api/game-details/stream', (route) =>
+    route.fulfill({ status: 429, json: { error: 'Too many requests. Please wait a minute and try again.' } }),
+  );
+  await retry.click();
+  await expect(line).toContainText('Too many requests');
+  await expect(line).toContainText("HowLongToBeat didn't answer for 2 games");
+  await expect(retry).toBeEnabled();
+  await expect(row(page, 'Hades').getByTitle(/HowLongToBeat didn't answer/)).toBeVisible();
+  // The other sources keep their values: no row reads as every source failed.
+  await expect(line).not.toContainText('Steam store');
+});
+
+test('D2 edge: reloading the list mid-Retry leaves no Retry stuck running', async ({ page }) => {
+  const { retry } = await twoGamesFailed(page);
+  const held = await gate(page, '**/api/game-details/stream');
+  await retry.click();
+  await held.requested;
+  await expect(retry).toHaveText(/^Retrying… 0 \/ 2/);
+  await expect(retry).toBeDisabled();
+  await page.getByRole('button', { name: /^Updated\b/ }).click();
+  await expect(retry).toHaveText('Retry');
+  held.release();
+  await expect(retry).toBeEnabled();
+  await expect(retry).toHaveText('Retry');
+});
+
+test('D2 edge: a Retry answered past its share drops the Retry and says so', async ({ page }) => {
+  const { line, retry } = await twoGamesFailed(page);
+  await page.route('**/api/game-details/stream', (route) => {
+    const req = route.request();
+    const reply = respond(req.method(), new URL(req.url()), req.postData(), new Set(['hltb-two-down']));
+    return route.fulfill({ ...reply, body: `data: ${JSON.stringify({ limited: LIMITED })}\n\n${reply.body}` });
+  });
+  await retry.click();
+  await expect(line).toContainText(LIMITED);
+  await expect(retry).toHaveCount(0);
 });
 
 // The /api/game-meta paths the page asks for from now on.

@@ -92,6 +92,13 @@
   .cell-refused {
     cursor: help;
   }
+  /* Its buttons wrap together, below the text on a phone. */
+  .list-failed-actions {
+    display: inline-flex;
+    gap: var(--space-3);
+    white-space: nowrap;
+    vertical-align: middle;
+  }
   .list-status > .list-failed:not(:first-child)::before,
   .list-status > .list-score-note:not(:first-child)::before {
     content: ' · ';

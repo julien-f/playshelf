@@ -23,6 +23,7 @@
 //   client-limited this client spent its share of the outbound budgets: details say so (once per stream) and list Steam
 //                  reviews and HLTB as refused, achievements and prices 429; with upstream-down, ProtonDB fails too
 //   cdn-media      every game has 6 screenshots and a banner at Steam CDN URLs, no trailer (scripts/lightbox-measure.js)
+//   hltb-two-down  HLTB fails for Hades and Portal 2 only; the other games answer (Retry on the status line)
 //   big-library    the library also owns bigLibrary.ts's 1200 synthetic games (scripts/perf-measure.js)
 import { test, type Page } from '@playwright/test';
 import { PLAYERS, CATALOG, BUNDLE, PICK_BUNDLE, SIGNED_IN, signedInPrefs, game, type Player } from './fixtures.ts';
@@ -93,6 +94,8 @@ const MEDIA: Record<number, { movies: number; screenshots: number; label: string
   367520: { movies: 0, screenshots: 2, label: 'Hollow Knight ' },
 };
 const UNSAFE_LINK_APPID = 892970;
+// `hltb-two-down`'s games: Hades and Portal 2.
+export const HLTB_DOWN_APPIDS = [MEDIA_APPID, NEWS_APPID];
 const SLOW_MEDIA_MS = 1500;
 // It Takes Two's made-up free demo: the panel's demo button and the wishlist's Demo pill.
 export const DEMO_OF: Record<number, number> = { 1426210: 3999991 };
@@ -384,9 +387,11 @@ export function respond(
           }
         : states.has('store-down')
           ? { ...details(appid, states), meta: null, failed: ['meta'] }
-          : states.has('tagless')
-            ? { ...details(appid, states), tags: [], tagWeights: {} }
-            : details(appid, states);
+          : states.has('hltb-two-down') && HLTB_DOWN_APPIDS.includes(appid)
+            ? { ...details(appid, states), hltb: null, failed: ['hltb'] }
+            : states.has('tagless')
+              ? { ...details(appid, states), tags: [], tagWeights: {} }
+              : details(appid, states);
   const mediaPath = path.match(/^\/api\/mock-media\/(.+)\.svg$/);
   if (mediaPath)
     return {
