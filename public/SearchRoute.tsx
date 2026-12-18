@@ -80,8 +80,10 @@ export default function SearchRoute() {
 
   useBaseTitle(() => 'Search');
 
+  let hasAutoOpened = false;
   let debounceTimer: ReturnType<typeof setTimeout> | null = null;
   function handleInput(raw: string): void {
+    hasAutoOpened = true; // typing is browsing: never yank focus into the panel
     if (debounceTimer != null) clearTimeout(debounceTimer);
     const term = raw.trim();
     debounceTimer = setTimeout(() => {
@@ -223,12 +225,7 @@ export default function SearchRoute() {
     return game ? listPosition(getGameList(), game.appid) : null;
   }
 
-  // Auto-open happens at most once, for the initial `?q=` landing only (a Firefox keyword
-  // bookmark's whole point) — never for a later edit to the on-page box, which would otherwise
-  // yank the panel open on every pause while the user is still typing/browsing. `?game=` (a
-  // reload, or a shared link) reopens that exact game and counts as having already auto-opened;
-  // otherwise the first non-empty result list does, opening its top (closest) match.
-  let hasAutoOpened = false;
+  // Auto-open (top match, or `?game=`'s) is for a URL landing only, never once the box is edited.
   onMount(() => {
     const restoreAppid = parseUrlState(location.search).game;
     if (restoreAppid) {

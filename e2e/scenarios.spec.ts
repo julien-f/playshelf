@@ -9517,6 +9517,19 @@ test(
 );
 
 test(
+  'F2 edge: on /search, typing a search opens no panel and keeps focus in the box',
+  { tag: '@any-width' },
+  async ({ page }) => {
+    await page.goto('/search');
+    const box = page.getByPlaceholder('Search for a game…');
+    await box.fill('hades');
+    await expect(rows(page)).toHaveCount(1);
+    await expect(page.locator('#panel-title')).toBeHidden();
+    await expect(box).toBeFocused();
+  },
+);
+
+test(
   "F2 edge: on /search, ↓ moves from the box into the results, and an opened result focuses the panel's title",
   { tag: '@any-width' },
   async ({ page }) => {
