@@ -46,20 +46,25 @@ test('parseDirectAppid: returns null for a non-numeric string that merely contai
 // ── gameSearchResultHtml ─────────────────────────────────────────────────────
 
 test('gameSearchResultHtml: escapes the name and marks the active result', () => {
-  const html = gameSearchResultHtml({ appid: 620, name: '<b>Portal 2</b>' }, true);
+  const html = gameSearchResultHtml({ appid: 620, name: '<b>Portal 2</b>' }, '/game/620', true);
   assert.ok(html.includes('&lt;b&gt;Portal 2&lt;/b&gt;'));
   assert.ok(html.includes('class="game-search-result active"'));
   assert.ok(html.includes('aria-selected="true"'));
 });
 
+test('gameSearchResultHtml: is a link to its href, escaped, out of the tab order', () => {
+  const html = gameSearchResultHtml({ appid: 620, name: 'Portal 2' }, '/game/620?u=a&b', false);
+  assert.match(html, /^\s*<a href="\/game\/620\?u=a&amp;b" [^>]*role="option"[^>]*tabindex="-1"/);
+});
+
 test('gameSearchResultHtml: escapes the appid too (a cached result from upstream, typed only by convention)', () => {
-  const html = gameSearchResultHtml({ appid: '"><img src=x>', name: 'X' }, false);
+  const html = gameSearchResultHtml({ appid: '"><img src=x>', name: 'X' }, '/game/620', false);
   assert.ok(!html.includes('<img'));
   assert.ok(html.includes('data-appid="&quot;&gt;&lt;img src=x&gt;"'));
 });
 
 test("gameSearchResultHtml: renders a placeholder thumb with the game's initial when tinyImage is absent", () => {
-  const html = gameSearchResultHtml({ appid: 620, name: 'portal 2' }, false);
+  const html = gameSearchResultHtml({ appid: 620, name: 'portal 2' }, '/game/620', false);
   assert.ok(
     html.includes('<span class="game-search-thumb thumb-placeholder" aria-hidden="true" data-initial="P"></span>'),
   );
@@ -67,7 +72,7 @@ test("gameSearchResultHtml: renders a placeholder thumb with the game's initial 
 });
 
 test('gameSearchResultHtml: renders an <img> thumb when tinyImage is present', () => {
-  const html = gameSearchResultHtml({ appid: 620, name: 'Portal 2', tinyImage: 'https://x/y.jpg' }, false);
+  const html = gameSearchResultHtml({ appid: 620, name: 'Portal 2', tinyImage: 'https://x/y.jpg' }, '/game/620', false);
   assert.ok(html.includes('<img class="game-search-thumb" src="https://x/y.jpg"'));
 });
 
@@ -77,30 +82,42 @@ test('GAME_SEARCH_DEBOUNCE_MS/GAME_SEARCH_MIN_CHARS: exported as the expected co
 });
 
 test('gameSearchResultHtml: no ownership markers when the ownership arg is omitted/null', () => {
-  const html = gameSearchResultHtml({ appid: 620, name: 'Portal 2' }, false);
+  const html = gameSearchResultHtml({ appid: 620, name: 'Portal 2' }, '/game/620', false);
   assert.ok(!html.includes('status-mark'));
 });
 
 test('gameSearchResultHtml: renders an owned marker', () => {
-  const html = gameSearchResultHtml({ appid: 620, name: 'Portal 2' }, false, { inLibrary: true, onWishlist: false });
+  const html = gameSearchResultHtml({ appid: 620, name: 'Portal 2' }, '/game/620', false, {
+    inLibrary: true,
+    onWishlist: false,
+  });
   assert.ok(html.includes('status-mark owned'));
   assert.ok(!html.includes('status-mark wishlisted'));
 });
 
 test('gameSearchResultHtml: renders a wishlisted marker', () => {
-  const html = gameSearchResultHtml({ appid: 620, name: 'Portal 2' }, false, { inLibrary: false, onWishlist: true });
+  const html = gameSearchResultHtml({ appid: 620, name: 'Portal 2' }, '/game/620', false, {
+    inLibrary: false,
+    onWishlist: true,
+  });
   assert.ok(!html.includes('status-mark owned'));
   assert.ok(html.includes('status-mark wishlisted'));
 });
 
 test('gameSearchResultHtml: renders both markers when both are true', () => {
-  const html = gameSearchResultHtml({ appid: 620, name: 'Portal 2' }, false, { inLibrary: true, onWishlist: true });
+  const html = gameSearchResultHtml({ appid: 620, name: 'Portal 2' }, '/game/620', false, {
+    inLibrary: true,
+    onWishlist: true,
+  });
   assert.ok(html.includes('status-mark owned'));
   assert.ok(html.includes('status-mark wishlisted'));
 });
 
 test('gameSearchResultHtml: no markers when both are false', () => {
-  const html = gameSearchResultHtml({ appid: 620, name: 'Portal 2' }, false, { inLibrary: false, onWishlist: false });
+  const html = gameSearchResultHtml({ appid: 620, name: 'Portal 2' }, '/game/620', false, {
+    inLibrary: false,
+    onWishlist: false,
+  });
   assert.ok(!html.includes('status-mark'));
 });
 
@@ -130,7 +147,8 @@ test('gameSearchEmptyHtml: names the term, escaped, and tells a failure from no 
 });
 
 test('gameSearchMoreHtml: renders a selectable, non-focusable option row', () => {
-  const html = gameSearchMoreHtml('See all');
+  const html = gameSearchMoreHtml('See all', '/search?q=a&b');
+  assert.ok(html.startsWith('<a href="/search?q=a&amp;b" '));
   assert.ok(html.includes('class="game-search-more"'));
   assert.ok(!html.includes('game-search-more active'));
   // A real option — reachable by ArrowUp/ArrowDown as the roving selection's last index.
@@ -141,7 +159,7 @@ test('gameSearchMoreHtml: renders a selectable, non-focusable option row', () =>
 });
 
 test('gameSearchMoreHtml: marks the row active when it is the highlighted option', () => {
-  const html = gameSearchMoreHtml('See all', true);
+  const html = gameSearchMoreHtml('See all', '/game', true);
   assert.ok(html.includes('class="game-search-more active"'));
   assert.ok(html.includes('aria-selected="true"'));
 });
