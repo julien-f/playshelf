@@ -150,6 +150,21 @@ test('an entry past the max age reads as missing: refetched, and not a fallback'
   assert.equal(state.urls.length, asked + 1);
 });
 
+test("a price Retry asks again past the session's cached failure, without forcing the server's cache", async (t) => {
+  const state = mockPanelRoutes(t, DATA);
+  const cache = createPanelDataCache();
+  state.down = true;
+  assert.equal(await cache.fetchPrice(620, 'FR'), null);
+  assert.equal(cache.fetchPrice(620, 'FR'), null, 'the failure is cached for the session');
+  state.down = false;
+  const asked = state.urls.length;
+  const retried = await cache.fetchPrice(620, 'FR', { retry: true });
+  assert.equal(retried.steamRegular, 10);
+  const urls = state.urls.slice(asked).filter((url) => url !== '/api/health');
+  assert.equal(urls.length, 1);
+  assert.doesNotMatch(urls[0], /refresh/);
+});
+
 test('price and offers are cached per region, and asked in it', async (t) => {
   const state = mockPanelRoutes(t, DATA);
   const cache = createPanelDataCache();

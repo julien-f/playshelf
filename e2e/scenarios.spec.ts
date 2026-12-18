@@ -5799,7 +5799,7 @@ test('D2 edge: failed prices warn like the other sources, in plain words', async
   await page.goto('/lists/wishlist');
   await expect(rows(page)).toHaveCount(4);
   const status = page.locator('.price-status');
-  await expect(status).toHaveText("IsThereAnyDeal didn't answer for prices — refresh them on the Prices tile");
+  await expect(status).toContainText("IsThereAnyDeal didn't answer for prices of 4 games");
   const warnColor = await page.locator('.list-status .list-failed').evaluate((el) => getComputedStyle(el).color);
   await expect(status).toHaveCSS('color', warnColor);
 });
@@ -5818,6 +5818,8 @@ test(
     await expect(status.getByRole('button', { name: 'Retry' })).toHaveCount(0); // only refusals: nothing to retry
     await expect(page.locator('.price-status')).toHaveText(LIMITED);
     await expect(page.locator('.price-status')).toHaveClass(/list-failed/);
+    // Refused, not unanswered: nothing to retry or show, no ⚠.
+    await expect(row(page, 'Overcooked! 2').getByTitle(/IsThereAnyDeal didn't answer/)).toHaveCount(0);
     await page.goto('/lists/owned?game=1145360');
     await expect(page.locator('#panel-section-price')).toContainText(LIMITED);
     await expect(await openCard(page, 'Achievements')).toContainText(LIMITED);
@@ -6170,6 +6172,68 @@ test('D2 edge: Show only these with a search matching none of them shows the emp
   await page.locator('.dt-search-input').fill('terraria');
   await expect(line).toContainText("HowLongToBeat didn't answer for 2 games");
   await expect(page.locator('.dt-empty')).toBeVisible();
+});
+
+// IsThereAnyDeal fails the first price lookup, then answers; `bodies` holds each lookup's request.
+async function firstPricesFail(page: Page) {
+  const bodies: { appids?: number[]; gids?: string[] }[] = [];
+  await page.route('**/api/prices**', (route) => {
+    bodies.push(route.request().postDataJSON());
+    return bodies.length === 1
+      ? route.fulfill({ status: 502, json: { error: 'IsThereAnyDeal request failed' } })
+      : route.fallback();
+  });
+  return bodies;
+}
+
+test('D2: a failed price batch retries from the list and from the Price card', async ({ page }) => {
+  await firstPricesFail(page);
+  await asPlayer(page, ALICE);
+  await page.goto('/lists/wishlist');
+  await expect(rows(page)).toHaveCount(4);
+  const line = page.locator('.price-status');
+  await expect(line).toContainText("IsThereAnyDeal didn't answer for prices of 4 games");
+  await expect(
+    row(page, 'Overcooked! 2').getByTitle(/IsThereAnyDeal didn't answer — Retry above the table/),
+  ).not.toHaveCount(0);
+
+  await row(page, 'Overcooked! 2').getByText('Overcooked! 2').click();
+  const card = await openCard(page, 'Price');
+  await expect(card).toContainText("IsThereAnyDeal didn't answer");
+  await card.getByRole('button', { name: 'Retry' }).click();
+  await expect(card).not.toContainText("didn't answer");
+  await expect(line).toContainText("IsThereAnyDeal didn't answer for prices of 3 games");
+  await page.keyboard.press('Escape');
+
+  await line.getByRole('button', { name: 'Show only these' }).click();
+  await expect(rows(page)).toHaveCount(3);
+  await line.getByRole('button', { name: 'Retry' }).click();
+  await expect(line).not.toContainText("didn't answer");
+  await expect(rows(page)).toHaveCount(4);
+  await expect(row(page, 'It Takes Two').getByTitle(/IsThereAnyDeal didn't answer/)).toHaveCount(0);
+});
+
+test("D2 edge: a bundle's failed prices retry by its games' IsThereAnyDeal ids", async ({ page }) => {
+  const bodies = await firstPricesFail(page);
+  await asPlayer(page, ALICE);
+  await page.goto(`/lists/bundle/${BUNDLE.id}`);
+  await expect(rows(page)).toHaveCount(4);
+  const line = page.locator('.price-status');
+  await expect(line).toContainText("IsThereAnyDeal didn't answer for prices of 4 games");
+  await line.getByRole('button', { name: 'Retry' }).click();
+  await expect(line).not.toContainText("didn't answer");
+  expect(bodies.at(-1)!.gids?.toSorted()).toEqual(BUNDLE.games.flatMap((g) => (g.appid ? [g.gid] : [])).toSorted());
+});
+
+test("D2 edge: a looked-up game's Price card retries its own price", async ({ page }) => {
+  await firstPricesFail(page);
+  await asPlayer(page, ALICE);
+  await page.goto('/lists/owned?game=1426210'); // It Takes Two: not in the library
+  await expect(page.locator('#panel-title')).toHaveText('It Takes Two');
+  const card = await openCard(page, 'Price');
+  await expect(card).toContainText("IsThereAnyDeal didn't answer");
+  await card.getByRole('button', { name: 'Retry' }).click();
+  await expect(card).not.toContainText("didn't answer");
 });
 
 // The /api/game-meta paths the page asks for from now on.

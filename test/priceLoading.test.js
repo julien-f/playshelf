@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const {
   PRICE_FIELDS,
   applyPriceInfo,
+  failedPriceTargets,
   nullMissingPriceFields,
   postPrices,
   priceChunks,
@@ -107,4 +108,27 @@ test("priceChunks: at most the server's 500 per request", () => {
   );
   assert.equal(priceChunks(ids(501))[1][0], 500);
   assert.deepEqual(priceChunks([]), []);
+});
+
+test("failedPriceTargets: only the targets whose prices didn't answer, a bundle's gids kept", () => {
+  const targets = [{ appid: 1 }, { appid: 2 }, { appid: 3 }];
+  const failed = (ids) => (appid) => ids.includes(appid);
+  assert.deepEqual(failedPriceTargets(targets, failed([])), []);
+  assert.deepEqual(failedPriceTargets(targets, failed([2])), [{ appid: 2 }]);
+  assert.deepEqual(failedPriceTargets(targets, failed([1, 2, 3])), targets);
+  const bundle = [
+    { appid: 1, gid: 'a' },
+    { appid: 2, gid: 'b' },
+  ];
+  assert.deepEqual(failedPriceTargets(bundle, failed([2])), [{ appid: 2, gid: 'b' }]);
+});
+
+test('nullMissingPriceFields: a refused lookup marks the row refused, not failed', () => {
+  const row = {};
+  nullMissingPriceFields(row, { refused: true });
+  assert.equal(row.bestDealPrice, null);
+  assert.equal(row.pricesRefused, true);
+  assert.equal(row.pricesFailed, undefined);
+  applyPriceInfo(row, {});
+  assert.equal(row.pricesRefused, false);
 });

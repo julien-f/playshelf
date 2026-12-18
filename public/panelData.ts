@@ -287,11 +287,11 @@ export function createPanelDataCache() {
   // batches through) — only ever called for a game whose price nothing else already loaded; see
   // panel.tsx's own price source for that check.
   // A failure reads as "IsThereAnyDeal didn't answer" rather than a stuck loading skeleton; the
-  // panel's ↻ retries.
+  // panel's ↻ retries, as does its Retry (`retry`: past this session's cached answer, not the server's).
   function fetchPrice(
     appid: number,
     region: string,
-    { refresh = false, settled }: LoadOptions = {},
+    { refresh = false, retry = false, settled }: LoadOptions & { retry?: boolean } = {},
   ): PanelPrice | Promise<PanelPrice> {
     return sessionCached(
       price,
@@ -303,7 +303,7 @@ export function createPanelDataCache() {
         applyPriceInfo(fields, prices[appid]);
         return fields;
       },
-      { refresh, settled: itadOff ? undefined : settled },
+      { refresh: refresh || retry, settled: itadOff ? undefined : settled },
       priceRefused,
     );
   }

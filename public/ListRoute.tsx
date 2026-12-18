@@ -278,8 +278,9 @@ import {
   postPrices,
   applyPriceInfo,
   nullMissingPriceFields,
+  failedPriceTargets,
+  pricesFailedText,
   PRICES_UNAVAILABLE,
-  PRICES_FAILED,
   ITAD_NO_ANSWER,
   priceChunks,
 } from './priceLoading.ts';
@@ -917,6 +918,25 @@ export default function ListRoute() {
       setRefreshingPrices(false);
     }
   }
+  // The price line's Retry: re-prices, unforced, only the games whose lookup didn't answer.
+  const [retryingPrices, setRetryingPrices] = createSignal(false);
+  async function retryFailedPrices(): Promise<void> {
+    const targets = priceTargets();
+    if (!targets || retryingPrices()) return;
+    const failed = failedPriceTargets(targets, (appid) => !!rowStore.getRow(appid)?.pricesFailed);
+    if (!failed.length) return;
+    setRetryingPrices(true);
+    try {
+      await loadPrices(failed, loadGuard.current(), false, true);
+    } finally {
+      setRetryingPrices(false);
+    }
+  }
+  // The Price card's Retry for one of this list's rows.
+  function retryPrice(game: Game): void {
+    const target = priceTargets()?.find((t) => t.appid === game.appid);
+    if (target) void loadPrices([target], loadGuard.current(), false, true);
+  }
   // A bundle's games are priced by their resolved ITAD gid, a priced list's rows by appid.
   function priceTargets(): readonly { appid: number; gid?: string }[] | null {
     return resolvedBundleGames ?? (hasPrices() ? rowsStore : null);
@@ -1037,6 +1057,8 @@ export default function ListRoute() {
     const text = [detailsLimited(), counted, error && `Retry failed: ${error}`].filter(Boolean).join(' · ');
     return text ? { text, appids } : null;
   });
+  // The price line's count: games whose price lookup didn't answer.
+  const priceFailedCount = createMemo(() => rowsStore.filter((r) => r.pricesFailed).length);
   // Not while the list's own stream runs, nor once a Retry was refused for this client.
   const canRetryDetails = () => !!failedSummary()?.appids.length && listStreams() === 0 && !retryOutcome()?.limited;
   const rowStore = createRowStore<Game>(rowsStore, (idx, updater) => setRowsStore(idx, updater));
@@ -2194,14 +2216,14 @@ export default function ListRoute() {
   const [itadOff, setItadOff] = createSignal(false);
   void itadConfiguredPromise.then((ok) => setItadOff(!ok));
 
-  // Looked up by appid, or by ITAD gid for a bundle's games (already known from its resolve). Chunked:
-  // a wishlist can run past the server's own cap.
+  // By appid, or a bundle's games by ITAD gid; chunked past the server's cap. `retry` keeps the line's text meanwhile.
   async function loadPrices(
     games: readonly { appid: number; gid?: string }[],
     gen: number,
     refresh = false,
+    retry = false,
   ): Promise<void> {
-    setPriceStatusText('');
+    if (!retry) setPriceStatusText('');
     const configured = await itadConfiguredPromise;
     if (loadGuard.isStale(gen)) return;
     if (!configured) {
@@ -2234,10 +2256,16 @@ export default function ListRoute() {
       } catch (err) {
         if (loadGuard.isStale(gen)) return;
         console.warn('[prices]', err);
+        // Refused for this client's spent share: said once on the line, not counted as unanswered.
+        const refusal = refusalMessage(err);
         batch(() => {
-          for (const g of chunk) rowStore.mutateRow(g.appid, (draft) => nullMissingPriceFields(draft));
+          for (const g of chunk)
+            rowStore.mutateRow(g.appid, (draft) => nullMissingPriceFields(draft, { refused: !!refusal }));
         });
-        setPriceStatusText(refusalMessage(err) ?? PRICES_FAILED);
+        if (refusal) {
+          noteLimitMessage(refusal);
+          setPriceStatusText(refusal);
+        }
       }
     }
   }
@@ -2544,6 +2572,7 @@ export default function ListRoute() {
       (n) => n === 0 && failedOnly('details') && setFailedOnly('details', false),
     ),
   );
+  createEffect(on(priceFailedCount, (n) => n === 0 && failedOnly('prices') && setFailedOnly('prices', false)));
   // A Wishlist's seen time keeps today's games, which its day-only dates can't tell apart from later ones.
   function markListSeen(
     source: string,
@@ -4697,6 +4726,7 @@ export default function ListRoute() {
       openGame: handleOpenGameRequest,
       onGameClose: handleGameClose,
       refreshGame,
+      retryPrice,
       // The panel changed this list's games: rows come from its stored appids, read at load.
       onListChanged: (listId) => {
         if (untrack(userList)?.id === listId) void load();
@@ -4984,9 +5014,37 @@ export default function ListRoute() {
       <Show when={hasPrices() || kind === 'bundle'}>
         <div
           class="price-status"
-          classList={{ 'list-failed': !!priceStatusText() && priceStatusText() !== PRICES_UNAVAILABLE }}
+          classList={{
+            'list-failed': (!!priceStatusText() && priceStatusText() !== PRICES_UNAVAILABLE) || priceFailedCount() > 0,
+          }}
         >
           {priceStatusText()}
+          <Show when={priceFailedCount()}>
+            {(n) => (
+              <>
+                {priceStatusText() ? ' · ' : ''}
+                {pricesFailedText(n())}{' '}
+                <span class="list-failed-actions">
+                  <button
+                    type="button"
+                    class="btn--sm"
+                    disabled={retryingPrices() || refreshingPrices()}
+                    onClick={() => void retryFailedPrices()}
+                  >
+                    {retryingPrices() ? 'Retrying…' : 'Retry'}
+                  </button>
+                  <button
+                    type="button"
+                    class="btn--sm"
+                    aria-pressed={failedOnly('prices')}
+                    onClick={() => setFailedOnly('prices', !failedOnly('prices'))}
+                  >
+                    Show only these
+                  </button>
+                </span>
+              </>
+            )}
+          </Show>
         </div>
       </Show>
       {/* Outside the selection-gated block below on purpose — "Add"/"Remove" both clear the

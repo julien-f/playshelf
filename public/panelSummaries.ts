@@ -170,6 +170,7 @@ export function priceSummary(
     .join(' · ');
   if (deal == null) {
     if (sub || bundles) return { kind: 'figure', state: 'ready', fig: '—', qualifier };
+    if (price?.pricesRefused) return refused('figure');
     return price === null || price.pricesFailed ? failed('figure') : empty('figure', 'no price');
   }
   const rec = dealRecordTier(deal, price);

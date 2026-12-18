@@ -22,7 +22,7 @@ export const BUNDLES_UNAVAILABLE =
 export const PRICES_UNAVAILABLE = "Prices aren't available on this instance: it isn't connected to IsThereAnyDeal.";
 // No closing period, like the other sources' warning shown above it.
 export const ITAD_NO_ANSWER = "IsThereAnyDeal didn't answer";
-export const PRICES_FAILED = `${ITAD_NO_ANSWER} for prices — refresh them on the Prices tile`;
+export const pricesFailedText = (n: number) => `${ITAD_NO_ANSWER} for prices of ${n} game${n === 1 ? '' : 's'}`;
 
 export const PRICE_FIELDS = [
   'steamRegular',
@@ -59,6 +59,7 @@ export function applyPriceInfo(row: PriceFields, info: PriceInfo | null | undefi
   row.lowY1 = info?.lowY1?.amount ?? null;
   row.lowM3 = info?.lowM3?.amount ?? null;
   row.pricesFailed = false;
+  row.pricesRefused = false;
   row.priceCurrency =
     info?.steamRegular?.currency ??
     info?.bestDeal?.price?.currency ??
@@ -71,13 +72,22 @@ export function applyPriceInfo(row: PriceFields, info: PriceInfo | null | undefi
 // A failed request (rate limited, transient upstream error): fills only whatever this row never
 // got a value for, flagged so it renders as "didn't answer" rather than "no data" — used for a
 // lookup that may have partially succeeded before failing. A row an earlier lookup answered keeps
-// that answer unflagged: its nulls still mean ITAD has no data.
-export function nullMissingPriceFields(row: PriceFields): void {
+// that answer unflagged: its nulls still mean ITAD has no data. `refused`: this client's spent share, not ITAD.
+export function nullMissingPriceFields(row: PriceFields, { refused = false } = {}): void {
   for (const f of PRICE_FIELDS) {
     if (row[f] !== undefined) continue;
     row[f] = null;
-    row.pricesFailed = true;
+    if (refused) row.pricesRefused = true;
+    else row.pricesFailed = true;
   }
+}
+
+// The Retry of a list's failed prices: its price targets (a bundle's carry their gid) whose lookup didn't answer.
+export function failedPriceTargets<T extends { appid: number }>(
+  targets: readonly T[],
+  failed: (appid: number) => boolean,
+): T[] {
+  return targets.filter((t) => failed(t.appid));
 }
 
 // `fetchedAt` is when the oldest price in this batch was written to the server's cache (epoch

@@ -852,7 +852,7 @@ function markFailedSources(columns: ColumnDef<Row>[]): ColumnDef<Row>[] {
       const missing = raw == null || (Array.isArray(raw) && raw.length === 0);
       // Its stream part hasn't arrived: "…", as for a row still loading, not "—" (no data).
       if (missing && row.pendingSources?.includes(source)) return document.createTextNode('…');
-      if (missing && row.refusedSources?.includes(source)) {
+      if (missing && (source === 'prices' ? row.pricesRefused : row.refusedSources?.includes(source))) {
         const mark = document.createElement('span');
         mark.className = 'cell-refused';
         mark.textContent = '⊘';
@@ -865,7 +865,7 @@ function markFailedSources(columns: ColumnDef<Row>[]): ColumnDef<Row>[] {
         mark.textContent = '⚠';
         mark.title =
           source === 'prices'
-            ? "IsThereAnyDeal didn't answer — refresh prices on the list's Prices tile"
+            ? "IsThereAnyDeal didn't answer — Retry above the table"
             : `${SOURCE_NAMES[source]} didn't answer — Retry above the table, or Refresh details in the game's panel`;
         return mark;
       }

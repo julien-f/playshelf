@@ -85,7 +85,18 @@ import { withAccountParam, urlWithoutPanel } from './urlState.ts';
 import { copyWithFeedback } from './clipboard.ts';
 import type { DetailsAges, GameMeta, PriceFields, ReadonlyGame } from './types.ts';
 
-import { createSignal, createEffect, createMemo, createResource, createRoot, For, Show, type JSX } from 'solid-js';
+import {
+  createSignal,
+  createEffect,
+  createMemo,
+  createResource,
+  createRoot,
+  For,
+  Match,
+  Show,
+  Switch,
+  type JSX,
+} from 'solid-js';
 import { Dynamic, render } from 'solid-js/web';
 import { A, useLocation, useCurrentMatches } from '@solidjs/router';
 import { creatorListPath, type CreatorRole } from './creatorData.ts';
@@ -138,6 +149,7 @@ interface PanelOptions {
   tagsFilterable: () => boolean; // false: tags render as plain pills
   isTagActive: (dim: string, val: string) => boolean;
   onRefresh: (game: ReadonlyGame) => void;
+  onRetryPrice: (game: ReadonlyGame) => void; // a price the host route's own batch didn't get
   onListChanged: (listId: string) => void; // a manual list gained or lost the open game
   onNavigateGame: (appid: number, name: string) => void;
   onClose: (opts?: { leavingRoute?: boolean }) => void;
@@ -452,6 +464,8 @@ createRoot(() => {
   });
 });
 
+// What the Price card's Retry passes its refetch: unforced, but past the session's cached failure.
+const PRICE_RETRY = 'retry';
 const panelData = createRoot(() => {
   const openAppid = createMemo(() => panelGame()?.appid ?? null);
   // Shared by the three account-specific resources — achievementsAccountKey is just "sort the
@@ -525,7 +539,12 @@ const panelData = createRoot(() => {
 
   const [price, { refetch: refetchPrice }] = createResource<PanelPrice, string>(priceSource, (key, info) => {
     const [appid, region] = key.split(':');
-    return fetchPrice(Number(appid), region, { refresh: isForced(info), settled: () => priceSource() === key });
+    const retry = info.refetching === PRICE_RETRY;
+    return fetchPrice(Number(appid), region, {
+      refresh: isForced(info) && !retry,
+      retry,
+      settled: () => priceSource() === key,
+    });
   });
 
   const offersSource = createMemo(() => (openAppid() == null ? null : `${openAppid()}:${currentRegion()}`));
@@ -588,6 +607,12 @@ const panelData = createRoot(() => {
 // isn't looking it up either), which renders as no card.
 function panelPriceFields(game: ReadonlyGame): PriceFields | null | undefined {
   return game.bestDealPrice !== undefined ? game : panelData.price();
+}
+
+// The Price card's Retry, unforced: the host route re-prices its own row, else the panel's own lookup runs again.
+function retryPrice(game: ReadonlyGame): void {
+  if (game.bestDealPrice !== undefined) panelOptions.onRetryPrice(game);
+  else void panelData.refetchPrice(PRICE_RETRY); // a bare refetch() forces (isForced)
 }
 
 // Clicking a DLC entry in the expanded card (DlcBody), or the "Part of <Base Game>"
@@ -999,11 +1024,19 @@ function PriceBody(props: { game: ReadonlyGame }): JSX.Element {
       <Show
         when={deal()}
         fallback={
-          <div class="panel-no-data">
-            {p() === null || p()?.pricesFailed
-              ? (priceRefusal(props.game.appid, currentRegion()) ?? "IsThereAnyDeal didn't answer.")
-              : 'No pricing data available.'}
-          </div>
+          <Switch fallback={<div class="panel-no-data">No pricing data available.</div>}>
+            <Match when={p()?.pricesRefused}>
+              <div class="panel-no-data">{refusalText()}</div>
+            </Match>
+            <Match when={p() === null || p()?.pricesFailed}>
+              <Show
+                when={priceRefusal(props.game.appid, currentRegion())}
+                fallback={<SourceFailed message="IsThereAnyDeal didn't answer." retry={() => retryPrice(props.game)} />}
+              >
+                {(refusal) => <div class="panel-no-data">{refusal()}</div>}
+              </Show>
+            </Match>
+          </Switch>
         }
       >
         <Show
