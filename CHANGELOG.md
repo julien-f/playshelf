@@ -6,247 +6,70 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-19
+
 ### Added
 
 - Mark a game you own Finished or Abandoned from its panel: Play next and Short games leave it out, and the story games tile takes your word over the hours
-- Compare shows what each player has been playing lately, from their last two weeks on Steam
-- Bundles: Wishlist and New to you columns count each bundle's games on your wishlist and not in your library, and a Wishlist tile shows only the bundles holding wishlisted games
-- On a bundle's page, clicking a tier narrows the table to what that tier gets, and New to you counts those games only
-- GET /api/metrics counts game-details lookups that join one already in flight, under dedupHits.details
-- Bundle links show the bundle's name, game count, shop, end date and a game banner in chat app previews
-- Shared library, wishlist, comparison, developer and list-with-a-game links show what they are in chat app previews
-- Owned's player profile names your favourite studios: the developers and publishers of 2 or more played games, each filtering the list or opening its own
-- A tiered bundle's tier headers say what each step adds for you and whether it beats buying those games apart
-- Recently Looked Up shows when you last looked up each game.
-- An amber dot on the account chip when your Steam sign-in has expired, with Sign in again or Stay signed out in its menu
-- Compare up to 5 friends straight from Home's friends list
 - Add a game to your lists, or start a new one with it, from its panel
-- A Runs on Linux (ProtonDB) suggested view on Owned and Wishlist: games rated Native, Platinum or Gold on ProtonDB
-- Compare's player boxes suggest the current account's friends
-- The side panel lists the subscriptions a game is in (Game Pass, EA Play, Ubisoft+), with when it leaves.
-- A New count on Owned, PC Game Pass and a friend's Wishlist: the games that arrived since you last marked them seen, on every device, with an Arrived date column
-- Arrived dates are the account's, as the server saw each game arrive, so a friend's library, a `?u=` link and a shared layout show them too; dates and unread New restart from this update
-- A game's panel lists the bundles it was in before, to find a key you may already own, with a link to search your Humble keys.
-- Trailers show their Steam title (Launch Trailer, Gameplay Trailer…) in the viewer, on the TV and as the panel thumbnail's tooltip
-- A trailer shows the month Steam got it, beside its title in the viewer and the panel's thumbnail tooltip
-- Bundles: a Wishlist tile on a bundle's page and a Wishlist vs Lows column on /bundles weigh the best tier for your wishlisted games against their 1-year lows
-- A list's "didn't answer" line now has Retry, which asks again only for what failed, and Show only these, which filters the table to those games; the panel's Price card can retry too, and a source refused because your share is spent shows ⊘ Not looked up instead of ⚠
-- A robots.txt keeps search engines off shared libraries and lists, while chat apps still show link previews
-- A Privacy link in the footer, opening About's privacy section, which now also says each looked-up account's play profile stays on your device
+- A New count on Owned, PC Game Pass and a friend's Wishlist: the games that arrived since you last marked them seen, on every device, with an Arrived date column; dates are the account's, as the server saw each game arrive, so a friend's library, a `?u=` link and a shared layout show them too
+- Compare up to 5 friends straight from Home's friends list; its player boxes suggest your friends, and it shows what each player has been playing in the last two weeks
+- Owned's player profile names your favourite studios: the developers and publishers of 2 or more played games
+- A Runs on Linux (ProtonDB) suggested view on Owned and Wishlist: games rated Native, Platinum or Gold
+- Bundles: Wishlist and New to you columns, a Wishlist tile, and a Wishlist vs Lows column weighing the best tier for your wishlisted games against their 1-year lows; on a bundle's page, clicking a tier narrows the table to what it gets, and each tier header says what that step adds for you and whether it beats buying apart
+- A game's panel lists the subscriptions it is in (Game Pass, EA Play, Ubisoft+) with when it leaves, and the bundles it was in before, to find a key you may already own
+- Trailers show their Steam title (Launch Trailer, Gameplay Trailer…) and the month Steam got them
+- Recently Looked Up shows when you last looked up each game
+- An amber dot on the account chip when your Steam sign-in has expired, with Sign in again or Stay signed out in its menu
+- A list's "didn't answer" line has Retry, which asks again only for what failed, and Show only these; the panel's Price card can retry too, and a source skipped because your share is spent shows ⊘ Not looked up instead of ⚠
+- Shared links (libraries, wishlists, comparisons, developers, lists, bundles) show what they are in chat app previews, while a robots.txt keeps search engines off them
+- A Privacy link in the footer; About lists every data source and says what signing in stores, how long data is kept, and that each looked-up account's play profile stays on your device
 
 ### Changed
 
+- A refreshed look: clear button levels, chips that show whether they can be pressed, neutral shop labels, a heart for wishlisted games, one spacing and corner scale, round avatars with initials when a picture is missing, 24 px minimum tap targets, and animated menus, panels, rows and counts
+- The side panel folds each section into a one-line card, with paired tiles for ratings, Linux, time to beat, achievements, DLC and owners; open cards are remembered per device, and past bundles are grouped by shop
+- The lightbox slides between media and games instead of crossfading, never blanks or flickers when stepping fast, and loads only the trailer or picture you stop on
+- A table layout (columns, sort, filters, grouping) changes only when you Save it, with Save and Discard until then; saved layouts sync to your account, and Share view and Default view are now Share layout and Reset layout
+- Game names, account switches, search results, bundle titles, previous/next game and ranking links are real links: middle-click or Ctrl/⌘-click opens them in a new tab
+- More columns can be filtered, sorted and grouped (Name, Arrival, Arrived, Looked up, Taste Fit, Group Fit, Last 2 weeks); games missing a value sort last both ways, and Clear all returns to the default sort and grouping
+- Bundles name how each bundle is priced: a tiered one is grouped by tier, a pick & mix one lists wishlisted games first and owned ones last
+- Play next, Short games and Barely played leave out games not out yet; Play next lists best rated first when there's too little play time for Taste Fit
+- Large lists load much faster and with less server work, and a recently released game's data refreshes as it ages instead of staying a year old
+- Another open tab follows a region change or a list edit made in this one
+- The first account you look up on Home becomes your ★ account; one opened from a link never does
+- Each visit extends the Steam sign-in; sessions are now stored hashed, so everyone needs to sign in again once
+- Better keyboard and screen reader support: opening a game focuses its title, focus no longer drops to the page's top, and Back closes the shortcuts dialog
 - About's GitHub link points to the repository's new name, playshelf
-- Swiping between media in the lightbox slides the previous one out beside the next, instead of fading it where you let go
-- A list mixing games already looked up with new ones fills in the known ones at once, instead of after the new ones ahead of them
-- Holding an arrow key through the lightbox no longer loads each trailer it passes; the one you stop on starts once you stop
-- Holding ↑ or ↓ in the lightbox on a phone is smoother: the side panel behind it no longer redraws on each step
-- The lightbox loads the picture on screen before preloading its neighbours
-- Menus, the game panel, its sections, table rows, banners, cards and hero counts now animate their changes
+- GET /api/metrics opens with current alerts, groups each upstream's state, and reports latency, the event loop, memory and database size
+- Requires Node.js 22.15 or later
 - Update dependencies
-- Settings and lists are read faster, and an unchanged setting is no longer re-synced to your account
-- A table layout (columns, sort, filters, grouping) now changes only when you Save it, on every table: until then it's kept in the tab with Save and Discard, and saved layouts sync to your account
-- The desktop Filter pane highlights the column it shows
-- Sessions are stored hashed on the server, so everyone is signed out once and needs to sign in with Steam again
-- For large lists, prices, bundle games and friend names are requested three batches at a time instead of one after another
-- The server clears expired cached data every hour instead of only when it restarts
-- Game lists load with less data and server work: the details stream is compressed in larger pieces
-- Bundles: the page names how a bundle is priced; a tiered one is grouped by tier and says what the tier for your new games saves; pick & mix ones list wishlisted games first, owned ones last and out of the saving
-- Requires Node.js 22.15 or later.
-- On a phone, game thumbnails are smaller so a bundle's Best Deal stays in view
-- Taste fit stays hidden until the account's taste is known on this device, instead of a column of dashes
-- Large lists load faster when several people use the app at once: names, ratings, tags, ProtonDB and HLTB fill in before genres, Metacritic and achievements
-- GET /api/metrics opens with what's wrong now (`alerts`), groups each upstream's live state together and dates its worst event-loop block
-- Each visit now extends the Steam sign-in, instead of it expiring a fixed time after signing in
-- The table's Share view and Default view buttons are now Share layout and Reset layout; Taste Fit, Group Fit and Tag Match columns are capitalized like the others
-- Large lists load HowLongToBeat times at a steadier pace so the site isn't blocked, and fewer requests go out for unreleased games, DLC, soundtracks and repeated refreshes
-- A list whose game details are all cached loads them with about a third less server CPU
-- Game details load with about a quarter less server CPU, reading only the store page fields the app uses
-- A recently released game's reviews, play times, ProtonDB rating and store data now refresh as it ages instead of staying a year old
-- Play next, Short games and the Barely played count leave out games not out yet, like a pre-order; a hidden Availability column says which are Coming soon
-- Play next lists best rated first when the account has too few games played for Taste Fit, and says so
-- Loading a large list makes about 50 times fewer calls to Steam for its tags and store details
-- The first account you look up on Home becomes your ★ account; an account opened from a link never does
-- Another open tab now follows a region picked, or a game added to or removed from a list, in this one without a reload
-- The side panel folds each section into a card that answers in one line, with paired tiles for ratings, Linux, time to beat, achievements, DLC and owners; open cards are remembered per device, and the developer/publisher pills that filtered the table are gone (filter from the table's column menu)
-- Stepping fast through the lightbox is steady: the picture never blanks or flickers between items, a thumbnail fills the screen and sharpens in place, and a held key or quick taps load only where they stop
-- Lightbox: stepping between media or games slides the picture out as the next one slides in, instead of crossfading the two, at once, without waiting for the next picture to load
-- The side panel's Linux/Deck tile opens ProtonDB's page, and Owned by (one owner) and a short About no longer open onto the same line
-- Loading a large list's cached game details takes less server time
-- Chips show what they do: a border and hover mean you can press it, no border means a label, a tinted pill a status
-- Shop names show as neutral labels instead of a colour per shop, which could read as owned or a warning
-- The wishlist mark after a game's name is a heart, so ☆ only means a 3-month price low
-- Buttons come in clear levels (one primary per view), menus float on a shadow, and every control shares one focus ring
-- Spacing and corners follow one scale across the app, and every avatar is round
-- A game or friend without a picture shows its initial instead of a blank
-- Every small control is at least 24 px to tap
-- Opening a game focuses its title in the panel, so screen readers announce it, from every page
-- The skip link says Skip to table only where table rows show, else Skip to content
-- Back closes the keyboard shortcuts dialog, like the lightbox and the panel
-- A table's Clear all now returns to its default sort and grouping, and shows only once you've changed something
-- Games missing a number or date now sort last in both directions, instead of first when sorting high to low
-- The side panel's past bundles are grouped by shop, and each opens its games or its shop page
-- Switching account (the account menu, Home's account tiles, a friend's Explore) is now a link: open it in a new tab to browse that account without changing your own
-- The search box's results and See all rows are links: middle-click or Ctrl+click opens one in a new tab, and its address can be copied.
-- A bundle's title on Bundles is a link: open it in a new tab or copy its address
-- Compare's Switch to and Compare the others, and Owned's Play next once its view exists, are links: open them in a new tab or copy their address
-- A game's name in a table is a link to it: middle-click or Ctrl/⌘-click opens it in a new tab, and its address can be copied; a plain click still opens it beside the list
-- The panel's and lightbox's previous/next game, the panel's Open in lightbox and a bundle's previous/next bundle are links: middle-click or Ctrl/⌘-click opens where they lead in a new tab
-- A ranked list's Continue ranking and the Rank this list menu's rankings are links, unless a selection or filter narrows them, so they open in a new tab or copy
-- The ranking's Details puts the game in the address, so a reload or a copied link reopens its panel, and opens the game's page in a new tab
-- The Name, Arrival, Arrived and Looked up columns can be filtered, and Arrival sorted and grouped, from the table's menus
-- Share layout says when the link leaves out New or Show only these
-- /bundles groups by Wishlist vs Lows: under, same as or over the 1-year lows
-- Taste Fit, Group Fit and a comparison's Last 2 weeks (h) can be grouped, by ranges
 
 ### Fixed
 
-- On Firefox for Android, a fullscreen trailer no longer turns the phone back to portrait when it ends or you step to another media
-- Stepping to a screenshot already loaded in the lightbox shows it sharp at once, without its blurry thumbnail first
-- Stepping off a trailer in the lightbox fades it out like a picture instead of flashing black
-- The game panel's section tabs stay in place as its sections finish loading, instead of being rebuilt each time one arrives
-- When HLTB asks to slow down, the app pauses its HLTB lookups instead of retrying the next game at once
-- In fullscreen on Firefox for Android, a trailer no longer shifts as its controls show and hide
-- On a narrow phone, the game panel's current section tab stays in view when another section's tab appears before it
-- Large libraries no longer stutter while their games load
-- The lightbox no longer offers Zoom on a picture already shown at full size
-- Saving data no longer fails with "database is locked" while another process (such as npm run cache:clear) is writing to the database
-- Reloading PC Game Pass while Steam matches or game names fail to load now counts against the request limit
-- The server now stops with an error when its port is already in use, instead of reporting it started
-- How Long To Beat lookups back off when HLTB rejects a new login instead of retrying it for every game
-- Games no longer all show no tags after Steam answers the tag list with an empty reply
-- Refreshing an account while Steam fails keeps its known name and avatar instead of showing its Steam ID
-- Reloading the PC Game Pass list no longer runs into the rate limit when a game's title can't be found.
-- A Steam sign-in link copied from the server logs can no longer be reused to sign in
-- An unexpected reply from Steam or IsThereAnyDeal no longer breaks bundles for hours or shows a cryptic error: it fails that once and is retried
-- When Steam or ProtonDB asks the app to slow down, tags, wishlists, news, achievement rarity and Linux ratings wait instead of failing game after game
-- The server no longer fills its cache with malformed account names, game ids or regions: it rejects them, and an unknown region gets US prices
-- A game whose store name is only a trademark sign no longer counts against the details budget on every load
-- Reopening a bundle after IsThereAnyDeal failed part of its games no longer looks the others up again
-- A malformed price reply from IsThereAnyDeal no longer fails a whole price lookup: the games it garbled show no price
-- When How Long To Beat answers a search with an unexpected reply, the game is looked up again later instead of being stored as having no HLTB data
-- A steamcommunity.com profile link opened in Compare or shared as a link now loads that account instead of failing to find it
-- Bundles: a page request with an infinite offset or a fractional limit is read as the first page, or one bundle, instead of an empty or 20-bundle page
-- Bundles: the empty page past the end of the list no longer counts against the per-minute request limit
-- Expired sign-in sessions are cleared from the server hourly, not only when it restarts
-- Bundles: add-on tiers no longer count as part of the tiers, and a pressed tier is no longer saved into every bundle's layout
-- Fanatical Build Your Own bundles no longer vanish from Bundles, or show as ended, while still on sale
-- A game delisted from the Steam store shows its thumbnail again, and its panel says it has no store page instead of looking empty
-- A game with no Steam store page is named from its achievement data, and gets its HowLongToBeat times
-- A game whose HLTB lookup failed is no longer searched again on every list load for the next 10 minutes
-- Steam sign-in checks Steam's reply against `PUBLIC_ORIGIN` (the site's address) and no longer trusts the request's Host header
-- Signing in on a device with many saved settings no longer leaves some of them unsynced or blocks the next sign-in
-- A list address with a trailing slash or other letter case (`/lists/owned/`) opens that list instead of saying it isn't in this browser
-- Behind a proxy without `TRUST_PROXY`, sign-in cookies are still marked Secure on an https site, and signing in from another host name (`www.`) works
-- Humble Choice no longer shows as expired, or drops off the bundle list, in the two hours before it actually ends
-- Recently Looked Up no longer says your search history stays in the browser: it syncs when you're signed in with Steam.
-- A Steam sign-in that expires while the app is open now shows as signed out at the next change, instead of changes silently no longer syncing
-- Keyboard focus no longer drops to the page's top when the control holding it goes: the layout banners' buttons, the selection bar's actions, a revealed hidden achievement, a second Esc in the game search, and arriving on the rank screen.
-- A private Steam profile is named instead of shown by its ID, with the Steam setting that makes it public and a link to Steam's privacy settings; the same for a private friends list.
-- An unsaved table change in one comparison no longer carries over to a comparison of other players.
-- The site no longer stops answering for several seconds about once an hour.
-- Achievement icons show again for recently released games.
-- An unreleased game's store data, reviews, ProtonDB and HowLongToBeat results are refreshed within a day again, instead of staying up to a year
-- An unexpected reply from Steam or ProtonDB shows as a failed source to retry, instead of as no data for up to a year
-- Tags Steam adds show on games within a month, instead of up to a year later
-- Achievements a game adds after its first look show once its store page lists them, instead of up to a year later
-- On the Bundles page, ↻ also refreshes the bundles shown past their ITAD end date, and "Updated" gives the oldest page's age
-- Fanatical pick-and-mix prices stay shown when Fanatical's feed fails after its cached copy expired
-- Refreshing an account updates its ✓/☆ marks everywhere, and moving between Home, its lists and a game no longer downloads its library again
-- A game's panel reopened after a while fetches its price, bundles, news and achievements again instead of showing stale ones
-- A released game's ProtonDB and HowLongToBeat lookups no longer wait for its Steam reviews
-- A tag name list cached before tags expired monthly now expires within a month too
-- A game whose Steam store page comes back malformed now reports Steam's error instead of a server error
-- An account whose load and refresh both failed is asked again on the next visit instead of failing for 10 minutes
-- After two quick refreshes of an account where the second failed, the owned and wishlist marks now show the first one's data
-- A saved comparison names its players instead of showing their Steam IDs, and so does a list saved from a shared link or a ranking made from someone else's link.
-- Reopening a game from the table morphs its picture into the panel again, not only on its first open
-- About now lists every data source, including Fanatical, PC Game Pass and Steam sign-in, and says what signing in stores and for how long data is kept.
-- Past your share of new lookups, a game lookup, Rank and Refresh details say so in the status line, as lists do
-- A shared list's link keeps its formula readable after opening a game, and its parameters in a stable order
-- Clearing the nav search no longer lets a late answer replace the recently looked-up games
-- A large list's details no longer hold up other requests while they load
-- A Pick & mix selection shows what Fanatical charges for exactly those games, with a hint when picking more costs less
-- Picking a game while ranking keeps keyboard focus on that side for the next pair
-- The panel's ↑/↓ bar no longer hides the control keyboard focus moves to
-- A trailer's keyboard shortcuts work the same after a click on its progress bar
-- How long to beat times load again: HowLongToBeat started blocking the app's requests
-- Year, month and day groups no longer show the period before in time zones west of UTC (e.g. a Fall 2026 release under 2025)
-- A game opened right after closing the keyboard shortcuts (R, or a click) no longer closes again at once
-- After closing a game, switching account no longer reopens it
-- Ranking the same list in two tabs no longer loses answers
-- A game picked with a click in the search box keeps its thumbnail in Recently Looked Up
-- Last played and member-since dates show your own calendar day, not the UTC one
-- Compare suggests your friends as soon as their list loads, even while a refresh of it is still running
-- The Demo column's filter list tells games with a demo from games without one
-- On the search page, refreshing a game then opening another no longer erases the second game's lookup error
-- At exactly 768 px wide, Compare's Players section starts folded like on other phone widths
-- Recently Looked Up's search-box list shows a thumbnail for games recorded without one
-- A dead link to a list or bundle now says so under its own heading, with a way back; old /library.html, /bundles.html and /about.html links lead to their pages again; an unknown API address answers with a JSON error.
-- A mistyped or unknown address answers “not found” to search engines and chat apps, and a malformed game or bundle link shows Page not found instead of another page
-- Typing a first search on the /search page no longer opens the side panel and pulls focus out of the box
+- How Long To Beat times load again after HLTB started blocking the app's requests, and HLTB, Steam and ProtonDB slow-downs now pause lookups instead of failing game after game
+- An unexpected reply from Steam, ProtonDB, HLTB or IsThereAnyDeal shows as a failed source to retry instead of breaking a page or storing no data for up to a year
+- Tags, achievements, reviews and store data a game gains later show within a month, or a day for unreleased games, instead of up to a year
+- Fanatical Build Your Own bundles and Humble Choice no longer vanish or show as ended while still on sale; add-on tiers no longer count as tiers
+- A delisted game shows its thumbnail and is named from its achievement data, with its HLTB times
+- A private Steam profile or friends list is named, with the setting that makes it public
+- Saved comparisons and lists name their players instead of showing Steam IDs, and a steamcommunity.com profile link loads that account
+- Year, month and day groups and dates show your own calendar day, not the UTC one
+- Dead or mistyped links say so on their own page, and old `.html` links lead to their pages again
+- The site no longer stops answering for several seconds about once an hour, and large libraries no longer stutter while loading
+- Steam sign-in no longer trusts the request's Host header, a sign-in link from the logs can't be reused, and cookies stay Secure behind a proxy
+- Saving no longer fails with "database is locked" while another process writes, and the server stops with an error when its port is taken
+- Firefox for Android: a fullscreen trailer stays in landscape and no longer shifts as its controls show
+- Many smaller fixes to the lightbox, the side panel, ranking, search, Compare and rate limits
 
 ### Development
 
-- Faster, steadier tests: the e2e suite runs on a fake clock instead of real waits, the unit suite takes half the time, and `node scripts/e2e-flakes.js` measures each test's flake rate under load
-- Unit tests wait on the state they expect instead of sleeping
-- `node scripts/upstream-bugs.js` lists the workarounds waiting on a browser or library fix, and `session-end.js` flags those ready to remove
-- Drop the dotenv dependency: settings files now load with Node's built-in loader
-- Phone lightbox e2e tests no longer fail now and then under load
-- Rate-limiter tests check that a forced refresh of a cached key counts against the budget
-- An HLTB outage logs one throttled [HLTB] warning instead of one line per game
-- Tests check that a coalesced lookup passes on another client's upstream failure, and that a failed metrics write never fails the call it counts
-- Merging a fix-batch lane no longer stages another session's uncommitted backlog edits.
-- Unit tests run with git's hook variables stripped, so a test can't write to the real repository.
-- An end-to-end run whose port is taken moves to the next free one instead of failing.
-- Claude Code sessions are stopped from killing processes by name and pointed to the server scripts' down command.
-- A bundle from IsThereAnyDeal with a mistyped field is repaired before caching, with a warning naming the field
-- Split the frontend developer doc into the core, the game table, and the panel and lightbox
-- `node scripts/accounts.js` lists the Steam accounts with a cached profile and those who signed in
-- GET /api/metrics shows how lists load (timings, uncached games, concurrent loads), the store details cap's waits and HLTB's held lookups
-- GET /api/metrics reports the event loop, each route's latency (p50/p95), memory and database size; a list load leaves User Timing marks; `node scripts/perf-measure.js` measures an Owned load at the phone profile
-- upstream-bugs.js asks to check a closed bug was really fixed before removing its workaround.
-- GET /api/metrics says when ITAD's bundle end dates match Fanatical's or Humble's again, so their overrides can be dropped.
-- session-end.js also lists what production's metrics show since its last run: warnings, event-loop blocks, server errors, unexpected upstream answers and an undeployed main.
-- Design docs: personas and core journeys, a UI glossary, and every unbuilt journey step tracked by a backlog item (checked by `npm run check`)
-- Mock data has avatars, public friends lists, a private profile and images, so design reviews can walk more journeys
-- `node scripts/prod-check.js --all` lists production's warnings over the whole daily window, for a metrics review.
-- Pushing after a UI commit runs only the phone e2e half: each width's pass is remembered
-- db-query.js reads the statement from stdin, so a multi-line query needs no shell quoting
-- Shipped migrations no longer change when a cache group is added
-- Account refreshes send ?refresh=1 like every other route, and the frontend's refresh option has one name
-- The test suite checks that the cache tier table in docs/dev/data.md matches the cache groups in the code
-- The mock server sends a game's platforms as the real server does
-- A feature branch merges in its own worktree with `node scripts/merge.js start|finish`
-- The real dev server runs on a worktree's own ports with the main checkout's settings and cache
-- A feature skill for new feature requests; backlog-run takes item ids and hands over the next one
-- Hook e2e runs log which projects they ran, summarized by `setup-facts.js --cost`
-- Reorganised the developer docs: bundles and prices, the presentation window and the taste model get their own docs, each fact has one owner, and CLAUDE.md is the only doc index.
-- A post-merge hook runs npm ci when a merge changes package-lock.json
-- An e2e pass in one checkout is skipped by the hooks in another
-- e2e runs from different checkouts take turns instead of running at once
-- Faster hooks: the pre-commit hook no longer runs e2e, Prettier and ESLint keep their caches, the pre-push hook runs at phone width only the tests that depend on it, and CI runs e2e in four shards
-- Steadier e2e: concurrent runs in one checkout no longer delete each other's traces, and six lightbox tests no longer race the clock
-- backlog-next.js works again on a commit history past 1 MB
-- An unexpected failure of a single game's details is logged under its route, like every other API route's
-- Setup reviews read every session from any checkout, record the peak load beside cost timings, can leave out named sessions, and merge.js finish asks before landing on main
-- Commit-hook format check runs Prettier in one process, about four times less CPU; each check run records its load, checkout and the caches it starts without
-- One `fix` skill replaces `code-fix` and `ux-fix`; `backlog-run` ships features too; `deps-audit.js --full` runs npm's dependency checks
-- Update dependencies, fixing a moderate vulnerability in the lint tooling
-- setup-review is now the user-level skill from template-CLAUDE.md, declared in setup-backlog.md; its transcript digest left setup-facts.js
-- Upgrade Playwright to 1.65, focusing the presentation window before the e2e tests ask it for fullscreen
-- Merging a feature branch reinstalls dependencies when main changed the lockfile meanwhile.
-- node scripts/lightbox-measure.js measures lightbox stepping on a throttled phone and desktop, with a cdn-media mock state
-- Bash guard replaced by the shared command-guard hook, which also refuses skipping the git hooks and `git stash`
-- Update dependencies, clearing two npm audit warnings in the linter's tree
-- Shared Popover, Dialog, Chip and IconButton components, CSS split into partials, and checks keeping colours, spacing and corners on their tokens
-- An e2e test whose API call escapes the mocks is named in the test run's log
-- Production metrics count HowLongToBeat's bot-challenge page as an error, and the app backs off on it like a block
-- Update dependencies within their ranges and Playwright to 1.66
-- Refresh the build and lint tooling (TypeScript 7.1, Vite, Prettier, Babel) and the icon set to their latest patch releases
-- merge.js finish's step is recorded in the dev metrics again
-- Landing a feature branch with merge.js no longer waits on a permission prompt; check:setup flags allows that pre-approve publishing a GitHub release
-- backlog-run-log.js prints its usage and exits 2 on a missing or unparseable argument, and accepts a one-commit run's fast-forwarded commit as its merge
+- Faster, steadier tests: e2e on a fake clock in four CI shards, unit tests in half the time, waits on state instead of sleeps, and a flake-rate measure
+- Lighter git hooks: no e2e on commit, cached Prettier and ESLint, phone-width e2e only where it matters on push
+- Scripts for upstream workarounds, cached accounts, production metrics, list and lightbox performance, and landing feature branches from their own worktree
+- Design docs (personas, journeys, glossary) and reorganised developer docs, with CLAUDE.md as their only index
+- Shared Popover, Dialog, Chip and IconButton components, CSS partials, and checks keeping colours, spacing and corners on their tokens
+- Drop the dotenv dependency; upgrade Playwright to 1.66, TypeScript to 7.1 and the build and lint tooling
 
 ## [0.12.0] - 2026-10-30
 
