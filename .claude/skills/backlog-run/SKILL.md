@@ -37,7 +37,7 @@ Chooses what to do and ships it; each item's fix is [fix](../fix/SKILL.md). Plan
 
 CLAUDE.md's Git workflow: Review the code was its `/code-review`; then, the user's test steps and undo going in the report:
 
-- One commit (review fixes amended into it): no merge commit. The CHANGELOG entry goes in that commit; rebase it on `main`, then `git -C <main checkout> merge --ff-only <branch>`, remove the worktree and `git branch -d`; undo `git revert <sha>`.
+- One commit (review fixes amended into it): no merge commit. The CHANGELOG entry goes in that commit; rebase it on `main`, then from the main checkout (`cd` there first: removing the worktree the shell sits in breaks the next command) `git merge --ff-only <branch>`, remove the worktree and `git branch -d`; undo `git revert <sha>`.
 - More than one: `node scripts/merge.js` with the one CHANGELOG entry; undo `git revert -m 1 <merge>`.
 
 ## Log
