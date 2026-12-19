@@ -1542,6 +1542,9 @@ test(
     const fit = row(page, 'Valheim').locator('span[title^="Alice "]');
     await expect(fit).toHaveText(/^\d+% · Alice$/);
     await expect(fit).toHaveAttribute('title', /· Bob: too few games played to tell$/);
+    await page.getByRole('button', { name: /^Group Fit options/ }).click();
+    await expect(page.getByRole('dialog').getByRole('button', { name: 'Group by this column' })).toBeVisible();
+    await page.keyboard.press('Escape');
     // Said once, by Players (the status line says it where Players doesn't show).
     const players = await openPlayers(page);
     await expect(playerLine(players, 'Bob')).toContainText('too few games played here for a profile');
@@ -5308,6 +5311,11 @@ test('B1 edge: /bundles ranks bundles by their wishlisted games against 1-year l
   await expect(rows(page)).toHaveText([new RegExp(PICK_BUNDLE.title), new RegExp(BUNDLE.title)]);
   // One request, for the wanted games only.
   expect(asked).toEqual([['gid-hades', 'pnm-hades']]);
+  // Grouped by verdict, not by amount: two different savings are one group.
+  await page.getByRole('button', { name: /^Wishlist vs Lows options/ }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Group by this column' }).click();
+  await expect(groupRows(page)).toHaveCount(1);
+  await expect(groupRows(page)).toContainText('Under 1-year lows');
 });
 
 test('B1 edge: on /bundles, a bundle with a wishlisted game without a 1-year low says so and sorts last', async ({

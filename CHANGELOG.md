@@ -95,6 +95,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - The ranking's Details puts the game in the address, so a reload or a copied link reopens its panel, and opens the game's page in a new tab
 - The Name, Arrival, Arrived and Looked up columns can be filtered, and Arrival sorted and grouped, from the table's menus
 - Share layout says when the link leaves out New or Show only these
+- /bundles groups by Wishlist vs Lows: under, same as or over the 1-year lows
+- Taste Fit, Group Fit and a comparison's Last 2 weeks (h) can be grouped, by ranges
 
 ### Fixed
 

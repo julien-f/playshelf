@@ -61,7 +61,7 @@ import {
 import { createStore, produce, unwrap } from 'solid-js/store';
 import { render } from 'solid-js/web';
 import { A, useParams, useLocation, useNavigate, useCurrentMatches } from '@solidjs/router';
-import { createTableState, DataTableView, datePartGroup } from '@vates/data-table-solid';
+import { createTableState, DataTableView, datePartGroup, numericRangeGroup } from '@vates/data-table-solid';
 import { cascadeFirstRows, slideRowsOnViewChange } from './motion.ts';
 import type { ColumnDef, SortEntry, TableState, TableViewState } from '@vates/data-table-solid';
 import {
@@ -412,6 +412,10 @@ function recentPlayedByColumn(
     format: (v) => ((v as number) > 0 ? Number(v).toFixed(1) : '—'),
     compare: compareNumMissingLast,
     defaultSortDir: 'desc',
+    groupable: true,
+    groupValue: halfDecadeBucket,
+    groupFormat: formatHalfDecadeBucket('h', 'Not played'),
+    keepVisibleWhenGrouped: true,
     category: 'Play Time & Dates',
   };
 }
@@ -451,6 +455,9 @@ function tasteFitColumn(source: () => TasteSource | null): ColumnDef<Record<stri
     compare: compareNumMissingLast,
     defaultSortDir: 'desc',
     searchable: false,
+    groupable: true,
+    ...numericRangeGroup(10, '%', '—'),
+    keepVisibleWhenGrouped: true,
     category: 'Classification',
   };
 }
@@ -487,6 +494,9 @@ function groupFitColumn(fits: () => PlayerFits | null, labels: string[]): Column
     compare: compareNumMissingLast,
     defaultSortDir: 'desc',
     searchable: false,
+    groupable: true,
+    ...numericRangeGroup(10, '%', '—'),
+    keepVisibleWhenGrouped: true,
     category: 'Classification',
   };
 }
@@ -524,7 +534,8 @@ const WISHLIST_RANK_COLUMN: ColumnDef<Record<string, any>> = {
   key: 'priority',
   label: 'Wishlist Rank',
   type: 'number',
-  groupable: false,
+  groupable: false, // unique per game
+
   format: fmt.num,
 };
 
@@ -593,6 +604,7 @@ function newColumn(newGames: () => ReadonlySet<number> | null): ColumnDef<Record
     value: (row) => (newGames()?.has(row.appid) ? NEW_VALUE : 'Seen'),
     format: fmt.str,
     searchable: false,
+    groupable: true,
     category: 'Play Time & Dates',
   };
 }
@@ -804,7 +816,7 @@ const RANK_COLUMN: ColumnDef<Record<string, any>> = {
   key: 'rank',
   label: 'Rank',
   type: 'number',
-  groupable: false,
+  groupable: false, // unique per game
   format: fmt.num,
   compare: compareNumMissingLast,
   defaultSortDir: 'asc',

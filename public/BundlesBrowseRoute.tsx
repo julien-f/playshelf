@@ -175,6 +175,7 @@ const COLUMNS: ColumnDef<BundleRow>[] = [
     value: () => null,
     render: renderCovers,
   },
+  // Not groupable: a title is unique per bundle.
   { key: 'title', label: 'Bundle', type: 'string', groupable: false, format: fmt.str, render: renderBundleTitle },
   { key: 'shop', label: 'Shop', type: 'string', groupable: true, format: fmt.str, render: renderShop },
   {
@@ -317,6 +318,12 @@ function ownershipColumn(
 // account, an expired bundle, an unknown wishlist), 'none' when nothing is wanted or nothing judges it.
 type LowsCell = WishlistLows | 'none' | null | undefined;
 
+const LOWS_GROUPS: Record<string, string> = {
+  '1': 'Under 1-year lows',
+  '0': 'Same as 1-year lows',
+  '-1': 'Over 1-year lows',
+};
+
 function wishlistLowsColumn(lowsOf: (row: BundleRow) => LowsCell): ColumnDef<BundleRow> {
   const verdict = (row: BundleRow) => {
     const v = lowsOf(row);
@@ -340,8 +347,11 @@ function wishlistLowsColumn(lowsOf: (row: BundleRow) => LowsCell): ColumnDef<Bun
     key: 'wishlistLows',
     label: 'Wishlist vs Lows',
     type: 'number',
-    groupable: false,
     searchable: false,
+    // By verdict: an exact saving is unique per bundle.
+    groupable: true,
+    groupValue: (v) => (typeof v === 'number' ? Math.sign(v) : null),
+    groupFormat: (key) => LOWS_GROUPS[key] ?? '—',
     defaultSortDir: 'desc',
     value: valueOf,
     format: (v, row) => (row ? cellText(row) : v == null ? '—' : formatMoney(v as number, regionCurrency())),

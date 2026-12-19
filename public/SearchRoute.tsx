@@ -51,6 +51,7 @@ const SEARCH_COLUMNS: ColumnDef<GameSearchResult>[] = [
     value: () => null,
     render: renderThumb,
   },
+  // Steam's best matches, in relevance order, narrowed by the search box itself: no sort or filter to add.
   { key: 'name', label: 'Name', sortable: false, filterable: false, groupable: false, render: renderName },
 ];
 
