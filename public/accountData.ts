@@ -9,6 +9,7 @@ import { createSignal, type Signal } from 'solid-js';
 import { isClientCacheFresh, steamVanity, fmtLastPlayed, postJson, safeHref } from './utils.ts';
 import { accountIdFor } from './accountsStore.ts';
 import type { AccountSlot } from './types.ts';
+import type { ArrivalDates } from './arrivals.ts';
 
 // An AccountSlot.id is itself the sorted-joined resolved member steam64 ids (see
 // accountsStore.ts's accountIdFor) — so resolving an id back to its members is just splitting
@@ -68,6 +69,7 @@ interface CommonGamesResponse {
   playtime: Record<number, Record<string, number>>;
   lastPlayed: Record<number, Record<string, number>>;
   recentPlaytime?: Record<number, Record<string, number>>;
+  arrivals?: ArrivalDates;
 }
 
 // One member account's worth of display-ready data — everything Home's Account card renders,
@@ -167,6 +169,7 @@ export interface AccountOverview {
   // when it was fetched fresh for this very request. Surfaced as the Account card's "Updated
   // <when>" readout — see lib/cache.js's getCachedAt.
   fetchedAt: number | null;
+  arrivals?: ArrivalDates; // the server's arrival dates (arrivals.ts), once it observed one of its members
 }
 
 // Same for a wishlist fetch: the items plus how old the server's copy of them is.
@@ -303,7 +306,13 @@ function toAccountOverview(data: CommonGamesResponse): AccountOverview {
       }));
     if (entries.length) owners.set(game.appid, entries);
   }
-  return { games, players: data.players.map(toAccountPlayer), owners, fetchedAt: data.fetchedAt ?? null };
+  return {
+    games,
+    players: data.players.map(toAccountPlayer),
+    owners,
+    fetchedAt: data.fetchedAt ?? null,
+    ...(data.arrivals && { arrivals: data.arrivals }),
+  };
 }
 
 // Fetches one account's owned games (its members' libraries unioned, same Family-simulation

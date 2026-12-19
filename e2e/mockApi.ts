@@ -26,7 +26,18 @@
 //   hltb-two-down  HLTB fails for Hades and Portal 2 only; the other games answer (Retry on the status line)
 //   big-library    the library also owns bigLibrary.ts's 1200 synthetic games (scripts/perf-measure.js)
 import { test, type Page } from '@playwright/test';
-import { PLAYERS, CATALOG, BUNDLE, PICK_BUNDLE, SIGNED_IN, signedInPrefs, game, type Player } from './fixtures.ts';
+import {
+  PLAYERS,
+  CATALOG,
+  BUNDLE,
+  PICK_BUNDLE,
+  SIGNED_IN,
+  GAME_PASS_ARRIVALS,
+  signedInPrefs,
+  game,
+  type MockArrivals,
+  type Player,
+} from './fixtures.ts';
 import { flattenBundleGames, type Bundle } from '../public/bundleData.ts';
 import { streamEvent } from '../lib/streamEvent.mjs';
 import { BIG_LIBRARY_APPIDS, bigLibraryGame, withRealShape } from './bigLibrary.ts';
@@ -36,6 +47,25 @@ const NOW = Date.now();
 // server.js's message for a client past its share of the outbound budgets (lib/metrics.js).
 export const LIMITED =
   "Too many new lookups from your network this hour. What's already loaded still works; try again later.";
+
+// As lib/arrivals.js's answer, for `appids` held by sources with `observed` dates (days ago → UTC days).
+// Its merge follows answerArrivals there: change both together.
+function arrivalsJson(appids: number[], observed: { arrivals: MockArrivals; holds: number[] }[]) {
+  if (!observed.length) return undefined;
+  const day = (days: number) => new Date(NOW - days * 86400_000).toISOString().slice(0, 10);
+  const at: Record<number, [string, string]> = {};
+  const unseen: number[] = [];
+  for (const appid of appids) {
+    const holders = observed.filter((o) => o.holds.includes(appid) && !o.arrivals.unseen?.includes(appid));
+    if (!holders.length) unseen.push(appid);
+    else if (holders.every((o) => o.arrivals.at[appid])) {
+      const [arrived, after] = holders.map((o) => o.arrivals.at[appid]).reduce((a, b) => (b[0] > a[0] ? b : a));
+      at[appid] = [day(arrived), day(after)];
+    }
+  }
+  const since = day(Math.min(...observed.map((o) => o.arrivals.since)));
+  return { since, at, ...(unseen.length && { unseen }) };
+}
 
 function findPlayer(identifier: string): Player | undefined {
   const id = identifier
@@ -441,8 +471,13 @@ export function respond(
     const playtime = Object.fromEntries(
       appids.map((a) => [a, Object.fromEntries(members.map((p) => [p.steamid, p.playtime?.[a] ?? 0]))]),
     );
+    const arrivals = arrivalsJson(
+      appids,
+      members.flatMap((p) => (p.arrivals ? [{ arrivals: p.arrivals, holds: p.owned }] : [])),
+    );
     return json({
       games: appids.map((a) => ({ appid: a, name: ((big && bigLibraryGame(a)) || game(a)).name })),
+      ...(arrivals && { arrivals }),
       players: members.map((p) => playerJson(p, url.origin)),
       playtime,
       lastPlayed: {},
@@ -522,8 +557,14 @@ export function respond(
 
   // Two of Alice's wishlist games among them; one game off Steam that Microsoft's catalog didn't name.
   if (path === '/api/game-pass') {
+    const appids = [620, 1426210, 728880, 367520];
+    const arrivals =
+      url.searchParams.get('country') === GAME_PASS_ARRIVALS.market
+        ? arrivalsJson(appids, [{ arrivals: GAME_PASS_ARRIVALS, holds: appids }])
+        : undefined;
     return json({
-      appids: [620, 1426210, 728880, 367520],
+      appids,
+      ...(arrivals && { arrivals }),
       notOnSteam: [
         { id: '9NXBOXONLY01', title: 'Xbox Exclusive Quest' },
         { id: '9NUNNAMED002', title: null },

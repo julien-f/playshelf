@@ -67,7 +67,9 @@ export default function AboutRoute() {
             <strong>On this site's server, for everyone:</strong> a cache of what the sources above return, including
             the public Steam data of every account looked up (name, avatar, owned games and playtime, wishlist, friends
             list, achievements). Each entry expires on its own — within a year at most, within a month for libraries,
-            wishlists and friends lists — and is fetched again only if someone asks.
+            wishlists and friends lists — and is fetched again only if someone asks. Also, for each account and PC Game
+            Pass region looked up, when each game first appeared in it, kept 180 days after anyone last viewed it and
+            erased once the account's game details turn private.
           </li>
           <li>
             <strong>If you Sign in with Steam:</strong> your Steam ID and when you signed in; a sign-in cookie that

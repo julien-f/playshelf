@@ -290,14 +290,14 @@ test("syncPrefsWithServer: a table view stored before Save existed (v2) loses to
 
 // ── autoPopulateAccountFromLogin ─────────────────────────────────────────────
 
-test("syncPrefsWithServer (ongoing): an evicted arrivals record's tombstone wins over the server's older record", async (t) => {
+test("syncPrefsWithServer (ongoing): an evicted seen time's tombstone wins over the server's older one", async (t) => {
   markAlreadySynced();
-  const key = 'arrivals:account-owned:76561198000000001';
+  const key = 'arrivals-seen:account-owned:76561198000000001';
   prefs().setPref(key, null);
   withFetch(t, async () => ({ ok: true, json: async () => ({ ok: true }) }));
 
   const adopted = await auth().syncPrefsWithServer(STEAMID, {
-    [key]: { value: { since: 'x', at: {} }, updatedAt: 500 },
+    [key]: { value: { at: 'x' }, updatedAt: 500 },
   });
 
   assert.equal(adopted, false);
@@ -650,35 +650,4 @@ test('whenPrefsSynced: settles when signed out or /api/me fails, with nothing to
   });
   await auth().initAuth();
   await auth().whenPrefsSynced();
-});
-
-test("recordArrivalsWhenSynced: a load finishing before the sign-in merge diffs against the account's record, not this device's stale one", async (t) => {
-  withBrowser(t);
-  auth()._resetPrefsSynced();
-  markAlreadySynced();
-  const source = 'account-owned:76561198000000001';
-  const since = '2026-11-01T00:00:00.000Z';
-  const later = '2026-11-02T00:00:00.000Z';
-  // This device last saw games 1 and 2; another device has since recorded 3's arrival.
-  prefs().adoptPrefEntry(`arrivals:${source}`, { since, at: { [since]: [1, 2] } }, 100);
-  const recorded = require('../public/arrivals.ts').recordArrivalsWhenSynced(source, [1, 2, 3, 4], []);
-  mockMeFetch(t, {
-    steamid: STEAMID,
-    prefs: { [`arrivals:${source}`]: { value: { since, at: { [since]: [1, 2], [later]: [3] } }, updatedAt: 500 } },
-  });
-
-  await auth().initAuth();
-  const times = require('../public/arrivals.ts').arrivalTimes(await recorded);
-
-  assert.equal(times.get(3), later, "3 keeps the other device's arrival time");
-  assert.ok(times.get(4) > later);
-});
-
-test('prefsSyncedInTime: a sign-in check still pending after SYNC_WAIT_MS lets the list show without recording', async (t) => {
-  auth()._resetPrefsSynced();
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  const { prefsSyncedInTime, SYNC_WAIT_MS } = require('../public/arrivals.ts');
-  const waited = prefsSyncedInTime();
-  t.mock.timers.tick(SYNC_WAIT_MS);
-  assert.equal(await waited, false);
 });

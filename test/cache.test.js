@@ -218,6 +218,36 @@ test('createCachedFetch: a hit skips the load; concurrent misses load once; forc
   assert.equal(await cachedFetch('games:k', { force: true }, load), 'v2');
 });
 
+test('createCachedFetch: withTs pairs each value with its own row write time, a stale one included', async () => {
+  const old = Date.now() - RATING_CACHE_TTL_MS - 1000;
+  _reset([
+    ['games:k', { value: 'cached', ts: Date.now() - 5000 }],
+    ['rating:1', { value: 'stale', ts: old }],
+  ]);
+  const cachedFetch = createCachedFetch(createDedup());
+  const hit = await cachedFetch('games:k', { withTs: true }, async () => ({ value: 'never' }));
+  assert.deepEqual(hit, { value: 'cached', ts: getCachedAt('games:k') });
+  const loaded = await cachedFetch('games:new', { withTs: true }, async () => ({ value: 'fresh' }));
+  assert.deepEqual(loaded, { value: 'fresh', ts: getCachedAt('games:new') });
+  const fail = async () => {
+    throw Object.assign(new Error('upstream'), { isLogged: true });
+  };
+  assert.deepEqual(await cachedFetch('rating:1', { withTs: true }, fail), { value: 'stale', ts: old });
+});
+
+test('createCachedFetch: withTs answers the ts of the row it read, even one expiring right after', async (t) => {
+  const now = Date.now();
+  _reset([['games:k', { value: 'cached', ts: now - 5000, expires: now + 1 }]]);
+  // The read sees the row live; any later clock reading is past its expiry.
+  let calls = 0;
+  t.mock.method(Date, 'now', () => (calls++ === 0 ? now : now + 1));
+  const cachedFetch = createCachedFetch(createDedup());
+  assert.deepEqual(await cachedFetch('games:k', { withTs: true }, async () => ({ value: 'never' })), {
+    value: 'cached',
+    ts: now - 5000,
+  });
+});
+
 test("createCachedFetch: the load's ttlMs sets the entry's expiry; a throw caches nothing", async () => {
   _reset();
   const cachedFetch = createCachedFetch(createDedup());

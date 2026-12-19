@@ -1,26 +1,24 @@
-// When each game arrived in a list, and when the viewer last marked them seen (docs/dev/lists-and-accounts.md#arrivals).
+// When each game arrived in a list, as the server observed it, and when the viewer last marked them seen
+// (docs/dev/lists-and-accounts.md#arrivals).
 import { getAllPrefEntries, getPref, setPref } from './prefs.ts';
-import { whenPrefsSynced } from './authStore.ts';
 
-// `account-owned:<accountId>` or `game-pass:<region>`; seen keys also take `account-wishlist:<accountId>`.
+// `account-owned:<accountId>`, `account-wishlist:<accountId>` or `game-pass:<region>`.
 export type ArrivalsSource = string;
 
-// The baseline's appids under `since`, each later arrival under the time of the load that saw it.
-export interface ArrivalsRecord {
+// /api/common-games' and /api/game-pass' `arrivals` (lib/arrivals.js), in UTC days: games in `at` arrived
+// between their two days; the others were there before `since`, except `unseen` ones, whose arrival nobody knows.
+export interface ArrivalDates {
   since: string;
-  at: Record<string, number[]>;
+  at: Record<string, [arrived: string, after: string]>;
+  unseen?: number[];
 }
 
-// Records sync, and the prefs blob is rewritten on every setPref: ~28 KB for a 4,000-game library.
+// Seen times sync, and the prefs blob is rewritten on every setPref: each kind of source keeps this many.
 export const ARRIVALS_MAX = 12;
 
-const recordKey = (source: ArrivalsSource) => `arrivals:${source}`;
 const seenKey = (source: ArrivalsSource) => `arrivals-seen:${source}`;
 
-export const getArrivals = (source: ArrivalsSource): ArrivalsRecord | undefined =>
-  getPref<ArrivalsRecord | null>(recordKey(source)) ?? undefined;
-
-// `ids`: a Wishlist's games added the day it was marked, since Steam dates them by the day only.
+// `ids`: the games dated its day or later when it was marked (seenOf).
 export interface Seen {
   at: string;
   ids?: number[];
@@ -29,105 +27,67 @@ export interface Seen {
 export const getSeen = (source: ArrivalsSource): Seen | undefined => getPref<Seen | null>(seenKey(source)) ?? undefined;
 export const getSeenAt = (source: ArrivalsSource): string | undefined => getSeen(source)?.at;
 
-// `keep`: sources whose seen time is never evicted (the current account's).
-export function markSeen(
-  source: ArrivalsSource,
-  now = new Date(),
-  ids?: number[],
-  keep: readonly ArrivalsSource[] = [],
-): void {
-  setPref(seenKey(source), { at: now.toISOString(), ...(ids ? { ids } : {}) });
-  // A Wishlist's seen times have no record to be evicted with: they get their own cap.
-  if (source.startsWith('account-wishlist:'))
-    evict('arrivals-seen:account-wishlist:', (value) => (value as Seen).at, new Set([source, ...keep].map(seenKey)));
+// `keep`: sources whose seen time is never evicted (the ★ and current accounts', the region's catalog).
+export function markSeen(source: ArrivalsSource, seen: Seen, keep: readonly ArrivalsSource[] = []): void {
+  setPref(seenKey(source), seen);
+  evict(seenKey(source.slice(0, source.indexOf(':') + 1)), new Set([source, ...keep].map(seenKey)));
 }
 
-export function arrivalTimes(record: ArrivalsRecord): Map<number, string> {
-  const times = new Map<number, string>();
-  for (const [time, appids] of Object.entries(record.at)) for (const appid of appids) times.set(appid, time);
-  return times;
-}
-
-// Arrived after the baseline and after `seenAt`; ISO times in UTC compare as strings.
-export function newAppids(record: ArrivalsRecord, seenAt: string | undefined): Set<number> {
-  const after = seenAt && seenAt > record.since ? seenAt : record.since;
-  const appids = new Set<number>();
-  for (const [time, ids] of Object.entries(record.at)) if (time > after) for (const id of ids) appids.add(id);
-  return appids;
-}
-
-// The record after a load holding `appids`, or undefined when nothing changed.
-function nextRecord(
-  prev: ArrivalsRecord | undefined,
-  appids: readonly number[],
-  now: Date,
-): ArrivalsRecord | undefined {
-  const time = now.toISOString();
-  if (!prev) return { since: time, at: { [time]: [...new Set(appids)].sort((a, b) => a - b) } };
-  const present = new Set(appids);
-  const known = arrivalTimes(prev);
-  const added = [...present].filter((id) => !known.has(id)).sort((a, b) => a - b);
-  const departed = [...known.keys()].some((id) => !present.has(id));
-  if (!added.length && !departed) return undefined;
-  const at: Record<string, number[]> = {};
-  for (const [t, ids] of Object.entries(prev.at)) {
-    const kept = ids.filter((id) => present.has(id));
-    if (kept.length) at[t] = kept;
-  }
-  if (added.length) at[time] = [...(at[time] ?? []), ...added];
-  return { since: prev.since, at };
-}
-
-const lastChange = (record: ArrivalsRecord) => Object.keys(record.at).reduce((a, b) => (b > a ? b : a), record.since);
-
-// Past ARRIVALS_MAX live keys under `prefix`, the least recently changed go; an evicted record takes its seen time.
-function evict(prefix: string, last: (value: unknown) => string, spared: ReadonlySet<string>): void {
+// Past ARRIVALS_MAX live keys under `prefix`, the least recently seen go.
+function evict(prefix: string, spared: ReadonlySet<string>): void {
   const live = Object.entries(getAllPrefEntries())
     .filter(([key, entry]) => key.startsWith(prefix) && entry.value)
-    .map(([key, entry]) => ({ key, last: last(entry.value) }));
-  const evictable = live.filter(({ key }) => !spared.has(key)).sort((a, b) => (a.last < b.last ? -1 : 1));
+    .map(([key, entry]) => ({ key, at: (entry.value as Seen).at }));
+  const evictable = live.filter(({ key }) => !spared.has(key)).sort((a, b) => (a.at < b.at ? -1 : 1));
   // null, not deleted: the sign-in merge would bring a missing key back from the server.
-  for (const { key } of evictable.slice(0, Math.max(0, live.length - ARRIVALS_MAX))) {
-    setPref(key, null);
-    if (key.startsWith('arrivals:') && getPref(key.replace('arrivals:', 'arrivals-seen:')) != null)
-      setPref(key.replace('arrivals:', 'arrivals-seen:'), null);
-  }
+  for (const { key } of evictable.slice(0, Math.max(0, live.length - ARRIVALS_MAX))) setPref(key, null);
 }
 
-// After a complete load only: an empty one is never recorded, since Steam answers a private library with one.
-// `keep`: sources never evicted (the ★ and current account's).
-export function recordArrivals(
-  source: ArrivalsSource,
-  appids: readonly number[],
+// A row's Arrived fields: `arrived` its arrival's UTC day, null for a game there from the first fetch (read
+// "before `arrivedBefore`"); none for an unseen game ("—").
+export interface ArrivedFields {
+  arrived?: string | null;
+  arrivedAfter?: string;
+  arrivedBefore?: string;
+}
+
+export function arrivedFieldsOf(dates: ArrivalDates | undefined): (appid: number) => ArrivedFields {
+  if (!dates) return () => ({});
+  const unseen = new Set(dates.unseen);
+  return (appid) => {
+    if (unseen.has(appid)) return {};
+    const at = dates.at[appid];
+    return at
+      ? { arrived: at[0], arrivedAfter: at[1], arrivedBefore: dates.since }
+      : { arrived: null, arrivedBefore: dates.since };
+  };
+}
+
+// The day it arrived when its two fetches fall on the same or consecutive days, else the range between them.
+// UTC days, shown as they are: the server's, the same for every viewer.
+export function arrivedLabel(row: ArrivedFields | undefined): string {
+  if (!row?.arrived) return row?.arrivedBefore ? `before ${row.arrivedBefore}` : '—';
+  if (!row.arrivedAfter || Date.parse(row.arrived) - Date.parse(row.arrivedAfter) <= 86_400_000) return row.arrived;
+  return `${row.arrivedAfter} – ${row.arrived}`;
+}
+
+// Arrival days and Steam's Added are UTC days: a seen time keeps the games dated its day or later when marked (later:
+// a device clock behind the server's), so New is a game dated from that day on that wasn't among them.
+export function seenOf<T extends { appid: number }>(
+  rows: readonly T[],
+  dayOf: (row: T) => string | null | undefined,
   now = new Date(),
-  keep: readonly ArrivalsSource[] = [],
-): void {
-  if (!appids.length) return;
-  const next = nextRecord(getArrivals(source), appids, now);
-  if (!next) return;
-  setPref(recordKey(source), next);
-  evict('arrivals:', (value) => lastChange(value as ArrivalsRecord), new Set([source, ...keep].map(recordKey)));
+): Seen {
+  const day = now.toISOString().slice(0, 10);
+  return { at: now.toISOString(), ids: rows.filter((r) => (dayOf(r) ?? '') >= day).map((r) => r.appid) };
 }
 
-// How long a list waits for the sign-in check before showing its rows without recording this load.
-export const SYNC_WAIT_MS = 5000;
-
-// Whether the sign-in merge is in, waiting at most SYNC_WAIT_MS: a hung /api/me mustn't hold a list's rows.
-export async function prefsSyncedInTime(): Promise<boolean> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timedOut = new Promise<false>((resolve) => (timer = setTimeout(resolve, SYNC_WAIT_MS, false)));
-  const synced = await Promise.race([whenPrefsSynced().then(() => true), timedOut]);
-  clearTimeout(timer);
-  return synced;
-}
-
-// A list load's recording: after the sign-in merge, else it would diff against this device's stale record and
-// overwrite the account's; skipped if the merge is late. Returns the record as it now stands.
-export async function recordArrivalsWhenSynced(
-  source: ArrivalsSource,
-  appids: readonly number[],
-  keep: readonly ArrivalsSource[],
-): Promise<ArrivalsRecord | undefined> {
-  if (await prefsSyncedInTime()) recordArrivals(source, appids, new Date(), keep);
-  return getArrivals(source);
+export function newAppids<T extends { appid: number }>(
+  rows: readonly T[],
+  dayOf: (row: T) => string | null | undefined,
+  seen: Seen,
+): Set<number> {
+  const day = seen.at.slice(0, 10);
+  const kept = new Set(seen.ids);
+  return new Set(rows.filter((r) => (dayOf(r) ?? '') >= day && !kept.has(r.appid)).map((r) => r.appid));
 }

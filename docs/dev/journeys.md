@@ -3,9 +3,9 @@
 What users come to the app to get done: the input for design reviews (walk each one, judge the friction) and for end-to-end tests.
 
 - **Goals**: explore Steam libraries as lists of games, with ratings, completion times and prices in one table; combine lists to answer what Steam can't (what friends both own, what a bundle adds, what the family already has); share a view; run it yourself for a group of friends.
-- **Non-goals**: buying or trading through the app; social features beyond reading Steam's friends lists; knowing which games cross-play between stores (no source says); storing anything about an account beyond its cached public data and the user's own lists.
+- **Non-goals**: buying or trading through the app; social features beyond reading Steam's friends lists; knowing which games cross-play between stores (no source says); storing anything private about an account: the server keeps its cached public data, what it derives from it (arrival dates) and the user's own lists.
 - **Constraints** every design works within:
-  - nothing about a user is stored server-side beyond the upstream cache and opt-in [Sync](lists-and-accounts.md#sync), so state lives in the browser and in links;
+  - nothing private about a user is stored server-side: only the upstream cache, what the server derives from it ([arrival dates](lists-and-accounts.md#arrivals)) and opt-in [Sync](lists-and-accounts.md#sync), so state lives in the browser and in links;
   - request volume is bounded by upstreams that are undocumented or unsanctioned ([integrations.md](integrations.md#trust-tiers)'s trust tiers), so a feature costing one call per friend or per game needs a volume review first;
   - defaults that work over new settings ([ui-guidelines.md](ui-guidelines.md#principles)).
 - **Core journeys**, why the app exists: A1, C1, F1, F3, B1, S1, S3. A design review always walks them, and friction there outranks the same severity elsewhere.
@@ -262,14 +262,14 @@ Tests map to journeys by title ([testing.md](testing.md#end-to-end-tests)).
 
 ### L6 What's new in my library?
 
-- **Who / goal**: see the games that arrived in Owned or PC Game Pass since I last looked.
+- **Who / goal**: see the games that arrived in a library (mine, a friend's, a `?u=` link's) or PC Game Pass since I last looked.
 - **Steps**:
-  1. Owned (or PC Game Pass): the first visit starts recording, silently
-  2. a later visit: **Columns** → **Arrived** dates each game that arrived since; the others read "before" the first visit
+  1. Owned (or PC Game Pass): my first visit sets my last look, silently
+  2. **Columns** → **Arrived** dates each game the server saw arrive, a day or a range; the others read "before" its first read
   3. the **New** tile counts them since my last look; clicking it shows only them, with Arrived
   4. **Mark as seen** clears it
-- **Done when**: an arrival is dated by the load that saw it; Mark as seen holds across reloads and on every device signed in.
-- **Edges**: a `?u=` link, a private (empty) library or a failed fetch record nothing; a PC Game Pass catalog with failed lookups records nothing, and each region has its own record; no New on a first visit, a `?u=` link or my own Wishlist; a friend's Wishlist counts what they added after my last look.
+- **Done when**: everyone sees the same dates, so a link filtered on Arrived shows its recipient the same games; a purchase is dated by the server's read that sees it (about monthly, unless someone presses ↻); Mark as seen holds across reloads and on every device signed in.
+- **Edges**: a game the server hasn't seen reads "—"; an Arrived filter matching no date says why and clears; a slow sign-in check holds neither the rows nor a seen time my account has; no New on a first visit or my own Wishlist; a friend's Wishlist counts what they added after my last look.
 
 ## Ranking
 

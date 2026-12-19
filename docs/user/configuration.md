@@ -25,5 +25,6 @@ Everything else in `default.env` is a limit or a lifetime with a sensible defaul
 - **Upstream pacing** (`STORE_MIN_INTERVAL_MS`, `UPSTREAM_MIN_INTERVAL_MS`) — the pause before a request slot is reused: Steam's store, then HLTB, ProtonDB, Steam reviews and Steam's store browse API. `STORE_DETAILS_MAX_PER_5_MIN` and `HLTB_SEARCH_MAX_PER_5_MIN` cap store details lookups and HLTB searches under each service's limit; `FORCE_MIN_AGE_MINUTES` answers a refresh of a game fetched moments ago from the cache. Leave them: loosening them raises traffic to undocumented endpoints.
 - **Cache lifetimes** (`*_CACHE_TTL_MINUTES`) — how long each kind of upstream data is kept. They're generous on purpose; the lists, prices and the game panel say how old their data is, and the age itself is the button that fetches fresh (a single bundle's page only states it).
 - **Session lifetime** (`SESSION_TTL_DAYS`) — how long "Sign in with Steam" lasts without a visit.
+- **Arrival history** (`ARRIVALS_RETENTION_DAYS`) — how long an account's (or a Game Pass region's) arrival dates are kept after anyone last viewed them.
 
 `npm run cache:clear` empties every cache table without deleting the database.

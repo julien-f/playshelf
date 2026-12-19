@@ -21,9 +21,12 @@ export interface PrefEntry {
   updatedAt: number; // ms epoch — this device's clock, used for last-write-wins merges (authStore.ts)
 }
 
-// v2: {value, updatedAt} per key, for authStore.ts's per-key merge. v3: a v2 blob's table layouts were
-// written on every edit and never pushed, so they read as `updatedAt: 0` and the account's Saved one wins.
+// v2: per-key {value, updatedAt}. v3: a v2 blob's never-pushed table layouts read as `updatedAt: 0`: the account's wins.
+// Never raised for a dropped key: a tab on older code reads a higher version as v1 and rewrites the blob wrapped.
 const SCHEMA_VERSION = 3;
+// The server dates arrivals now (lib/arrivals.js): a browser's own `arrivals:` records go on every read, since a tab
+// still on the old code writes them back; seen times (`arrivals-seen:`) stay.
+const DROPPED_PREFIX = 'arrivals:';
 
 function readRawBlob(raw: string | null): Record<string, unknown> {
   try {
@@ -47,6 +50,7 @@ function parseEntries(raw: string | null): Record<string, PrefEntry> {
   const { schemaVersion, ...rest } = readRawBlob(raw);
   const entries: Record<string, PrefEntry> = {};
   for (const [key, value] of Object.entries(rest)) {
+    if (key.startsWith(DROPPED_PREFIX)) continue;
     const entry = (schemaVersion === 2 || schemaVersion === SCHEMA_VERSION) && isPrefEntry(value);
     entries[key] = !entry
       ? { value, updatedAt: 0 }
@@ -155,7 +159,7 @@ export function setPref(key: string, value: unknown): void {
 }
 
 // Written per compare answer, list view change, lookup, status or list load: pushing each would trip PUT /api/me/prefs/:key's per-minute limit.
-const DEBOUNCED_PUSH_PREFIXES = ['ranking:', 'lists', 'recentGames', 'gameStatuses', 'arrivals:'];
+const DEBOUNCED_PUSH_PREFIXES = ['ranking:', 'lists', 'recentGames', 'gameStatuses'];
 const PUSH_DEBOUNCE_MS = 3000;
 const pendingPushes = new Map<string, ReturnType<typeof setTimeout>>();
 

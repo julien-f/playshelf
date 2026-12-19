@@ -25,6 +25,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Compare's player boxes suggest the current account's friends
 - The side panel lists the subscriptions a game is in (Game Pass, EA Play, Ubisoft+), with when it leaves.
 - A New count on Owned, PC Game Pass and a friend's Wishlist: the games that arrived since you last marked them seen, on every device, with an Arrived date column
+- Arrived dates are the account's, as the server saw each game arrive, so a friend's library, a `?u=` link and a shared layout show them too; dates and unread New restart from this update
 - A game's panel lists the bundles it was in before, to find a key you may already own, with a link to search your Humble keys.
 - Trailers show their Steam title (Launch Trailer, Gameplay Trailer…) in the viewer, on the TV and as the panel thumbnail's tooltip
 - A trailer shows the month Steam got it, beside its title in the viewer and the panel's thumbnail tooltip
@@ -184,7 +185,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - A dead link to a list or bundle now says so under its own heading, with a way back; old /library.html, /bundles.html and /about.html links lead to their pages again; an unknown API address answers with a JSON error.
 - A mistyped or unknown address answers “not found” to search engines and chat apps, and a malformed game or bundle link shows Page not found instead of another page
 - Typing a first search on the /search page no longer opens the side panel and pulls focus out of the box
-- A shared layout link no longer opens on an empty table when the table was filtered on Arrived: the link leaves that filter out and says so
 
 ### Development
 

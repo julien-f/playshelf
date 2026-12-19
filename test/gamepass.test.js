@@ -7,7 +7,8 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { parseCatalog, getGamePass, isGamePassCached } = require('../lib/gamepass');
 const { lookupShopGids } = require('../lib/itad');
-const { _reset } = require('../lib/cache');
+const { _reset, getCachedAt } = require('../lib/cache');
+const { _resetArrivals } = require('../lib/arrivals');
 
 const json = (body) => ({ ok: true, json: async () => body });
 const SHOPS = [
@@ -70,10 +71,13 @@ test('lookupShopGids: matches ids case-insensitively, in chunks of 200', async (
   assert.equal(gids.get('ID249'), 'gid-ID249');
 });
 
-test('getGamePass: Steam appids, one per game, and named games not on Steam', async (t) => {
+test('getGamePass: Steam appids, one per game, named games not on Steam, and arrivals from the first fetch', async (t) => {
   _reset();
+  _resetArrivals();
   mockUpstreams(t);
-  assert.deepEqual(await getGamePass('US'), {
+  const { arrivals, ...result } = await getGamePass('US');
+  assert.deepEqual(arrivals, { since: new Date(getCachedAt('gamepass:pc:US')).toISOString().slice(0, 10), at: {} });
+  assert.deepEqual(result, {
     appids: [10],
     notOnSteam: [
       { id: 'B', title: 'Bee' },

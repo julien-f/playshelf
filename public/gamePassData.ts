@@ -1,4 +1,5 @@
 // The Steam games in PC Game Pass (GET /api/game-pass), the /lists/game-pass list's source.
+import type { ArrivalDates } from './arrivals.ts';
 import { fetchJson } from './utils.ts';
 
 export const GAME_PASS_TITLE = 'PC Game Pass';
@@ -15,6 +16,7 @@ export interface GamePassData {
   notOnSteam: GamePassOffSteam[];
   failed: number; // games whose Steam lookup errored: neither listed nor "not on Steam"
   fetchedAt: number | null;
+  arrivals?: ArrivalDates;
 }
 
 export const xboxStoreUrl = (id: string): string => `https://www.xbox.com/games/store/_/${encodeURIComponent(id)}`;

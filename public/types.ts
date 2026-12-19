@@ -112,6 +112,10 @@ export interface Game extends PriceFields {
   // failures — the same reason `ReadonlyGame` below exists for the read paths.
   capsule?: string | null;
   thumb?: string | null;
+  // Owned/PC Game Pass: when it arrived (arrivals.ts's ArrivedFields), set at load rather than from `details`.
+  arrived?: string | null;
+  arrivedAfter?: string;
+  arrivedBefore?: string;
   score?: number | null;
   positivePct?: number | null;
   steamdbRating?: number | null;

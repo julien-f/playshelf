@@ -208,17 +208,16 @@ import {
   getCurrentAccount,
   keepAccountForLists,
   refreshAccountInfo,
-  getRecentAccounts,
 } from './accountsStore.ts';
 import {
-  arrivalTimes,
-  getArrivals,
+  arrivedFieldsOf,
+  arrivedLabel,
   getSeen,
   getSeenAt,
   markSeen,
   newAppids,
-  recordArrivalsWhenSynced,
-  type ArrivalsRecord,
+  seenOf,
+  type ArrivalDates,
 } from './arrivals.ts';
 import { whenPrefsSynced } from './authStore.ts';
 import { getAccountOverrideState, accountOverrideStatusText } from './accountOverride.ts';
@@ -584,13 +583,14 @@ const LOOKED_UP_COLUMN: ColumnDef<Record<string, any>> = {
   ...datePartGroup('day', '—'),
 };
 const LOOKED_UP_COLUMNS = insertColumnsAfter(RECENT_COLUMNS, 'capsule', LOOKED_UP_COLUMN);
-// When each game appeared in Owned or PC Game Pass (arrivals.ts); the baseline's games read "before" its date.
+// When each game appeared in Owned or PC Game Pass, as the server saw it (arrivals.ts): a day or a range; the
+// first fetch's games read "before" its date. The value is the arrival's UTC day, the same for every viewer.
 const ARRIVED_COLUMN: ColumnDef<Record<string, any>> = {
   ...LOOKED_UP_COLUMN,
   key: 'arrived',
   label: 'Arrived',
-  format: (v, row) => (v ? fmtDateTime(v as string) : arrivedBefore(row)),
-  render: (v, row) => (v ? renderDateTime(v) : document.createTextNode(arrivedBefore(row))),
+  format: (_, row) => arrivedLabel(row),
+  render: (_, row) => document.createTextNode(arrivedLabel(row)),
   category: 'Play Time & Dates',
 };
 // The New tile's filter (newOnly), also set from the header; never part of a layout: New means nothing to a recipient.
@@ -622,16 +622,6 @@ function failedColumn(): ColumnDef<Record<string, any>> {
     filterable: false, // filtered from the status line only, which also shows the failing sources' columns
     category: 'Extras',
   };
-}
-function arrivedBefore(row: Record<string, any> | undefined): string {
-  return row?.arrivedBefore ? `before ${fmtDatePart(row.arrivedBefore)}` : '—';
-}
-// A row's Arrived fields from its list's record: null for the baseline's games, sorted after dated ones.
-function arrivedFields(record: ArrivalsRecord | undefined, times: Map<number, string>, appid: number) {
-  const time = times.get(appid);
-  // Not in the record: a catalog with failed lookups wasn't recorded, so its new games have no date yet.
-  if (!record || !time) return {};
-  return { arrived: time > record.since ? time : null, arrivedBefore: record.since };
 }
 const LOOKED_UP_DEFAULT_VISIBLE = ['lookedUp', ...RECENT_DEFAULT_VISIBLE];
 const LOOKED_UP_DEFAULT_SORT: SortEntry[] = [{ key: 'lookedUp', dir: 'desc' }];
@@ -2500,6 +2490,13 @@ export default function ListRoute() {
     const keys = [...Object.keys(view.filters ?? {}), ...Object.keys(view.rangeFilters ?? {})];
     return keys.some((k) => PRICE_KEYS.has(k)) && tableData().some((row) => row.bestDealPrice === undefined);
   });
+  // An Arrived filter on values no row has (a link built from a browser's own dates, a library whose dates were erased)
+  // matches nothing: say so, with a way back, not "no match".
+  const arrivedFilterUnmatched = createMemo(() => {
+    const values = filterTable()?.filter.include().arrived;
+    if (!tableReady() || !values?.size || !rowsStore.length) return false;
+    return !rowsStore.some((row) => values.has(String(row.arrived ?? '')));
+  });
   // "🔗 Share layout"/"Reset layout" — see tableViewPrefs.ts for the share-on-demand-only reasoning
   // (a link written to the live URL goes stale the moment the table changes again).
 
@@ -2548,16 +2545,12 @@ export default function ListRoute() {
     // Owned/Wishlist are whoever is current — without `u=` the recipient would get their own.
     const account = kind === 'owned' || kind === 'wishlist' ? getEffectiveCurrentAccount() : null;
     const u = account && accountIdentifiers(account).map((m) => m.identifier);
-    // Arrival dates are this browser's own record: a recipient has none, so the filter would match nothing.
-    const arrivedFiltered = !!table.getViewState().filters?.arrived;
     const dropped = [
       ...(newOnly() ? ['New'] : []),
-      ...(arrivedFiltered ? ['Arrived'] : []),
       ...(failedOnly('details') || failedOnly('prices') ? ['Show only these'] : []),
     ];
     const copied = dropped.length ? `Copied, without ${dropped.join(' and ')}` : undefined;
-    const temporary = { ...temporaryKeys, filters: [...(temporaryKeys.filters ?? []), 'arrived'] };
-    shareTableView(table, btn, u ? { u: u.join(',') } : {}, ['view'], temporary, tableDefaults, { copied });
+    shareTableView(table, btn, u ? { u: u.join(',') } : {}, ['view'], temporaryKeys, tableDefaults, { copied });
   }
   function handleResetView(): void {
     const l = layout();
@@ -2587,42 +2580,30 @@ export default function ListRoute() {
     );
   }
 
-  // The last load's arrivals record (Owned, PC Game Pass), when it has one: gates the Arrived column.
-  let arrivals: ArrivalsRecord | undefined;
-  // Owned's arrivals source: an account looked up on this browser, never a `?u=` link's.
-  function ownedArrivalsSource(account: AccountSlot): string | null {
-    if (getAccountOverride() || !getRecentAccounts().some((a) => a.id === account.id)) return null;
-    return `account-owned:${account.id}`;
-  }
+  // The last load's server arrival dates (Owned, PC Game Pass), when it has them: gate the Arrived column, feed New.
+  const [arrivalDates, setArrivalDates] = createSignal<ArrivalDates | undefined>();
+  const ownedArrivalsSource = (account: AccountSlot): string => `account-owned:${account.id}`;
   // A friend's Wishlist counts New from Steam's Added dates: the ★ account's own would list what you just added.
   function wishlistNewSource(account: AccountSlot): string | null {
     if (account.id === getMyAccount()?.id) return null;
-    return ownedArrivalsSource(account)?.replace('account-owned:', 'account-wishlist:') ?? null;
+    return `account-wishlist:${account.id}`;
   }
+  // The UTC day New counts a row from: Steam's Added on a Wishlist, else when the server saw it arrive.
+  type NewDated = { appid: number; dateAdded?: string | null; arrived?: string | null };
+  const newDayOf = (r: NewDated) => (kind === 'wishlist' ? r.dateAdded : r.arrived);
   // Where this list's New count reads from (arrivals.ts), once its load set one.
   const [newSource, setNewSource] = createSignal<string | null>(null);
   const newGames = createMemo((): Set<number> | null => {
     const source = newSource();
     if (!source) return null;
     const seen = getSeen(source);
-    if (kind === 'wishlist') {
-      if (!seen) return null;
-      // Steam's Added is a UTC day: that day's games count unless they were there when it was marked.
-      const day = seen.at.slice(0, 10);
-      const before = new Set(seen.ids);
-      return new Set(
-        rowsStore
-          .filter((r) => !!r.dateAdded && (r.dateAdded > day || (r.dateAdded === day && !before.has(r.appid))))
-          .map((r) => r.appid),
-      );
-    }
-    const record = getArrivals(source);
-    return record ? newAppids(record, seen?.at) : null;
+    // Hidden until the first visit's seen time is in (seedSeen): until then everything would count.
+    return seen ? newAppids(rowsStore, newDayOf, seen) : null;
   });
   // The time New counts from: the last Mark as seen, else the first visit.
   const newSince = (): string | undefined => {
     const source = newSource();
-    return source ? (getSeenAt(source) ?? getArrivals(source)?.since) : undefined;
+    return source ? getSeenAt(source) : undefined;
   };
   const newOnly = () => filterTable()?.filter.include()[NEW_KEY]?.has(NEW_VALUE) ?? false;
   // Arrived shows with the New filter, and goes with it if that's what showed it: no layout change left behind.
@@ -2668,32 +2649,29 @@ export default function ListRoute() {
     ),
   );
   createEffect(on(priceFailedCount, (n) => n === 0 && failedOnly('prices') && setFailedOnly('prices', false)));
-  // A Wishlist's seen time keeps today's games, which its day-only dates can't tell apart from later ones.
-  function markListSeen(
-    source: string,
-    rows: readonly { appid: number; dateAdded?: string | null }[] = rowsStore,
-  ): void {
-    const now = new Date();
-    const today = now.toISOString().slice(0, 10);
-    const ids = kind === 'wishlist' ? rows.filter((r) => r.dateAdded === today).map((r) => r.appid) : undefined;
-    markSeen(
-      source,
-      now,
-      ids,
-      [getCurrentAccount()].flatMap((a) => (a ? [`account-wishlist:${a.id}`] : [])),
-    );
+  function markListSeen(source: string, rows: readonly NewDated[] = rowsStore): void {
+    markSeen(source, seenOf(rows, newDayOf), seenKept());
+  }
+  // The seen times never evicted: the ★ and current accounts', and the region's catalog.
+  function seenKept(): string[] {
+    const accounts = [getMyAccount(), getCurrentAccount()].flatMap((a) => (a ? [a.id] : []));
+    return [
+      ...accounts.flatMap((id) => [`account-owned:${id}`, `account-wishlist:${id}`]),
+      `game-pass:${currentRegion()}`,
+    ];
+  }
+  // A first visit's seen time, written once the sign-in merge is in (else it would overwrite one the account has on
+  // the server) and after the rows show (a hung /api/me mustn't hold them). New stays hidden until then.
+  function seedSeen(source: string, gen: number, rows: readonly NewDated[]): void {
+    void whenPrefsSynced().then(() => {
+      if (!loadGuard.isStale(gen) && !getSeenAt(source)) markListSeen(source, rows);
+    });
   }
   function markArrivalsSeen(): void {
     const source = newSource();
     if (!source) return;
     markListSeen(source);
     setNewOnly(false);
-  }
-  // Records a complete load; the ★ and current account's records, and the region's catalog, are never evicted.
-  function recordedArrivals(source: string | null, appids: number[]): Promise<ArrivalsRecord | undefined> {
-    if (!source) return Promise.resolve(undefined);
-    const keep = [getMyAccount(), getCurrentAccount()].flatMap((a) => (a ? [`account-owned:${a.id}`] : []));
-    return recordArrivalsWhenSynced(source, appids, [...keep, `game-pass:${currentRegion()}`]);
   }
 
   // Disarms the ‹/› focus hand-back for a load stepBundle didn't start, and for one ending with no
@@ -2792,7 +2770,7 @@ export default function ListRoute() {
     }
 
     let initialRows: Game[];
-    arrivals = undefined;
+    setArrivalDates(undefined);
     setControlShown({});
     setNewSource(null);
     let tiered = false; // rows carry a bundle source's Tier Price
@@ -3080,20 +3058,20 @@ export default function ListRoute() {
         if (loadGuard.isStale(gen)) return;
         noteFetchedAt(data.fetchedAt);
         setGamePass(data);
-        // A catalog with failed lookups is partial: its record is read, not updated.
-        const source = `game-pass:${region}`;
-        const recorded = data.failed ? getArrivals(source) : await recordedArrivals(source, data.appids);
-        if (loadGuard.isStale(gen)) return;
-        arrivals = recorded;
-        if (recorded) setNewSource(source);
-        const times = recorded ? arrivalTimes(recorded) : new Map<number, string>();
+        setArrivalDates(data.arrivals);
+        const arrivedFields = arrivedFieldsOf(data.arrivals);
         initialRows = data.appids.map((appid) => ({
           appid,
-          ...arrivedFields(recorded, times, appid),
+          ...arrivedFields(appid),
           name: '',
           loading: true,
           details: null,
         }));
+        if (data.arrivals) {
+          const source = `game-pass:${region}`;
+          setNewSource(source);
+          seedSeen(source, gen, initialRows);
+        }
       } catch (err) {
         if (loadGuard.isStale(gen)) return;
         setStatusText(
@@ -3189,19 +3167,13 @@ export default function ListRoute() {
       setStatusText(kind === 'wishlist' ? 'Fetching wishlist…' : 'Fetching library…');
       try {
         if (kind === 'owned') {
-          const { games, fetchedAt: at } = await fetchAccountOverview(account.members, { refresh });
+          const { games, fetchedAt: at, arrivals } = await fetchAccountOverview(account.members, { refresh });
           if (loadGuard.isStale(gen)) return;
           setFetchedAt(at);
-          const recorded = await recordedArrivals(
-            ownedArrivalsSource(account),
-            games.map((g) => g.appid),
-          );
-          if (loadGuard.isStale(gen)) return;
-          arrivals = recorded;
-          if (recorded) setNewSource(ownedArrivalsSource(account));
-          const times = recorded ? arrivalTimes(recorded) : new Map<number, string>();
+          setArrivalDates(arrivals);
+          const arrivedFields = arrivedFieldsOf(arrivals);
           initialRows = games.map((g) => ({
-            ...arrivedFields(recorded, times, g.appid),
+            ...arrivedFields(g.appid),
             appid: g.appid,
             name: g.name,
             playtime: hoursFromMinutes(g.playtimeMinutes),
@@ -3209,19 +3181,20 @@ export default function ListRoute() {
             loading: true,
             details: null,
           }));
+          if (arrivals) {
+            const source = ownedArrivalsSource(account);
+            setNewSource(source);
+            seedSeen(source, gen, initialRows);
+          }
         } else {
           const { items, fetchedAt: at } = await fetchAccountWishlist(account.members, { refresh });
           if (loadGuard.isStale(gen)) return;
           setFetchedAt(at);
           const source = wishlistNewSource(account);
           if (source && items.length) {
-            await whenPrefsSynced();
-            if (loadGuard.isStale(gen)) return;
             // The first visit is the baseline: nothing reads as new until something is added after it.
-            if (!getSeenAt(source)) {
-              markListSeen(source, items);
-            }
             setNewSource(source);
+            seedSeen(source, gen, items);
           }
           initialRows = items.map((item) => ({
             appid: item.appid,
@@ -3314,7 +3287,7 @@ export default function ListRoute() {
                     : OWNED_COLUMNS;
       const columns = insertColumnsAfter(
         insertColumnsAfter(
-          arrivals ? insertColumnsAfter(kindColumns, 'releaseDate', ARRIVED_COLUMN) : kindColumns,
+          untrack(arrivalDates) ? insertColumnsAfter(kindColumns, 'releaseDate', ARRIVED_COLUMN) : kindColumns,
           'releaseDate',
           ...(untrack(newSource) ? [newColumn(newGames)] : []),
           failedColumn(),
@@ -5199,6 +5172,15 @@ export default function ListRoute() {
       <Show when={viewAwaitsPrices()}>
         <p class="list-note" role="status">
           Prices are still loading: this view filters on them.
+        </p>
+      </Show>
+      <Show when={arrivedFilterUnmatched()}>
+        <p class="list-note" role="status">
+          No game here arrived at the times this layout's Arrived filter picks: those dates were kept by a browser, or
+          have been erased.{' '}
+          <button type="button" class="btn--text" onClick={() => filterTable()?.filter.clearColumn('arrived')}>
+            Clear the Arrived filter
+          </button>
         </p>
       </Show>
       <Show when={viewId() && !activeView()}>

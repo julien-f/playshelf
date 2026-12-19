@@ -4664,24 +4664,25 @@ test('PUT /api/me/prefs/:key: accepts every key the frontend syncs, and only tho
   }
 });
 
-test('PUT /api/me/prefs/:key: arrivals keys sync for an account or a region, as the frontend says', async (t) => {
+test('PUT /api/me/prefs/:key: arrival seen times sync for an account or a region, as the frontend says', async (t) => {
   const { isSyncedPrefKey } = require('../public/syncedPrefKeys.ts');
   const agent = await loginAs(t, '76561198000000213');
   const valid = [
-    'arrivals:account-owned:76561198000000001',
-    'arrivals:account-owned:76561198000000001+76561198000000002',
-    'arrivals:game-pass:US',
     'arrivals-seen:account-owned:76561198000000001',
+    'arrivals-seen:account-owned:76561198000000001+76561198000000002',
     'arrivals-seen:account-wishlist:76561198000000001',
     'arrivals-seen:game-pass:GB',
   ];
   const invalid = [
+    // The server dates arrivals now: an old tab's record is refused (its push isn't retried).
+    'arrivals:account-owned:76561198000000001',
+    'arrivals:game-pass:US',
     'arrivals:junk',
     'arrivals:account-wishlist:76561198000000001',
     'arrivals:account-owned:123',
     'arrivals:game-pass:usa',
     'arrivals-seen:x',
-    `arrivals:account-owned:${Array(12).fill('76561198000000001').join('+')}`,
+    `arrivals-seen:account-owned:${Array(12).fill('76561198000000001').join('+')}`,
   ];
   for (const key of [...valid, ...invalid]) {
     const expected = valid.includes(key);
