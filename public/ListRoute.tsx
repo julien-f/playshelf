@@ -2490,12 +2490,12 @@ export default function ListRoute() {
     const keys = [...Object.keys(view.filters ?? {}), ...Object.keys(view.rangeFilters ?? {})];
     return keys.some((k) => PRICE_KEYS.has(k)) && tableData().some((row) => row.bestDealPrice === undefined);
   });
-  // An Arrived filter on times no row has (a link built from a browser's own dates, a library whose dates were erased)
+  // An Arrived filter on values no row has (a link built from a browser's own dates, a library whose dates were erased)
   // matches nothing: say so, with a way back, not "no match".
   const arrivedFilterUnmatched = createMemo(() => {
     const values = filterTable()?.filter.include().arrived;
     if (!tableReady() || !values?.size || !rowsStore.length) return false;
-    return !rowsStore.some((row) => !!row.arrived && values.has(row.arrived));
+    return !rowsStore.some((row) => values.has(String(row.arrived ?? '')));
   });
   // "🔗 Share layout"/"Reset layout" — see tableViewPrefs.ts for the share-on-demand-only reasoning
   // (a link written to the live URL goes stale the moment the table changes again).

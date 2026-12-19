@@ -12654,6 +12654,16 @@ test('L6 edge: an Arrived filter no game matches says why, and clears', async ({
   await expect(note).toHaveCount(0);
 });
 
+test('L6 edge: an Arrived filter on the undated games matches them, with no note', async ({ page }) => {
+  await asPlayer(page, ALICE);
+  const filters = { arrived: [''] };
+  await page.goto(`/lists/owned?tv=${encodeURIComponent(JSON.stringify({ filters }))}`);
+  // Every game but the two the server dated: "before" its first read, or "—".
+  await expect(rows(page)).toHaveCount(ALICE.owned.length - 2);
+  await expect(row(page, 'Hades')).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: /Arrived filter/ })).toHaveCount(0);
+});
+
 test('L6 edge: no New on my own Wishlist', async ({ page }) => {
   await page.clock.install({ time: new Date('2026-11-01T10:00:00') });
   await asPlayer(page, ALICE);
