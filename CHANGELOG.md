@@ -245,6 +245,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Refresh the build and lint tooling (TypeScript 7.1, Vite, Prettier, Babel) and the icon set to their latest patch releases
 - merge.js finish's step is recorded in the dev metrics again
 - Landing a feature branch with merge.js no longer waits on a permission prompt; check:setup flags allows that pre-approve publishing a GitHub release
+- backlog-run-log.js prints its usage and exits 2 on a missing or unparseable argument, and accepts a one-commit run's fast-forwarded commit as its merge
 
 ## [0.12.0] - 2026-10-30
 

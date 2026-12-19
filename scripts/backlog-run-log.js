@@ -17,6 +17,14 @@ const PHASE_FIELDS = {
   code: ['agents', 'tokens', 'blocking', 'other', 'applied'],
 };
 
+const USAGE = [
+  "usage: node scripts/backlog-run-log.js '<run json>'",
+  '       node scripts/backlog-run-log.js --escape <sha> <item>',
+  '       node scripts/backlog-run-log.js --summary',
+].join('\n');
+
+class UsageError extends Error {}
+
 const git = (...args) => execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', stdio: 'pipe' }).trim();
 const isCount = (n) => Number.isInteger(n) && n >= 0;
 
@@ -26,7 +34,8 @@ function runProblems(run) {
   if (!Array.isArray(run.items) || !run.items.length || !run.items.every((i) => item.test(i)))
     problems.push('items: a non-empty list of C<n>/U<n>/feature:<slug>');
   if (Number.isNaN(Date.parse(run.started))) problems.push('started: an ISO time');
-  if (typeof run.merge !== 'string' || !run.merge) problems.push('merge: the merge commit');
+  if (typeof run.merge !== 'string' || !run.merge)
+    problems.push('merge: the merge commit, or the fast-forwarded commit for a one-commit run');
   for (const [phase, fields] of Object.entries(PHASE_FIELDS)) {
     const values = run.phases?.[phase];
     if (!values && phase === 'triage') continue;
@@ -73,7 +82,7 @@ function main(args) {
     return console.log(summary(history('backlog-run'), history('backlog-escape'), history('checks')));
   if (args[0] === '--escape') {
     const [, sha, item] = args;
-    if (!sha || !/^[CU]\d+$/.test(item ?? '')) throw new Error('usage: --escape <sha> <C<n>|U<n>>');
+    if (!sha || !/^[CU]\d+$/.test(item ?? '')) throw new UsageError(USAGE);
     const isAncestor = (a, b) => {
       try {
         git('merge-base', '--is-ancestor', a, b);
@@ -87,7 +96,13 @@ function main(args) {
     record('backlog-escape', { item, sha, merge: run.merge });
     return console.log(`${item} recorded as an escape of the run that merged ${run.merge.slice(0, 7)}`);
   }
-  const run = JSON.parse(args[0] ?? 'null') ?? {};
+  let run;
+  try {
+    run = JSON.parse(args[0]);
+  } catch {
+    throw new UsageError(USAGE);
+  }
+  if (typeof run !== 'object' || run === null) throw new UsageError(USAGE);
   const problems = runProblems(run);
   if (problems.length) throw new Error(`not recorded:\n  ${problems.join('\n  ')}`);
   const merge = git('rev-parse', '--verify', `${run.merge}^{commit}`);
@@ -100,7 +115,7 @@ if (require.main === module) {
     main(process.argv.slice(2));
   } catch (err) {
     console.error(err.message);
-    process.exit(1);
+    process.exit(err instanceof UsageError ? 2 : 1);
   }
 }
 

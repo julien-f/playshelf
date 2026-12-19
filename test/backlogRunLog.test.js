@@ -1,5 +1,7 @@
 'use strict';
 
+const { spawnSync } = require('node:child_process');
+const path = require('node:path');
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { runProblems, runFor, summary } = require('../scripts/backlog-run-log');
@@ -28,6 +30,21 @@ test('runProblems: a complete run passes; triage is optional; a missing count or
     'items: a non-empty list of C<n>/U<n>/feature:<slug>',
     'phases.code.tokens: a count',
   ]);
+  assert.deepEqual(runProblems({ ...RUN, merge: '' }), [
+    'merge: the merge commit, or the fast-forwarded commit for a one-commit run',
+  ]);
+});
+
+test('a missing or unparseable run argument prints the usage line and exits 2', () => {
+  const script = path.join(__dirname, '../scripts/backlog-run-log.js');
+  for (const args of [[], ['{items:'], ['42']]) {
+    const { status, stderr } = spawnSync(process.execPath, [script, ...args], { encoding: 'utf8' });
+    assert.equal(status, 2, args.join(' '));
+    assert.match(
+      stderr,
+      /^usage: node scripts\/backlog-run-log\.js '<run json>'\n.*--escape <sha> <item>\n.*--summary\n$/s,
+    );
+  }
 });
 
 test('runFor: the run whose merge brought the commit in, not one that already had it', () => {
