@@ -49,6 +49,7 @@ export const LIMITED =
   "Too many new lookups from your network this hour. What's already loaded still works; try again later.";
 
 // As lib/arrivals.js's answer, for `appids` held by sources with `observed` dates (days ago → UTC days).
+// Its merge follows answerArrivals there: change both together.
 function arrivalsJson(appids: number[], observed: { arrivals: MockArrivals; holds: number[] }[]) {
   if (!observed.length) return undefined;
   const day = (days: number) => new Date(NOW - days * 86400_000).toISOString().slice(0, 10);

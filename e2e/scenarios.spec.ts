@@ -12700,6 +12700,28 @@ test("L6 edge: a friend's Wishlist counts what they added after my last look, th
   await expect(row(page, 'Terraria')).toBeVisible();
 });
 
+test("L6 edge: a friend's Wishlist opened from a `?u=` link counts New too", async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-11-03T10:00:00Z') });
+  await asPlayer(page, ALICE);
+  let added = false;
+  await page.route(/\/api\/wishlist(\?refresh=1)?$/, (route) => {
+    const req = route.request();
+    const body = JSON.parse(respond(req.method(), new URL(req.url()), req.postData()).body);
+    if (added) body.items.push({ appid: 105600, priority: 0, dateAdded: '2026-11-04' });
+    return route.fulfill({ json: body });
+  });
+  await page.goto('/lists/wishlist?u=bob');
+  await expect(rows(page)).toHaveCount(BOB.wishlist!.length);
+  await expect
+    .poll(async () => Object.keys(await seenPrefs(page)))
+    .toEqual([`arrivals-seen:account-wishlist:${BOB.steamid}`]);
+  await expect(newTile(page)).toHaveCount(0);
+  await page.clock.setSystemTime(new Date('2026-11-04T10:00:00Z'));
+  added = true;
+  await page.getByRole('button', { name: /^Updated\b/ }).click();
+  await expect(newTile(page)).toContainText('1');
+});
+
 test("A1 edge: the footer's Privacy link opens About at its privacy section", async ({ page }) => {
   await asPlayer(page, ALICE);
   await page.goto('/lists/owned');
