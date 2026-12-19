@@ -12612,6 +12612,53 @@ test('L6.3-4: New counts what arrived since my last look, shows only those, and 
   await expect(newTile(page)).toHaveCount(0);
 });
 
+test('L6 edge: a shared link leaves out my Arrived filter, since its recipient has no arrival dates', async ({
+  page,
+  browser,
+}) => {
+  await page.clock.install({ time: new Date('2026-11-01T10:00:00') });
+  await asPlayer(page, ALICE);
+  let bought = false;
+  await page.route(/\/api\/common-games(\?refresh=1)?$/, (route) => {
+    const req = route.request();
+    const body = JSON.parse(respond(req.method(), new URL(req.url()), req.postData()).body);
+    if (bought) {
+      body.games.push({ appid: 322330, name: "Don't Starve Together" });
+      body.playtime[322330] = { [ALICE.steamid]: 0 };
+    }
+    return route.fulfill({ json: body });
+  });
+  await page.goto('/lists/owned');
+  await expect(rows(page)).toHaveCount(ALICE.owned.length);
+  await page.clock.setSystemTime(new Date('2026-11-03T10:00:00'));
+  bought = true;
+  await page.getByRole('button', { name: /^Updated\b/ }).click();
+  await expect(rows(page)).toHaveCount(ALICE.owned.length + 1);
+  const time = await page.evaluate(() => {
+    const prefs = JSON.parse(localStorage.getItem('steam.isonoe.net:prefs') ?? '{}');
+    const record = Object.entries(prefs).find(([key]) => key.startsWith('arrivals:'))![1] as {
+      value: { since: string; at: Record<string, number[]> };
+    };
+    return Object.keys(record.value.at).find((t) => t > record.value.since)!;
+  });
+  await page.goto(`/lists/owned?tv=${encodeURIComponent(JSON.stringify({ filters: { arrived: [time] } }))}`);
+  await expect(rows(page)).toHaveCount(1);
+
+  await page.evaluate(() => {
+    (window as unknown as { copied: string[] }).copied = [];
+    navigator.clipboard.writeText = async (text) => void (window as unknown as { copied: string[] }).copied.push(text);
+  });
+  await page.getByRole('button', { name: 'Share layout' }).click();
+  await expect(page.getByRole('button', { name: 'Share layout' })).toHaveText('Copied, without Arrived');
+  const link = await page.evaluate(() => (window as unknown as { copied: string[] }).copied[0]);
+  expect(new URL(link).searchParams.get('tv') ?? '').not.toContain('arrived');
+  const friend = await (await browser.newContext()).newPage();
+  friend.on('pageerror', (err) => pageErrors.push(err.message));
+  await mockApi(friend);
+  await friend.goto(link);
+  await expect(rows(friend)).toHaveCount(ALICE.owned.length);
+});
+
 test('L6 edge: no New on a `?u=` link or my own Wishlist', async ({ page }) => {
   await page.clock.install({ time: new Date('2026-11-01T10:00:00') });
   await asPlayer(page, ALICE);

@@ -2548,12 +2548,16 @@ export default function ListRoute() {
     // Owned/Wishlist are whoever is current — without `u=` the recipient would get their own.
     const account = kind === 'owned' || kind === 'wishlist' ? getEffectiveCurrentAccount() : null;
     const u = account && accountIdentifiers(account).map((m) => m.identifier);
+    // Arrival dates are this browser's own record: a recipient has none, so the filter would match nothing.
+    const arrivedFiltered = !!table.getViewState().filters?.arrived;
     const dropped = [
       ...(newOnly() ? ['New'] : []),
+      ...(arrivedFiltered ? ['Arrived'] : []),
       ...(failedOnly('details') || failedOnly('prices') ? ['Show only these'] : []),
     ];
     const copied = dropped.length ? `Copied, without ${dropped.join(' and ')}` : undefined;
-    shareTableView(table, btn, u ? { u: u.join(',') } : {}, ['view'], temporaryKeys, tableDefaults, { copied });
+    const temporary = { ...temporaryKeys, filters: [...(temporaryKeys.filters ?? []), 'arrived'] };
+    shareTableView(table, btn, u ? { u: u.join(',') } : {}, ['view'], temporary, tableDefaults, { copied });
   }
   function handleResetView(): void {
     const l = layout();
