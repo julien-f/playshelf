@@ -265,6 +265,19 @@ test("getPref: a v3 blob's arrival records go, now the server dates arrivals; se
   });
 });
 
+test('setPref: the blob stays at schema 3, which a tab still on the previous code reads; its arrival records go again', () => {
+  const prefs = require('../public/prefs.ts');
+  prefs.setPref('region', 'FR');
+  const blob = JSON.parse(global.localStorage.getItem('steam.isonoe.net:prefs'));
+  // A higher version reads as v1 there, and it would write every entry back wrapped once more.
+  assert.equal(blob.schemaVersion, 3);
+  // That tab writes its record back.
+  blob['arrivals:game-pass:US'] = { value: { since: 'x', at: {} }, updatedAt: 900 };
+  global.localStorage.setItem('steam.isonoe.net:prefs', JSON.stringify(blob));
+  prefs._resetPrefsState();
+  assert.deepEqual(Object.keys(prefs.getAllPrefEntries()), ['region']);
+});
+
 test('setPref: debounces the push of a ranking: key and sends only the latest value', async (t) => {
   const restore = globalThis.fetch;
   const seen = [];

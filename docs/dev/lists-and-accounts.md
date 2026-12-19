@@ -129,7 +129,7 @@ When each game first appeared in Owned or PC Game Pass, for the **Arrived** colu
 - **New stays per viewer**, `arrivals-seen:<source>` = `{ at, ids? }` (`account-owned:<accountId>`, `game-pass:<region>`, `account-wishlist:<accountId>` — the last against Steam's Added). Arrivals and Added are both UTC days, so `ids` holds the games dated `at`'s day or later when marked (`seenOf`): one arriving later that same day still counts, and a device clock behind the server's leaves nothing New. New counts the games dated from `at`'s day on that aren't in `ids`.
   - Only Mark as seen writes it, and a first visit, silently: after the rows render and the sign-in merge (`whenPrefsSynced`), only if still empty, so a hung `/api/me` never holds the rows and a seen time the account has from another device isn't overwritten. New is hidden until then. Per-key last-write-wins is right for it.
   - **At most `ARRIVALS_MAX` per kind of source**: past it, the least recently seen goes, never the ★ or current account's, the region's catalog or the one written; evicted by writing `null`, as `ranking:<id>` is on a hard delete, since the merge would bring a missing key back.
-- Prefs schema v4 dropped the browsers' own `arrivals:<source>` records, and migration 14 their synced copies; the server refuses the key now (`400`), which a tab still running the old code logs once per write, never retried.
+- Every prefs read drops the browsers' own `arrivals:<source>` records (the schema version stays 3: a tab on older code would read a higher one as v1 and rewrite the blob wrapped), and migration 14 their synced copies; the server refuses the key now (`400`), which a tab still running the old code logs once per write, never retried.
 
 ## Sign-in
 

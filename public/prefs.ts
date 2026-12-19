@@ -22,8 +22,11 @@ export interface PrefEntry {
 }
 
 // v2: per-key {value, updatedAt}. v3: a v2 blob's never-pushed table layouts read as `updatedAt: 0`: the account's wins.
-// v4: the server dates arrivals (lib/arrivals.js): an older blob's `arrivals:` records go, seen times stay.
-const SCHEMA_VERSION = 4;
+// Never raised for a dropped key: a tab on older code reads a higher version as v1 and rewrites the blob wrapped.
+const SCHEMA_VERSION = 3;
+// The server dates arrivals now (lib/arrivals.js): a browser's own `arrivals:` records go on every read, since a tab
+// still on the old code writes them back; seen times (`arrivals-seen:`) stay.
+const DROPPED_PREFIX = 'arrivals:';
 
 function readRawBlob(raw: string | null): Record<string, unknown> {
   try {
@@ -47,9 +50,8 @@ function parseEntries(raw: string | null): Record<string, PrefEntry> {
   const { schemaVersion, ...rest } = readRawBlob(raw);
   const entries: Record<string, PrefEntry> = {};
   for (const [key, value] of Object.entries(rest)) {
-    if (schemaVersion !== SCHEMA_VERSION && key.startsWith('arrivals:')) continue;
-    const entry =
-      (schemaVersion === 2 || schemaVersion === 3 || schemaVersion === SCHEMA_VERSION) && isPrefEntry(value);
+    if (key.startsWith(DROPPED_PREFIX)) continue;
+    const entry = (schemaVersion === 2 || schemaVersion === SCHEMA_VERSION) && isPrefEntry(value);
     entries[key] = !entry
       ? { value, updatedAt: 0 }
       : schemaVersion === 2 && TABLE_VIEW_PREF_KEYS.includes(key)
