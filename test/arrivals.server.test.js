@@ -7,7 +7,7 @@ const assert = require('node:assert/strict');
 const {
   answerArrivals,
   recordObservation,
-  deleteSource,
+  recordNoGames,
   readArrivals,
   sweepArrivals,
   _resetArrivals,
@@ -88,12 +88,25 @@ test('recordObservation: an empty first observation records nothing; the next fu
   assert.equal(sourceRow().first_at, 2000);
 });
 
-test("deleteSource: a private library's source goes with its rows", () => {
+test('recordNoGames: a first reply without games withholds the dates; a good fetch then keeps them all', () => {
+  recordObservation(S, 1000, [10]);
+  recordNoGames(S);
+  assert.equal(rows(), undefined);
+  recordObservation(S, 2000, [10, 20]);
+  assert.deepEqual(rows(), { 10: [null, null, null], 20: [2000, 1000, null] });
+  // The mark went with that fetch: one more glitch only withholds again.
+  recordNoGames(S);
+  recordObservation(S, 3000, [10, 20]);
+  assert.ok(rows());
+});
+
+test('recordNoGames: a second reply in a row without games deletes the source and its rows, no other', () => {
   recordObservation(S, 1000, [10]);
   recordObservation('owned:76561198000000002', 1000, [10]);
-  deleteSource(S);
-  assert.equal(rows(), undefined);
+  recordNoGames(S);
+  recordNoGames(S);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM arrivals WHERE source = ?').get(S).n, 0);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM arrival_sources WHERE source = ?').get(S).n, 0);
   assert.ok(rows('owned:76561198000000002'));
 });
 
@@ -208,7 +221,7 @@ test('POST /api/common-games: a ↻ seeing a new game dates it between the two f
   assert.ok(arrivedAt > ts);
 });
 
-test('POST /api/common-games: a library turned private loses its dates', async (t) => {
+test('POST /api/common-games: a library turned private loses its dates at the second read without games', async (t) => {
   cacheLibraries({ [ID1]: [10] });
   steamAnswers(t, {});
   await api
@@ -220,7 +233,36 @@ test('POST /api/common-games: a library turned private loses its dates', async (
     .post('/api/common-games?refresh=1')
     .send({ members: [ID1] })
     .expect(400);
+  assert.ok(sourceRow(`owned:${ID1}`).source, 'one reply without games only withholds them');
+  // The cached library went with the first reply: this ordinary load asks Steam again.
+  await api
+    .post('/api/common-games')
+    .send({ members: [ID1] })
+    .expect(400);
   assert.equal(rows(`owned:${ID1}`), undefined);
+  assert.equal(sourceRow(`owned:${ID1}`).source, undefined);
+});
+
+test("POST /api/common-games: one glitched reply without games keeps a public library's history", async (t) => {
+  const ts = cacheLibraries({ [ID1]: [10] });
+  steamAnswers(t, {});
+  await api
+    .post('/api/common-games')
+    .send({ members: [ID1] })
+    .expect(200);
+  steamAnswers(t, { [ID1]: null });
+  await api
+    .post('/api/common-games?refresh=1')
+    .send({ members: [ID1] })
+    .expect(400);
+  steamAnswers(t, { [ID1]: [10, 30] });
+  await api
+    .post('/api/common-games')
+    .send({ members: [ID1] })
+    .expect(200);
+  const { 10: baseline, 30: bought } = rows(`owned:${ID1}`);
+  assert.deepEqual(baseline, [null, null, null]);
+  assert.equal(bought[1], ts);
 });
 
 test('POST /api/common-games: once a library turns private, its cached copy records nothing again', async (t) => {
