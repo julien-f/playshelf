@@ -4,7 +4,14 @@ process.env.DB_FILE = '';
 
 const { beforeEach, test } = require('node:test');
 const assert = require('node:assert/strict');
-const { recordObservation, deleteSource, readArrivals, sweepArrivals, _resetArrivals } = require('../lib/arrivals');
+const {
+  answerArrivals,
+  recordObservation,
+  deleteSource,
+  readArrivals,
+  sweepArrivals,
+  _resetArrivals,
+} = require('../lib/arrivals');
 const { db } = require('../lib/db');
 const { ARRIVALS_RETENTION_MS } = require('../lib/config');
 
@@ -244,4 +251,89 @@ test('GET /api/game-pass: records the catalog by product id, games whose Steam l
   assert.equal(res.status, 200, JSON.stringify(res.body));
   assert.equal(res.body.failed, 1);
   assert.deepEqual(Object.keys(rows('gamepass:DE')).sort(), ['A', 'B', 'C']);
+});
+
+// ── The answer ───────────────────────────────────────────────────────────────
+
+test('answerArrivals: a holder with no source leaves its games unseen; none observed at all, no answer', () => {
+  recordObservation(S, 1000, [10]);
+  const holders = new Map([
+    [10, [[S, '10']]],
+    [20, [['owned:76561198000000002', '20']]],
+  ]);
+  assert.deepEqual(answerArrivals(holders), { since: 1000, at: {}, unseen: [20] });
+  assert.equal(answerArrivals(new Map([[20, [['owned:76561198000000002', '20']]]])), undefined);
+});
+
+test("POST /api/common-games: a Family's arrivals, merged per game", async (t) => {
+  const base = Date.now() - 30 * DAY;
+  // Alice: 10 from the start, 30 and 40 later. Bob: 40 from the start, 30 later than Alice.
+  recordObservation(`owned:${ID1}`, base, [10]);
+  recordObservation(`owned:${ID1}`, base + 2 * DAY, [10, 30, 40]);
+  recordObservation(`owned:${ID2}`, base + DAY, [40]);
+  recordObservation(`owned:${ID2}`, base + 5 * DAY, [40, 30]);
+  cacheLibraries({ [ID1]: [10, 30, 40], [ID2]: [40, 30] }, 10 * DAY);
+  steamAnswers(t, {});
+  const res = await api
+    .post('/api/common-games')
+    .send({ members: [ID1, ID2] })
+    .expect(200);
+  assert.deepEqual(res.body.arrivals, {
+    since: base + DAY, // Bob's first observation, the later one
+    at: { 30: [base + 2 * DAY, base] }, // Alice's, the earlier arrival; 40 is in Bob's baseline
+  });
+});
+
+test("POST /api/common-games: a game its account's source doesn't hold is unseen; departures aren't sent", async (t) => {
+  const now = Date.now();
+  recordObservation(`owned:${ID1}`, now - 3 * DAY, [10, 20]);
+  recordObservation(`owned:${ID1}`, now - DAY, [10]);
+  // A library read before the last observation (another request's ↻ recorded first): 50 isn't in the source.
+  cacheLibraries({ [ID1]: [10, 50] }, 2 * DAY);
+  steamAnswers(t, {});
+  const res = await api
+    .post('/api/common-games')
+    .send({ members: [ID1] })
+    .expect(200);
+  assert.deepEqual(res.body.arrivals, { since: now - 3 * DAY, at: {}, unseen: [50] });
+  assert.doesNotMatch(JSON.stringify(res.body), /left/i);
+});
+
+test('POST /api/common-games: no arrivals before any observation', async (t) => {
+  cacheLibraries({ [ID1]: [] });
+  steamAnswers(t, {});
+  const res = await api
+    .post('/api/common-games')
+    .send({ members: [ID1] })
+    .expect(200);
+  assert.equal('arrivals' in res.body, false);
+});
+
+test('GET /api/game-pass: a game is dated by its products; one whose Steam match changes keeps its date', async (t) => {
+  const now = Date.now();
+  // B had no Steam match at first; C arrived in the second fetch.
+  recordObservation('gamepass:DE', now - 3 * DAY, ['A', 'B']);
+  recordObservation('gamepass:DE', now - DAY, ['A', 'B', 'C']);
+  _reset([
+    [
+      'gamepass:pc:DE',
+      {
+        value: [
+          { id: 'A', gid: 'g1' },
+          { id: 'B', gid: 'g2' },
+          { id: 'C', gid: 'g3' },
+        ],
+        ts: now - 60_000, // the same catalog, read again since
+      },
+    ],
+    ['itad-appid:g1', { value: 10, ts: now }],
+    ['itad-appid:g2', { value: 20, ts: now }],
+    ['itad-appid:g3', { value: 30, ts: now }],
+  ]);
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    throw new Error(`Unexpected fetch: ${url}`);
+  });
+  const res = await api.get('/api/game-pass?country=DE');
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.deepEqual(res.body.arrivals, { since: now - 3 * DAY, at: { 30: [now - DAY, now - 3 * DAY] } });
 });

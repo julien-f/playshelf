@@ -13,6 +13,14 @@ export interface Player {
   friends?: string[]; // vanities; absent: a private friends list
   noAvatar?: boolean; // the account chip's initial instead
   private?: boolean; // Steam answers no library for a private profile
+  arrivals?: MockArrivals; // the server's arrival dates for this account; absent: never observed
+}
+
+// Arrival dates in days before the mock server started (mockApi.ts turns them into times).
+export interface MockArrivals {
+  since: number; // the first observation
+  at: Record<number, [arrived: number, after: number]>; // games that arrived later
+  unseen?: number[]; // games the account's source doesn't hold
 }
 
 export const ALICE: Player = {
@@ -24,6 +32,8 @@ export const ALICE: Player = {
   // Apex Legends: Borked on ProtonDB; 3999990: no ProtonDB report at all.
   wishlist: [1426210, 728880, 1172470, 3999990],
   friends: ['bob', 'carol', 'dave'],
+  // Hollow Knight: one day; Satisfactory: somewhere in two weeks; Hades: not in the source.
+  arrivals: { since: 40, at: { 367520: [2, 2.25], 892970: [3, 17] }, unseen: [1145360] },
 };
 
 export const BOB: Player = {
@@ -589,3 +599,11 @@ export function signedInPrefs(now: number) {
     lists: { value: [list], updatedAt },
   };
 }
+
+// One Game Pass market's arrival dates (mockApi.ts); the other markets were never observed.
+export const GAME_PASS_ARRIVALS: { market: string } & MockArrivals = {
+  market: 'US',
+  since: 40,
+  at: { 1426210: [1, 1.1], 728880: [5, 30] },
+  unseen: [367520],
+};

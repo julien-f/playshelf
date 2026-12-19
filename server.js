@@ -100,7 +100,7 @@ const { withChoiceEnd } = require('./lib/humbleChoice');
 const { itadDateAgreement } = require('./lib/itadDates');
 const { streamEvent } = require('./lib/streamEvent.mjs');
 const { catalogCacheKey, getGamePass, isGamePassCached } = require('./lib/gamepass');
-const { ownedSource, recordObservation } = require('./lib/arrivals');
+const { answerArrivals, ownedSource, recordObservation } = require('./lib/arrivals');
 const {
   SESSION_COOKIE,
   STATE_COOKIE,
@@ -783,12 +783,22 @@ app.post(
       }
     });
 
+    const holders = new Map();
+    ids.forEach((steamId, i) => {
+      for (const { appid } of libraries[i]) {
+        if (!holders.has(appid)) holders.set(appid, []);
+        holders.get(appid).push([ownedSource(steamId), String(appid)]);
+      }
+    });
+    const arrivals = answerArrivals(holders);
+
     res.json({
       games,
       players,
       playtime,
       lastPlayed,
       recentPlaytime,
+      ...(arrivals && { arrivals }),
       fetchedAt: oldestCachedAt(ids.map(ownedGamesCacheKey)),
     });
   }),

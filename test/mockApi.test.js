@@ -69,3 +69,20 @@ test('mockApi: hltb-two-down fails HowLongToBeat for its two games only', async 
   assert.equal(reply(105600).failed, undefined);
   assert.notEqual(reply(105600).hltb, null);
 });
+
+// As lib/arrivals.js's answer: dated games, the rest of Alice's undated, a Family member's games unseen.
+test("mockApi: Alice's library and the US Game Pass carry arrivals; other markets have none", async () => {
+  const { respond } = await import('../e2e/mockApi.ts');
+  const library = respond('POST', new URL('/api/common-games', 'http://localhost'), '{"members":["alice","bob"]}');
+  const { arrivals } = JSON.parse(library.body);
+  assert.deepEqual(Object.keys(arrivals.at).sort(), ['367520', '892970']);
+  assert.ok(arrivals.at[367520][0] > arrivals.at[367520][1]);
+  assert.deepEqual(arrivals.unseen.sort(), [1145360, 322330, 728880]);
+  const bob = respond('POST', new URL('/api/common-games', 'http://localhost'), '{"members":["bob"]}');
+  assert.equal('arrivals' in JSON.parse(bob.body), false);
+  assert.deepEqual(Object.keys((await ask('/api/game-pass?country=US')).body.arrivals.at).sort(), [
+    '1426210',
+    '728880',
+  ]);
+  assert.equal('arrivals' in (await ask('/api/game-pass?country=GB')).body, false);
+});

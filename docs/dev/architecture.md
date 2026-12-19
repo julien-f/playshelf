@@ -29,6 +29,7 @@ Setup and dev commands are in [README.md](../../README.md), the index of the oth
 - **`lib/humbleChoice.js`** — Humble Choice's end date from Humble's schedule, over ITAD's early one ([bundles-and-prices.md](bundles-and-prices.md#humble-choice--end-date)).
 - **`lib/itadDates.js`** — `overrideExpiry`: a better source's end date over ITAD's, tallying whether ITAD's agrees for `GET /api/metrics`' alerts.
 - **`lib/earlyExpired.js`** — `findEarlyExpired`: bundles still on sale that ITAD already expired, from its expired pages ([bundles-and-prices.md](bundles-and-prices.md#fanatical--pick--mix-tier-prices)).
+- **`lib/arrivals.js`** — when each game first appeared in an account's library or a Game Pass market's catalog ([data.md](data.md#database-dbsqlite)).
 - **`lib/gamepass.js`** — the PC Game Pass catalog as Steam appids ([bundles-and-prices.md](bundles-and-prices.md#xbox-pc-game-pass--catalog-feed)).
 - **`lib/streamEvent.mjs`** — one game's details-stream event, without screenshots and trailers; an ES module so `e2e/mockApi.ts` shares it.
 - **`lib/upstream.js`** — the pacing and failure plumbing shared by the upstream clients ([integrations.md](integrations.md#request-volume-and-pacing)):
@@ -92,9 +93,10 @@ Inputs (`server.js`) — each lands in a cache key, so only what the frontend se
 ## Request flow
 
 1. Frontend POSTs `{ members: ["alice", "bob_family"] }` to `/api/common-games`: one account, or a Steam Family's member accounts, whose libraries are unioned. A comparison makes one call per player and combines them in the browser.
-2. Server resolves every identifier to a Steam64 ID, deduplicates, fetches all libraries in one parallel pass, unions them, and returns `{ games, players, playtime, lastPlayed, recentPlaytime, fetchedAt }`:
+2. Server resolves every identifier to a Steam64 ID, deduplicates, fetches all libraries in one parallel pass, unions them, and returns `{ games, players, playtime, lastPlayed, recentPlaytime, arrivals?, fetchedAt }`:
    - `players[]` carry each account's `gameCount`, shown next to it without a second request.
    - A private library fails the call with a 400 naming every such member, plus `accounts: [{ steamid, name }]` for the UI to name the player and link Steam's privacy settings; an upstream failure on another member wins over it (502).
    - `playtime`/`lastPlayed`/`recentPlaytime` are keyed by appid then by the member who owns it; `recentPlaytime` is Steam's two-week playtime, left out for an account whose cached library is older than that window.
+   - `arrivals` (also on `GET /api/game-pass`): `{ since, at: { appid: [arrivedMs, afterMs] }, unseen? }`, the server's arrival dates ([lists-and-accounts.md](lists-and-accounts.md#arrivals)); absent until a source was observed.
 3. The frontend renders rows at once, then POSTs the appids to `POST /api/game-details/stream` (SSE) for rating, HLTB, store metadata and tags over one connection. It leaves out screenshots and trailers: an opened game loads its own from `GET /api/game-meta` ([frontend.md](frontend.md#rows-streaming-and-stale-loads)).
 4. The stream route works the list through a bounded worker pool (`STREAM_CONCURRENCY`) pulling from a shared cursor, fully cached games first (behind uncached ones they'd wait on the upstreams' pace), checking the client is still connected before each appid — dispatching every appid up front would make that check unreachable and let one request fill the shared semaphore queues ahead of everyone else's. It's gzipped when accepted (~3.2 KB per game, 570 B gzipped, on a warm load), and written and flushed once per event-loop turn; a warm burst gives the event loop a turn every `STREAM_SLICE_MS`, so its rows go out as they resolve and other requests don't wait for the whole list. A client past `STREAM_MAX_PER_IP` open streams gets a 429, so parallel streams can't fill the shared store queue.
