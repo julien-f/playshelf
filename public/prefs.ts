@@ -21,9 +21,9 @@ export interface PrefEntry {
   updatedAt: number; // ms epoch — this device's clock, used for last-write-wins merges (authStore.ts)
 }
 
-// v2: {value, updatedAt} per key, for authStore.ts's per-key merge. v3: a v2 blob's table layouts were
-// written on every edit and never pushed, so they read as `updatedAt: 0` and the account's Saved one wins.
-const SCHEMA_VERSION = 3;
+// v2: per-key {value, updatedAt}. v3: a v2 blob's never-pushed table layouts read as `updatedAt: 0`: the account's wins.
+// v4: the server dates arrivals (lib/arrivals.js): an older blob's `arrivals:` records go, seen times stay.
+const SCHEMA_VERSION = 4;
 
 function readRawBlob(raw: string | null): Record<string, unknown> {
   try {
@@ -47,7 +47,9 @@ function parseEntries(raw: string | null): Record<string, PrefEntry> {
   const { schemaVersion, ...rest } = readRawBlob(raw);
   const entries: Record<string, PrefEntry> = {};
   for (const [key, value] of Object.entries(rest)) {
-    const entry = (schemaVersion === 2 || schemaVersion === SCHEMA_VERSION) && isPrefEntry(value);
+    if (schemaVersion !== SCHEMA_VERSION && key.startsWith('arrivals:')) continue;
+    const entry =
+      (schemaVersion === 2 || schemaVersion === 3 || schemaVersion === SCHEMA_VERSION) && isPrefEntry(value);
     entries[key] = !entry
       ? { value, updatedAt: 0 }
       : schemaVersion === 2 && TABLE_VIEW_PREF_KEYS.includes(key)
@@ -155,7 +157,7 @@ export function setPref(key: string, value: unknown): void {
 }
 
 // Written per compare answer, list view change, lookup, status or list load: pushing each would trip PUT /api/me/prefs/:key's per-minute limit.
-const DEBOUNCED_PUSH_PREFIXES = ['ranking:', 'lists', 'recentGames', 'gameStatuses', 'arrivals:'];
+const DEBOUNCED_PUSH_PREFIXES = ['ranking:', 'lists', 'recentGames', 'gameStatuses'];
 const PUSH_DEBOUNCE_MS = 3000;
 const pendingPushes = new Map<string, ReturnType<typeof setTimeout>>();
 

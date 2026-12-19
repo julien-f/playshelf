@@ -158,7 +158,7 @@ export async function autoPopulateAccountFromLogin(steamid: string): Promise<voi
 }
 
 // Settles once this page's first sign-in check has merged the account's prefs (or found none to merge):
-// arrivals.ts records wait for it, or a load finishing first would overwrite the account's record.
+// a list's first-visit seen time (arrivals.ts) waits for it, or it would overwrite one the account already has.
 let prefsSynced = Promise.withResolvers<void>();
 export const whenPrefsSynced = (): Promise<void> => prefsSynced.promise;
 export function _resetPrefsSynced(): void {

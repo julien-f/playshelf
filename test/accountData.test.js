@@ -192,6 +192,23 @@ test('resolveAccountSlot: resolves with the one /api/common-games request, no wi
   assert.equal(slot.label, 'Alice');
 });
 
+test("resolveAccountSlot: the library it seeds keeps the server's arrival dates", async (t) => {
+  const arrivals = { since: 1000, at: { 10: [3000, 2000] }, unseen: [20] };
+  withFetch(t, async () => ({
+    ok: true,
+    json: async () => ({
+      games: [{ appid: 10, name: 'G' }],
+      players: [{ steamid: '76561198000000001', personaname: 'Alice' }],
+      playtime: {},
+      lastPlayed: {},
+      arrivals,
+    }),
+  }));
+  const slot = await resolveAccountSlot(['alice']);
+  globalThis.fetch = async () => assert.fail('the seed answers it');
+  assert.deepEqual((await fetchAccountOverview(slot.members)).arrivals, arrivals);
+});
+
 test('accountSlotFrom: no label while a member is a placeholder, so it reads as what was typed', () => {
   const slot = accountSlotFrom([toAccountPlayer({ steamid: '1', personaname: '1', placeholder: true })], ['bob']);
   assert.equal(slot.label, undefined);

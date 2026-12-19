@@ -248,6 +248,23 @@ test("getPref: a v2 blob's table views read as older than anything, other keys k
   assert.deepEqual(entries.region, { value: 'DE', updatedAt: 900 });
 });
 
+test("getPref: a v3 blob's arrival records go, now the server dates arrivals; seen times stay", () => {
+  global.localStorage.setItem(
+    'steam.isonoe.net:prefs',
+    JSON.stringify({
+      schemaVersion: 3,
+      'arrivals:game-pass:US': { value: { since: 'x', at: {} }, updatedAt: 900 },
+      'arrivals-seen:game-pass:US': { value: { at: 'y' }, updatedAt: 900 },
+      region: { value: 'DE', updatedAt: 900 },
+    }),
+  );
+  const { getAllPrefEntries } = require('../public/prefs.ts');
+  assert.deepEqual(getAllPrefEntries(), {
+    'arrivals-seen:game-pass:US': { value: { at: 'y' }, updatedAt: 900 },
+    region: { value: 'DE', updatedAt: 900 },
+  });
+});
+
 test('setPref: debounces the push of a ranking: key and sends only the latest value', async (t) => {
   const restore = globalThis.fetch;
   const seen = [];
@@ -271,27 +288,6 @@ test('setPref: debounces the push of a ranking: key and sends only the latest va
     seen.map((s) => [s.url, s.body.value]),
     [[`/api/me/prefs/ranking%3A${RANKING_ID}`, { n: 2 }]],
   );
-});
-
-test('setPref: debounces the push of an arrivals: record, written on each list load that changes it', async (t) => {
-  const restore = globalThis.fetch;
-  const seen = [];
-  globalThis.fetch = async (url) => {
-    seen.push(url);
-    return { ok: true, json: async () => ({}) };
-  };
-  t.after(() => {
-    globalThis.fetch = restore;
-  });
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-
-  const { setPref, setSignedInSteamid } = require('../public/prefs.ts');
-  setSignedInSteamid('76561198000000001');
-  setPref('arrivals:game-pass:US', { since: 'a', at: {} });
-  setPref('arrivals:game-pass:US', { since: 'b', at: {} });
-  assert.equal(seen.length, 0);
-  t.mock.timers.tick(3000);
-  assert.deepEqual(seen, ['/api/me/prefs/arrivals%3Agame-pass%3AUS']);
 });
 
 test('flushPendingPushes: pushes a pending ranking: key immediately', async (t) => {

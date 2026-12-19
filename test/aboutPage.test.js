@@ -57,3 +57,12 @@ test('About’s stated durations still bound the cache and session settings', ()
     'About states another session length than SESSION_TTL_DAYS',
   );
 });
+
+test("About's Privacy states the server's arrival dates and how long they're kept", () => {
+  const text = about.replace(/\s+/g, ' '); // JSX text wraps anywhere
+  assert.match(text, /first appeared/);
+  assert.ok(
+    text.includes(`${env.ARRIVALS_RETENTION_DAYS} days after anyone last viewed`),
+    'About states another retention than ARRIVALS_RETENTION_DAYS',
+  );
+});
