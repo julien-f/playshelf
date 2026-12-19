@@ -76,7 +76,7 @@ test('getGamePass: Steam appids, one per game, named games not on Steam, and arr
   _resetArrivals();
   mockUpstreams(t);
   const { arrivals, ...result } = await getGamePass('US');
-  assert.deepEqual(arrivals, { since: getCachedAt('gamepass:pc:US'), at: {} });
+  assert.deepEqual(arrivals, { since: new Date(getCachedAt('gamepass:pc:US')).toISOString().slice(0, 10), at: {} });
   assert.deepEqual(result, {
     appids: [10],
     notOnSteam: [

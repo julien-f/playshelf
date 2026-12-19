@@ -216,6 +216,7 @@ import {
   getSeenAt,
   markSeen,
   newAppids,
+  seenOf,
   type ArrivalDates,
 } from './arrivals.ts';
 import { whenPrefsSynced } from './authStore.ts';
@@ -583,7 +584,7 @@ const LOOKED_UP_COLUMN: ColumnDef<Record<string, any>> = {
 };
 const LOOKED_UP_COLUMNS = insertColumnsAfter(RECENT_COLUMNS, 'capsule', LOOKED_UP_COLUMN);
 // When each game appeared in Owned or PC Game Pass, as the server saw it (arrivals.ts): a day or a range; the
-// first fetch's games read "before" its date. The value stays the arrival's time, the same for every viewer.
+// first fetch's games read "before" its date. The value is the arrival's UTC day, the same for every viewer.
 const ARRIVED_COLUMN: ColumnDef<Record<string, any>> = {
   ...LOOKED_UP_COLUMN,
   key: 'arrived',
@@ -2587,26 +2588,17 @@ export default function ListRoute() {
     if (account.id === getMyAccount()?.id) return null;
     return `account-wishlist:${account.id}`;
   }
+  // The UTC day New counts a row from: Steam's Added on a Wishlist, else when the server saw it arrive.
+  type NewDated = { appid: number; dateAdded?: string | null; arrived?: string | null };
+  const newDayOf = (r: NewDated) => (kind === 'wishlist' ? r.dateAdded : r.arrived);
   // Where this list's New count reads from (arrivals.ts), once its load set one.
   const [newSource, setNewSource] = createSignal<string | null>(null);
   const newGames = createMemo((): Set<number> | null => {
     const source = newSource();
     if (!source) return null;
     const seen = getSeen(source);
-    if (kind === 'wishlist') {
-      if (!seen) return null;
-      // Steam's Added is a UTC day: that day's games count unless they were there when it was marked.
-      const day = seen.at.slice(0, 10);
-      const before = new Set(seen.ids);
-      return new Set(
-        rowsStore
-          .filter((r) => !!r.dateAdded && (r.dateAdded > day || (r.dateAdded === day && !before.has(r.appid))))
-          .map((r) => r.appid),
-      );
-    }
     // Hidden until the first visit's seen time is in (seedSeen): until then everything would count.
-    const dates = arrivalDates();
-    return dates && seen ? newAppids(dates, seen.at) : null;
+    return seen ? newAppids(rowsStore, newDayOf, seen) : null;
   });
   // The time New counts from: the last Mark as seen, else the first visit.
   const newSince = (): string | undefined => {
@@ -2657,15 +2649,8 @@ export default function ListRoute() {
     ),
   );
   createEffect(on(priceFailedCount, (n) => n === 0 && failedOnly('prices') && setFailedOnly('prices', false)));
-  // A Wishlist's seen time keeps today's games, which its day-only dates can't tell apart from later ones.
-  function markListSeen(
-    source: string,
-    rows: readonly { appid: number; dateAdded?: string | null }[] = rowsStore,
-  ): void {
-    const now = new Date();
-    const today = now.toISOString().slice(0, 10);
-    const ids = kind === 'wishlist' ? rows.filter((r) => r.dateAdded === today).map((r) => r.appid) : undefined;
-    markSeen(source, now, ids, seenKept());
+  function markListSeen(source: string, rows: readonly NewDated[] = rowsStore): void {
+    markSeen(source, seenOf(rows, newDayOf), seenKept());
   }
   // The seen times never evicted: the ★ and current accounts', and the region's catalog.
   function seenKept(): string[] {
@@ -2677,7 +2662,7 @@ export default function ListRoute() {
   }
   // A first visit's seen time, written once the sign-in merge is in (else it would overwrite one the account has on
   // the server) and after the rows show (a hung /api/me mustn't hold them). New stays hidden until then.
-  function seedSeen(source: string, gen: number, rows?: readonly { appid: number; dateAdded?: string | null }[]): void {
+  function seedSeen(source: string, gen: number, rows: readonly NewDated[]): void {
     void whenPrefsSynced().then(() => {
       if (!loadGuard.isStale(gen) && !getSeenAt(source)) markListSeen(source, rows);
     });
@@ -3074,11 +3059,6 @@ export default function ListRoute() {
         noteFetchedAt(data.fetchedAt);
         setGamePass(data);
         setArrivalDates(data.arrivals);
-        if (data.arrivals) {
-          const source = `game-pass:${region}`;
-          setNewSource(source);
-          seedSeen(source, gen);
-        }
         const arrivedFields = arrivedFieldsOf(data.arrivals);
         initialRows = data.appids.map((appid) => ({
           appid,
@@ -3087,6 +3067,11 @@ export default function ListRoute() {
           loading: true,
           details: null,
         }));
+        if (data.arrivals) {
+          const source = `game-pass:${region}`;
+          setNewSource(source);
+          seedSeen(source, gen, initialRows);
+        }
       } catch (err) {
         if (loadGuard.isStale(gen)) return;
         setStatusText(
@@ -3186,11 +3171,6 @@ export default function ListRoute() {
           if (loadGuard.isStale(gen)) return;
           setFetchedAt(at);
           setArrivalDates(arrivals);
-          if (arrivals) {
-            const source = ownedArrivalsSource(account);
-            setNewSource(source);
-            seedSeen(source, gen);
-          }
           const arrivedFields = arrivedFieldsOf(arrivals);
           initialRows = games.map((g) => ({
             ...arrivedFields(g.appid),
@@ -3201,6 +3181,11 @@ export default function ListRoute() {
             loading: true,
             details: null,
           }));
+          if (arrivals) {
+            const source = ownedArrivalsSource(account);
+            setNewSource(source);
+            seedSeen(source, gen, initialRows);
+          }
         } else {
           const { items, fetchedAt: at } = await fetchAccountWishlist(account.members, { refresh });
           if (loadGuard.isStale(gen)) return;

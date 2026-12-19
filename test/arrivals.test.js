@@ -12,24 +12,19 @@ beforeEach(() => {
 const arrivals = () => require('../public/arrivals.ts');
 const prefs = () => require('../public/prefs.ts');
 
-const ms = (iso) => Date.parse(iso);
 const DATES = {
-  since: ms('2026-11-01T10:00:00Z'),
+  since: '2026-11-01',
   at: {
-    2: [ms('2026-12-03T10:00:00Z'), ms('2026-12-01T10:00:00Z')],
-    3: [ms('2026-12-10T09:00:00Z'), ms('2026-12-10T08:00:00Z')],
+    2: ['2026-12-03', '2026-12-01'],
+    3: ['2026-12-10', '2026-12-10'],
   },
   unseen: [4],
 };
 
 test("arrivedFieldsOf: a dated game, one from the first fetch, and one nobody's source holds", () => {
   const fields = arrivals().arrivedFieldsOf(DATES);
-  assert.deepEqual(fields(2), {
-    arrived: '2026-12-03T10:00:00.000Z',
-    arrivedAfter: '2026-12-01T10:00:00.000Z',
-    arrivedBefore: '2026-11-01T10:00:00.000Z',
-  });
-  assert.deepEqual(fields(1), { arrived: null, arrivedBefore: '2026-11-01T10:00:00.000Z' });
+  assert.deepEqual(fields(2), { arrived: '2026-12-03', arrivedAfter: '2026-12-01', arrivedBefore: '2026-11-01' });
+  assert.deepEqual(fields(1), { arrived: null, arrivedBefore: '2026-11-01' });
   assert.deepEqual(fields(4), {});
   assert.deepEqual(arrivals().arrivedFieldsOf(undefined)(1), {});
 });
@@ -37,27 +32,45 @@ test("arrivedFieldsOf: a dated game, one from the first fetch, and one nobody's 
 test('arrivedLabel: one day when its two fetches fall on the same or consecutive days, else the range', () => {
   const { arrivedLabel } = arrivals();
   const label = (after, arrived) => arrivedLabel({ arrived, arrivedAfter: after, arrivedBefore: 'x' });
-  assert.equal(label('2026-12-10T08:00:00Z', '2026-12-10T09:00:00Z'), '2026-12-10');
-  assert.equal(label('2026-12-09T23:00:00Z', '2026-12-10T22:00:00Z'), '2026-12-10');
-  assert.equal(label('2026-12-01T10:00:00Z', '2026-12-03T10:00:00Z'), '2026-12-01 – 2026-12-03');
-  assert.equal(arrivedLabel({ arrived: null, arrivedBefore: '2026-11-01T10:00:00Z' }), 'before 2026-11-01');
+  assert.equal(label('2026-12-10', '2026-12-10'), '2026-12-10');
+  assert.equal(label('2026-12-09', '2026-12-10'), '2026-12-10');
+  assert.equal(label('2026-12-01', '2026-12-03'), '2026-12-01 – 2026-12-03');
+  assert.equal(arrivedLabel({ arrived: null, arrivedBefore: '2026-11-01' }), 'before 2026-11-01');
   assert.equal(arrivedLabel({}), '—');
 });
 
-test('newAppids: what arrived after both the first fetch and the last Mark as seen', () => {
-  const { newAppids } = arrivals();
-  assert.deepEqual([...newAppids(DATES, '2026-10-01T00:00:00Z')].sort(), [2, 3]);
-  assert.deepEqual([...newAppids(DATES, '2026-12-05T00:00:00Z')], [3]);
-  assert.deepEqual([...newAppids(DATES, '2026-12-10T09:00:00Z')], []);
+// Owned's rows: their day is `arrived`.
+const owned = (days) => Object.entries(days).map(([appid, arrived]) => ({ appid: Number(appid), arrived }));
+const arrivedDay = (r) => r.arrived;
+
+test('newAppids: dated after the seen day, or that day and not there when it was marked', () => {
+  const { newAppids, seenOf } = arrivals();
+  const marked = seenOf(
+    owned({ 1: null, 2: '2026-12-03', 3: '2026-12-05' }),
+    arrivedDay,
+    new Date('2026-12-05T10:00Z'),
+  );
+  assert.deepEqual(marked, { at: '2026-12-05T10:00:00.000Z', ids: [3] });
+  const later = owned({ 1: null, 2: '2026-12-03', 3: '2026-12-05', 4: '2026-12-05', 5: '2026-12-06', 6: undefined });
+  assert.deepEqual([...newAppids(later, arrivedDay, marked)].sort(), [4, 5]);
+  assert.deepEqual([...newAppids(later, arrivedDay, { at: '2026-12-01T00:00:00Z' })].sort(), [2, 3, 4, 5]);
+});
+
+test("newAppids: a device clock behind the server's leaves nothing New once marked", () => {
+  const { newAppids, seenOf } = arrivals();
+  // The server dated it the 20th; this device still reads the 19th.
+  const rows = owned({ 7: '2026-12-20' });
+  const seen = seenOf(rows, arrivedDay, new Date('2026-12-19T23:50:00Z'));
+  assert.deepEqual([...newAppids(rows, arrivedDay, seen)], []);
 });
 
 test('markSeen: past ARRIVALS_MAX seen times of a kind, the oldest goes, never a kept one, as a tombstone', () => {
   const { markSeen, getSeenAt, ARRIVALS_MAX } = arrivals();
   const src = (kind, i) => `${kind}:7656119800000${String(i).padStart(4, '0')}`;
-  const at = (i) => new Date(Date.UTC(2026, 11, 1) + i * 60_000);
+  const at = (i) => ({ at: new Date(Date.UTC(2026, 11, 1) + i * 60_000).toISOString() });
   const keep = [src('account-owned', 0), 'game-pass:US'];
-  markSeen('game-pass:US', at(0), undefined, keep);
-  for (let i = 0; i <= ARRIVALS_MAX + 1; i++) markSeen(src('account-owned', i), at(i), undefined, keep);
+  markSeen('game-pass:US', at(0), keep);
+  for (let i = 0; i <= ARRIVALS_MAX + 1; i++) markSeen(src('account-owned', i), at(i), keep);
   assert.ok(getSeenAt(src('account-owned', 0)), 'kept');
   assert.equal(getSeenAt(src('account-owned', 1)), undefined, 'the oldest not kept goes');
   assert.equal(getSeenAt(src('account-owned', 2)), undefined);

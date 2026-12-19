@@ -48,21 +48,21 @@ const NOW = Date.now();
 export const LIMITED =
   "Too many new lookups from your network this hour. What's already loaded still works; try again later.";
 
-// As lib/arrivals.js's answer, for `appids` held by sources with `observed` dates (days ago → times).
+// As lib/arrivals.js's answer, for `appids` held by sources with `observed` dates (days ago → UTC days).
 function arrivalsJson(appids: number[], observed: { arrivals: MockArrivals; holds: number[] }[]) {
   if (!observed.length) return undefined;
-  const time = (days: number) => NOW - days * 86400_000;
-  const at: Record<number, [number, number]> = {};
+  const day = (days: number) => new Date(NOW - days * 86400_000).toISOString().slice(0, 10);
+  const at: Record<number, [string, string]> = {};
   const unseen: number[] = [];
   for (const appid of appids) {
     const holders = observed.filter((o) => o.holds.includes(appid) && !o.arrivals.unseen?.includes(appid));
     if (!holders.length) unseen.push(appid);
     else if (holders.every((o) => o.arrivals.at[appid])) {
       const [arrived, after] = holders.map((o) => o.arrivals.at[appid]).reduce((a, b) => (b[0] > a[0] ? b : a));
-      at[appid] = [time(arrived), time(after)];
+      at[appid] = [day(arrived), day(after)];
     }
   }
-  const since = time(Math.min(...observed.map((o) => o.arrivals.since)));
+  const since = day(Math.min(...observed.map((o) => o.arrivals.since)));
   return { since, at, ...(unseen.length && { unseen }) };
 }
 

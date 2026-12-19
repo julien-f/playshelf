@@ -1,16 +1,15 @@
 // When each game arrived in a list, as the server observed it, and when the viewer last marked them seen
 // (docs/dev/lists-and-accounts.md#arrivals).
 import { getAllPrefEntries, getPref, setPref } from './prefs.ts';
-import { fmtDatePart, parseIsoDate } from './dateTime.ts';
 
 // `account-owned:<accountId>`, `account-wishlist:<accountId>` or `game-pass:<region>`.
 export type ArrivalsSource = string;
 
-// /api/common-games' and /api/game-pass' `arrivals` (lib/arrivals.js), in epoch ms: games in `at` arrived
-// between their two times; the others were there before `since`, except `unseen` ones, whose arrival nobody knows.
+// /api/common-games' and /api/game-pass' `arrivals` (lib/arrivals.js), in UTC days: games in `at` arrived
+// between their two days; the others were there before `since`, except `unseen` ones, whose arrival nobody knows.
 export interface ArrivalDates {
-  since: number;
-  at: Record<string, [arrived: number, after: number]>;
+  since: string;
+  at: Record<string, [arrived: string, after: string]>;
   unseen?: number[];
 }
 
@@ -19,7 +18,7 @@ export const ARRIVALS_MAX = 12;
 
 const seenKey = (source: ArrivalsSource) => `arrivals-seen:${source}`;
 
-// `ids`: a Wishlist's games added the day it was marked, since Steam dates them by the day only.
+// `ids`: the games dated its day or later when it was marked (seenOf).
 export interface Seen {
   at: string;
   ids?: number[];
@@ -29,13 +28,8 @@ export const getSeen = (source: ArrivalsSource): Seen | undefined => getPref<See
 export const getSeenAt = (source: ArrivalsSource): string | undefined => getSeen(source)?.at;
 
 // `keep`: sources whose seen time is never evicted (the ★ and current accounts', the region's catalog).
-export function markSeen(
-  source: ArrivalsSource,
-  now = new Date(),
-  ids?: number[],
-  keep: readonly ArrivalsSource[] = [],
-): void {
-  setPref(seenKey(source), { at: now.toISOString(), ...(ids ? { ids } : {}) });
+export function markSeen(source: ArrivalsSource, seen: Seen, keep: readonly ArrivalsSource[] = []): void {
+  setPref(seenKey(source), seen);
   evict(seenKey(source.slice(0, source.indexOf(':') + 1)), new Set([source, ...keep].map(seenKey)));
 }
 
@@ -49,7 +43,7 @@ function evict(prefix: string, spared: ReadonlySet<string>): void {
   for (const { key } of evictable.slice(0, Math.max(0, live.length - ARRIVALS_MAX))) setPref(key, null);
 }
 
-// A row's Arrived fields: `arrived` its arrival's ISO time, null for a game there from the first fetch (read
+// A row's Arrived fields: `arrived` its arrival's UTC day, null for a game there from the first fetch (read
 // "before `arrivedBefore`"); none for an unseen game ("—").
 export interface ArrivedFields {
   arrived?: string | null;
@@ -57,40 +51,43 @@ export interface ArrivedFields {
   arrivedBefore?: string;
 }
 
-const iso = (ms: number) => new Date(ms).toISOString();
-
 export function arrivedFieldsOf(dates: ArrivalDates | undefined): (appid: number) => ArrivedFields {
   if (!dates) return () => ({});
   const unseen = new Set(dates.unseen);
-  const before = iso(dates.since);
   return (appid) => {
     if (unseen.has(appid)) return {};
     const at = dates.at[appid];
     return at
-      ? { arrived: iso(at[0]), arrivedAfter: iso(at[1]), arrivedBefore: before }
-      : { arrived: null, arrivedBefore: before };
+      ? { arrived: at[0], arrivedAfter: at[1], arrivedBefore: dates.since }
+      : { arrived: null, arrivedBefore: dates.since };
   };
 }
 
-// Calendar days from `a` to `b` in the viewer's time zone (Math.round: a DST day is 23 or 25 hours).
-function localDaysBetween(a: Date, b: Date): number {
-  const day = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-  return Math.round((day(b) - day(a)) / 86_400_000);
-}
-
 // The day it arrived when its two fetches fall on the same or consecutive days, else the range between them.
+// UTC days, shown as they are: the server's, the same for every viewer.
 export function arrivedLabel(row: ArrivedFields | undefined): string {
-  if (!row?.arrived) return row?.arrivedBefore ? `before ${fmtDatePart(row.arrivedBefore)}` : '—';
-  const arrived = parseIsoDate(row.arrived);
-  const after = parseIsoDate(row.arrivedAfter);
-  if (!arrived || !after || localDaysBetween(after, arrived) <= 1) return fmtDatePart(row.arrived);
-  return `${fmtDatePart(row.arrivedAfter)} – ${fmtDatePart(row.arrived)}`;
+  if (!row?.arrived) return row?.arrivedBefore ? `before ${row.arrivedBefore}` : '—';
+  if (!row.arrivedAfter || Date.parse(row.arrived) - Date.parse(row.arrivedAfter) <= 86_400_000) return row.arrived;
+  return `${row.arrivedAfter} – ${row.arrived}`;
 }
 
-// Arrived after both the first fetch and `seenAt`.
-export function newAppids(dates: ArrivalDates, seenAt: string): Set<number> {
-  const after = Math.max(dates.since, Date.parse(seenAt));
-  const appids = new Set<number>();
-  for (const [appid, [arrived]] of Object.entries(dates.at)) if (arrived > after) appids.add(Number(appid));
-  return appids;
+// Arrival days and Steam's Added are UTC days: a seen time keeps the games dated its day or later when marked (later:
+// a device clock behind the server's), so New is a game dated from that day on that wasn't among them.
+export function seenOf<T extends { appid: number }>(
+  rows: readonly T[],
+  dayOf: (row: T) => string | null | undefined,
+  now = new Date(),
+): Seen {
+  const day = now.toISOString().slice(0, 10);
+  return { at: now.toISOString(), ids: rows.filter((r) => (dayOf(r) ?? '') >= day).map((r) => r.appid) };
+}
+
+export function newAppids<T extends { appid: number }>(
+  rows: readonly T[],
+  dayOf: (row: T) => string | null | undefined,
+  seen: Seen,
+): Set<number> {
+  const day = seen.at.slice(0, 10);
+  const kept = new Set(seen.ids);
+  return new Set(rows.filter((r) => (dayOf(r) ?? '') >= day && !kept.has(r.appid)).map((r) => r.appid));
 }

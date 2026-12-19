@@ -20,89 +20,110 @@ const S = 'owned:76561198000000001';
 
 beforeEach(() => _resetArrivals());
 
-// The source's rows as { item: [arrivedAt, afterAt, leftAt] }.
+// A fetch at noon UTC on December `n`, and that UTC day.
+const T = (n) => Date.UTC(2026, 11, n, 12);
+const D = (n) => `2026-12-${String(n).padStart(2, '0')}`;
+const day = (ms) => new Date(ms).toISOString().slice(0, 10);
+
+// The source's rows as { item: [arrived, after, leftAt] }.
 function rows(source = S) {
   const read = readArrivals([source]).get(source);
   if (!read) return undefined;
-  return Object.fromEntries([...read.items].map(([item, r]) => [item, [r.arrivedAt, r.afterAt, r.leftAt]]));
+  return Object.fromEntries([...read.items].map(([item, r]) => [item, [r.arrived, r.after, r.leftAt]]));
 }
 const sourceRow = (source = S) => ({ ...db.prepare('SELECT * FROM arrival_sources WHERE source = ?').get(source) });
 
 test('recordObservation: the first observation is the baseline, undated', () => {
-  recordObservation(S, 1000, [10, 20]);
+  recordObservation(S, T(1), [10, 20]);
   assert.deepEqual(rows(), { 10: [null, null, null], 20: [null, null, null] });
-  assert.equal(readArrivals([S]).get(S).firstAt, 1000);
+  assert.equal(readArrivals([S]).get(S).firstDay, D(1));
+});
+
+test('arrivals are kept and answered by UTC day: no fetch time leaves the recording order', () => {
+  recordObservation(S, Date.UTC(2026, 11, 1, 9, 30, 15, 123), [10]);
+  recordObservation(S, Date.UTC(2026, 11, 5, 23, 59, 1, 7), [10, 20]);
+  const holders = new Map([
+    [10, [[S, '10']]],
+    [20, [[S, '20']]],
+  ]);
+  assert.deepEqual(answerArrivals(holders), { since: '2026-12-01', at: { 20: ['2026-12-05', '2026-12-01'] } });
+  // Only the recording order's columns (and the retention's viewed_at) hold times.
+  const internal = new Set(['last_at', 'left_at', 'viewed_at', 'empty_at']);
+  for (const table of ['arrivals', 'arrival_sources'])
+    for (const row of db.prepare(`SELECT * FROM ${table}`).all())
+      for (const [column, value] of Object.entries(row))
+        if (!internal.has(column)) assert.ok(typeof value !== 'number', `${table}.${column}: ${value}`);
 });
 
 test('recordObservation: a later game arrives between the previous observation and this one', () => {
-  recordObservation(S, 1000, [10]);
-  recordObservation(S, 5000, [10, 20]);
-  assert.deepEqual(rows(), { 10: [null, null, null], 20: [5000, 1000, null] });
+  recordObservation(S, T(1), [10]);
+  recordObservation(S, T(5), [10, 20]);
+  assert.deepEqual(rows(), { 10: [null, null, null], 20: [D(5), D(1), null] });
 });
 
 test('recordObservation: a cached repeat (same write time) writes nothing', () => {
-  recordObservation(S, 1000, [10]);
-  recordObservation(S, 1000, [10, 20]);
+  recordObservation(S, T(1), [10]);
+  recordObservation(S, T(1), [10, 20]);
   assert.deepEqual(rows(), { 10: [null, null, null] });
-  assert.equal(sourceRow().last_at, 1000);
+  assert.equal(sourceRow().last_at, T(1));
 });
 
 test("recordObservation: an older library recorded after another request's refresh records nothing", () => {
-  recordObservation(S, 1000, [10, 30]);
-  // Request A read the library at 2000; request B's ↻ wrote one at 3000 and recorded it first.
-  recordObservation(S, 3000, [10, 20]);
-  recordObservation(S, 2000, [10, 30, 40]);
-  assert.deepEqual(rows(), { 10: [null, null, null], 20: [3000, 1000, null], 30: [null, null, 3000] });
-  assert.equal(sourceRow().last_at, 3000);
+  recordObservation(S, T(1), [10, 30]);
+  // Request A read the library on the 2nd; request B's ↻ wrote one on the 3rd and recorded it first.
+  recordObservation(S, T(3), [10, 20]);
+  recordObservation(S, T(2), [10, 30, 40]);
+  assert.deepEqual(rows(), { 10: [null, null, null], 20: [D(3), D(1), null], 30: [null, null, T(3)] });
+  assert.equal(sourceRow().last_at, T(3));
 });
 
 test('recordObservation: a game missing from one fetch only keeps its date', () => {
-  recordObservation(S, 1000, [10]);
-  recordObservation(S, 2000, [10, 20]);
-  recordObservation(S, 3000, [10]);
-  assert.deepEqual(rows()[20], [2000, 1000, 3000]);
-  recordObservation(S, 4000, [10, 20]);
-  assert.deepEqual(rows(), { 10: [null, null, null], 20: [2000, 1000, null] });
+  recordObservation(S, T(1), [10]);
+  recordObservation(S, T(2), [10, 20]);
+  recordObservation(S, T(3), [10]);
+  assert.deepEqual(rows()[20], [D(2), D(1), T(3)]);
+  recordObservation(S, T(4), [10, 20]);
+  assert.deepEqual(rows(), { 10: [null, null, null], 20: [D(2), D(1), null] });
 });
 
 test('recordObservation: a game back after a longer absence arrives again', () => {
-  recordObservation(S, 1000, [10, 20]);
-  recordObservation(S, 2000, [10]);
-  recordObservation(S, 3000, [10]);
-  recordObservation(S, 4000, [10, 20]);
-  assert.deepEqual(rows()[20], [4000, 3000, null]);
+  recordObservation(S, T(1), [10, 20]);
+  recordObservation(S, T(2), [10]);
+  recordObservation(S, T(3), [10]);
+  recordObservation(S, T(4), [10, 20]);
+  assert.deepEqual(rows()[20], [D(4), D(3), null]);
 });
 
 test('recordObservation: an empty observation after a full one is skipped', () => {
-  recordObservation(S, 1000, [10]);
-  recordObservation(S, 2000, []);
+  recordObservation(S, T(1), [10]);
+  recordObservation(S, T(2), []);
   assert.deepEqual(rows(), { 10: [null, null, null] });
-  assert.equal(sourceRow().last_at, 1000);
+  assert.equal(sourceRow().last_at, T(1));
 });
 
 test('recordObservation: an empty first observation records nothing; the next full one is the baseline', () => {
-  recordObservation(S, 1000, []);
+  recordObservation(S, T(1), []);
   assert.equal(rows(), undefined);
-  recordObservation(S, 2000, [10]);
+  recordObservation(S, T(2), [10]);
   assert.deepEqual(rows(), { 10: [null, null, null] });
-  assert.equal(sourceRow().first_at, 2000);
+  assert.equal(sourceRow().first_day, D(2));
 });
 
 test('recordNoGames: a first reply without games withholds the dates; a good fetch then keeps them all', () => {
-  recordObservation(S, 1000, [10]);
+  recordObservation(S, T(1), [10]);
   recordNoGames(S);
   assert.equal(rows(), undefined);
-  recordObservation(S, 2000, [10, 20]);
-  assert.deepEqual(rows(), { 10: [null, null, null], 20: [2000, 1000, null] });
+  recordObservation(S, T(2), [10, 20]);
+  assert.deepEqual(rows(), { 10: [null, null, null], 20: [D(2), D(1), null] });
   // The mark went with that fetch: one more glitch only withholds again.
   recordNoGames(S);
-  recordObservation(S, 3000, [10, 20]);
+  recordObservation(S, T(3), [10, 20]);
   assert.ok(rows());
 });
 
 test('recordNoGames: a second reply in a row without games deletes the source and its rows, no other', () => {
-  recordObservation(S, 1000, [10]);
-  recordObservation('owned:76561198000000002', 1000, [10]);
+  recordObservation(S, T(1), [10]);
+  recordObservation('owned:76561198000000002', T(1), [10]);
   recordNoGames(S);
   recordNoGames(S);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM arrivals WHERE source = ?').get(S).n, 0);
@@ -196,7 +217,7 @@ test('POST /api/common-games: records each member as its own source; a cached re
     .expect(200);
   assert.deepEqual(rows(`owned:${ID1}`), { 10: [null, null, null] });
   assert.deepEqual(rows(`owned:${ID2}`), { 20: [null, null, null] });
-  assert.equal(sourceRow(`owned:${ID1}`).first_at, ts);
+  assert.equal(sourceRow(`owned:${ID1}`).first_day, day(ts));
   await api
     .post('/api/common-games')
     .send({ members: [ID1, ID2] })
@@ -216,9 +237,7 @@ test('POST /api/common-games: a ↻ seeing a new game dates it between the two f
     .post('/api/common-games?refresh=1')
     .send({ members: [ID1] })
     .expect(200);
-  const [arrivedAt, afterAt] = rows(`owned:${ID1}`)[30];
-  assert.equal(afterAt, ts);
-  assert.ok(arrivedAt > ts);
+  assert.deepEqual(rows(`owned:${ID1}`)[30], [day(Date.now()), day(ts), null]);
 });
 
 test('POST /api/common-games: a library turned private loses its dates at the second read without games', async (t) => {
@@ -262,7 +281,7 @@ test("POST /api/common-games: one glitched reply without games keeps a public li
     .expect(200);
   const { 10: baseline, 30: bought } = rows(`owned:${ID1}`);
   assert.deepEqual(baseline, [null, null, null]);
-  assert.equal(bought[1], ts);
+  assert.equal(bought[1], day(ts));
 });
 
 test('POST /api/common-games: once a library turns private, its cached copy records nothing again', async (t) => {
@@ -314,12 +333,12 @@ test('GET /api/game-pass: records the catalog by product id, games whose Steam l
 // ── The answer ───────────────────────────────────────────────────────────────
 
 test('answerArrivals: a holder with no source leaves its games unseen; none observed at all, no answer', () => {
-  recordObservation(S, 1000, [10]);
+  recordObservation(S, T(1), [10]);
   const holders = new Map([
     [10, [[S, '10']]],
     [20, [['owned:76561198000000002', '20']]],
   ]);
-  assert.deepEqual(answerArrivals(holders), { since: 1000, at: {}, unseen: [20] });
+  assert.deepEqual(answerArrivals(holders), { since: D(1), at: {}, unseen: [20] });
   assert.equal(answerArrivals(new Map([[20, [['owned:76561198000000002', '20']]]])), undefined);
 });
 
@@ -337,8 +356,8 @@ test("POST /api/common-games: a Family's arrivals, merged per game", async (t) =
     .send({ members: [ID1, ID2] })
     .expect(200);
   assert.deepEqual(res.body.arrivals, {
-    since: base + DAY, // Bob's first observation, the later one
-    at: { 30: [base + 2 * DAY, base] }, // Alice's, the earlier arrival; 40 is in Bob's baseline
+    since: day(base + DAY), // Bob's first observation, the later one
+    at: { 30: [day(base + 2 * DAY), day(base)] }, // Alice's, the earlier arrival; 40 is in Bob's baseline
   });
 });
 
@@ -353,7 +372,7 @@ test("POST /api/common-games: a game its account's source doesn't hold is unseen
     .post('/api/common-games')
     .send({ members: [ID1] })
     .expect(200);
-  assert.deepEqual(res.body.arrivals, { since: now - 3 * DAY, at: {}, unseen: [50] });
+  assert.deepEqual(res.body.arrivals, { since: day(now - 3 * DAY), at: {}, unseen: [50] });
   assert.doesNotMatch(JSON.stringify(res.body), /left/i);
 });
 
@@ -393,5 +412,5 @@ test('GET /api/game-pass: a game is dated by its products; one whose Steam match
   });
   const res = await api.get('/api/game-pass?country=DE');
   assert.equal(res.status, 200, JSON.stringify(res.body));
-  assert.deepEqual(res.body.arrivals, { since: now - 3 * DAY, at: { 30: [now - DAY, now - 3 * DAY] } });
+  assert.deepEqual(res.body.arrivals, { since: day(now - 3 * DAY), at: { 30: [day(now - DAY), day(now - 3 * DAY)] } });
 });
