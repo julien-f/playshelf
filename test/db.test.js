@@ -188,6 +188,30 @@ test('migrate: version 13 skips a meta row that is not an object', () => {
   );
 });
 
+test("migrate: version 14 drops the browsers' synced arrival records, keeping their seen times", () => {
+  const db = new DatabaseSync(':memory:');
+  migrate(
+    db,
+    MIGRATIONS.filter((m) => m.version <= 13),
+  );
+  const insert = db.prepare('INSERT INTO user_prefs (steamid, key, value, updated_at) VALUES (?, ?, ?, ?)');
+  insert.run('1', 'arrivals:account-owned:76561198000000001', '{}', 1);
+  insert.run('1', 'arrivals:game-pass:US', '{}', 1);
+  insert.run('1', 'arrivals-seen:account-owned:76561198000000001', '{}', 1);
+  insert.run('1', 'region', '"US"', 1);
+
+  migrate(db, MIGRATIONS);
+
+  assert.deepEqual(
+    db
+      .prepare('SELECT key FROM user_prefs ORDER BY key')
+      .all()
+      .map((r) => r.key),
+    ['arrivals-seen:account-owned:76561198000000001', 'region'],
+  );
+  assert.doesNotThrow(() => db.prepare('SELECT * FROM arrivals JOIN arrival_sources USING (source)').all());
+});
+
 test("requiring lib/db picks up default.env's DB_FILE even without a shell-level DB_FILE set", () => {
   // Regression test: lib/db.js used to read process.env.DB_FILE before lib/config.js had loaded
   // default.env (whichever of lib/db.js's requirers happened to require lib/config first), so it

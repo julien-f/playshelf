@@ -514,15 +514,16 @@ test('resolveSteamId: throws user error when account is not found', async (t) =>
 
 // ── getOwnedGames ─────────────────────────────────────────────────────────────
 
-test('getOwnedGames: fetches and returns game list', async (t) => {
+test('getOwnedGames: fetches and returns game list, with its fetch time', async (t) => {
   t.mock.method(globalThis, 'fetch', async () => ({
     ok: true,
     json: async () => ({ response: { games: [{ appid: 400, name: 'Portal' }] } }),
   }));
 
-  const games = await getOwnedGames('76561198000000001');
+  const { value: games, ts } = await getOwnedGames('76561198000000001');
   assert.equal(games.length, 1);
   assert.equal(games[0].appid, 400);
+  assert.equal(ts, getCachedAt('games:76561198000000001'));
 });
 
 test('getOwnedGames: caches result — second call skips fetch', async (t) => {

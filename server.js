@@ -100,6 +100,7 @@ const { withChoiceEnd } = require('./lib/humbleChoice');
 const { itadDateAgreement } = require('./lib/itadDates');
 const { streamEvent } = require('./lib/streamEvent.mjs');
 const { catalogCacheKey, getGamePass, isGamePassCached } = require('./lib/gamepass');
+const { ownedSource, recordObservation } = require('./lib/arrivals');
 const {
   SESSION_COOKIE,
   STATE_COOKIE,
@@ -734,7 +735,15 @@ app.post(
     }
     if (summaries.status === 'rejected') throw summaries.reason;
     const playerList = summaries.value;
-    const libraries = owned.map((r) => r.value);
+    // Each library with the write time of the very row it came from: a ↻ in between can't pair it with a newer time.
+    owned.forEach((r, i) =>
+      recordObservation(
+        ownedSource(ids[i]),
+        r.value.ts,
+        r.value.value.map((g) => g.appid),
+      ),
+    );
+    const libraries = owned.map((r) => r.value.value);
 
     // Union across accounts (a Steam Family) — first-seen wins.
     const merged = new Map();
