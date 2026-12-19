@@ -427,11 +427,14 @@ test("shareTableView: drops a pressed control's filter and shown column, but kee
         replaceChildren() {},
         classList: { add() {}, remove() {} },
       };
-      shareTableView(table, btn, {}, [], temporary);
+      let shown = null;
+      btn.replaceChildren = (label) => (shown ??= label);
+      shareTableView(table, btn, {}, [], temporary, {}, { copied: 'Copied, without Show only these' });
       await Promise.resolve();
       await Promise.resolve();
       const view = JSON.parse(new URL(copied).searchParams.get('tv'));
       assert.deepEqual(view, { rangeFilters: { tierPrice: { min: 5, max: 5 } }, visibleCols: ['name'] });
+      assert.equal(shown, 'Copied, without Show only these'); // the caller's note on what the link leaves out
     });
   } finally {
     if (originalNavDesc) Object.defineProperty(globalThis, 'navigator', originalNavDesc);

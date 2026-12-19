@@ -566,7 +566,6 @@ const LOOKED_UP_COLUMN: ColumnDef<Record<string, any>> = {
   label: 'Looked up',
   type: 'date',
   groupable: true,
-  filterable: false, // the range filter's day bounds are UTC midnights, which would cut off part of a local day
   format: (v) => fmtDateTime(v as string | null),
   render: (v) => renderDateTime(v),
   compare: compareDateMissingLast,
@@ -583,7 +582,7 @@ const ARRIVED_COLUMN: ColumnDef<Record<string, any>> = {
   render: (v, row) => (v ? renderDateTime(v) : document.createTextNode(arrivedBefore(row))),
   category: 'Play Time & Dates',
 };
-// The New tile's filter (newOnly), read in the table's own memo as newGames changes; never part of a layout.
+// The New tile's filter (newOnly), also set from the header; never part of a layout: New means nothing to a recipient.
 const NEW_KEY = 'arrivalNew';
 const NEW_VALUE = 'New';
 function newColumn(newGames: () => ReadonlySet<number> | null): ColumnDef<Record<string, any>> {
@@ -594,9 +593,6 @@ function newColumn(newGames: () => ReadonlySet<number> | null): ColumnDef<Record
     value: (row) => (newGames()?.has(row.appid) ? NEW_VALUE : 'Seen'),
     format: fmt.str,
     searchable: false,
-    sortable: false,
-    groupable: false,
-    filterable: false, // filtered from the New tile only, which also shows Arrived
     category: 'Play Time & Dates',
   };
 }
@@ -2540,7 +2536,12 @@ export default function ListRoute() {
     // Owned/Wishlist are whoever is current — without `u=` the recipient would get their own.
     const account = kind === 'owned' || kind === 'wishlist' ? getEffectiveCurrentAccount() : null;
     const u = account && accountIdentifiers(account).map((m) => m.identifier);
-    shareTableView(table, btn, u ? { u: u.join(',') } : {}, ['view'], temporaryKeys, tableDefaults);
+    const dropped = [
+      ...(newOnly() ? ['New'] : []),
+      ...(failedOnly('details') || failedOnly('prices') ? ['Show only these'] : []),
+    ];
+    const copied = dropped.length ? `Copied, without ${dropped.join(' and ')}` : undefined;
+    shareTableView(table, btn, u ? { u: u.join(',') } : {}, ['view'], temporaryKeys, tableDefaults, { copied });
   }
   function handleResetView(): void {
     const l = layout();

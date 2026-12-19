@@ -8,7 +8,7 @@ import type { TableViewState, ViewStateApi } from '@vates/data-table-solid';
 import { getPref, setPref } from './prefs.ts';
 import { diffViewLabels, stripTransientViewFields } from './tableViewSync.ts';
 import { urlWithParams } from './urlState.ts';
-import { copyWithFeedback } from './clipboard.ts';
+import { copyWithFeedback, type CopyFeedback } from './clipboard.ts';
 import { storageSet } from './safeStorage.ts';
 
 // Where a table's own view is kept: a prefs.ts key, or a user list's own tableView.
@@ -58,6 +58,7 @@ export function shareTableView(
   dropParams: string[] = [],
   temporary: TemporaryKeys = {},
   defaults: TableViewState = {},
+  feedback: CopyFeedback = {},
 ): void {
   const params = new URLSearchParams(location.search);
   for (const key of dropParams) params.delete(key);
@@ -69,7 +70,7 @@ export function shareTableView(
   if (Object.keys(view).length) params.set(VIEW_PARAM, JSON.stringify(view));
   else params.delete(VIEW_PARAM);
   const url = `${location.origin}${urlWithParams(params)}`;
-  copyWithFeedback(btn, url);
+  copyWithFeedback(btn, url, feedback);
 }
 
 // A blank view state resolves to the table's own `initialViewState` (default sort included), not to nothing.

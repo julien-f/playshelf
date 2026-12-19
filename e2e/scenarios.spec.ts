@@ -12579,6 +12579,17 @@ test('L6.3-4: New counts what arrived since my last look, shows only those, and 
   await expect(row(page, "Don't Starve Together")).toBeVisible();
   await expect(page.getByRole('columnheader', { name: /Arrived/ })).toBeVisible();
   await expect(page.getByText(/Unsaved changes/)).toHaveCount(0); // Arrived shows only while New is pressed
+  // New means nothing to a link's recipient: the link leaves it out, and says so.
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = async () => {};
+  });
+  await page.getByRole('button', { name: 'Share layout' }).click();
+  await expect(page.getByRole('button', { name: 'Share layout' })).toHaveText('Copied, without New');
+  // The columns behind New filter from the header too, as does Name.
+  await page.getByRole('button', { name: 'Filter', exact: true }).click();
+  for (const key of ['arrivalNew', 'arrived', 'name'])
+    await expect(page.locator(`[data-filter-col-key="${key}"]`)).toBeVisible();
+  await page.keyboard.press('Escape');
 
   await page.getByRole('button', { name: 'Mark as seen' }).click();
   await expect(newTile(page)).toHaveCount(0);

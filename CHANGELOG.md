@@ -93,6 +93,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - The panel's and lightbox's previous/next game, the panel's Open in lightbox and a bundle's previous/next bundle are links: middle-click or Ctrl/⌘-click opens where they lead in a new tab
 - A ranked list's Continue ranking and the Rank this list menu's rankings are links, unless a selection or filter narrows them, so they open in a new tab or copy
 - The ranking's Details puts the game in the address, so a reload or a copied link reopens its panel, and opens the game's page in a new tab
+- The Name, Arrival, Arrived and Looked up columns can be filtered, and Arrival sorted and grouped, from the table's menus
+- Share layout says when the link leaves out New or Show only these
 
 ### Fixed
 

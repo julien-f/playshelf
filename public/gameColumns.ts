@@ -947,7 +947,6 @@ export const CORE_COLUMNS: ColumnDef<Row>[] = markFailedSources([
   {
     key: 'name',
     label: 'Name',
-    filterable: false,
     groupable: false,
     pinned: true,
     format: fmt.str,
