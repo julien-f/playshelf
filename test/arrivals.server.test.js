@@ -223,6 +223,22 @@ test('POST /api/common-games: a library turned private loses its dates', async (
   assert.equal(rows(`owned:${ID1}`), undefined);
 });
 
+test('POST /api/common-games: once a library turns private, its cached copy records nothing again', async (t) => {
+  cacheLibraries({ [ID1]: [10] });
+  steamAnswers(t, {});
+  await api
+    .post('/api/common-games')
+    .send({ members: [ID1] })
+    .expect(200);
+  steamAnswers(t, { [ID1]: null });
+  for (const refresh of ['?refresh=1', '?refresh=1', ''])
+    await api
+      .post(`/api/common-games${refresh}`)
+      .send({ members: [ID1] })
+      .expect(400);
+  assert.equal(rows(`owned:${ID1}`), undefined);
+});
+
 test('GET /api/game-pass: records the catalog by product id, games whose Steam lookup failed included', async (t) => {
   _reset([
     [
