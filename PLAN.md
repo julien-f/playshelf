@@ -54,4 +54,4 @@ Arrival dates live in each viewer's prefs (`public/arrivals.ts`), so a friend's 
 
 ## Open questions
 
-- `docs/dev/journeys.md:6` (non-goal: storing nothing about an account beyond its cached public data and the user's own lists) and `:8` (constraint: nothing about a user server-side beyond the upstream cache and opt-in Sync): asked of the user.
+- None. `docs/dev/journeys.md:6` (non-goal) and `:8` (constraint): the user chose to relax them (2026-12-19) to "nothing private about an account is stored server-side": what the server derives from public data (arrival dates) is allowed; item 3 rewrites both lines so.
