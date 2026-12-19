@@ -33,8 +33,8 @@ const ASK_FIRST = [
   'gh issue create',
   'gh pr comment 1',
   'gh issue comment 1',
+  'gh release create x',
   'ssh steam.isonoe.net',
-  'node scripts/merge.js finish x', // fast-forwards main
 ];
 
 // Claude Code's Bash rule syntax: `Bash` (any), `Bash(cmd)`, `Bash(prefix:*)`, `*` as a wildcard.

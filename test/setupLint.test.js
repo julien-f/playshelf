@@ -28,18 +28,19 @@ test('permissionProblems covers the user-level ask-first list', () => {
     'Bash(git checkout *)',
     'Bash(npm publish*)',
     'Bash(git push origin --delete *)',
+    'Bash(gh release *)',
   ];
   for (const rule of allow) {
     assert.notDeepEqual(permissionProblems('s.json', { permissions: { allow: [rule] } }), [], rule);
   }
 });
 
-test('permissionProblems flags merge.js finish, which lands on main, unless an ask rule covers it', () => {
-  const allow = ['Bash(node scripts/*)'];
+test('permissionProblems accepts an allow covering an ask-first action when an ask rule covers it too', () => {
+  const allow = ['Bash(gh release *)'];
   assert.deepEqual(permissionProblems('s.json', { permissions: { allow } }), [
-    's.json: allow "Bash(node scripts/*)" pre-approves an ask-first action (`node scripts/merge.js finish x`)',
+    's.json: allow "Bash(gh release *)" pre-approves an ask-first action (`gh release create x`)',
   ]);
-  const ask = ['Bash(node scripts/merge.js finish*)'];
+  const ask = ['Bash(gh release create*)'];
   assert.deepEqual(permissionProblems('s.json', { permissions: { allow, ask } }), []);
 });
 

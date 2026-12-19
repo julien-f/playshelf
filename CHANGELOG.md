@@ -244,6 +244,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Update dependencies within their ranges and Playwright to 1.66
 - Refresh the build and lint tooling (TypeScript 7.1, Vite, Prettier, Babel) and the icon set to their latest patch releases
 - merge.js finish's step is recorded in the dev metrics again
+- Landing a feature branch with merge.js no longer waits on a permission prompt; check:setup flags allows that pre-approve publishing a GitHub release
 
 ## [0.12.0] - 2026-10-30
 
