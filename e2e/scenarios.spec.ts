@@ -4023,6 +4023,17 @@ test('L5 edge: view tabs reached through the nav link to this list, not to the p
   await expect(tabs.getByRole('link', { name: 'All games' })).toHaveAttribute('href', '/lists/owned');
 });
 
+test('L5 edge: a game closed with Back leaves the view tabs, as the router never saw it open', async ({ page }) => {
+  await asPlayer(page, ALICE, { listViews: { owned: [SHORT_VIEW] } });
+  await page.goto('/lists/owned');
+  await rows(page).first().click();
+  await expect(page).toHaveURL(/[?&]game=\d+/);
+  await page.goBack();
+  await expect(page).toHaveURL('/lists/owned');
+  const tabs = page.getByRole('navigation', { name: 'Views' });
+  await expect(tabs.getByRole('link', { name: 'Short' })).toHaveAttribute('href', '/lists/owned?view=short');
+});
+
 const LONG_VIEW = { id: 'long', name: 'Long', tableView: { rangeFilters: { playtime: { min: '5', max: '' } } } };
 
 // The hero's New view menu.

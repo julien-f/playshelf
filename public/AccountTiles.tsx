@@ -1,9 +1,8 @@
 // Home's "Accounts": every account the user keeps, one tile each (docs/dev/frontend.md).
 import { createSignal, For, Index, Show } from 'solid-js';
 import { accountDisplayLabel, clearRecentAccounts, getRecentAccounts, removeRecentAccount } from './accountsStore.ts';
-import { useLocation } from '@solidjs/router';
 import { accountSwitchHref } from './accountOverride.ts';
-import { liveLocation } from './urlState.ts';
+import { currentAddress } from './urlState.ts';
 import { fadeInOnLoad, isPlainClick } from './utils.ts';
 import Star from 'lucide-solid/icons/star';
 import X from 'lucide-solid/icons/x';
@@ -69,7 +68,6 @@ function Faces(props: { account: AccountSlot }) {
 }
 
 export function AccountTiles(props: Props) {
-  const location = useLocation();
   const recents = () => getRecentAccounts();
   const [query, setQuery] = createSignal('');
   const [editing, setEditing] = createSignal(false);
@@ -163,7 +161,7 @@ export function AccountTiles(props: Props) {
                 <li data-account-id={account.id}>
                   <a
                     class="account-tile"
-                    href={accountSwitchHref(account, liveLocation(location))}
+                    href={accountSwitchHref(account, currentAddress())}
                     aria-current={account.id === props.currentAccountId ? 'true' : undefined}
                     title={accountDisplayLabel(account)}
                     onClick={(e) => {

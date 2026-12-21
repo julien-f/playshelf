@@ -240,7 +240,7 @@ export default function HomeRoute() {
   }
 
   function pickAccount(account: AccountSlot): void {
-    adoptAccount(account, navigate, location);
+    adoptAccount(account, navigate);
   }
 
   // An action, not a state: the glyph shows the state, and a voice user says what the tooltip says.

@@ -1,6 +1,6 @@
 // Owned/Wishlist's saved views (listViews.ts) as tabs of one list, with the active one's rename/delete.
 import { For, Show, createEffect, type JSX } from 'solid-js';
-import { useLocation, useNavigate } from '@solidjs/router';
+import { useNavigate } from '@solidjs/router';
 import Ellipsis from 'lucide-solid/icons/ellipsis';
 import Plus from 'lucide-solid/icons/plus';
 import type { TableViewState } from '@vates/data-table-solid';
@@ -15,7 +15,7 @@ import {
 } from './listViews.ts';
 import { Popover, type PopoverApi } from './Popover.tsx';
 import { focusFirst, focusVisible, type FocusCandidate } from './focusHandoff.ts';
-import { urlWithParams, liveLocation } from './urlState.ts';
+import { urlWithParams, currentAddress } from './urlState.ts';
 import { VIEW_PARAM } from './tableViewPrefs.ts';
 import type { SavedView } from './types.ts';
 
@@ -29,8 +29,7 @@ export function viewHref(location: { pathname: string; search: string }, id: str
 }
 
 export function ViewTabs(props: { kind: ViewKind; activeId: string | null }): JSX.Element {
-  const location = useLocation();
-  const href = (id: string | null) => viewHref(liveLocation(location), id);
+  const href = (id: string | null) => viewHref(currentAddress(), id);
   const views = () => getListViews(props.kind);
   let allTab!: HTMLAnchorElement;
   let nav: HTMLElement | undefined;
@@ -76,7 +75,6 @@ export function ViewTabs(props: { kind: ViewKind; activeId: string | null }): JS
 
 function ManageView(props: { kind: ViewKind; view: SavedView; fallback: FocusCandidate[] }): JSX.Element {
   const navigate = useNavigate();
-  const location = useLocation();
   let name!: HTMLInputElement;
   function rename(): void {
     const value = name.value.trim();
@@ -88,7 +86,7 @@ function ManageView(props: { kind: ViewKind; view: SavedView; fallback: FocusCan
     void popover.close({
       change: async () => {
         deleteListView(props.kind, props.view.id);
-        navigate(viewHref(liveLocation(location), null));
+        navigate(viewHref(currentAddress(), null));
         await Promise.resolve(); // the tabs re-render a microtask later
       },
       fallback: props.fallback,

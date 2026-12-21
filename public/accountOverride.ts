@@ -14,7 +14,7 @@
 // `location.search`), rather than each route doing it — the shell outlives every navigation, and
 // a `?u=` link is honored identically on all of them.
 import { createSignal } from 'solid-js';
-import { COMPARE_PATH, liveLocation, parseAccountParam, urlWithParams, urlWithoutAccountParam } from './urlState.ts';
+import { COMPARE_PATH, currentAddress, parseAccountParam, urlWithParams, urlWithoutAccountParam } from './urlState.ts';
 import { resolveAccountSlot } from './accountData.ts';
 import { accountIdentifiers, setAccountOverride, setCurrentAccount } from './accountsStore.ts';
 import { createStaleGuard } from './staleGuard.ts';
@@ -103,11 +103,10 @@ const clearAccountOverride = defaultSync.clear;
 export function adoptAccount(
   account: AccountSlot,
   navigate: (to: string, options: { replace: boolean }) => void,
-  location: { pathname: string; search: string },
 ): void {
   clearAccountOverride();
   setCurrentAccount(account);
-  const here = liveLocation(location);
+  const here = currentAddress();
   navigate(urlWithoutAccountParam(here.pathname, here.search), { replace: true });
 }
 
