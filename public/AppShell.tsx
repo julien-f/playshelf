@@ -10,7 +10,7 @@
 // deleted (see docs/dev/frontend.md). The ⚙ Preferences popover is a <Popover> (Popover.tsx),
 // like the account chip's (AccountChip.tsx).
 import { onMount, onCleanup, createEffect, createRoot, createSignal, on, For, Show, type JSX } from 'solid-js';
-import { A, useNavigate, useLocation, type RouteSectionProps } from '@solidjs/router';
+import { A, useNavigate, useLocation, useIsRouting, type RouteSectionProps } from '@solidjs/router';
 import { PREFS_PANEL_ID, PrefsPanel } from './prefsPopover.tsx';
 import { Popover } from './Popover.tsx';
 import { initLightbox, openLightbox, repointLightboxGame } from './lightbox.tsx';
@@ -21,7 +21,7 @@ import { bindPanelKeyboardShortcuts } from './panelKeyboard.ts';
 import { initGameSearch } from './gameSearch.ts';
 import { addRecentGame, loadRecentGames } from './recentGames.ts';
 import type { OwnerPlayer } from './panelSummaries.ts';
-import { setPanelParam, setLightboxParam, withAccountParam, COMPARE_PATH } from './urlState.ts';
+import { setPanelParam, setLightboxParam, withAccountParam, trackRouterAddress, COMPARE_PATH } from './urlState.ts';
 import { overlayClosesPage } from './overlayHistory.ts';
 import { syncAccountOverrideFromUrl } from './accountOverride.ts';
 import type { Game } from './types.ts';
@@ -150,6 +150,7 @@ export function AppShell(props: RouteSectionProps): JSX.Element {
   // them. This effect runs on every URL change — syncFromUrl itself is keyed on the identifiers,
   // so an unrelated param write (a panel `?game=`, a lightbox `&shot=`) costs nothing.
   createEffect(() => syncAccountOverrideFromUrl(location.search));
+  trackRouterAddress(useIsRouting());
 
   // Scroll to the top on navigation. The router does this itself (`window.scrollTo(0, 0)` on
   // every non-hash navigation), which no longer reaches the desktop layout's own scroller — so

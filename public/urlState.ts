@@ -13,7 +13,7 @@
 // (VIEW_PARAM). Unlike most other params here, it's not
 // written automatically on every table interaction — only by the table's own "🔗 Share layout" button.
 
-import { createSignal } from 'solid-js';
+import { createEffect, createSignal, on } from 'solid-js';
 
 // The params naming the list (`f`, `name`) and its saved table layout (`view`) come before the overlays opened on it.
 const PARAM_ORDER = ['u', 'op', 'f', 'name', 'view', 'q', 'game', 'shot', 'tv'];
@@ -95,6 +95,11 @@ const [addressRewrites, setAddressRewrites] = createSignal(0);
 function replaceAddress(url: string): void {
   history.replaceState(history.state, '', url);
   setAddressRewrites((n) => n + 1);
+}
+// The router moves its location before it writes the address bar, once the navigation settles:
+// a page mounted in between (its code already loaded) would otherwise keep the page it left.
+export function trackRouterAddress(isRouting: () => boolean): void {
+  createEffect(on(isRouting, (routing) => routing || setAddressRewrites((n) => n + 1), { defer: true }));
 }
 // The address as the address bar shows it, tracking the router's navigations and the rewrites above.
 export function liveLocation(router: { pathname: string; search: string }): { pathname: string; search: string } {

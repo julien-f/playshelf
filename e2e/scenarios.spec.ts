@@ -4007,6 +4007,22 @@ test('L5.4: a view keeps its edits until Save or Discard', async ({ page }) => {
   await expect(rows(page)).toHaveCount(6);
 });
 
+test('L5 edge: view tabs reached through the nav link to this list, not to the page left', async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name === 'phone', "a phone's panel covers the nav");
+  await asPlayer(page, ALICE, { listViews: { owned: [SHORT_VIEW] } });
+  await page.goto('/search?q=dead&game=550');
+  // Once the list page's code is loaded, its tabs render before the router writes the new address.
+  await page.getByRole('link', { name: 'Wishlist', exact: true }).click();
+  await expect(page).toHaveURL('/lists/wishlist');
+  await page.getByRole('link', { name: 'Owned', exact: true }).click();
+  await expect(page).toHaveURL('/lists/owned');
+  const tabs = page.getByRole('navigation', { name: 'Views' });
+  await expect(tabs.getByRole('link', { name: 'Short' })).toHaveAttribute('href', '/lists/owned?view=short');
+  await expect(tabs.getByRole('link', { name: 'All games' })).toHaveAttribute('href', '/lists/owned');
+});
+
 const LONG_VIEW = { id: 'long', name: 'Long', tableView: { rangeFilters: { playtime: { min: '5', max: '' } } } };
 
 // The hero's New view menu.
