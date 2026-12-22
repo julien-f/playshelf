@@ -2,7 +2,7 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
 import { DEMO_OF, HLTB_DOWN_APPIDS, LIMITED, mockApi, respond } from './mockApi.ts';
 import { HEARTBEAT_MS, PRESENTATION_CHANNEL } from '../public/presentationProtocol.ts';
-import { hookPresentation, type PresTest } from './presentationHooks.ts';
+import { hookPresentation, type PresentationHooks, type PresTest } from './presentationHooks.ts';
 import { asPlayer, cardButton, gate, openCard, shot, visibleBox } from './state.ts';
 import { row, rows } from './rows.ts';
 import {
@@ -2918,9 +2918,9 @@ test.describe(() => {
   });
 
   // The lightbox previewing Hades' trailer, playing, over one of its screenshots on the TV.
-  async function previewTrailer(page: Page) {
+  async function previewTrailer(page: Page, hooks: PresentationHooks = {}) {
     await fakePlayback(page);
-    await hookPresentation(page, { fakePlayback: true });
+    await hookPresentation(page, { fakePlayback: true, ...hooks });
     await mockApi(page, { states: ['playable-trailers'] });
     await page.goto('/game/1145360?shot=s1');
     const lightbox = page.locator('#screenshot-lightbox');
@@ -2994,6 +2994,19 @@ test.describe(() => {
     await page.keyboard.press('ArrowLeft');
     await expect(lightbox.locator('video')).toHaveJSProperty('paused', false);
     expect((await localTrailer(page)).muted).toBe(false);
+  });
+
+  test('C8 edge: the TV coming back by itself silences the trailer played aloud meanwhile', async ({ page }) => {
+    const { lightbox, shown } = await previewTrailer(page, { occludable: true });
+    await shown.evaluate(() => (window as unknown as { presTest: PresTest }).presTest.hide()); // its beats cancel the bye
+    await tellMain(shown, { type: 'bye' });
+    await expect(lightbox.locator('.present-chip')).toHaveCount(0);
+    await lightbox.locator('.lb-unmute').click();
+    expect(await localTrailer(page)).toMatchObject({ paused: false, muted: false });
+    await tellMain(shown, { type: 'hello' });
+    await expect(lightbox.locator('.present-chip')).toBeVisible();
+    await expect(lightbox.locator('.lb-unmute')).toHaveText('Muted while presenting · Unmute');
+    expect(await localTrailer(page)).toMatchObject({ paused: false, muted: true });
   });
 
   test('C8 edge: two P before the TV answers keep the playhead', async ({ page }) => {

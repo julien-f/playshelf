@@ -2580,6 +2580,8 @@ createRoot(() => {
     if (now === 'off' && lastTvState !== 'closed')
       noteLb(lb, lbStopped ? 'Stopped presenting' : 'Presentation window closed');
     if (now === 'off' && lastTvState === 'preview' && lbShowingVideo()) lbSilenced = lbVideoEl.muted;
+    // Presenting again by itself (the window's late hello): the trailer may have been playing aloud.
+    if (now === 'preview' && lastTvState === 'off' && lbShowingVideo()) startLbMuted(lb);
     // The app's status line is inert under it: it says what the TV does. Live, it does in its own words.
     announceThrough(now === 'closed' || now === 'live' ? null : (message) => noteLb(lb, message));
     // Gone with the focus in it (the remote, the live strip, Present), the lightbox has that back.
