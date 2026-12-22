@@ -13,8 +13,7 @@ import { onMount, onCleanup, createEffect, createRoot, createSignal, on, For, Sh
 import { A, useNavigate, useLocation, useIsRouting, type RouteSectionProps } from '@solidjs/router';
 import { PREFS_PANEL_ID, PrefsPanel } from './prefsPopover.tsx';
 import { Popover } from './Popover.tsx';
-import { initLightbox, lightboxShot, openLightbox, repointLightboxGame } from './lightbox.tsx';
-import type { Rejoined } from './lightbox.tsx';
+import { initLightbox, lightboxShot, openLightbox, repointLightboxGame, type Rejoined } from './lightbox.tsx';
 import { gameMediaItems, preferredShotIndex } from './mediaItems.ts';
 import { onAirGame, presented } from './presentation.ts';
 import { initPanel, isPanelOpen, getPanelGame } from './panel.tsx';

@@ -1802,7 +1802,7 @@ async function goLive(page: Page) {
   await expect(lightbox.locator('.lb-live')).toContainText('Live on TV');
 }
 
-// The media keys and P leave where they are: a preview's own trailer.
+// Where the lightbox's own trailer is, not the TV's.
 const localTrailer = (page: Page) =>
   page.locator('#screenshot-lightbox video').evaluate((v: HTMLVideoElement) => ({
     t: Math.round(v.currentTime),
@@ -1817,6 +1817,18 @@ async function tellTv(page: Page, body: Record<string, unknown>) {
       const main = sessionStorage.getItem('playshelf-presentation-main');
       const channel = new BroadcastChannel(name as string);
       channel.postMessage({ main, ...(body as object) });
+      channel.close();
+    },
+    [PRESENTATION_CHANNEL, body] as const,
+  );
+}
+
+// Says something to the main window as the TV would (a message its page can't be made to send).
+async function tellMain(shown: Page, body: Record<string, unknown>) {
+  await shown.evaluate(
+    ([name, body]) => {
+      const channel = new BroadcastChannel(name as string);
+      channel.postMessage({ main: new URLSearchParams(location.search).get('main'), ...(body as object) });
       channel.close();
     },
     [PRESENTATION_CHANNEL, body] as const,
@@ -2095,14 +2107,7 @@ test.describe(() => {
   // The TV's last report again, changed: a state its fake trailer can't get into.
   async function reportAs(shown: Page, change: Record<string, unknown>) {
     const last = await lastPlayback(shown);
-    await shown.evaluate(
-      ([name, playback]) => {
-        const channel = new BroadcastChannel(name as string);
-        channel.postMessage({ main: new URLSearchParams(location.search).get('main'), type: 'playback', playback });
-        channel.close();
-      },
-      [PRESENTATION_CHANNEL, { ...(last as object), ...change }] as const,
-    );
+    await tellMain(shown, { type: 'playback', playback: { ...(last as object), ...change } });
   }
 
   test("C8.5: the chip's seek bar moves the TV's trailer, the panel staying put", async ({ page }) => {
@@ -3320,21 +3325,12 @@ test.describe(() => {
     await expect.poll(() => sentShots(shown)).toEqual(['s3']);
     await goLive(page);
     // A reload slower than the 2 s bye grace, its heartbeats silenced: they'd cancel the bye.
-    const say = (type: string) =>
-      shown.evaluate(
-        ([name, type]) => {
-          const channel = new BroadcastChannel(name);
-          channel.postMessage({ main: new URLSearchParams(location.search).get('main'), type });
-          channel.close();
-        },
-        [PRESENTATION_CHANNEL, type],
-      );
     await shown.evaluate(() => (window as unknown as { presTest: PresTest }).presTest.hide());
-    await say('bye');
+    await tellMain(shown, { type: 'bye' });
     await expect(lightbox.locator('.lb-live')).toHaveCount(0);
     await expect(lightbox.locator('.lb-status')).toHaveText('Presentation window closed');
     await expect(lightbox.locator('.present-chip')).toHaveCount(0);
-    await say('hello');
+    await tellMain(shown, { type: 'hello' });
     await expect(lightbox.locator('.present-chip')).toBeVisible();
     await expect(lightbox.locator('.lb-live')).toHaveCount(0);
 

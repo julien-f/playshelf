@@ -316,12 +316,8 @@
     width: 100px;
     height: 24px;
     margin: 0 var(--space-2);
-    background: linear-gradient(
-        to right,
-        var(--accent) var(--present-progress),
-        var(--present-track, var(--line-control)) 0
-      )
-      center / 100% 4px no-repeat;
+    background: linear-gradient(to right, var(--accent) var(--present-progress), var(--line-control) 0) center / 100%
+      4px no-repeat;
     cursor: pointer;
   }
   .present-chip-seek::-webkit-slider-thumb {
