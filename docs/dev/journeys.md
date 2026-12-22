@@ -192,7 +192,7 @@ Tests map to journeys by title ([testing.md](testing.md#end-to-end-tests)).
   2. **P** (or the panel's cast button): the presentation window opens on the panel's media
   3. place it on the second screen (its button, in Chrome or Edge with two screens; else drag it there), click it for fullscreen
   4. browse other games and lists; the presentation doesn't move
-  5. pause, play, mute or replay the trailer from the nav bar's chip, which shows what's on the TV
+  5. pause, play, mute or replay the trailer from the nav bar's chip, which shows what's on the TV; its ‹ › step the TV through that game's media, the panel staying where it is
   6. open a media from the panel: the lightbox opens on it, on the TV, the panel marking it "On TV"; ←/→ step the TV through the game's media, ↑/↓ through the list's games; Esc leaves the TV on the last one
   7. click what the nav bar's chip says is on the TV: the lightbox reopens on it, steering the TV again
   8. stop presenting from the nav bar's ×

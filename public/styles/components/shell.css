@@ -298,6 +298,10 @@
     font-size: var(--fs-meta);
     white-space: nowrap;
   }
+  /* Apart from ›: a slip there would close the TV. */
+  .present-chip-stop {
+    margin-left: var(--space-3);
+  }
   /* Along the chip's inside bottom edge, its corners rounded with it (the chip itself clips nothing: focus rings). */
   .present-chip-progress {
     position: absolute;

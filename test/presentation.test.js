@@ -151,6 +151,33 @@ test('present: a media the game does not have sends nothing', async () => {
   assert.equal(p.presented().appid, 10);
 });
 
+test("stepOnAir: steps the TV through its game's media, wrapping, those arrived since included", async () => {
+  const { createStore } = require('solid-js/store');
+  const [late, setLate] = createStore({ appid: 10, name: 'Game 10', details: null });
+  p.present(late, 'banner');
+  const remote = fakeWindow(mainIdOf(opened.at(-1)));
+  remote.say({ type: 'hello' });
+  await tick();
+  p.stepOnAir(1); // only the Cover yet
+  assert.equal(p.presented().item.shotId, 'banner');
+  setLate('details', game(10).details);
+  p.stepOnAir(1);
+  assert.deepEqual([p.presented().item.shotId, p.presented().label], ['s1', 'Screenshot 1 / 1']);
+  p.stepOnAir(1);
+  await tick();
+  const sent = remote.got.filter((m) => m.type === 'onAir').map((m) => m.onAir.item.shotId);
+  assert.deepEqual(sent, ['banner', 's1', 'banner']);
+  assert.equal(opened.length, 1);
+});
+
+test('stepOnAir: a reloaded main window steps the media its window echoes', async (t) => {
+  const items = ['banner', 's1'].map((shotId) => ({ type: 'image', thumb: 't', shotId }));
+  const { main, remote } = await reloadedMain(t, 'steps', { appid: 10, name: 'Game 10', item: items[0], items });
+  main.stepOnAir(-1);
+  await flush();
+  assert.equal(remote.got.at(-1).onAir.item.shotId, 's1');
+});
+
 test('Stop presenting before the window says hello closes it, after the fade a ready one does itself', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   p.present(game(1), 'banner');
@@ -283,15 +310,16 @@ test('with the handle too, a window gone silent (a crashed TV stays open) is for
 
 // A main window reloaded while presenting: a fresh instance of the module, without the window's handle.
 let reloads = 0;
-async function reloadedMain(t, id) {
+async function reloadedMain(
+  t,
+  id,
+  onAir = { appid: 10, name: 'Game 10', item: { type: 'image', thumb: 't', shotId: 's1' } },
+) {
   t.mock.timers.enable({ apis: ['setInterval', 'setTimeout', 'Date'] });
   session.set('playshelf-presentation-main', id);
   const main = await import(`${require.resolve('../public/presentation.ts')}?reload=${++reloads}`);
   const remote = fakeWindow(id);
-  remote.say({
-    type: 'state',
-    onAir: { appid: 10, name: 'Game 10', item: { type: 'image', thumb: 't', shotId: 's1' } },
-  });
+  remote.say({ type: 'state', onAir });
   await flush();
   t.after(() => main.stopPresenting());
   return { main, remote };

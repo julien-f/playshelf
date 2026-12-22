@@ -1,7 +1,7 @@
 // The main window's side of the presentation window (PresentationView.tsx): opens it and sends it what to
 // show, over a BroadcastChannel tagged with this window's id (docs/dev/presentation.md).
 import { createSignal } from 'solid-js';
-import { gameMediaItems, mediaLabel } from './mediaItems.ts';
+import { gameMediaItems, mediaLabel, type MediaItem } from './mediaItems.ts';
 import type { ReadonlyGame } from './types.ts';
 import { PRESENTATION_CHANNEL, HEARTBEAT_MS } from './presentationProtocol.ts';
 import type { Control, FromPresentation, OnAir, Playback, ToPresentation } from './presentationProtocol.ts';
@@ -20,6 +20,8 @@ const RELOAD_GRACE_MS = 10_000;
 
 // What the presentation window shows; null while not presenting.
 const [presented, setPresented] = createSignal<OnAir | null>(null);
+// Its game, whose media may arrive after it was presented; null after a reload.
+const [source, setSource] = createSignal<ReadonlyGame | null>(null);
 // How the presented trailer (or picture) is doing, as the window last reported; null until it does.
 const [playback, setPlayback] = createSignal<Playback | null>(null);
 // The host's "private": the lightbox no longer steers the TV, on every open, until P relinks it or presenting stops.
@@ -80,6 +82,7 @@ function forget() {
   handover = undefined;
   helloed = false;
   setPresented(null);
+  setSource(null);
   setPlayback(null);
   setPrivateMode(false);
   clearInterval(heartbeatTimer);
@@ -159,12 +162,41 @@ export function present(
   const items = gameMediaItems(game);
   const i = items.findIndex((s) => s.shotId === shotId);
   if (i < 0) return;
+  setSource(() => game);
+  putOnAir({ appid: game.appid, name: game.name || `App ${game.appid}` }, items, i, from, silent);
+}
+
+// The media the nav chip steps through: the game's, or those it had when presented (after a reload, or a refresh
+// emptying them for a moment).
+export function onAirMedia(): MediaItem[] {
+  const on = presented();
+  if (!on) return [];
+  const game = source();
+  const live = game ? gameMediaItems(game) : [];
+  return live.some((m) => m.shotId === on.item.shotId) ? live : (on.items ?? []);
+}
+
+// The next or previous media of the game on the TV, wrapping as the lightbox does; nothing else moves.
+export function stepOnAir(dir: 1 | -1): void {
+  const on = presented();
+  const items = onAirMedia();
+  if (!on || items.length < 2) return;
+  const i = items.findIndex((m) => m.shotId === on.item.shotId);
+  putOnAir(on, items, (i + dir + items.length) % items.length);
+}
+
+function putOnAir(
+  { appid, name }: Pick<OnAir, 'appid' | 'name'>,
+  items: MediaItem[],
+  i: number,
+  from?: Pick<OnAir, 'startAt' | 'paused'>,
+  silent = false,
+): void {
   const wasPresenting = presented() != null;
   const spoken = mediaLabel(items, i);
-  const name = game.name || `App ${game.appid}`;
-  const onAir = { appid: game.appid, name, item: items[i], label: spoken.replace(' of ', ' / '), spoken };
+  const onAir = { appid, name, item: items[i], label: spoken.replace(' of ', ' / '), spoken, items };
   handover = from;
-  if (presented()?.item.shotId !== shotId || presented()?.appid !== game.appid) setPlayback(null);
+  if (presented()?.item.shotId !== items[i].shotId || presented()?.appid !== appid) setPlayback(null);
   if (!silent) announce(`Presenting ${name}, ${spoken}`);
   setPresented(onAir);
   seen();

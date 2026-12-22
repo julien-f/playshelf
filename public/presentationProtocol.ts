@@ -11,6 +11,8 @@ export interface OnAir {
   // Which media of the game it is, shown and read out: "Screenshot 3 / 12", "Screenshot 3 of 12".
   label: string;
   spoken: string;
+  // All the game's media when presented: echoed by the window, so a reloaded main window can still step them.
+  items?: MediaItem[];
   // A trailer handed over from the lightbox: where it was, and whether it was paused. Optional: a
   // window opened before they existed still takes the message.
   startAt?: number;

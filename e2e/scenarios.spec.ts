@@ -2020,6 +2020,47 @@ test.describe(() => {
     await expect(tv).toHaveJSProperty('muted', true);
   });
 
+  test("C8.5: the nav chip steps the TV through its game's media, the panel staying where it was", async ({ page }) => {
+    await hookPresentation(page, { fakePlayback: true });
+    await mockApi(page, { states: ['playable-trailers'] });
+    await page.goto('/game/1145360');
+    await page.getByRole('button', { name: 'Screenshot 1 of 3' }).click();
+    const shown = await startPresenting(page);
+    await expect(shown.locator('.pres-caption-name')).toHaveText('Hades');
+    await page.getByPlaceholder('Look up any game…').fill('Portal 2');
+    await page.locator('.game-search-result', { hasText: 'Portal 2' }).first().click();
+    await expect(page.locator('#panel-title')).toHaveText('Portal 2');
+
+    const chip = page.getByRole('group', { name: /^Presenting Hades/ });
+    const next = chip.getByRole('button', { name: 'Next media on the TV' });
+    await next.click();
+    await expect(chip).toContainText('Screenshot 2 / 3');
+    await expect(shown.locator('img.pres-media')).toHaveAttribute('src', /Screenshot%202/);
+    // Onto a trailer, whose own buttons appear: ‹ stays under the pointer.
+    const previous = chip.getByRole('button', { name: 'Previous media on the TV' });
+    await previous.click();
+    const before = await previous.boundingBox();
+    await previous.click();
+    await expect(chip).toContainText('Trailer 1 / 1');
+    await expect(chip.getByRole('button', { name: 'Mute the TV' })).toBeVisible();
+    expect(Math.abs((await previous.boundingBox())!.x - before!.x)).toBeLessThan(1);
+
+    // The keys on the focused chip step the TV, not the panel's own media.
+    const hero = page.locator('#panel-hero img').first();
+    const heroSrc = await hero.getAttribute('src');
+    await chip.focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(chip).toContainText('Screenshot 1 / 3');
+    expect(await hero.getAttribute('src')).toBe(heroSrc);
+    await expect(page.locator('#panel-title')).toHaveText('Portal 2');
+    await expect(page.locator('#screenshot-lightbox')).not.toHaveAttribute('open');
+
+    // A reloaded main window steps them still, though it no longer has the game.
+    await page.reload();
+    await next.click();
+    await expect(chip).toContainText('Screenshot 2 / 3');
+  });
+
   test('C8 edge: P on what failed on the TV tries it again', async ({ page }) => {
     await mockApi(page, { states: ['slow-media'] });
     let broken = true;

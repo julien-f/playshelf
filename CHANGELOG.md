@@ -12,6 +12,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Saved and shared comparisons show each player's Played and Group Fit columns, the Players section, and each player's hours in a game's Owned by.
 - Comparisons show prices for the games a player lacks; a game everyone owns shows "Everyone here owns it" instead.
 - Grouped price columns (Best Deal, Steam Full Price and the lows) show each group's total, e.g. what a bundle tier's or a friend's missing games cost
+- Step the second screen through a game's media from the nav bar's chip (‹ ›, or ←/→ once it has focus), without opening the lightbox
 
 ### Changed
 

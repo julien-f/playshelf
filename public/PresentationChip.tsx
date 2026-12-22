@@ -1,6 +1,8 @@
-// In the site nav while presenting (presentation.ts): what's on the TV, opening it in the lightbox (`onOpen`),
-// and the host's remote — play/pause/replay and mute for a trailer, Retry after a failure, × to stop.
+// In the site nav while presenting (presentation.ts): what's on the TV, opening it in the lightbox (`onOpen`), and
+// the host's remote: a trailer's play/pause/replay and mute, ‹ › through the game's media, Retry, × to stop.
 import { Show, type JSX } from 'solid-js';
+import ChevronLeft from 'lucide-solid/icons/chevron-left';
+import ChevronRight from 'lucide-solid/icons/chevron-right';
 import Pause from 'lucide-solid/icons/pause';
 import Play from 'lucide-solid/icons/play';
 import RotateCcw from 'lucide-solid/icons/rotate-ccw';
@@ -9,7 +11,7 @@ import Volume2 from 'lucide-solid/icons/volume-2';
 import VolumeX from 'lucide-solid/icons/volume-x';
 import X from 'lucide-solid/icons/x';
 import { announce } from './announce.ts';
-import { control, playback, presented, stopPresenting } from './presentation.ts';
+import { control, onAirMedia, playback, presented, stepOnAir, stopPresenting } from './presentation.ts';
 import IconButton from './IconButton.tsx';
 
 export function PresentationChip(props: { onOpen: () => void }): JSX.Element {
@@ -22,9 +24,16 @@ export function PresentationChip(props: { onOpen: () => void }): JSX.Element {
   // Waiting for a click on the TV, unmuting here can do nothing: it says so instead.
   const needsClick = () => !!playback()?.needsClick;
   const muteToggle = () => (needsClick() ? announce('Click the TV for sound') : control(muted() ? 'unmute' : 'mute'));
-  // Space and M on the focused chip itself, as on a player; its buttons keep their own Space.
+  // Space, M and ←/→ on the focused chip itself, as on a player; its buttons keep their own Space.
   const onKey = (e: KeyboardEvent & { currentTarget: HTMLElement }) => {
-    if (e.target !== e.currentTarget || !isVideo() || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.target !== e.currentTarget || e.ctrlKey || e.metaKey || e.altKey) return;
+    if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !e.shiftKey) {
+      e.preventDefault();
+      e.stopPropagation(); // the panel's media, or a ranking's answer
+      if (!e.repeat) stepOnAir(e.key === 'ArrowRight' ? 1 : -1); // held, it would flash through them on the TV
+      return;
+    }
+    if (!isVideo()) return;
     if (e.key === ' ' || e.key === 'k' || e.key === 'K') {
       e.preventDefault(); // not the page's scroll
       playPause();
@@ -38,9 +47,9 @@ export function PresentationChip(props: { onOpen: () => void }): JSX.Element {
           class="present-chip"
           role="group"
           aria-label={`Presenting ${onAir().name}, ${onAir().spoken}`}
-          aria-keyshortcuts="Space K M"
+          aria-keyshortcuts="Space K M ArrowLeft ArrowRight"
           tabindex="0"
-          onKeyDown={onKey}
+          on:keydown={onKey} // native: a delegated one runs at the document, too late to stop its other listeners
         >
           <button type="button" class="present-chip-open" title="Open what's on the TV" onClick={() => props.onOpen()}>
             <Show
@@ -83,9 +92,30 @@ export function PresentationChip(props: { onOpen: () => void }): JSX.Element {
               </Show>
             </IconButton>
           </Show>
+          {/* After what comes and goes with a trailer: the chip usually ends its row, so they stay under the pointer. */}
+          <Show when={onAirMedia().length > 1}>
+            <IconButton
+              kind="ghost"
+              class="icon-btn--ghost-present"
+              label="Previous media on the TV"
+              title="Previous media"
+              onClick={() => stepOnAir(-1)}
+            >
+              <ChevronLeft />
+            </IconButton>
+            <IconButton
+              kind="ghost"
+              class="icon-btn--ghost-present"
+              label="Next media on the TV"
+              title="Next media"
+              onClick={() => stepOnAir(1)}
+            >
+              <ChevronRight />
+            </IconButton>
+          </Show>
           <IconButton
             kind="ghost"
-            class="icon-btn--ghost-present"
+            class="icon-btn--ghost-present present-chip-stop"
             label={`Stop presenting ${onAir().name}`}
             title="Stop presenting"
             onClick={stopPresenting}

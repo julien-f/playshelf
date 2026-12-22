@@ -35,7 +35,7 @@ const SHORTCUT_SECTIONS: Section[] = [
       { keys: ['↑', '↓'], label: 'Previous / next game in the list' },
       { keys: ['←', '→'], label: 'Previous / next media' },
       { keys: ['Enter'], label: 'Open the focused table row, or the focused image in the lightbox' },
-      { keys: ['P'], label: 'Present this media on a second screen (the nav chip then plays, pauses and stops it)' },
+      { keys: ['P'], label: 'Present this media on a second screen (the nav chip then plays, steps and stops it)' },
     ],
   },
   {
