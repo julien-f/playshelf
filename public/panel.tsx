@@ -1419,7 +1419,9 @@ function HeroMain(props: { items: MediaItem[]; idx: number }): JSX.Element {
       <a
         class="panel-hero-open"
         classList={{ 'panel-hero-open--present': toTv() }}
-        aria-label={isOnTv() ? 'On TV: open in the lightbox' : toTv() ? 'Present this media' : 'Open in lightbox'}
+        aria-label={
+          isOnTv() ? 'On TV: open in the lightbox' : toTv() ? 'Present and open in the lightbox' : 'Open in lightbox'
+        }
         // Space too, as when it was a button: on release, so the lightbox's Close doesn't take it as well.
         ref={(el) => {
           openLink = el;
@@ -1427,15 +1429,6 @@ function HeroMain(props: { items: MediaItem[]; idx: number }): JSX.Element {
         }}
         on:click={openCurrent}
       >
-        {/* Said on the picture, not only in its label: a click presents it, or it's what the TV shows. */}
-        <Show when={presented()}>
-          <span class="chip--status chip--status-hero panel-hero-present lb-glass" aria-hidden="true">
-            <Show when={isOnTv()} fallback={!privateMode() && <Cast />}>
-              <span class="panel-hero-present-dot" />
-            </Show>
-            {isOnTv() ? 'On TV' : privateMode() ? 'Open' : 'Present'}
-          </span>
-        </Show>
         <img
           class={`panel-hero-img${loading() ? ' loading' : ''}${broken() ? ' panel-hero-img--broken' : ''}${isShot() ? ' panel-hero-img--shot' : ''}`}
           src={src()}
@@ -1454,6 +1447,21 @@ function HeroMain(props: { items: MediaItem[]; idx: number }): JSX.Element {
           </span>
         </Show>
       </a>
+      {/* P for the mouse. Still a button once on TV: a double-click's second click would else open the lightbox. */}
+      <button
+        type="button"
+        class="btn--glass btn--glass-present panel-hero-present lb-glass"
+        classList={{ 'panel-hero-present--shown': !!presented() }}
+        aria-label={isOnTv() ? 'On TV: present again' : 'Present this media'}
+        aria-keyshortcuts="P"
+        title={isOnTv() ? 'On the second screen: present again (P)' : 'Present on second screen (P)'}
+        onClick={presentHero}
+      >
+        <Show when={isOnTv()} fallback={<Cast />}>
+          <span class="panel-hero-present-dot" />
+        </Show>
+        {isOnTv() ? 'On TV' : 'Present'}
+      </button>
       <Show when={hasMany()}>
         <button
           class="icon-btn--scrim icon-btn--scrim-hero panel-hero-btn panel-hero-prev"

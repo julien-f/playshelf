@@ -189,7 +189,7 @@ Tests map to journeys by title ([testing.md](testing.md#end-to-end-tests)).
 - **Who / goal**: the host of a game night shows trailers and screenshots on a second screen to the people in the room, while freely browsing the app on their own; the second screen changes only when they present something, or step through the lightbox steering it.
 - **Steps**:
   1. open a game's panel
-  2. **P** (or the panel's cast button): the presentation window opens on the panel's media
+  2. **P** (or **Present**, over the panel's picture on hover, or under ⋯): the presentation window opens on the panel's media
   3. place it on the second screen (its button, in Chrome or Edge with two screens; else drag it there), click it for fullscreen
   4. browse other games and lists; the presentation doesn't move
   5. pause, play, mute or replay the trailer from the nav bar's chip, which shows what's on the TV; its ‹ › step the TV through that game's media, the panel staying where it is

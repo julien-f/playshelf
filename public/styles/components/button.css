@@ -196,4 +196,29 @@
     font-size: var(--fs-ui);
     cursor: pointer;
   }
+  /* The panel hero's Present, also its "On TV" mark (placed by panel.css). */
+  .btn--glass-present {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-height: 32px;
+    padding: 0 var(--space-6);
+    border: none;
+    border-radius: var(--radius-pill);
+    font-size: var(--fs-meta);
+    cursor: pointer;
+  }
+  .btn--glass-present .lucide {
+    width: 16px;
+    height: 16px;
+  }
+  .btn--glass-present:focus-visible {
+    outline-color: var(--ring-on-media);
+    box-shadow: var(--ring-halo-shadow);
+  }
+  @media (forced-colors: active) {
+    .btn--glass-present:focus-visible {
+      outline-color: Highlight;
+    }
+  }
 }

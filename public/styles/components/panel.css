@@ -139,12 +139,21 @@
   .panel-hero-open--present {
     cursor: pointer;
   }
-  /* While presenting, the hero's click presents: said on the picture, not only in its label. */
+  /* Shown on hover, as ‹ ›; always while presenting, when it also says what's on the TV. */
   .panel-hero-present {
     position: absolute;
     top: var(--space-4);
     left: var(--space-4);
     z-index: 1;
+    opacity: 0;
+    transition:
+      opacity var(--dur-1) var(--ease-out),
+      background-color var(--dur-1) var(--ease-out);
+  }
+  .panel-hero-main:hover .panel-hero-present,
+  .panel-hero-present:focus-visible,
+  .panel-hero-present--shown {
+    opacity: 1;
   }
   .panel-hero-present-dot {
     width: 8px;
@@ -360,6 +369,7 @@
   /* The presentation window is a second window on a second screen: a desktop's, at any width (a
      window snapped to half the screen still presents). The chip, which stops it, never hides. */
   @media not (any-pointer: fine) {
+    .panel-hero-present,
     .panel-present-item {
       display: none;
     }

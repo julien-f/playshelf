@@ -165,20 +165,7 @@
     text-decoration: underline;
   }
 
-  /* On glass (.lb-glass): the hero's "presenting" mark and the lightbox's "playing on the TV". Placed
-     by panel.css and lightbox.css. */
-  .chip--status-hero {
-    display: flex;
-    align-items: center;
-    gap: var(--space-3);
-    padding: var(--space-2) var(--space-4) var(--space-2) var(--space-4);
-    border-radius: var(--radius-pill);
-    font-size: var(--fs-meta);
-  }
-  .chip--status-hero .lucide {
-    width: 16px;
-    height: 16px;
-  }
+  /* On glass (.lb-glass): the lightbox's "playing on the TV", placed by lightbox.css. */
   .chip--status-tv {
     align-items: center;
     gap: var(--space-4);

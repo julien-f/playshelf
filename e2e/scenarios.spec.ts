@@ -2131,6 +2131,26 @@ test.describe(() => {
     await expect(page.locator('.panel-hero-present')).toHaveText('Present');
   });
 
+  test("C8: the hero's Present button does as P with the mouse, never opening the lightbox", async ({ page }) => {
+    await hookPresentation(page, {});
+    await page.goto('/game/1145360');
+    await expect(page.locator('#panel-title')).toHaveText('Hades');
+    const button = page.locator('.panel-hero-present');
+    await expect(button).toHaveCSS('opacity', '0'); // nothing over the picture until it's hovered
+    await page.locator('.panel-hero-main').hover();
+    await expect(button).toHaveCSS('opacity', '1');
+    const popup = page.waitForEvent('popup');
+    await button.dblclick(); // the second click lands on "On TV"
+    const shown = await popup;
+    await expect(button).toHaveText('On TV');
+    await page.getByRole('button', { name: 'Screenshot 1 of 3' }).click();
+    await expect(button).toHaveText('Present');
+    await button.click();
+    await expect(button).toHaveText('On TV');
+    await expect(shown.locator('img.pres-media')).toHaveAttribute('src', /Screenshot%201/);
+    await expect(page.locator('#screenshot-lightbox')).not.toHaveAttribute('open');
+  });
+
   test("C8 edge: the keyboard's play/pause key pauses the TV's trailer from anywhere, and resumes it", async ({
     page,
   }) => {
@@ -2354,7 +2374,7 @@ test.describe(() => {
     await page.getByRole('button', { name: 'Screenshot 3 of 3' }).click();
     const picture = () => shown.locator('img.pres-media').getAttribute('src');
     expect(await picture()).toContain('header.jpg'); // browsing the panel moves nothing: still the Cover
-    await page.getByRole('link', { name: 'Present this media' }).click();
+    await page.getByRole('link', { name: 'Present and open in the lightbox' }).click();
     const lightbox = page.locator('#screenshot-lightbox');
     await expect(lightbox).toHaveAttribute('open');
     await expect.poll(picture).toContain('Screenshot%203');
@@ -2453,7 +2473,6 @@ test.describe(() => {
     // Reopened from the panel: still private, and nothing sent.
     await page.getByRole('link', { name: 'Open in lightbox' }).click();
     await expect(lightbox).toHaveAttribute('open');
-    await expect(page.locator('.panel-hero-present')).toHaveText('Open');
     await page.clock.runFor(500);
     expect(await sentShots(shown)).toEqual(['s3']);
     // Its pill does as P: a click puts it back on the TV.
