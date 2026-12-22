@@ -256,7 +256,7 @@ test('compareUrl: an old comparison link round-trips through parse and rebuild',
 
 // ── currentAddress ────────────────────────────────────────────────────────────
 
-const { currentAddress, noteAddressWrite, bindRouter } = require('../public/urlState.ts');
+const { currentAddress, noteAddressWrite, bindRouter, setSearchQueryParam } = require('../public/urlState.ts');
 // The ESM build, as urlState.ts imports it: the CommonJS one is another instance, whose signals it can't track.
 let solid;
 test.before(async () => {
@@ -287,10 +287,12 @@ function withRouter(t, start = '/lists/owned') {
     const unbind = bindRouter(routerLocation, routing);
     return () => (unbind(), dispose());
   });
+  globalThis.history = { state: null, replaceState: (_s, _t, url) => browserAt(url) };
   t.after(() => {
     dispose();
     delete globalThis.location;
     delete globalThis.window;
+    delete globalThis.history;
   });
   const browserAt = (url) =>
     Object.assign(globalThis.location, {
@@ -372,4 +374,27 @@ test('currentAddress: an effect reading it re-runs on a rewrite', (t) => {
   t.after(dispose);
   r.write('/lists/owned?game=10');
   assert.deepEqual(seen, ['/lists/owned', '/lists/owned?game=10']);
+});
+
+test("a rewrite edits the entry the browser shows, even mid-navigation: that's the entry replaceState changes", (t) => {
+  const r = withRouter(t, '/search?q=glim');
+  r.write('/search?q=glim&game=1');
+  r.navigate('/lists/owned');
+  r.setRouting(true);
+  setSearchQueryParam('new');
+  assert.equal(`${globalThis.location.pathname}${globalThis.location.search}`, '/search?q=new&game=1');
+});
+
+test("a game link built in an effect doesn't rebuild on each rewrite", (t) => {
+  const r = withRouter(t);
+  const { createRoot, createEffect } = solid;
+  let runs = 0;
+  const dispose = createRoot((dispose) => {
+    createEffect(() => (gameUrl(10), runs++));
+    return dispose;
+  });
+  t.after(dispose);
+  r.write('/lists/owned?game=10');
+  r.write('/lists/owned?game=10&shot=2');
+  assert.equal(runs, 1);
 });
