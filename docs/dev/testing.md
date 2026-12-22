@@ -43,6 +43,7 @@ Each rule comes from a flake it fixed; add one when a fix teaches something new.
 - After an overlay's ×/Esc close, wait for its `popstate` before a `page.goto`: the close steps history back asynchronously (`overlayHistory.ts`), and that traversal aborts the navigation with `net::ERR_ABORTED`.
 - A `page.route` glob matches the whole URL, query included: end it with `**` (`**/api/prices**`), or the handler is silently skipped for `/api/prices?country=…`.
 - Wait for the state the next step needs, not a proxy: `not lb--loading` holds before the lightbox opens and before its media arrive (`stillShown`); `waitForResponse` resolves before the app's handlers run; `.lb-img` at opacity 1 holds for the lone Cover shown while the media load, which takes no step: wait for its `alt` (`Screenshot 1 of 3`) before an arrow key.
+- `expect.poll` retries a value that doesn't match yet, not a callback that throws: have it return an empty value while the state isn't there (`JSON.parse(prefs ?? '{}')`, no prefs being stored before the first write).
 - "No animation left" reads one element's subtree (`el.getAnimations({ subtree: true })`, `playState === 'running'`), not `document.getAnimations()`: under load the panel behind the lightbox still fades in thumbnails, and Chromium lists a finished transition until that element's next style update.
 - A "nothing after" check advances the fake clock past the window, then asserts; break the app once to see it fail.
 - Mocked "fetched" stamps take the answer's time: a module-level `Date.now()` ages with the worker.

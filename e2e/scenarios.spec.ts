@@ -10074,7 +10074,7 @@ test(
     await expect
       .poll(async () => {
         const prefs = await page.evaluate(() => localStorage.getItem('steam.isonoe.net:prefs'));
-        return JSON.parse(prefs!).recentGames?.value?.map((g: { appid: number }) => g.appid) ?? [];
+        return JSON.parse(prefs ?? '{}').recentGames?.value?.map((g: { appid: number }) => g.appid) ?? [];
       })
       .toContain(550);
     await expect(status).toBeVisible();
