@@ -3464,6 +3464,35 @@ test('C2 edge: a refused price request asks no further one; Refresh prices asks 
   expect(asked.slice(2).map((appids) => appids.length)).toEqual([500, 500, 210]);
 });
 
+test("C2 edge: on a comparison, a refused price request asks no further one; Refresh prices asks what's lacked", async ({
+  page,
+}) => {
+  await mockApi(page, { states: ['big-library'] });
+  await asPlayer(page, ALICE, { lists: [savedOver('pair', 'union', ALICE, BOB)] });
+  // Only Alice owns the 1,200 synthetic games, so of 1,208 games 1,206 are lacked (both own 2): 3 requests' worth.
+  await page.route('**/api/common-games', async (route) => {
+    const req = route.request();
+    const reply = respond(req.method(), new URL(req.url()), req.postData(), new Set(['big-library']));
+    const body = JSON.parse(reply.body);
+    if (req.postDataJSON().members?.join() === BOB.steamid)
+      body.games = body.games.filter((g: { appid: number }) => BOB.owned.includes(g.appid));
+    await route.fulfill({ status: reply.status, contentType: reply.contentType, json: body });
+  });
+  const asked = pricesAsked(page);
+  let answered = 0;
+  await page.route('**/api/prices**', (route) =>
+    answered++ === 1 ? route.fulfill({ status: 429, json: { error: LIMITED } }) : route.fallback(),
+  );
+  await page.goto('/lists/pair');
+  const line = page.locator('.price-status');
+  await expect(line).toContainText(LIMITED);
+  expect(asked.map((appids) => appids.length)).toEqual([500, 500]);
+  await page.unroute('**/api/prices**');
+  await page.getByTitle(/^Re-fetch current prices/).click();
+  await expect(line).not.toContainText(LIMITED);
+  expect(asked.slice(2).map((appids) => appids.length)).toEqual([500, 500, 206]);
+});
+
 test('C2 edge: with no IsThereAnyDeal, a saved comparison has no price columns', async ({ page }) => {
   await mockApi(page, { states: ['no-itad'] });
   await asPlayer(page, ALICE, { lists: [savedOver('pair', 'union', ALICE, BOB)] });
