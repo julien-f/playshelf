@@ -3481,6 +3481,33 @@ test('C2 edge: a saved comparison whose columns were changed by hand keeps them,
   await expect(picker.getByRole('button', { name: 'Group Fit', exact: true })).toBeVisible();
 });
 
+for (const saved of [true, false])
+  test(`C3 edge: a saved comparison's ${saved ? 'saved' : 'unsaved'} filter on a player stays on them when another is removed`, async ({
+    page,
+  }) => {
+    await asPlayer(page, ALICE, { lists: [savedOver('trio', 'union', ALICE, DAVE, CAROL)] });
+    await page.goto('/lists/trio');
+    await expect(rows(page)).toHaveCount(26);
+    // The menu's column list runs past the fold under the Players: from the top, clicking in it scrolls it shut.
+    await page.locator('.dt-toolbar').evaluate((el) => el.scrollIntoView());
+    await filterColumn(page, 'Played (h) · Dave', 'playtime:1');
+    await page.getByRole('button', { name: 'never played' }).click();
+    await page.keyboard.press('Escape');
+    const chip = page.getByRole('button', { name: /Played \(h\) · Dave: never played/ });
+    await expect(chip).toBeVisible();
+    if (saved) await page.locator('.pref-unsaved-banner').getByRole('button', { name: 'Save' }).click();
+    await page.getByRole('button', { name: 'Edit sources' }).click();
+    await page
+      .locator('.combine-sources label', { hasText: /Alice.*Owned/ })
+      .getByRole('checkbox')
+      .uncheck();
+    await page.getByRole('button', { name: 'Save sources' }).click();
+    expect(await playedHeaders(page)).toEqual(['Played (h) · Dave', 'Played (h) · Carol']);
+    await expect(chip).toBeVisible();
+    // Dave's 4 unplayed games; on Carol, who never played any, it would be her 5.
+    await expect(rows(page)).toHaveCount(4);
+  });
+
 test('C1 edge: Add player focuses the player box it adds', { tag: '@any-width' }, async ({ page }) => {
   await asPlayer(page, ALICE);
   await page.goto('/lists/compare');

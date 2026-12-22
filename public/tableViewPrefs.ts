@@ -93,6 +93,12 @@ function writeDraft(id: string, view: TableViewState | null): void {
   storageSet('sessionStorage', DRAFT_PREFIX + id, view && JSON.stringify(view)); // refused: the draft lives on screen
 }
 
+// Rewrites this tab's draft under `id`, if it has one.
+export function updateDraft(id: string, update: (view: TableViewState) => TableViewState): void {
+  const draft = readDraft(id);
+  if (draft) writeDraft(id, update(draft));
+}
+
 // What a route manages itself, kept out of the layout: `cols` entirely (a similarity sort), `ranges`
 // only as range filters (a bundle's pressed tier, which means nothing on another bundle).
 export interface TemporaryKeys {

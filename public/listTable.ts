@@ -41,6 +41,7 @@ import { regionCurrency } from './region.ts';
 import type { MembershipGroup } from './combine.ts';
 import { listHasGamePassSource, listHasPriceSource } from './listsStore.ts';
 import type { ListKind } from './tableViewKeys.ts';
+import { listPlayers, playedByKey, recentPlayedByKey } from './playerKeys.ts';
 import type { Game, GameList } from './types.ts';
 
 // ── Columns — ported verbatim from library.tsx's own (see its comments for the full reasoning
@@ -60,9 +61,7 @@ const PLAYTIME_COLUMN: ColumnDef<Record<string, any>> = {
   category: 'Play Time & Dates',
 };
 
-// A comparison's per-player Played columns. Keyed by position, not account, so a comparison's
-// saved layout fits the next one compared.
-const playedByKey = (i: number) => `playtime:${i}`;
+// A comparison's per-player Played columns, keyed by position (playerKeys.ts).
 function playedByColumn(
   player: { label: string; owners: Map<number, GameOwner[]> },
   i: number,
@@ -80,7 +79,6 @@ function playedByColumn(
 }
 
 // A player's hours in Steam's last two weeks, as of their library's copy (none once that's older too).
-const recentPlayedByKey = (i: number) => `recentPlaytime:${i}`;
 export const recentMinutes = (owners: GameOwner[] | undefined) => owners?.reduce((sum, o) => sum + o.recentMinutes, 0);
 export const playedMinutes = (owners: GameOwner[] | undefined) => owners?.reduce((sum, o) => sum + o.minutes, 0);
 function recentPlayedByColumn(
@@ -506,17 +504,6 @@ export interface ListTraits {
   gamePass: boolean;
   ranked: boolean;
   pickBundle: boolean; // a pick-and-mix bundle, as loaded
-}
-
-// The players a formula compares: its top-level Owned sources, deduplicated; a nested list's never count.
-export function listPlayers(list: GameList | null): string[] {
-  if (list?.kind !== 'dynamic') return [];
-  const ids = [
-    ...new Set(
-      (list.sources ?? []).flatMap((ref) => (ref.kind === 'account-owned' && ref.accountId ? [ref.accountId] : [])),
-    ),
-  ];
-  return ids.length >= 2 ? ids : [];
 }
 
 // What a list is, from its kind and, for a saved, shared or compared list, its formula.

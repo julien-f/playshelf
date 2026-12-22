@@ -136,12 +136,14 @@ import {
   resetTableView,
   prefViewStore,
   layoutDraft,
+  updateDraft,
   type LayoutDraft,
   type TemporaryKeys,
   type ViewStore,
 } from './tableViewPrefs.ts';
 import { listPosition, renderPanelNav, stepGameList } from './panelNav.ts';
 import { KIND_LAYOUTS, PICK_BUNDLE_LAYOUT, type ListKind } from './tableViewKeys.ts';
+import { listPlayers, remapPlayerKeys } from './playerKeys.ts';
 import { createRowStore } from './rowStore.ts';
 import { createStaleGuard } from './staleGuard.ts';
 import { createStreamBatcher } from './streamBatcher.ts';
@@ -1067,10 +1069,14 @@ export default function ListRoute() {
   // kind === 'user', dynamic lists only — the hero's "Edit sources" action reopens the same
   // combine form used at creation, pre-filled from the list's own op/sources.
   const [editingSources, setEditingSources] = createSignal(false);
+  const listDraftId = (id: string) => `list:${id}`;
   function handleUpdateDynamicList(input: { op: CombineOp; sources: ListRef[] }): void {
     const list = userList();
     if (!list) return;
     updateDynamicList(list.id, input.op, input.sources);
+    // This tab's unsaved layout follows its players too, as updateDynamicList moves the stored one.
+    const players = listPlayers({ ...list, ...input });
+    updateDraft(listDraftId(list.id), (view) => remapPlayerKeys(view, listPlayers(list), players));
     void load();
   }
   // kind === 'user', dynamic lists only — "Share list" encodes this list's own formula (inlining
@@ -2022,7 +2028,7 @@ export default function ListRoute() {
     const id = untrack(userList)?.id;
     if (id)
       return {
-        id: `list:${id}`,
+        id: listDraftId(id),
         store: { load: () => getList(id)?.tableView ?? {}, save: (view) => setListTableView(id, view) },
       };
     const key = untrack(kindLayout).prefKey;
