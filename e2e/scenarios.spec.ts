@@ -3094,14 +3094,145 @@ test.describe(() => {
     await expect(lightbox.locator('.lb-status')).toHaveText("Couldn't open what's on the TV", { timeout: 8000 });
     await expect(lightbox.locator('.lb-live')).toHaveCount(0);
     await expect(lightbox.locator('.lb-caption-text')).toHaveText('Terraria');
-    await expect(page.locator('#panel-title')).toHaveText('Terraria'); // the panel behind, back on it too
+    await expect(page.locator('#panel-title')).toHaveText('Terraria'); // the panel behind, on it too
     await expect(page).toHaveURL(/game=105600&shot=s1/);
     await remote.getByRole('button', { name: "Open what's on the TV" }).click();
+    await expect.poll(() => hades.count).toBe(2);
     await page.keyboard.press('Escape');
+    const answer = page.waitForResponse('**/api/game-details/1145360');
     hades.release();
-    await expect(page.locator('#panel-hero .panel-film-item')).toHaveCount(5); // Hades' media, in
+    await (await answer).finished();
+    await expect(page.locator('#panel-title')).toHaveText('Terraria');
     await expect(lightbox).not.toHaveAttribute('open');
     expect(await sentShots(shown)).toEqual(['s1']);
+  });
+
+  test('C8 edge: presenting stopped while the live lightbox is loading leaves the preview and its panel', async ({
+    page,
+  }) => {
+    const { lightbox, remote, hades } = await previewWhileTvGameLoads(page);
+    await remote.getByRole('button', { name: /^Stop presenting/ }).click();
+    await expect(remote).toHaveCount(0);
+    hades.release();
+    await expect(lightbox.locator('.lb-caption-text')).toHaveText('Terraria');
+    await expect(page).toHaveURL(/game=105600&shot=s1/);
+    await expect(page.locator('#panel-title')).toHaveText('Terraria');
+  });
+
+  // The TV on `shot`, its details and media then held back from a preview opened at `preview`.
+  async function previewWithTvGameHeld(page: Page, tv: { appid: number; shot: string }, preview: string) {
+    await hookPresentation(page, {});
+    await asPlayer(page, ALICE);
+    await page.goto(`/game/${tv.appid}?shot=${tv.shot}`);
+    const lightbox = page.locator('#screenshot-lightbox');
+    await expect(lightbox.locator('.lb-counter-n')).toHaveText(/\/ [2-9]/); // its media in
+    const shown = await startPresenting(page);
+    await expect.poll(() => sentShots(shown)).toEqual([tv.shot]);
+    const held = await gate(page, new RegExp(`/api/game-(meta|details)/${tv.appid}$`));
+    await page.goto(preview);
+    await expect(lightbox.locator('.lb-counter-n')).toHaveText(/\/ [2-9]/);
+    return { lightbox, shown, held, picture: lightbox.getByRole('button', { name: "Open what's on the TV" }) };
+  }
+
+  test('C8 edge: while the live lightbox is loading, the preview keeps its place in the list, and ↓ goes on from it', async ({
+    page,
+  }) => {
+    const list = '/lists/owned?game=105600&shot=s1';
+    const { lightbox, held, picture } = await previewWithTvGameHeld(page, { appid: 1145360, shot: 's1' }, list);
+    const name = lightbox.locator('.lb-caption-text');
+    const place = lightbox.locator('.lb-caption-pos');
+    await expect(place).toHaveText(/^game \d/);
+    const from = (await place.textContent())!;
+    await page.keyboard.press('ArrowDown');
+    await expect(name).not.toHaveText('Terraria');
+    const next = (await name.textContent())!;
+    await page.keyboard.press('ArrowUp');
+    await expect(name).toHaveText('Terraria');
+    await picture.click();
+    await expect(place).toHaveText(from);
+    await page.keyboard.press('ArrowDown');
+    await expect(name).toHaveText(next);
+    held.release();
+    // Stepped, going live is no longer asked for.
+    await expect(page.locator('#panel-title')).toHaveText(next);
+    await expect(lightbox.locator('.lb-live')).toHaveCount(0);
+  });
+
+  test("C8 edge: the TV's game not loading leaves a preview of a game outside the list as it was", async ({ page }) => {
+    const looked: string[] = [];
+    page.on('request', (r) => r.url().endsWith('/api/game-details/1145360') && looked.push(r.url()));
+    const outside = '/lists/owned?u=bob&game=1145360&shot=s2';
+    const { lightbox, picture } = await previewWithTvGameHeld(page, { appid: 105600, shot: 's1' }, outside);
+    await picture.click();
+    await expect(lightbox.locator('.lb-status')).toHaveText("Couldn't open what's on the TV", { timeout: 8000 }); // drawn again, it'd say its item
+    await expect(lightbox.locator('.lb-counter-n')).toHaveText('4 / 5');
+    await expect(page).toHaveURL(/game=1145360&shot=s2/);
+    expect(looked).toHaveLength(1); // not looked up again
+  });
+
+  test("C8 edge: from a ranking's preview, the remote's picture closes it, then goes live on the TV's game; Back leaves cleanly", async ({
+    page,
+  }) => {
+    await hookPresentation(page, {});
+    await asPlayer(page, ALICE);
+    await page.goto('/game/1145360?shot=s2');
+    const lightbox = page.locator('#screenshot-lightbox');
+    await expect(lightbox.locator('.lb-caption-text')).toHaveText('Hades');
+    const shown = await startPresenting(page);
+    await expect.poll(() => sentShots(shown)).toEqual(['s2']);
+    await page.goto('/lists/owned');
+    await rankChosen(page, ['Portal 2', 'Terraria']);
+    await page.getByRole('link', { name: 'Details', exact: true }).first().click();
+    await expect(page).toHaveURL(/\/rank\?game=\d+$/);
+    const ranking = page.url();
+    const previewed = (await page.locator('#panel-title').textContent())!;
+    const open = page.getByRole('link', { name: 'Open in lightbox' });
+    await open.click();
+    // Until the TV's game is in, the preview stays on its page: Back closes it.
+    const hades = await gate(page, /\/api\/game-(meta|details)\/1145360$/);
+    await lightbox.getByRole('button', { name: "Open what's on the TV" }).click();
+    await hades.requested;
+    await page.goBack();
+    await expect(lightbox).not.toHaveAttribute('open');
+    await expect(page).toHaveURL(ranking);
+    hades.release();
+    await open.click();
+    await goLive(page);
+    await expect(lightbox.locator('.lb-caption-text')).toHaveText('Hades');
+    await expect(page).toHaveURL(/\/game\/1145360\?shot=s2$/);
+    expect(await sentShots(shown)).toEqual(['s2']);
+    await page.goBack();
+    await expect(lightbox).not.toHaveAttribute('open');
+    await expect(page).toHaveURL(/\/game\/1145360$/);
+    await page.goBack();
+    await expect(page).toHaveURL(ranking);
+    await expect(page.locator('#panel-title')).toHaveText(previewed);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/rank$/);
+  });
+
+  test("C8 edge: from a preview in Recently Looked Up, the remote's picture goes live, the address naming both", async ({
+    page,
+  }) => {
+    await hookPresentation(page, {});
+    await asPlayer(page, ALICE, { recentGames: [105600, 1145360] });
+    await page.goto('/game/1145360?shot=s2');
+    const lightbox = page.locator('#screenshot-lightbox');
+    await expect(lightbox.locator('.lb-caption-text')).toHaveText('Hades');
+    const shown = await startPresenting(page);
+    await expect.poll(() => sentShots(shown)).toEqual(['s2']);
+    const terraria = async () => {
+      await expect(lightbox.locator('.lb-caption-text')).toHaveText('Terraria');
+      await goLive(page);
+      await expect(lightbox.locator('.lb-caption-text')).toHaveText('Hades');
+      await expect(page).toHaveURL(/\/game\/1145360\?shot=s2$/);
+      await expect(page.locator('#panel-title')).toHaveText('Hades');
+    };
+    await lightbox.locator('.lb-surface').press('ArrowUp'); // the TV's game still at hand here
+    await terraria();
+    await page.goto('/game/105600?shot=s1'); // gone with a reload
+    await terraria();
+    expect(await sentShots(shown)).toEqual(['s2']);
   });
 
   test('C8 edge: a live lightbox says so with its controls hidden', async ({ page }) => {

@@ -23,7 +23,7 @@ const [presented, setPresented] = createSignal<OnAir | null>(null);
 const [source, setSource] = createSignal<ReadonlyGame | null>(null);
 // How the presented trailer (or picture) is doing, as the window last reported; null until it does.
 const [playback, setPlayback] = createSignal<TimedPlayback | null>(null);
-export { presented, playback };
+export { presented, playback, source as onAirGame };
 
 let mainId: string | null = null;
 let channel: BroadcastChannel | null = null;

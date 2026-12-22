@@ -353,9 +353,8 @@ function backToPreview() {
 // The docked remote's picture: live on what's on the TV, once its game is in.
 function goLive() {
   void rejoin().then((how) => {
-    if (how !== 'failed' || !isLightboxOpen()) return;
-    noteLb(document.getElementById('screenshot-lightbox')!, "Couldn't open what's on the TV");
-    _onLightboxParamChange(shots()[idx()].shotId); // the panel's trip to the TV's game dropped it
+    if (how === 'failed' && isLightboxOpen())
+      noteLb(document.getElementById('screenshot-lightbox')!, "Couldn't open what's on the TV");
   });
 }
 
@@ -1955,7 +1954,7 @@ function mountLightboxDom(): () => void {
 // ── Public API ─────────────────────────────────────────────────────────────
 
 // `live`: on what's already on the TV, which then follows it; any other open is a preview while presenting.
-export function openLightbox(game: Game, idxOrShotId: number | string, { live = false } = {}) {
+export function openLightbox(game: ReadonlyGame, idxOrShotId: number | string, { live = false } = {}) {
   // Only on a real open: this is also how an already-open lightbox is re-pointed at another game
   // (↑/↓ — see AppShell's onGameNav), and capturing focus again there would remember an element
   // inside the lightbox itself, so closing would restore focus to something already hidden.

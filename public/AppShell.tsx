@@ -16,7 +16,7 @@ import { Popover } from './Popover.tsx';
 import { initLightbox, lightboxShot, openLightbox, repointLightboxGame } from './lightbox.tsx';
 import type { Rejoined } from './lightbox.tsx';
 import { gameMediaItems, preferredShotIndex } from './mediaItems.ts';
-import { presented } from './presentation.ts';
+import { onAirGame, presented } from './presentation.ts';
 import { initPanel, isPanelOpen, getPanelGame } from './panel.tsx';
 import { bindPanelKeyboardShortcuts } from './panelKeyboard.ts';
 import { initGameSearch } from './gameSearch.ts';
@@ -25,7 +25,7 @@ import type { OwnerPlayer } from './panelSummaries.ts';
 import { setPanelParam, setLightboxParam, withAccountParam, bindRouter, COMPARE_PATH } from './urlState.ts';
 import { overlayClosesPage } from './overlayHistory.ts';
 import { syncAccountOverrideFromUrl } from './accountOverride.ts';
-import type { Game } from './types.ts';
+import type { Game, ReadonlyGame } from './types.ts';
 import { ShortcutsModal } from './ShortcutsModal.tsx';
 import { AccountChip } from './AccountChip.tsx';
 import { PresentationChip } from './PresentationChip.tsx';
@@ -33,7 +33,7 @@ import { initAuth } from './authStore.ts';
 import { SearchClearButton } from './SearchClearButton.tsx';
 import { StorageFullBanner } from './StorageFullBanner.tsx';
 import { prefsWriteFailed } from './prefs.ts';
-import { detailsPending, mediaPending, smoothScroll, steamAppAsset } from './utils.ts';
+import { detailsFields, detailsPending, fetchGameDetails, mediaPending, smoothScroll, steamAppAsset } from './utils.ts';
 import ArrowUp from 'lucide-solid/icons/arrow-up';
 import Settings from 'lucide-solid/icons/settings';
 import X from 'lucide-solid/icons/x';
@@ -113,6 +113,21 @@ const NAV_LINKS: { href: string; label: string; end?: boolean; noAccountParam?: 
   { href: '/bundles', label: 'Bundles' },
 ];
 
+// Resolves once `ready` holds, or after `ms`.
+function until(ready: () => boolean, ms: number): Promise<void> {
+  return new Promise((resolve) =>
+    createRoot((dispose) => {
+      const end = () => {
+        clearTimeout(timer);
+        dispose();
+        resolve();
+      };
+      const timer = setTimeout(end, ms);
+      createEffect(() => ready() && end());
+    }),
+  );
+}
+
 // Roughly a screenful: far enough down that the nav bar is long gone, so the ↑ button appears
 // only once it has something to offer.
 const TO_TOP_AFTER_PX = 600;
@@ -148,7 +163,8 @@ export function AppShell(props: RouteSectionProps): JSX.Element {
   // them. This effect runs on every URL change — syncFromUrl itself is keyed on the identifiers,
   // so an unrelated param write (a panel `?game=`, a lightbox `&shot=`) costs nothing.
   createEffect(() => syncAccountOverrideFromUrl(location.search));
-  onCleanup(bindRouter(location, useIsRouting()));
+  const isRouting = useIsRouting();
+  onCleanup(bindRouter(location, isRouting));
 
   // Scroll to the top on navigation. The router does this itself (`window.scrollTo(0, 0)` on
   // every non-hash navigation), which no longer reaches the desktop layout's own scroller — so
@@ -176,49 +192,62 @@ export function AppShell(props: RouteSectionProps): JSX.Element {
     navigate(lookupHref(appid), { state: { lookup: true } }); // closes back here: overlayHistory.ts's `ownPage`
   }
 
-  // Opens what's on the TV in the live lightbox: the panel on its game first (game steps go through its list), then the
-  // item once loaded (5 s at most). A preview stays up meanwhile; closed or on another game, it's no longer asked for.
-  function rejoinTv(): Promise<Rejoined> {
+  // Opens what's on the TV in the live lightbox, 5 s at most to load its game; the panel goes on it too (game steps go
+  // through its list). A preview of another game stays as it is, its panel too, until then; stepped or closed, it's dropped.
+  async function rejoinTv(): Promise<Rejoined> {
     const on = presented();
-    if (!on) return Promise.resolve('dropped');
+    if (!on) return 'dropped';
     const preview = lightboxShot()?.appid;
-    if (getPanelGame()?.appid !== on.appid) openGameGlobally(on.appid);
-    return new Promise((resolve) =>
-      createRoot((dispose) => {
-        let settled = false; // its effect may run again before the disposal takes
-        const done = (game: Game | null) => {
-          if (settled) return;
-          settled = true;
-          clearTimeout(timeout);
-          dispose();
-          // What's on the TV by now: it may have been stepped, or shown another game, during the wait.
-          const now = presented();
-          if (!now || lightboxShot()?.appid !== preview) return resolve('dropped');
-          if (now.appid !== on.appid) return resolve(rejoinTv());
-          // Its media never came (5 s): nothing to open on but the Cover, which the TV doesn't show.
-          if (!game || (detailsPending(game) && now.item.shotId !== 'banner')) {
-            if (preview != null && preview !== on.appid) openGameGlobally(preview); // the panel back under it
-            return resolve('failed');
-          }
-          const items = gameMediaItems(game);
-          const i = items.findIndex((s) => s.shotId === now.item.shotId);
-          openLightbox(game, i >= 0 ? i : preferredShotIndex(items, now.item.type), { live: true });
-          resolve('live');
-        };
-        const ours = () => {
-          const game = getPanelGame();
-          return game?.appid === on.appid ? game : null;
-        };
-        const timeout = setTimeout(() => done(ours()), 5000);
-        createEffect(() => {
-          const now = presented();
-          if (now?.appid !== on.appid || lightboxShot()?.appid !== preview) return done(null);
-          const game = ours();
-          // Details in, media too unless failed: a failed store page waits for nothing (↻ retries it).
-          if (game && ((game.details && !mediaPending(game)) || now.item.shotId === 'banner')) done(game);
-        });
-      }),
-    );
+    const asked = () => presented()?.appid === on.appid && lightboxShot()?.appid === preview;
+    const inPanel = () => {
+      const game = getPanelGame();
+      return game?.appid === on.appid ? game : null;
+    };
+    const apart = preview != null && !inPanel();
+    let game: ReadonlyGame | null;
+    if (apart) {
+      const kept = onAirGame();
+      const lookedUp = () =>
+        fetchGameDetails(on.appid).then(
+          (data) => ({ appid: on.appid, name: data.name || on.name, ...detailsFields(data) }),
+          () => null,
+        );
+      game =
+        kept && !detailsPending(kept)
+          ? kept
+          : await Promise.race([lookedUp(), until(() => !asked(), 5000).then(() => null)]);
+    } else {
+      if (!inPanel()) openGameGlobally(on.appid);
+      await until(() => {
+        const g = inPanel();
+        // Details in, media too unless failed: a failed store page waits for nothing (↻ retries it).
+        return !asked() || (!!g && ((!!g.details && !mediaPending(g)) || presented()?.item.shotId === 'banner'));
+      }, 5000);
+      game = inPanel();
+    }
+    // What's on the TV by now: it may have been stepped, or shown another game, during the wait.
+    const now = presented();
+    if (!now || lightboxShot()?.appid !== preview) return 'dropped';
+    if (now.appid !== on.appid) return rejoinTv();
+    // Its media never came (5 s): nothing to open on but the Cover, which the TV doesn't show.
+    if (!game || (detailsPending(game) && now.item.shotId !== 'banner')) return 'failed';
+    if (apart) {
+      if (!routeHandlers.openGame?.(on.appid)) {
+        // This page can't show it (a ranking): the preview closes, then as from the nav chip.
+        // eslint-disable-next-line no-restricted-globals -- a Back, no write of the address
+        history.back();
+        await new Promise((resolve) => addEventListener('popstate', resolve, { once: true }));
+        return rejoinTv();
+      }
+      // Recently Looked Up navigates to it: the router's late write of the address would drop the lightbox's `&shot=`.
+      await until(() => !!inPanel() && !isRouting(), 5000);
+      if (!asked()) return 'dropped';
+    }
+    const { item } = presented()!;
+    const items = gameMediaItems(game);
+    const i = items.findIndex((s) => s.shotId === item.shotId);
+    openLightbox(game, i >= 0 ? i : preferredShotIndex(items, item.type), { live: true });
+    return 'live';
   }
 
   onMount(() => {
