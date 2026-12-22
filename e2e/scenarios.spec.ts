@@ -17,6 +17,7 @@ import {
   SIGNED_IN,
   SYNCED_LIST,
   signedInPrefs,
+  type Player,
 } from './fixtures.ts';
 
 let pageErrors: string[];
@@ -3248,6 +3249,103 @@ test('C3 edge: Save as a list moves focus into the saved list, not to the page',
   await page.getByRole('button', { name: 'Save as a list' }).click();
   await expect(page).toHaveURL(/\/lists\/[0-9a-f-]{36}$/);
   await expect(page.getByRole('main')).toBeFocused();
+});
+
+// A saved list over these players' Owned, as asPlayer's `lists` seeds it.
+const savedOver = (id: string, op: string, ...players: Player[]) => ({
+  id,
+  parentId: null,
+  order: 0,
+  createdAt: 0,
+  updatedAt: 0,
+  kind: 'dynamic',
+  op,
+  sources: players.map((p) => ({ kind: 'account-owned', accountId: p.steamid })),
+});
+// The table's headers that are a Played column: the current account's has no "· <player>".
+const playedHeaders = async (page: Page) =>
+  (await page.locator('thead th').allInnerTexts())
+    .filter((h) => h.includes('Played (h)'))
+    .map((h) => h.split('\n')[0].trim());
+
+test(
+  "C3 edge: a saved comparison keeps each player's Played, Group Fit, Players and Owned by",
+  { tag: '@any-width' },
+  async ({ page }) => {
+    await asPlayer(page, ALICE);
+    await page.goto('/lists/compare?u=alice&u=bob');
+    await expect(groupRows(page)).toHaveCount(3);
+    await unfoldHeroActions(page);
+    await page.getByRole('button', { name: 'Save as a list' }).click();
+    await expect(page).toHaveURL(/\/lists\/[0-9a-f-]{36}$/);
+    await page.reload();
+    // Grouped by player, as the comparison was: "Only Bob", not "Only Bob — Owned".
+    await expect(groupRows(page).filter({ hasText: 'Only Bob' })).toHaveCount(1);
+    await expect(groupRows(page).filter({ hasText: '— Owned' })).toHaveCount(0);
+    expect(await playedHeaders(page)).toEqual(['Played (h) · Alice', 'Played (h) · Bob']);
+    await expect(page.getByRole('columnheader', { name: /Group Fit/ })).toBeVisible();
+    await expect(page.locator('.list-players summary')).toBeVisible();
+    await row(page, 'Portal 2').getByText('Portal 2').click();
+    const owners = (await openCard(page, 'Owned by')).locator('.panel-owner');
+    await expect(owners).toHaveCount(2);
+    await expect(owners.filter({ hasText: 'Alice' })).toContainText('10h played');
+    await expect(owners.filter({ hasText: 'Bob' })).toContainText('not played');
+  },
+);
+
+test('C3 edge: a saved Intersect of players has no Players, and says why with no link to switch', async ({ page }) => {
+  await asPlayer(page, DAVE, {
+    lists: [savedOver('all', 'union', DAVE, ERIN), savedOver('both', 'intersect', DAVE, ERIN)],
+  });
+  await page.goto('/lists/all');
+  await expect(page.locator('.list-players summary')).toHaveText('Players · Dave & Erin share 2 of their top 10 tags');
+  await page.goto('/lists/both');
+  await expect(rows(page)).toHaveCount(3);
+  const why = page.locator('.list-players-switch');
+  await expect(why).toHaveText("Comparing the players' tastes needs their whole libraries.");
+  await expect(why.getByRole('link')).toHaveCount(0);
+});
+
+test("C3 edge: a shared link to a comparison keeps each player's Played and Players", async ({ page }) => {
+  await page.goto(`/lists/shared?f=${encodeURIComponent(`union:(o:${DAVE.steamid};o:${ERIN.steamid})`)}`);
+  await expect(page.locator('.list-players summary')).toHaveText('Players · Dave & Erin share 2 of their top 10 tags');
+  expect(await playedHeaders(page)).toEqual(['Played (h) · Dave', 'Played (h) · Erin']);
+});
+
+test(
+  'C3 edge: a saved list over one player has no per-player columns, and the panel its owners after a comparison',
+  { tag: '@any-width' },
+  async ({ page }) => {
+    await asPlayer(page, ALICE, {
+      lists: [savedOver('pair', 'union', ALICE, BOB), savedOver('solo', 'union', ALICE)],
+    });
+    await page.goto('/lists/pair?game=620');
+    await expect(cardButton(page, 'Owned by')).toHaveAccessibleName(/^Owned by, 2 \/ 2/);
+    // In the same page, as Home's tree would open it.
+    await page.evaluate(() => {
+      history.pushState(null, '', '/lists/solo?game=620');
+      dispatchEvent(new PopStateEvent('popstate'));
+    });
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Alice — Owned');
+    await expect(rows(page)).toHaveCount(6);
+    await row(page, 'Portal 2').getByText('Portal 2').click();
+    await expect(cardButton(page, 'Owned by')).toHaveAccessibleName(/^Owned by, Alice, /);
+    expect(await playedHeaders(page)).toEqual([]); // the account's own Played is there, hidden by default
+    await expect(page.getByRole('columnheader', { name: /Group Fit/ })).toHaveCount(0);
+  },
+);
+
+test("C3 edge: a saved comparison names a player with no playtime in Group Fit's note", async ({ page }) => {
+  await asPlayer(page, DAVE, { lists: [savedOver('both', 'intersect', DAVE, CAROL)] });
+  await page.goto('/lists/both');
+  await expect(rows(page)).toHaveCount(2);
+  await expect(page.locator('.list-score-note')).toContainText(/Group Fit leaves out .*Carol/);
+  const headers = await page.locator('thead th').allInnerTexts();
+  await expect(
+    row(page, 'Portal 2')
+      .locator('td')
+      .nth(headers.findIndex((h) => h.includes('· Carol'))),
+  ).toHaveText('—');
 });
 
 test('C1 edge: Add player focuses the player box it adds', { tag: '@any-width' }, async ({ page }) => {

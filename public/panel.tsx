@@ -158,7 +158,7 @@ interface PanelOptions {
   onClose: (opts?: { leavingRoute?: boolean }) => void;
   // The route's own owners for a game (a comparison's players), over the current account's.
   getOwners: (appid: number) => OwnerPlayer[] | null;
-  hasOwners: () => boolean; // static per route, so the Owned by tile never appears late
+  hasOwners: () => boolean; // known from the route's list before its owners load, so the Owned by tile never appears late
   hasList: () => boolean;
   isOwnedList: () => boolean;
   similarTo: () => number | null;

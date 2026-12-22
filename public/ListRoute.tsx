@@ -398,8 +398,9 @@ export default function ListRoute() {
   const kind = routeInfo.kind as ListKind;
 
   let tableContainer!: HTMLDivElement;
-  // Each compared player's label and owned games, in `compareAccounts` order (also the panel's Owned by, see getOwners).
-  let comparePlayers: {
+  // The list's players (listTable.ts' traits), each with its label and owned games, in the formula's order
+  // (also the panel's Owned by, see getOwners). Collected by load() as their Owned sources answer.
+  let players: {
     id: string;
     label: string;
     avatarUrl?: string; // a Family's: its first member's
@@ -1113,6 +1114,33 @@ export default function ListRoute() {
     document.querySelector<HTMLElement>('main')?.focus();
   }
 
+  // A saved or shared list's players (traits().players), from what its Owned sources report and named as a
+  // comparison names them; set before the sources are described, so before any price is asked.
+  function playerCollector(naming: ListNaming) {
+    const owners = new Map<string, Map<number, GameOwner[]>>();
+    const members = new Map<string, AccountPlayer[]>();
+    return {
+      onOwners: (byAppid: Map<number, GameOwner[]>, accountId: string) => void owners.set(accountId, byAppid),
+      onPlayers: (accountId: string, named: AccountPlayer[]) => void members.set(accountId, named),
+      describing:
+        <T,>(toSources: (sources: ResolvedSource[]) => T) =>
+        (sources: ResolvedSource[]): T => {
+          players = traits().players.map((id) => {
+            const named = members.get(id);
+            const account = named && accountSlotFrom(named, membersFromAccountId(id));
+            return {
+              id,
+              label: account ? accountDisplayLabel(account) : (naming.account(id)?.label ?? id),
+              avatarUrl: account?.avatarUrl ?? account?.members.map((m) => account.memberAvatars?.[m]).find(Boolean),
+              family: membersFromAccountId(id).length > 1,
+              owners: owners.get(id) ?? new Map(),
+            };
+          });
+          if (players.length) notifyOwnersChanged();
+          return toSources(sources);
+        },
+    };
+  }
   // Names this comparison's own accounts in the formula/group headings: resolved from the URL, they're
   // typically in no store until the comparison is saved.
   function compareNaming(): ListNaming {
@@ -2046,8 +2074,16 @@ export default function ListRoute() {
     const defined = definedList();
     return listTraits(kind, defined?.list ?? null, defined?.get ?? getList, loaded);
   }
+  const hasPlayers = (): boolean => traits().players.length > 0;
+  // A player's Owned source is named as the player, as a comparison's are ("Alice + Bob").
+  function playerSourceLabel(i: number): string | undefined {
+    const ref = combineList()?.sources?.[i];
+    return ref?.kind === 'account-owned' ? players.find((p) => p.id === ref.accountId)?.label : undefined;
+  }
   // Wishlist prices, by appid: the Wishlist itself, and a saved or shared list built from one, a bundle or a developer/publisher.
-  const hasPrices = (): boolean => traits().priced;
+  function hasPrices(): boolean {
+    return traits().priced;
+  }
   // Mid-load, from the definition alone: a region change then must still reload the Tier Price.
   function showsTierPrice(): boolean {
     if (kind === 'bundle') return true;
@@ -2060,7 +2096,9 @@ export default function ListRoute() {
     );
   }
   // The PC Game Pass catalog differs per region, so a list built from it reloads on a region change.
-  const showsGamePass = (): boolean => traits().gamePass;
+  function showsGamePass(): boolean {
+    return traits().gamePass;
+  }
   // A /lists/<id> link only opens here; a dynamic list's 🔗 Share list replaces Share layout outright.
   function isDynamicList(): boolean {
     return userList()?.kind === 'dynamic';
@@ -2249,6 +2287,11 @@ export default function ListRoute() {
       clearTable();
       // A refresh keeps the previous load's until its own, so the profile doesn't blink.
       setLoadedRows(null);
+      // The panel's Owned by falls back to the account's until this list's players are in; a refresh keeps them with its rows.
+      if (players.length) {
+        players = [];
+        notifyOwnersChanged();
+      }
     }
     setEmptyText('');
     setDeadLink(null);
@@ -2346,7 +2389,7 @@ export default function ListRoute() {
       }
     };
     // A saved or shared formula's sources report what they left out, and a bundle's its Tier Price.
-    const formulaFetchers = (extra: Pick<DefaultFetchersOptions, 'onBundleGames' | 'onPlayers'>) =>
+    const formulaFetchers = (extra: Pick<DefaultFetchersOptions, 'onBundleGames' | 'onOwners' | 'onPlayers'>) =>
       createDefaultFetchers({
         refresh,
         onFetchedAt,
@@ -2447,7 +2490,7 @@ export default function ListRoute() {
         onOwners: (byAppid, accountId) => ownersByAccount.set(accountId, byAppid),
       });
       const resolved = await resolveRows(list, fetchers, (sources) => {
-        comparePlayers = shown.map((account) => ({
+        players = shown.map((account) => ({
           id: account.id,
           label: accountDisplayLabel(account),
           avatarUrl: account.avatarUrl ?? account.members.map((id) => account.memberAvatars?.[id]).find(Boolean),
@@ -2482,15 +2525,20 @@ export default function ListRoute() {
       setUserList(list);
       setListTitle(listDisplayName(list, createDefaultNaming()));
       setStatusText('Resolving list…');
+      const collect = playerCollector(createDefaultNaming());
       const resolved = await resolveRows(
         list,
         formulaFetchers({
           onBundleGames: (_bundleId, _bundle, games) => {
             if (!loadGuard.isStale(gen)) collectTiers(games);
           },
-          onPlayers: nameListAccount,
+          onOwners: collect.onOwners,
+          onPlayers: (accountId, members) => {
+            nameListAccount(accountId, members);
+            collect.onPlayers(accountId, members);
+          },
         }),
-        describeWithLeftOut(list, createDefaultNaming()),
+        collect.describing(describeWithLeftOut(list, createDefaultNaming())),
       );
       if (!resolved) return;
       // An unnamed list is titled by its formula, which onPlayers may just have named.
@@ -2521,6 +2569,7 @@ export default function ListRoute() {
       setCompareList(list);
       setListTitle(listDisplayName(list, sharedNaming()));
       setStatusText('Resolving shared list…');
+      const collect = playerCollector(sharedNaming());
       const resolved = await resolveRows(
         list,
         {
@@ -2532,10 +2581,12 @@ export default function ListRoute() {
               );
               collectTiers(games);
             },
+            onOwners: collect.onOwners,
+            onPlayers: collect.onPlayers,
           }),
           getList: sharedGetList,
         },
-        describeWithLeftOut(list, sharedNaming()),
+        collect.describing(describeWithLeftOut(list, sharedNaming())),
       );
       if (!resolved) return;
       tiered = resolved.rows.some((row) => tiers.has(row.appid));
@@ -2787,8 +2838,8 @@ export default function ListRoute() {
         newSource: !!untrack(newSource),
         tastePresent: !!tasteSource.taste,
         groups,
-        sourceNames: new Map(listSources().map((source) => [source.key, source.desc.label])),
-        players: comparePlayers,
+        sourceNames: new Map(listSources().map((source, i) => [source.key, playerSourceLabel(i) ?? source.desc.label])),
+        players: players,
         tierValues: tierValueMap,
         groupFits,
         newGames,
@@ -3614,21 +3665,21 @@ export default function ListRoute() {
   }
 
   // A comparison player's hours on a game, summed over a Family's members.
-  const playerHours = (player: (typeof comparePlayers)[number]) => (appid: number) => {
+  const playerHours = (player: (typeof players)[number]) => (appid: number) => {
     const minutes = playedMinutes(player.owners.get(appid));
     return minutes ? minutes / 60 : 0;
   };
   // Once every row's details are in, like Plays mostly.
   const groupFits = createMemo(() => {
-    const rows = kind === 'compare' && loadedRows();
-    return rows ? playerFits(rows, comparePlayers.map(playerHours)) : null;
+    const rows = hasPlayers() && loadedRows();
+    return rows ? playerFits(rows, players.map(playerHours)) : null;
   });
   // Profiles need every player's whole library among the rows: Intersect and Subtract drop some.
-  const profilesShown = () => compareOp() === 'group-by-membership' || compareOp() === 'union';
+  const profilesShown = () => combineList()?.op === 'group-by-membership' || combineList()?.op === 'union';
   const playerProfiles = createMemo(() => {
-    const rows = kind === 'compare' && profilesShown() && loadedRows();
+    const rows = hasPlayers() && profilesShown() && loadedRows();
     if (!rows) return null;
-    const players = comparePlayers.map((player) => {
+    const cards = players.map((player) => {
       const hours = playerHours(player);
       const ofRow = (g: { appid: number }) => hours(g.appid);
       const style = playStyle(rows, ofRow);
@@ -3645,11 +3696,11 @@ export default function ListRoute() {
           .slice(0, LATELY_SHOWN),
       };
     });
-    const compared = comparePlayers.map((player): ComparedPlayer => ({
+    const compared = players.map((player): ComparedPlayer => ({
       owns: (appid) => player.owners.has(appid),
       hours: playerHours(player),
     }));
-    return { players, ground: commonGround(rows, compared), compared, rows };
+    return { players: cards, ground: commonGround(rows, compared), compared, rows };
   });
   // Defaults to the first player with a profile who isn't me (my ★ or current account): suggesting
   // to myself is what Taste Fit does.
@@ -3659,7 +3710,7 @@ export default function ListRoute() {
     if (chosen != null) return chosen;
     const me = [getMyAccount()?.id, getCurrentAccount()?.id];
     const profiled = (i: number) => !!playerProfiles()?.players[i].tags.length;
-    const first = (ok: (i: number) => boolean) => comparePlayers.findIndex((p, i) => ok(i) && !me.includes(p.id));
+    const first = (ok: (i: number) => boolean) => players.findIndex((p, i) => ok(i) && !me.includes(p.id));
     return [first(profiled), first(() => true)].find((i) => i >= 0) ?? 0;
   };
   const suggestions = createMemo(() => {
@@ -3718,18 +3769,21 @@ export default function ListRoute() {
     </Chip>
   );
   const [playersOpen, setPlayersOpen] = createSignal(window.matchMedia('(min-width: 769px)').matches); // the CSS's desktop breakpoint
-  function playersSection(): JSX.Element | undefined {
-    if (kind !== 'compare') return undefined;
+  function playersSection(): JSX.Element {
     return (
-      <Show when={compareList()}>
+      <Show when={hasPlayers()}>
         <Show
           when={profilesShown()}
           fallback={
             <p class="list-players-switch">
-              Comparing the players' tastes needs their whole libraries.{' '}
-              <A class="btn" href={compareUrl(compareSlots(), DEFAULT_COMPARE_OP)}>
-                Switch to {OP_LABELS[DEFAULT_COMPARE_OP]}
-              </A>
+              Comparing the players' tastes needs their whole libraries.
+              {/* A saved or shared list's mode is changed from Edit sources, not by a link. */}
+              <Show when={kind === 'compare'}>
+                {' '}
+                <A class="btn" href={compareUrl(compareSlots(), DEFAULT_COMPARE_OP)}>
+                  Switch to {OP_LABELS[DEFAULT_COMPARE_OP]}
+                </A>
+              </Show>
             </p>
           }
         >
@@ -3884,9 +3938,9 @@ export default function ListRoute() {
     const tasteNote = source && visible?.has(TASTE_FIT_KEY) && tasteFitNote(source, byFitThenRating);
     if (tasteNote) notes.push(tasteNote);
     // An open Players says who has no profile; folded (a phone's default), nothing would.
-    if (kind === 'compare' && visible?.has(GROUP_FIT_KEY) && loadedRows() && !(playerProfiles() && playersOpen())) {
+    if (hasPlayers() && visible?.has(GROUP_FIT_KEY) && loadedRows() && !(playerProfiles() && playersOpen())) {
       const fits = groupFits();
-      const left = comparePlayers.filter((_, i) => !fits?.profiled[i]).map((p) => p.label);
+      const left = players.filter((_, i) => !fits?.profiled[i]).map((p) => p.label);
       if (left.length) notes.push(`Group Fit leaves out ${left.join(', ')}: too few games played here`);
     }
     return notes;
@@ -4268,17 +4322,18 @@ export default function ListRoute() {
       onTagClick,
       isTagActive,
       getOwners: (appid) =>
-        comparePlayers.length
-          ? comparePlayers.map((player) => ({ label: player.label, owners: player.owners.get(appid) ?? [] }))
+        players.length
+          ? players.map((player) => ({ label: player.label, owners: player.owners.get(appid) ?? [] }))
           : null,
       isOwnedList: kind === 'owned',
-      hasOwners: kind === 'compare',
+      // A comparison has players before its accounts resolve; a saved or shared list from its formula.
+      hasOwners: () => kind === 'compare' || hasPlayers(),
       similarTo,
       setSimilarTo,
     });
     onCleanup(() => {
       unregister();
-      if (comparePlayers.length) notifyOwnersChanged();
+      if (players.length) notifyOwnersChanged();
     });
   });
 
