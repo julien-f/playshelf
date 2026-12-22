@@ -130,7 +130,7 @@ export function bindRouter(routerLocation: Address, isRouting: () => boolean): (
   };
 }
 
-function replaceAddress(url: string): void {
+export function replaceAddress(url: string): void {
   history.replaceState(history.state, '', url);
   noteAddressWrite();
 }

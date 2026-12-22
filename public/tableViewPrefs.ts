@@ -7,7 +7,7 @@ import { createEffect, createRoot, createSignal, untrack } from 'solid-js';
 import type { TableViewState, ViewStateApi } from '@vates/data-table-solid';
 import { getPref, setPref } from './prefs.ts';
 import { diffViewLabels, stripTransientViewFields } from './tableViewSync.ts';
-import { urlWithParams } from './urlState.ts';
+import { currentAddress, replaceAddress, urlWithParams } from './urlState.ts';
 import { copyWithFeedback, type CopyFeedback } from './clipboard.ts';
 import { storageSet } from './safeStorage.ts';
 
@@ -27,11 +27,11 @@ export const VIEW_PARAM = 'tv';
 
 // The incoming view param, parsed and stripped from the URL (malformed too); null when absent or malformed.
 function takeSharedView(): TableViewState | null {
-  const params = new URLSearchParams(location.search);
+  const params = new URLSearchParams(currentAddress().search);
   const raw = params.get(VIEW_PARAM);
   if (!raw) return null;
   params.delete(VIEW_PARAM);
-  history.replaceState(null, '', urlWithParams(params));
+  replaceAddress(urlWithParams(params));
   let view: unknown;
   try {
     view = JSON.parse(raw);
@@ -60,7 +60,7 @@ export function shareTableView(
   defaults: TableViewState = {},
   feedback: CopyFeedback = {},
 ): void {
-  const params = new URLSearchParams(location.search);
+  const params = new URLSearchParams(currentAddress().search);
   for (const key of dropParams) params.delete(key);
   for (const [key, value] of Object.entries(extraParams)) if (!params.has(key)) params.set(key, value);
   const { filters: temporaryFilters, shown } = temporary;
