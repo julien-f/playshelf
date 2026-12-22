@@ -385,6 +385,8 @@ function mockMeFetch(t, me) {
   const resolve = mockResolveFetch(STEAMID);
   withFetch(t, async (url, opts = {}) => {
     calls.push({ url, method: opts.method ?? 'GET' });
+    if (url === '/api/me' && opts.method === 'DELETE')
+      return { ok: true, status: 200, json: async () => ({ ok: true }) };
     if (url === '/api/me') return { ok: true, json: async () => me };
     if (url.startsWith('/api/me/prefs/') || url === '/auth/logout')
       return { ok: true, json: async () => ({ ok: true }) };
@@ -461,20 +463,46 @@ test('initAuth (signed out): no user, no reload, and edits stay local', async (t
   assert.deepEqual(pushes(calls), []);
 });
 
-test('initAuth: /api/me failing reads as signed out, without throwing', async (t) => {
-  const seen = withBrowser(t);
-  await signIn(t);
-  const error = t.mock.method(console, 'error', () => {});
-  withFetch(t, async () => {
+// /api/me answers that can't say whether anyone is signed in.
+const UNKNOWN_ME_ANSWERS = {
+  'a 429': async () => ({ ok: false, status: 429, json: async () => ({ error: 'Too many requests' }) }),
+  'a 500': async () => ({ ok: false, status: 500, json: async () => ({ error: 'Internal error' }) }),
+  'a non-JSON body': async () => ({
+    ok: true,
+    status: 200,
+    json: async () => {
+      throw new SyntaxError('Unexpected token <');
+    },
+  }),
+  'a thrown fetch': async () => {
     throw new Error('network down');
+  },
+};
+
+for (const [name, answer] of Object.entries(UNKNOWN_ME_ANSWERS)) {
+  test(`initAuth: ${name} from /api/me is unknown, not signed out: no expired notice, edits stay local`, async (t) => {
+    const seen = withBrowser(t);
+    await signIn(t);
+    auth()._resetPrefsSynced();
+    const warn = t.mock.method(console, 'warn', () => {});
+    const calls = [];
+    withFetch(t, async (url, opts = {}) => {
+      calls.push({ url, method: opts.method ?? 'GET' });
+      return answer();
+    });
+
+    await assert.doesNotReject(auth().initAuth());
+    await auth().whenPrefsSynced();
+
+    assert.equal(auth().getAuthUser(), null);
+    assert.equal(auth().isSessionExpired(), false);
+    assert.equal(global.localStorage.getItem('steam.isonoe.net:signed-in-as'), STEAMID);
+    assert.equal(seen.reloads, 0);
+    assert.ok(warn.mock.calls.some((c) => String(c.arguments[0]).startsWith('[auth]')));
+    prefs().setPref('region', 'DE');
+    assert.deepEqual(pushes(calls), []);
   });
-
-  await assert.doesNotReject(auth().initAuth());
-
-  assert.equal(auth().getAuthUser(), null);
-  assert.equal(seen.reloads, 0);
-  assert.equal(error.mock.callCount(), 1);
-});
+}
 
 test('signOut: logs out, clears the user and stops syncing edits', async (t) => {
   const seen = withBrowser(t);
@@ -595,7 +623,7 @@ test('dismissSessionExpired: "Stay signed out" hides it, and a later load keeps 
 test("isSessionExpired: set by a push's 401, not by a sign-in check that failed", async (t) => {
   withBrowser(t);
   await signIn(t);
-  t.mock.method(console, 'error', () => {});
+  t.mock.method(console, 'warn', () => {});
   withFetch(t, async () => {
     throw new Error('network down');
   });
@@ -644,10 +672,117 @@ test("whenPrefsSynced: settles only once initAuth has merged the account's prefs
 test('whenPrefsSynced: settles when signed out or /api/me fails, with nothing to merge', async (t) => {
   withBrowser(t);
   auth()._resetPrefsSynced();
-  t.mock.method(console, 'error', () => {});
+  t.mock.method(console, 'warn', () => {});
   withFetch(t, async () => {
     throw new Error('network down');
   });
   await auth().initAuth();
   await auth().whenPrefsSynced();
+});
+
+// ── deleteSyncedData ─────────────────────────────────────────────────────────
+
+const signedInAs = () => global.localStorage.getItem('steam.isonoe.net:signed-in-as');
+
+test('deleteSyncedData: drops pending pushes, so nothing reaches the server after the delete', async (t) => {
+  withBrowser(t);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const calls = mockMeFetch(t, { steamid: STEAMID, prefs: {} });
+  await auth().initAuth();
+  prefs().setPref('lists', [{ id: 'a' }]);
+  calls.length = 0;
+
+  assert.equal(await auth().deleteSyncedData(), null);
+  t.mock.timers.tick(10_000);
+
+  assert.deepEqual(calls, [{ url: '/api/me', method: 'DELETE' }]);
+  assert.equal(auth().getAuthUser(), null);
+  assert.equal(signedInAs(), null);
+  prefs().setPref('region', 'DE');
+  assert.deepEqual(pushes(calls), []);
+});
+
+test('deleteSyncedData: a push answering 401 during the delete raises no expired notice', async (t) => {
+  withBrowser(t);
+  await signIn(t);
+  const answers = {};
+  withFetch(t, (url, opts = {}) => new Promise((resolve) => (answers[opts.method] = resolve)));
+  prefs().setPref('region', 'DE');
+  const deleted = auth().deleteSyncedData();
+  await until(() => answers.DELETE, 'DELETE sent');
+
+  answers.PUT({ ok: false, status: 401, json: async () => ({ error: 'Not signed in' }) });
+  await new Promise((r) => setImmediate(r));
+  answers.DELETE({ ok: true, status: 200, json: async () => ({ ok: true }) });
+
+  assert.equal(await deleted, null);
+  assert.equal(auth().isSessionExpired(), false);
+  assert.equal(auth().getAuthUser(), null);
+});
+
+test('deleteSyncedData: a failed delete restores the sign-in, so later edits sync again', async (t) => {
+  withBrowser(t);
+  await signIn(t);
+  t.mock.method(console, 'warn', () => {});
+  const calls = [];
+  withFetch(t, async (url, opts = {}) => {
+    calls.push({ url, method: opts.method ?? 'GET' });
+    if (opts.method === 'DELETE') return { ok: false, status: 500, json: async () => ({ error: 'Internal error' }) };
+    return { ok: true, status: 200, json: async () => ({ ok: true }) };
+  });
+
+  assert.match(await auth().deleteSyncedData(), /couldn't delete/i);
+
+  assert.deepEqual(auth().getAuthUser(), { steamid: STEAMID });
+  assert.equal(signedInAs(), STEAMID);
+  prefs().setPref('region', 'DE');
+  assert.deepEqual(
+    pushes(calls).map((c) => c.url),
+    ['/api/me/prefs/region'],
+  );
+});
+
+test('deleteSyncedData: a 401 asks to sign in again and shows the sign-in as expired', async (t) => {
+  withBrowser(t);
+  await signIn(t);
+  withFetch(t, async () => ({ ok: false, status: 401, json: async () => ({ error: 'Not signed in' }) }));
+
+  assert.equal(await auth().deleteSyncedData(), 'Sign in again to delete your synced copy.');
+
+  assert.equal(signedInAs(), STEAMID);
+  assert.equal(auth().getAuthUser(), null);
+  assert.equal(auth().isSessionExpired(), true);
+});
+
+test('deleteSyncedData: an unanswered delete may have gone through, so it signs out without restoring', async (t) => {
+  withBrowser(t);
+  await signIn(t);
+  t.mock.method(console, 'warn', () => {});
+  withFetch(t, async () => {
+    throw new TypeError('Failed to fetch');
+  });
+
+  assert.match(await auth().deleteSyncedData(), /may still be there/i);
+
+  assert.equal(signedInAs(), null);
+  assert.equal(auth().getAuthUser(), null);
+  assert.equal(auth().isSessionExpired(), false);
+});
+
+test('deleteSyncedData: a second call while one runs sends nothing', async (t) => {
+  withBrowser(t);
+  await signIn(t);
+  const answers = [];
+  withFetch(t, (url, opts = {}) => new Promise((resolve) => answers.push({ method: opts.method, resolve })));
+  const first = auth().deleteSyncedData();
+  assert.equal(auth().isDeletingSyncedCopy(), true);
+
+  assert.equal(await auth().deleteSyncedData(), null);
+  assert.deepEqual(
+    answers.map((a) => a.method),
+    ['DELETE'],
+  );
+  answers[0].resolve({ ok: true, status: 200, json: async () => ({ ok: true }) });
+  assert.equal(await first, null);
+  assert.equal(auth().isDeletingSyncedCopy(), false);
 });

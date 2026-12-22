@@ -6,12 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Added
+
+- Delete your synced copy from the account menu once signed in with Steam; this browser keeps its own
+
 ### Fixed
 
 - A view tab opened from another page's link now leads to this list, not back to the page left
 - Closing a game with Back no longer leaves it in the view tabs' links
 - A bundle's pressed tier now names its price with the currency in the filter chip
 - Switching account from a comparison now opens that account's Home instead of an empty comparison
+- Another site can no longer sign you out, and a busy server no longer shows your sign-in as expired
 
 ## [0.13.0] - 2026-12-19
 

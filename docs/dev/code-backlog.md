@@ -37,8 +37,6 @@ Last audited: simplify 2026-11-15 · correctness 2026-10-11 · security 2026-10-
 ## Security
 
 - **C181 · minor · S** — no Content-Security-Policy, so any XSS through upstream text runs uncontained; the other headers come from the live proxy ([architecture.md](architecture.md#build-and-serving)). Set a strict CSP (`script-src 'self'`, Steam CDN images) in `server.js`, checking what inline styles, the Steam/ITAD images and the HLS video hosts need.
-- **C182 · minor · S** — `GET /api/me` (`server.js:1249`) has no rate limit and `getSessionUser` parses the account's whole prefs (up to `PREFS_MAX_BYTES`) on every call: a signed-in client hammering it blocks the event loop. Put it behind a limiter; have auth read only the session row and load prefs only where returned.
-- **C293 · minor · S** — another site can sign a visitor out: a cross-site form `POST /auth/logout` carries no `sid` (SameSite=Lax), but its response's `Set-Cookie` still clears it. Reject `Sec-Fetch-Site: cross-site` (or a foreign `Origin`).
 - **C295 · minor · S** — `GET /api/metrics` publicly shows live budget use (`hourTopClient`) and open breakers, telling an abuser when to push; observability.md calls it nothing sensitive. Put the budget and breaker detail behind a token, keep `/api/health` public.
 - **C296 · minor · S** — link previews' absolute `og:image` (`sendAppShell`) and `/opensearch.xml` still build the origin from the `Host` header; escaped, so it only matters behind a shared cache. Use `PUBLIC_ORIGIN` when set.
 
@@ -78,8 +76,6 @@ Baseline for these items (2026-10-28, a 1196-game account, warm cache, real dev 
 - **C322 · minor · L** — which features are really used is invisible: nothing counts them. Count anonymously per day, in a `usage_daily(day, event, count)` table read in `/api/metrics` (kept ~180 days) with an "unused for N days" line in `prod-check.js`: first inbound routes (`common-games` with 1 vs 2+ ids, friends, bundles, Game Pass, prices, search, `opensearch.xml`, creator games, achievements, news, sign-in, `PUT /api/me/prefs/:key` by key); then a beacon of whitelisted events, once per page load per event and split phone/desktop, for what stays client-side (combine, ranking, saved views, columns, lightbox, trailers, presentation window, statuses, share link copied/opened, shortcuts). No appid, IP, UA or Steam ID (journeys.md's non-goals); no third-party analytics. Shares C283's beacon route; named in About's Privacy section (`AboutRoute.tsx`), whose "no analytics" it then changes. A reviewed plan.
 
 ## Compliance
-
-- **C360 · minor · M** — a signed-in user can't delete their synced copy themselves: `/auth/logout` only ends the session, so the only removal channel is a public GitHub issue (About's Privacy section, `AboutRoute.tsx`). Valve's API terms ask for a privacy policy on non-public end-user data ([steamcommunity.com/dev/apiterms](https://steamcommunity.com/dev/apiterms)). Add a confirmed **Delete my synced data** in the account popover: a route deleting the user's row, synced prefs and sessions, then signing out; About's Privacy section says so.
 
 ## Tests
 

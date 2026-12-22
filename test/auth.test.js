@@ -20,8 +20,9 @@ const {
   upsertUser,
   createSession,
   destroySession,
-  getSessionUser,
+  getSessionSteamid,
   touchSession,
+  getUserPrefs,
   setUserPref,
   _resetNonces,
 } = require('../lib/auth');
@@ -211,11 +212,11 @@ test('verifySteamAssertion: a full nonce table never lets a live nonce be replay
 
 // ── users & sessions ──────────────────────────────────────────────────────────
 
-test('createSession + getSessionUser: round-trips to the steamid and its (initially empty) prefs', () => {
+test('createSession + getSessionSteamid: round-trips to the steamid', () => {
   const steamid = '76561198000000101';
   upsertUser(steamid);
   const sessionId = createSession(steamid);
-  assert.deepEqual(getSessionUser(sessionId), { steamid, prefs: {} });
+  assert.equal(getSessionSteamid(sessionId), steamid);
 });
 
 test('createSession: db.sqlite holds only a SHA-256 of the session id, which does not sign anyone in', () => {
@@ -227,14 +228,14 @@ test('createSession: db.sqlite holds only a SHA-256 of the session id, which doe
     stored.map((r) => r.id),
     [crypto.createHash('sha256').update(sessionId).digest('hex')],
   );
-  assert.equal(getSessionUser(stored[0].id), undefined);
+  assert.equal(getSessionSteamid(stored[0].id), undefined);
   destroySession(sessionId);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM sessions WHERE steamid = ?').get(steamid).n, 0);
 });
 
-test('getSessionUser: undefined for an unknown or missing session id', () => {
-  assert.equal(getSessionUser('does-not-exist'), undefined);
-  assert.equal(getSessionUser(undefined), undefined);
+test('getSessionSteamid: undefined for an unknown or missing session id', () => {
+  assert.equal(getSessionSteamid('does-not-exist'), undefined);
+  assert.equal(getSessionSteamid(undefined), undefined);
 });
 
 test('touchSession: renews a session past half its lifetime, not before', (t) => {
@@ -255,7 +256,7 @@ test('touchSession: renews a session past half its lifetime, not before', (t) =>
   assert.equal(expiresAt(), Date.now() + ttl);
   // Past the original expiry, the renewed session still signs in.
   t.mock.timers.tick(ttl / 2 + 1000);
-  assert.equal(getSessionUser(sessionId)?.steamid, steamid);
+  assert.equal(getSessionSteamid(sessionId), steamid);
 });
 
 test('touchSession: never revives an expired, signed-out or unknown session', (t) => {
@@ -266,12 +267,12 @@ test('touchSession: never revives an expired, signed-out or unknown session', (t
   const ttl = db.prepare('SELECT expires_at FROM sessions WHERE steamid = ?').get(steamid).expires_at - Date.now();
   t.mock.timers.tick(ttl + 1000);
   assert.equal(touchSession(expired), false);
-  assert.equal(getSessionUser(expired), undefined);
+  assert.equal(getSessionSteamid(expired), undefined);
 
   const signedOut = createSession(steamid);
   destroySession(signedOut);
   assert.equal(touchSession(signedOut), false);
-  assert.equal(getSessionUser(signedOut), undefined);
+  assert.equal(getSessionSteamid(signedOut), undefined);
 
   assert.equal(touchSession('does-not-exist'), false);
   assert.equal(touchSession(undefined), false);
@@ -282,16 +283,15 @@ test('destroySession: the session stops resolving to a user afterwards', () => {
   upsertUser(steamid);
   const sessionId = createSession(steamid);
   destroySession(sessionId);
-  assert.equal(getSessionUser(sessionId), undefined);
+  assert.equal(getSessionSteamid(sessionId), undefined);
 });
 
-test('setUserPref: sets one key with its updatedAt, visible through a fresh session lookup', () => {
+test('setUserPref: sets one key with its updatedAt', () => {
   const steamid = '76561198000000103';
   const t1 = 1000;
   upsertUser(steamid);
   setUserPref(steamid, 'myAccount', { id: steamid }, t1);
-  const sessionId = createSession(steamid);
-  assert.deepEqual(getSessionUser(sessionId).prefs, { myAccount: { value: { id: steamid }, updatedAt: t1 } });
+  assert.deepEqual(getUserPrefs(steamid), { myAccount: { value: { id: steamid }, updatedAt: t1 } });
 });
 
 test('setUserPref: merges into existing prefs rather than replacing the whole set', () => {
@@ -299,8 +299,7 @@ test('setUserPref: merges into existing prefs rather than replacing the whole se
   upsertUser(steamid);
   setUserPref(steamid, 'a', 1, 1000);
   setUserPref(steamid, 'b', 2, 1000);
-  const sessionId = createSession(steamid);
-  assert.deepEqual(getSessionUser(sessionId).prefs, {
+  assert.deepEqual(getUserPrefs(steamid), {
     a: { value: 1, updatedAt: 1000 },
     b: { value: 2, updatedAt: 1000 },
   });
@@ -311,8 +310,7 @@ test('setUserPref: a write always replaces whatever was there, regardless of upd
   upsertUser(steamid);
   setUserPref(steamid, 'a', 'old', 1000);
   setUserPref(steamid, 'a', 'new', 2000);
-  const sessionId = createSession(steamid);
-  assert.deepEqual(getSessionUser(sessionId).prefs.a, { value: 'new', updatedAt: 2000 });
+  assert.deepEqual(getUserPrefs(steamid).a, { value: 'new', updatedAt: 2000 });
 });
 
 test('setUserPref: an "older" updatedAt still overwrites — the server no longer guards on it', () => {
@@ -320,8 +318,7 @@ test('setUserPref: an "older" updatedAt still overwrites — the server no longe
   upsertUser(steamid);
   setUserPref(steamid, 'a', 'new', 2000);
   setUserPref(steamid, 'a', 'later-but-lower-updatedAt', 1000);
-  const sessionId = createSession(steamid);
-  assert.deepEqual(getSessionUser(sessionId).prefs.a, { value: 'later-but-lower-updatedAt', updatedAt: 1000 });
+  assert.deepEqual(getUserPrefs(steamid).a, { value: 'later-but-lower-updatedAt', updatedAt: 1000 });
 });
 
 test("upsertUser: logging in again does not reset that user's prefs", () => {
@@ -329,6 +326,5 @@ test("upsertUser: logging in again does not reset that user's prefs", () => {
   upsertUser(steamid);
   setUserPref(steamid, 'keep', 'me', 1000);
   upsertUser(steamid);
-  const sessionId = createSession(steamid);
-  assert.deepEqual(getSessionUser(sessionId).prefs.keep, { value: 'me', updatedAt: 1000 });
+  assert.deepEqual(getUserPrefs(steamid).keep, { value: 'me', updatedAt: 1000 });
 });

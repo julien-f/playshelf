@@ -75,7 +75,8 @@ export default function AboutRoute() {
             <strong>If you Sign in with Steam:</strong> your Steam ID and when you signed in; a sign-in cookie that
             lasts 30 days without a visit; and what syncs across your devices — your accounts (including the Steam IDs
             of accounts you added), lists, rankings, game statuses, Recently Looked Up, region, and saved layouts and
-            views. Signing out ends the session but keeps the synced copy; ask below to have it deleted.
+            views. Signing out ends the session but keeps the synced copy; to delete it, sign in, then use{' '}
+            <strong>Delete synced copy</strong> in the account menu.
           </li>
           <li>
             <strong>In your browser:</strong> the same accounts, lists and layouts, in this site's local storage, plus
@@ -96,7 +97,7 @@ export default function AboutRoute() {
       <section>
         <h2>Contact</h2>
         <p>
-          Questions, or want data related to your profile or your synced copy removed? Open an issue on{' '}
+          Questions, or want the data cached about your Steam profile removed? Open an issue on{' '}
           <a href="https://github.com/julien-f/playshelf/issues">GitHub</a>.
         </p>
       </section>

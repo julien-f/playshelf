@@ -235,6 +235,8 @@ A lightbox on another screen, for showing trailers and screenshots to the people
 
 A sign-in lasts as long as you keep visiting ([Session lifetime](configuration.md)). If it expires anyway, an amber dot on the account chip says so, and its menu offers **Sign in again**, which syncs the changes made in the meantime, or **Stay signed out**.
 
+**Delete synced copy…** in the account menu, after a confirmation, deletes what the server keeps for your Steam account and signs every device out. This browser keeps its own copy, and so does every other device: signing in again on one uploads its copy again.
+
 Table layouts sync too, once saved (see [Table layouts](#table-layouts)). Unsaved layout changes last only while their tab is open.
 
 ## Keyboard shortcuts

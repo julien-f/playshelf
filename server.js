@@ -112,8 +112,10 @@ const {
   createSession,
   touchSession,
   destroySession,
-  getSessionUser,
+  getSessionSteamid,
+  getUserPrefs,
   setUserPref,
+  deleteUser,
   isSyncedPrefKey,
   prefFits,
   PREFS_MAX_BYTES,
@@ -332,7 +334,7 @@ app.use((req, _res, next) => {
   req.body ??= {};
   next();
 });
-// Ahead of the global parser: its routes parse their own body, past the 100 KB default and only once signed in.
+// Ahead of the global parser: its routes parse their own body, past the 100 KB default.
 const prefsRouter = express.Router();
 prefsRouter.use((req, _res, next) => {
   req.mountPath = req.baseUrl; // see routeKey
@@ -1652,10 +1654,15 @@ const authLimit = namedRateLimit('auth', {
 
 const sessionIdOf = (req) => parseCookies(req.headers.cookie)[SESSION_COOKIE];
 
+// One call per page load (initAuth), so a handful of tabs stays far below it.
+const meLimit = namedRateLimit('me', {
+  max: 120,
+});
+
 function requireAuth(req, res, next) {
-  const user = getSessionUser(sessionIdOf(req));
-  if (!user) return res.status(401).json({ error: 'Not signed in' });
-  req.user = user;
+  const steamid = getSessionSteamid(sessionIdOf(req));
+  if (!steamid) return res.status(401).json({ error: 'Not signed in' });
+  req.steamid = steamid;
   next();
 }
 
@@ -1710,7 +1717,23 @@ app.get('/auth/steam/callback', authLimit, requireSignIn, async (req, res) => {
   res.redirect('/');
 });
 
-app.post('/auth/logout', (req, res) => {
+// SameSite=Lax keeps `sid` off another site's form POST, but not the Set-Cookie answering it. Sec-Fetch-Site
+// decides alone when sent: `same-site` is a sibling subdomain, and Vite's dev proxy may rewrite Host.
+const publicHost = PUBLIC_ORIGIN ? new URL(PUBLIC_ORIGIN).host : null;
+function rejectCrossSite(req, res, next) {
+  const site = req.get('sec-fetch-site');
+  const origin = req.get('origin');
+  let sameSite = true;
+  if (site !== undefined) sameSite = site === 'same-origin' || site === 'none';
+  else if (origin !== undefined) {
+    const host = URL.parse(origin)?.host;
+    sameSite = !!host && (host === req.get('host') || host === publicHost);
+  }
+  if (!sameSite) return res.status(403).json({ error: 'Cross-site request refused' });
+  next();
+}
+
+app.post('/auth/logout', rejectCrossSite, (req, res) => {
   destroySession(sessionIdOf(req));
   res.setHeader('Set-Cookie', serializeCookie(SESSION_COOKIE, '', {}));
   res.json({ ok: true });
@@ -1721,16 +1744,25 @@ app.post('/auth/logout', (req, res) => {
 // most visits are anonymous, so that isn't an error condition worth a console-level 401 on
 // every single one of them.
 // Also where a session slides forward (touchSession): the one call every page load makes.
-app.get('/api/me', (req, res) => {
+app.get('/api/me', meLimit, (req, res) => {
   const sessionId = sessionIdOf(req);
-  const user = getSessionUser(sessionId);
-  if (user && touchSession(sessionId)) {
+  const steamid = getSessionSteamid(sessionId);
+  if (!steamid) return res.json({ steamid: null, prefs: null });
+  if (touchSession(sessionId)) {
     res.setHeader(
       'Set-Cookie',
       serializeCookie(SESSION_COOKIE, sessionId, { maxAgeMs: SESSION_TTL_MS, secure: signInCookieSecure() }),
     );
   }
-  res.json(user ? { steamid: user.steamid, prefs: user.prefs } : { steamid: null, prefs: null });
+  res.json({ steamid, prefs: getUserPrefs(steamid) });
+});
+
+// The user's synced copy, every device's session and their row; arrival dates are kept per looked-up
+// account, not per user. A failed delete reaches the final error handler.
+app.delete('/api/me', rejectCrossSite, authLimit, requireAuth, (req, res) => {
+  deleteUser(req.steamid);
+  res.setHeader('Set-Cookie', serializeCookie(SESSION_COOKIE, '', {}));
+  res.json({ ok: true });
 });
 
 // One key per request, never a whole-blob PUT — matches prefs.ts's own per-key setPref, so
@@ -1740,16 +1772,19 @@ app.get('/api/me', (req, res) => {
 const prefsBody = express.json({ limit: PREFS_MAX_BYTES + 1024 });
 // Apart from sign-in's: a first sign-in pushes every local key at once.
 const prefsLimit = namedRateLimit('prefs', { max: PREFS_RATE_LIMIT_MAX });
+// The session before the body (no parsing for anonymous clients), and again after it: a DELETE /api/me
+// during a slow upload must not be undone by it.
 prefsRouter.put('/:key', prefsLimit, requireAuth, prefsBody, (req, res) => {
+  if (getSessionSteamid(sessionIdOf(req)) !== req.steamid) return res.status(401).json({ error: 'Not signed in' });
   const { value, updatedAt } = req.body;
   if (!('value' in req.body) || typeof updatedAt !== 'number') {
     return res.status(400).json({ error: 'body must be { value, updatedAt }' });
   }
   if (!isSyncedPrefKey(req.params.key)) return res.status(400).json({ error: 'unknown pref key' });
-  if (!prefFits(req.user.steamid, req.params.key, value)) {
+  if (!prefFits(req.steamid, req.params.key, value)) {
     return res.status(413).json({ error: 'saved settings are over their size limit' });
   }
-  setUserPref(req.user.steamid, req.params.key, value, updatedAt);
+  setUserPref(req.steamid, req.params.key, value, updatedAt);
   res.json({ ok: true });
 });
 

@@ -12223,6 +12223,32 @@ test('Y1 edge: signing out switches the account menu back to signing in', async 
   await expect(page.getByText('Signed in — your accounts/lists/settings sync')).toHaveCount(0);
 });
 
+test('Y1 edge: deleting the synced copy asks first, then signs out with no expired notice', async ({ page }) => {
+  await mockApi(page, { states: ['signed-in'] });
+  const deletes: string[] = [];
+  page.on('request', (r) => {
+    if (r.method() === 'DELETE') deletes.push(new URL(r.url()).pathname);
+  });
+  await page.goto('/about');
+  await page.getByRole('banner').getByText('Alice', { exact: true }).click();
+  const deleteButton = page.getByRole('button', { name: 'Delete synced copy…' });
+
+  page.once('dialog', (dialog) => void dialog.dismiss());
+  await deleteButton.click();
+  await expect(page.getByText('Signed in — your accounts/lists/settings sync')).toBeVisible();
+
+  page.once('dialog', (dialog) => {
+    expect(dialog.message()).toContain('Every device gets signed out');
+    void dialog.accept();
+  });
+  await deleteButton.click();
+  await expect(page.getByRole('link', { name: 'Sign in with Steam' })).toBeFocused();
+  await expect(page.getByRole('status').filter({ hasText: 'Synced copy deleted.' })).toHaveCount(1);
+  await expect(page.getByText('Your Steam sign-in expired')).toHaveCount(0);
+  // Only the confirmed click sent one: the dismissed one sent nothing.
+  expect(deletes).toEqual(['/api/me']);
+});
+
 test(
   'Y1 edge: a Steam sign-in that expired shows on the account chip until signing in again or staying signed out',
   { tag: '@any-width' },

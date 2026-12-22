@@ -433,6 +433,8 @@ export function respond(
 
   if (path === '/api/health')
     return json({ ok: true, configured: true, itadConfigured: !states.has('no-itad'), cache: { entries: 0 } });
+  if (path === '/api/me' && method === 'DELETE')
+    return states.has('signed-in') ? json({ ok: true }) : json({ error: 'Not signed in' }, 401);
   if (path === '/api/me')
     return json(
       states.has('signed-in')

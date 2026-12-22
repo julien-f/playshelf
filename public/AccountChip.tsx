@@ -40,6 +40,8 @@ import { CopyButton } from './CopyButton.tsx';
 import {
   getAuthUser,
   signOut,
+  deleteSyncedData,
+  isDeletingSyncedCopy,
   isSessionExpired,
   dismissSessionExpired,
   SESSION_EXPIRED_TITLE,
@@ -49,6 +51,10 @@ import type { AccountSlot } from './types.ts';
 import { initialOf, isPlainClick } from './utils.ts';
 
 const EXPIRED_HINT = " — Steam sign-in expired, changes aren't syncing";
+const DELETE_SYNCED_COPY_CONFIRM =
+  'Delete your synced copy from this server? It holds your accounts, lists, rankings, game statuses and layouts.\n\n' +
+  'This browser keeps its own copy. Every device gets signed out, and signing in again on any device uploads that ' +
+  "device's copy again.";
 
 export function AccountChip(): JSX.Element {
   const location = useLocation();
@@ -71,6 +77,14 @@ export function AccountChip(): JSX.Element {
   }
 
   const otherRecents = () => recents().filter((a) => a.id !== account()?.id);
+
+  let signInLink: HTMLAnchorElement | undefined;
+  async function confirmDeleteSyncedData(): Promise<void> {
+    if (!window.confirm(DELETE_SYNCED_COPY_CONFIRM)) return;
+    const failure = await deleteSyncedData();
+    if (failure) window.alert(failure);
+    else signInLink?.focus();
+  }
 
   // Not `<Show when={account()}>{acc => accountDisplayLabel(acc())}</Show>`: a child function
   // returning a bare string is evaluated once, when `when` first goes truthy, and Solid inserts
@@ -236,7 +250,7 @@ export function AccountChip(): JSX.Element {
               ever reaching the server) instead of the real page load /auth/steam/login needs. */}
               <Switch
                 fallback={
-                  <a href="/auth/steam/login" rel="external" class="account-chip-panel-link">
+                  <a ref={signInLink} href="/auth/steam/login" rel="external" class="account-chip-panel-link">
                     Sign in with Steam
                   </a>
                 }
@@ -258,8 +272,21 @@ export function AccountChip(): JSX.Element {
                 <Match when={getAuthUser()}>
                   <p class="account-chip-note">
                     Signed in — your accounts/lists/settings sync to your Steam account.
-                    <button type="button" class="btn--text btn--text-account" onClick={() => signOut()}>
+                    <button
+                      type="button"
+                      class="btn--text btn--text-account"
+                      disabled={isDeletingSyncedCopy()}
+                      onClick={() => signOut()}
+                    >
                       Sign out
+                    </button>
+                    <button
+                      type="button"
+                      class="btn--text btn--text-account btn--text-quiet"
+                      disabled={isDeletingSyncedCopy()}
+                      onClick={() => void confirmDeleteSyncedData()}
+                    >
+                      Delete synced copy…
                     </button>
                   </p>
                 </Match>
