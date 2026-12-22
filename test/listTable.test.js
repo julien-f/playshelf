@@ -14,17 +14,30 @@ registerHooks({
 const { makeMemoryLocalStorage } = require('./memoryStorage.js');
 
 global.localStorage = makeMemoryLocalStorage();
-const { listTable } = require('../public/listTable.ts');
+const { listTable, listTraits, PRICE_KEYS } = require('../public/listTable.ts');
+const { inMemoryDynamicList } = require('../public/listShare.ts');
 
 const none = () => null;
 const player = (label) => ({ label, owners: new Map() });
 
-function table(inputs) {
-  return listTable({
-    kind: 'owned',
-    pricesShown: false,
-    tiered: false,
-    ranked: false,
+const owned = (accountId) => ({ kind: 'account-owned', accountId });
+const wishlist = (accountId) => ({ kind: 'account-wishlist', accountId });
+const BUNDLE = { kind: 'bundle', bundleId: 'b1' };
+const RECENT = { kind: 'recent-games' };
+const nested = (listId) => ({ kind: 'user', listId });
+// A formula as a shared link or a comparison holds it; saved(), as stored under /lists/<id>.
+const formula = (op, ...sources) => inMemoryDynamicList(op, sources);
+const saved = (list, id = 'saved') => ({ ...list, id });
+const MANUAL = saved({ ...formula('union'), kind: 'manual', appids: [] }, 'manual');
+const ranked = (source) => saved({ ...formula('union'), kind: 'ranked', source }, 'ranked');
+
+// `kind`, `list`, `lists` (what nested sources resolve to) and `loaded` make the traits; the rest is listTable's.
+function traitsOf({ kind = 'owned', list = null, lists = [], loaded } = {}) {
+  return listTraits(kind, list, (id) => lists.find((l) => l.id === id), loaded);
+}
+function table({ kind, list, lists, loaded, ...inputs }) {
+  return listTable(traitsOf({ kind, list, lists, loaded }), {
+    itad: false,
     bundleMeta: null,
     bundleGames: [],
     arrivals: false,
@@ -44,7 +57,7 @@ function table(inputs) {
   });
 }
 
-// Literal, not built from listTable.ts' constants: these pin each list's table as it was before the move.
+// Literal, not built from listTable.ts' constants: these pin each list's table as it was before traits.
 const keys = (s) => s.split(' ');
 const BY_RATING = [{ key: 'steamdbRating', dir: 'desc' }];
 const CASES = [
@@ -68,7 +81,7 @@ const CASES = [
   },
   {
     name: 'Wishlist priced',
-    inputs: { kind: 'wishlist', pricesShown: true },
+    inputs: { kind: 'wishlist', itad: true },
     columns:
       'capsule name priority steamRegular bestDealPrice bestDealCut priceStatus bestDealShop lowAll lowY1 lowM3 steamdbRating score positivePct metacritic reviewsTotal hltbAll hltbMain hltbExtra hltbCompletionist releaseDate failedLookup dateAdded availability genres categories tags tagMatch similarity tasteFit developers publishers languages type productionTier platforms protondb hasDemo achievementCount dlcCount',
     defaultVisible: [
@@ -89,7 +102,7 @@ const CASES = [
   },
   {
     name: 'Wishlist priced, no stored taste',
-    inputs: { kind: 'wishlist', pricesShown: true, tastePresent: false },
+    inputs: { kind: 'wishlist', itad: true, tastePresent: false },
     columns:
       'capsule name priority steamRegular bestDealPrice bestDealCut priceStatus bestDealShop lowAll lowY1 lowM3 steamdbRating score positivePct metacritic reviewsTotal hltbAll hltbMain hltbExtra hltbCompletionist releaseDate failedLookup dateAdded availability genres categories tags tagMatch similarity tasteFit developers publishers languages type productionTier platforms protondb hasDemo achievementCount dlcCount',
     defaultVisible: [
@@ -160,7 +173,7 @@ const CASES = [
   },
   {
     name: 'pick-and-mix bundle',
-    inputs: { kind: 'bundle', bundleMeta: { tiers: [], model: 'pick' } },
+    inputs: { kind: 'bundle', bundleMeta: { tiers: [], model: 'pick' }, loaded: { pickBundle: true } },
     columns:
       'capsule name ownershipStatus tierPrice addon steamRegular bestDealPrice bestDealCut priceStatus bestDealShop lowAll lowY1 lowM3 steamdbRating score positivePct metacritic reviewsTotal hltbAll hltbMain hltbExtra hltbCompletionist releaseDate failedLookup availability genres categories tags tagMatch similarity tasteFit developers publishers languages type productionTier platforms protondb hasDemo achievementCount dlcCount',
     defaultVisible: [
@@ -182,7 +195,7 @@ const CASES = [
   },
   {
     name: 'user list',
-    inputs: { kind: 'user' },
+    inputs: { kind: 'user', list: MANUAL },
     columns:
       'capsule name ownershipStatus steamdbRating score positivePct metacritic reviewsTotal hltbAll hltbMain hltbExtra hltbCompletionist playtime lastPlayed status releaseDate failedLookup availability genres categories tags tagMatch similarity tasteFit developers publishers languages type productionTier platforms protondb hasDemo achievementCount dlcCount',
     defaultVisible: ['capsule', 'name', 'steamdbRating', 'hltbAll', 'releaseDate', 'genres'],
@@ -191,7 +204,7 @@ const CASES = [
   },
   {
     name: 'priced user list',
-    inputs: { kind: 'user', pricesShown: true },
+    inputs: { kind: 'user', list: saved(formula('union', wishlist('a'))), itad: true },
     columns:
       'capsule name ownershipStatus steamRegular bestDealPrice bestDealCut priceStatus bestDealShop lowAll lowY1 lowM3 steamdbRating score positivePct metacritic reviewsTotal hltbAll hltbMain hltbExtra hltbCompletionist playtime lastPlayed status releaseDate failedLookup availability genres categories tags tagMatch similarity tasteFit developers publishers languages type productionTier platforms protondb hasDemo achievementCount dlcCount',
     defaultVisible: [
@@ -209,7 +222,7 @@ const CASES = [
   },
   {
     name: 'tiered user list',
-    inputs: { kind: 'user', pricesShown: true, tiered: true },
+    inputs: { kind: 'user', list: saved(formula('union', BUNDLE)), loaded: { tiered: true }, itad: true },
     columns:
       'capsule name ownershipStatus tierPrice steamRegular bestDealPrice bestDealCut priceStatus bestDealShop lowAll lowY1 lowM3 steamdbRating score positivePct metacritic reviewsTotal hltbAll hltbMain hltbExtra hltbCompletionist playtime lastPlayed status releaseDate failedLookup availability genres categories tags tagMatch similarity tasteFit developers publishers languages type productionTier platforms protondb hasDemo achievementCount dlcCount',
     defaultVisible: [
@@ -228,7 +241,7 @@ const CASES = [
   },
   {
     name: 'priced ranked list',
-    inputs: { kind: 'user', ranked: true, pricesShown: true },
+    inputs: { kind: 'user', list: ranked(wishlist('a')), itad: true },
     columns:
       'capsule rank name ownershipStatus steamRegular bestDealPrice bestDealCut priceStatus bestDealShop lowAll lowY1 lowM3 steamdbRating score positivePct metacritic reviewsTotal hltbAll hltbMain hltbExtra hltbCompletionist playtime lastPlayed status releaseDate failedLookup availability genres categories tags tagMatch similarity tasteFit developers publishers languages type productionTier platforms protondb hasDemo achievementCount dlcCount',
     defaultVisible: [
@@ -247,7 +260,7 @@ const CASES = [
   },
   {
     name: 'unpriced ranked list',
-    inputs: { kind: 'user', ranked: true },
+    inputs: { kind: 'user', list: ranked(owned('a')) },
     columns:
       'capsule rank name ownershipStatus steamdbRating score positivePct metacritic reviewsTotal hltbAll hltbMain hltbExtra hltbCompletionist playtime lastPlayed status releaseDate failedLookup availability genres categories tags tagMatch similarity tasteFit developers publishers languages type productionTier platforms protondb hasDemo achievementCount dlcCount',
     defaultVisible: ['rank', 'capsule', 'name', 'steamdbRating', 'hltbAll', 'releaseDate', 'genres'],
@@ -256,7 +269,7 @@ const CASES = [
   },
   {
     name: 'priced shared list',
-    inputs: { kind: 'shared', pricesShown: true },
+    inputs: { kind: 'shared', list: formula('union', wishlist('a')), itad: true },
     columns:
       'capsule name ownershipStatus steamRegular bestDealPrice bestDealCut priceStatus bestDealShop lowAll lowY1 lowM3 steamdbRating score positivePct metacritic reviewsTotal hltbAll hltbMain hltbExtra hltbCompletionist releaseDate failedLookup availability genres categories tags tagMatch similarity tasteFit developers publishers languages type productionTier platforms protondb hasDemo achievementCount dlcCount',
     defaultVisible: [
@@ -274,7 +287,7 @@ const CASES = [
   },
   {
     name: 'tiered shared list',
-    inputs: { kind: 'shared', pricesShown: true, tiered: true },
+    inputs: { kind: 'shared', list: formula('union', BUNDLE), loaded: { tiered: true }, itad: true },
     columns:
       'capsule name ownershipStatus tierPrice steamRegular bestDealPrice bestDealCut priceStatus bestDealShop lowAll lowY1 lowM3 steamdbRating score positivePct metacritic reviewsTotal hltbAll hltbMain hltbExtra hltbCompletionist releaseDate failedLookup availability genres categories tags tagMatch similarity tasteFit developers publishers languages type productionTier platforms protondb hasDemo achievementCount dlcCount',
     defaultVisible: [
@@ -293,7 +306,7 @@ const CASES = [
   },
   {
     name: 'unpriced shared list',
-    inputs: { kind: 'shared' },
+    inputs: { kind: 'shared', list: formula('union', RECENT) },
     columns:
       'capsule name ownershipStatus steamdbRating score positivePct metacritic reviewsTotal hltbAll hltbMain hltbExtra hltbCompletionist releaseDate failedLookup availability genres categories tags tagMatch similarity tasteFit developers publishers languages type productionTier platforms protondb hasDemo achievementCount dlcCount',
     defaultVisible: ['capsule', 'name', 'steamdbRating', 'hltbAll', 'releaseDate', 'genres'],
@@ -302,7 +315,7 @@ const CASES = [
   },
   {
     name: 'priced creator list',
-    inputs: { kind: 'creator', pricesShown: true },
+    inputs: { kind: 'creator', itad: true },
     columns:
       'capsule name ownershipStatus steamRegular bestDealPrice bestDealCut priceStatus bestDealShop lowAll lowY1 lowM3 steamdbRating score positivePct metacritic reviewsTotal hltbAll hltbMain hltbExtra hltbCompletionist releaseDate failedLookup availability genres categories tags tagMatch similarity tasteFit developers publishers languages type productionTier platforms protondb hasDemo achievementCount dlcCount',
     defaultVisible: [
@@ -338,7 +351,7 @@ const CASES = [
   },
   {
     name: 'priced Game Pass',
-    inputs: { kind: 'game-pass', pricesShown: true },
+    inputs: { kind: 'game-pass', itad: true },
     columns:
       'capsule name ownershipStatus steamRegular bestDealPrice bestDealCut priceStatus bestDealShop lowAll lowY1 lowM3 steamdbRating score positivePct metacritic reviewsTotal hltbAll hltbMain hltbExtra hltbCompletionist releaseDate failedLookup availability genres categories tags tagMatch similarity tasteFit developers publishers languages type productionTier platforms protondb hasDemo achievementCount dlcCount',
     defaultVisible: [
@@ -367,6 +380,7 @@ const CASES = [
     name: 'comparison of 2, grouped by membership',
     inputs: {
       kind: 'compare',
+      list: formula('group-by-membership', owned('a'), owned('b')),
       players: [player('Alice'), player('Bob')],
       groups: [{ keys: ['a', 'b'], appids: [1] }],
       sourceNames: new Map([
@@ -392,7 +406,11 @@ const CASES = [
   },
   {
     name: 'comparison of 3',
-    inputs: { kind: 'compare', players: [player('Alice'), player('Bob'), player('Carol')] },
+    inputs: {
+      kind: 'compare',
+      list: formula('union', owned('a'), owned('b'), owned('c')),
+      players: [player('Alice'), player('Bob'), player('Carol')],
+    },
     columns:
       'capsule name ownershipStatus steamdbRating score positivePct metacritic reviewsTotal hltbAll hltbMain hltbExtra hltbCompletionist playtime:0 playtime:1 playtime:2 recentPlaytime:0 recentPlaytime:1 recentPlaytime:2 groupFit releaseDate failedLookup availability genres categories tags tagMatch similarity tasteFit developers publishers languages type productionTier platforms protondb hasDemo achievementCount dlcCount',
     defaultVisible: [
@@ -430,4 +448,90 @@ test('listTable: a comparison labels its per-player columns and its membership c
   assert.equal(label('playtime:1'), 'Played (h) · Bob');
   assert.equal(label('recentPlaytime:0'), 'Last 2 weeks (h) · Alice');
   assert.equal(label('membership'), 'Owned by');
+});
+
+const TRAIT_CASES = [
+  { name: 'one Owned source', list: formula('union', owned('a')), players: [], priced: false },
+  { name: 'a Family alone', list: formula('union', owned('a+b')), players: [], priced: false },
+  { name: 'a Family and an account', list: formula('intersect', owned('a+b'), owned('c')), players: ['a+b', 'c'] },
+  { name: 'the same account twice', list: formula('union', owned('a'), owned('a')), players: [] },
+  {
+    name: 'a nested list holding Owned sources',
+    list: formula('subtract', nested('pair'), owned('c')),
+    lists: [saved(formula('union', owned('a'), owned('b')), 'pair')],
+    players: [],
+  },
+  { name: 'Owned and a Wishlist', list: formula('union', owned('a'), wishlist('a')), players: [], priced: true },
+  {
+    name: 'two Owned and a Wishlist',
+    list: formula('union', owned('a'), owned('b'), wishlist('a')),
+    players: ['a', 'b'],
+    priced: true,
+  },
+  {
+    name: 'a ranked list over a comparison',
+    list: ranked(nested('pair')),
+    lists: [saved(formula('union', owned('a'), owned('b')), 'pair')],
+    players: [],
+    ranked: true,
+  },
+];
+for (const c of TRAIT_CASES)
+  test(`listTraits: ${c.name}`, () => {
+    const t = traitsOf({ kind: 'shared', list: c.list, lists: c.lists });
+    assert.deepEqual(t.players, c.players);
+    if ('priced' in c) assert.equal(t.priced, c.priced);
+    assert.equal(t.ranked, !!c.ranked);
+  });
+
+test('listTraits: a route kind without a formula is its one source', () => {
+  assert.deepEqual(traitsOf({ kind: 'game-pass' }), {
+    source: 'game-pass',
+    stored: false,
+    players: [],
+    priced: true,
+    tiered: false,
+    gamePass: true,
+    ranked: false,
+    pickBundle: false,
+    groupedByMembership: false,
+  });
+  assert.equal(traitsOf({ kind: 'bundle' }).priced, false);
+  assert.equal(traitsOf({ kind: 'user', list: MANUAL }).stored, true);
+  assert.equal(traitsOf({ kind: 'shared', list: formula('group-by-membership', RECENT) }).groupedByMembership, true);
+});
+
+// listTable never reads the current account: whether it's one of the players or not, players replace its columns.
+test("listTable: a saved comparison shows each player's Played, not the current account's", () => {
+  const t = table({
+    kind: 'user',
+    list: saved(formula('union', owned('me'), owned('b'))),
+    players: [player('Me'), player('Bob')],
+  });
+  const keys = t.columns.map((c) => c.key);
+  assert.ok(!keys.includes('playtime') && !keys.includes('lastPlayed'));
+  assert.deepEqual(keys.slice(keys.indexOf('hltbCompletionist') + 1, keys.indexOf('releaseDate')), [
+    'playtime:0',
+    'playtime:1',
+    'recentPlaytime:0',
+    'recentPlaytime:1',
+    'groupFit',
+    'status',
+  ]);
+  assert.deepEqual(t.defaultVisible.slice(-3), ['playtime:0', 'playtime:1', 'groupFit']);
+});
+
+test('listTable: with players, Best Deal is the only default-visible price column', () => {
+  const t = table({
+    kind: 'shared',
+    list: formula('union', owned('a'), owned('b'), wishlist('a')),
+    players: [player('Alice'), player('Bob')],
+    itad: true,
+  });
+  const keys = t.columns.map((c) => c.key);
+  assert.ok(keys.includes('bestDealPrice') && keys.includes('bestDealCut'));
+  assert.deepEqual(
+    t.defaultVisible.filter((key) => PRICE_KEYS.has(key)),
+    ['bestDealPrice'],
+  );
 });

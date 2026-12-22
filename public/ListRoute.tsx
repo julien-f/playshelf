@@ -76,6 +76,7 @@ import {
 } from './tagTaste.ts';
 import {
   listTable,
+  listTraits,
   playedMinutes,
   recentMinutes,
   FAILED_KEY,
@@ -84,6 +85,7 @@ import {
   NEW_VALUE,
   PRICE_KEYS,
   TASTE_FIT_KEY,
+  type ListTraits,
   type TasteSource,
 } from './listTable.ts';
 import { loadTaste, saveTaste } from './tasteCache.ts';
@@ -291,10 +293,8 @@ import {
   setListTableView,
   getRanking,
   setRanking,
-  listHasPriceSource,
   listHasRefreshableSource,
   listHasBundleSource,
-  listHasGamePassSource,
   rankingsOf,
   listDeps,
 } from './listsStore.ts';
@@ -2036,21 +2036,18 @@ export default function ListRoute() {
   // "🔗 Share layout"/"Reset layout" — see tableViewPrefs.ts for the share-on-demand-only reasoning
   // (a link written to the live URL goes stale the moment the table changes again).
 
-  // The saved or shared list on screen, with the lookup its sources resolve through.
+  // The saved, shared or compared list on screen, with the lookup its sources resolve through.
   function definedList(): { list: GameList; get: (id: string) => GameList | undefined } | null {
-    const list = kind === 'shared' ? compareList() : userList();
+    const list = combineList();
     return list ? { list, get: kind === 'shared' ? sharedGetList : getList } : null;
   }
-  // Wishlist prices, by appid: the Wishlist itself, and a saved or shared list built from one, a bundle or a developer/publisher.
-  function hasPrices(): boolean {
+  // What the list on screen is, from its formula alone (listTable.ts).
+  function traits(loaded?: Parameters<typeof listTraits>[3]): ListTraits {
     const defined = definedList();
-    return (
-      kind === 'wishlist' ||
-      kind === 'creator' ||
-      kind === 'game-pass' ||
-      (!!defined && listHasPriceSource(defined.list, defined.get))
-    );
+    return listTraits(kind, defined?.list ?? null, defined?.get ?? getList, loaded);
   }
+  // Wishlist prices, by appid: the Wishlist itself, and a saved or shared list built from one, a bundle or a developer/publisher.
+  const hasPrices = (): boolean => traits().priced;
   // Mid-load, from the definition alone: a region change then must still reload the Tier Price.
   function showsTierPrice(): boolean {
     if (kind === 'bundle') return true;
@@ -2063,10 +2060,7 @@ export default function ListRoute() {
     );
   }
   // The PC Game Pass catalog differs per region, so a list built from it reloads on a region change.
-  function showsGamePass(): boolean {
-    const defined = definedList();
-    return kind === 'game-pass' || (!!defined && listHasGamePassSource(defined.list, defined.get));
-  }
+  const showsGamePass = (): boolean => traits().gamePass;
   // A /lists/<id> link only opens here; a dynamic list's 🔗 Share list replaces Share layout outright.
   function isDynamicList(): boolean {
     return userList()?.kind === 'dynamic';
@@ -2765,11 +2759,10 @@ export default function ListRoute() {
     total = initialRows.length;
 
     // Without IsThereAnyDeal, no price columns at all rather than a column of "—" (the status line says why).
-    const pricesShown = hasPrices() && (await itadConfiguredPromise);
+    const itad = hasPrices() && (await itadConfiguredPromise);
     if (loadGuard.isStale(gen)) return;
     tieredLoaded = tiered;
     {
-      const isRanked = userList()?.kind === 'ranked';
       const tasteAccount = getEffectiveCurrentAccount();
       const tasteSource: TasteSource = {
         label: tasteAccount && accountDisplayLabel(tasteAccount),
@@ -2786,11 +2779,8 @@ export default function ListRoute() {
         defaultVisible,
         sort,
         groupBy,
-      } = listTable({
-        kind,
-        pricesShown,
-        tiered,
-        ranked: isRanked,
+      } = listTable(traits({ tiered, pickBundle: untrack(bundleMeta)?.model === 'pick' }), {
+        itad,
         bundleMeta: untrack(bundleMeta) ?? null,
         bundleGames: resolvedBundleGames ?? [],
         arrivals: !!untrack(arrivalDates),

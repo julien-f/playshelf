@@ -39,8 +39,9 @@ import {
 } from './bundleRows.ts';
 import { regionCurrency } from './region.ts';
 import type { MembershipGroup } from './combine.ts';
+import { listHasGamePassSource, listHasPriceSource } from './listsStore.ts';
 import type { ListKind } from './tableViewKeys.ts';
-import type { Game } from './types.ts';
+import type { Game, GameList } from './types.ts';
 
 // ── Columns — ported verbatim from library.tsx's own (see its comments for the full reasoning
 // behind each column's grouping/format/category choices) ──────────────────────────────────────
@@ -482,19 +483,78 @@ const RANKED_DEFAULT_SORT: SortEntry[] = [{ key: 'rank', dir: 'asc' }];
 
 const DEFAULT_SORT: SortEntry[] = [{ key: 'steamdbRating', dir: 'desc' }];
 
+// ── What a list is ────────────────────────────────────────────────────────────────────────────
+
+// The one source a route kind shows, when it has no formula of its own: each has its own column set.
+export type ListSource = 'owned' | 'wishlist' | 'recent' | 'bundle' | 'creator' | 'game-pass';
+const KIND_SOURCES: Partial<Record<ListKind, ListSource>> = {
+  owned: 'owned',
+  wishlist: 'wishlist',
+  recent: 'recent',
+  bundle: 'bundle',
+  creator: 'creator',
+  'game-pass': 'game-pass',
+};
+
+export interface ListTraits {
+  source: ListSource | null; // null: a formula (a saved, shared or compared list)
+  stored: boolean; // a saved list: the current account's Played, Last Played and Status columns
+  players: string[]; // account ids, one per top-level Owned source when there are 2+, a Family once
+  priced: boolean; // its rows are priced by appid
+  tiered: boolean; // rows carry a bundle source's Tier Price, as loaded
+  gamePass: boolean;
+  ranked: boolean;
+  pickBundle: boolean; // a pick-and-mix bundle, as loaded
+  groupedByMembership: boolean;
+}
+
+// The players a formula compares: its top-level Owned sources, deduplicated; a nested list's never count.
+export function listPlayers(list: GameList | null): string[] {
+  if (list?.kind !== 'dynamic') return [];
+  const ids = [
+    ...new Set(
+      (list.sources ?? []).flatMap((ref) => (ref.kind === 'account-owned' && ref.accountId ? [ref.accountId] : [])),
+    ),
+  ];
+  return ids.length >= 2 ? ids : [];
+}
+
+// What a list is, from its kind and, for a saved, shared or compared list, its formula.
+export function listTraits(
+  kind: ListKind,
+  list: GameList | null,
+  get: (id: string) => GameList | undefined,
+  loaded: { tiered?: boolean; pickBundle?: boolean } = {},
+): ListTraits {
+  const source = KIND_SOURCES[kind] ?? null;
+  return {
+    source,
+    stored: !!list?.id,
+    players: listPlayers(list),
+    // A bundle page prices its games by their own ITAD ids, not by appid.
+    priced:
+      source === 'wishlist' ||
+      source === 'creator' ||
+      source === 'game-pass' ||
+      (!!list && listHasPriceSource(list, get)),
+    tiered: !!loaded.tiered,
+    gamePass: source === 'game-pass' || (!!list && listHasGamePassSource(list, get)),
+    ranked: list?.kind === 'ranked',
+    pickBundle: !!loaded.pickBundle,
+    groupedByMembership: list?.kind === 'dynamic' && list.op === 'group-by-membership',
+  };
+}
+
 // ── A list's table ────────────────────────────────────────────────────────────────────────────
 
-// A compared player, as their per-player columns read them.
+// A player, as their per-player columns read them.
 export interface TablePlayer {
   label: string;
   owners: Map<number, GameOwner[]>;
 }
 
 export interface ListTableInputs {
-  kind: ListKind;
-  pricesShown: boolean; // a priced list, with IsThereAnyDeal configured
-  tiered: boolean; // rows carry a bundle source's Tier Price
-  ranked: boolean;
+  itad: boolean; // IsThereAnyDeal configured: no price columns without it
   bundleMeta: { tiers: BundleTierSummary[]; model: BundlePricingModel } | null;
   bundleGames: readonly ResolvedGame[];
   arrivals: boolean;
@@ -502,7 +562,7 @@ export interface ListTableInputs {
   tastePresent: boolean; // a stored taste for Taste Fit to score against
   groups: MembershipGroup[] | null;
   sourceNames: Map<string, string>; // each source's key and label, in source order
-  players: readonly TablePlayer[];
+  players: readonly TablePlayer[]; // traits.players' as collected by the load, in their order
   // Read inside the table's own memos.
   tierValues: () => ReadonlyMap<number, TierValue> | null;
   groupFits: () => PlayerFits | null;
@@ -520,34 +580,31 @@ export interface ListTable {
   groupBy: string[] | null;
 }
 
-export function listTable(inputs: ListTableInputs): ListTable {
-  const { kind, pricesShown, tiered, ranked: isRanked, players } = inputs;
-  const priced = kind === 'user' && pricesShown;
-  const sharedPriced = (kind === 'shared' || kind === 'creator' || kind === 'game-pass') && pricesShown;
-  const pickBundle = kind === 'bundle' && inputs.bundleMeta?.model === 'pick';
-  const kindColumns = isRanked
-    ? priced
+export function listTable(traits: ListTraits, inputs: ListTableInputs): ListTable {
+  const { source, stored, ranked, tiered, pickBundle } = traits;
+  const { players } = inputs;
+  const pricesShown = traits.priced && inputs.itad;
+  const pricedColumns = tiered ? SHARED_TIERED_COLUMNS : SHARED_PRICED_COLUMNS;
+  const listColumns = ranked
+    ? pricesShown
       ? RANKED_PRICED_COLUMNS
       : RANKED_COLUMNS
-    : kind === 'wishlist'
+    : source === 'wishlist'
       ? pricesShown
         ? WISHLIST_COLUMNS
         : WISHLIST_NOPRICE_COLUMNS
-      : kind === 'bundle'
+      : source === 'bundle'
         ? pickBundle
           ? PICK_BUNDLE_COLUMNS
           : bundleColumns(inputs.bundleMeta!, inputs.bundleGames, inputs.tierValues)
-        : kind === 'user'
-          ? priced
-            ? tiered
-              ? USER_TIERED_COLUMNS
-              : USER_PRICED_COLUMNS
-            : USER_COLUMNS
-          : kind === 'recent'
-            ? LOOKED_UP_COLUMNS
-            : kind === 'compare'
-              ? insertColumnsAfter(
-                  RECENT_COLUMNS,
+        : source === 'recent'
+          ? LOOKED_UP_COLUMNS
+          : source === 'owned'
+            ? OWNED_COLUMNS
+            : players.length
+              ? // Each player's Played instead of the current account's own.
+                insertColumnsAfter(
+                  pricesShown ? pricedColumns : RECENT_COLUMNS,
                   'hltbCompletionist',
                   ...players.map(playedByColumn),
                   ...players.map(recentPlayedByColumn),
@@ -555,17 +612,20 @@ export function listTable(inputs: ListTableInputs): ListTable {
                     inputs.groupFits,
                     players.map((p) => p.label),
                   ),
+                  ...(stored ? [STATUS_COLUMN] : []),
                 )
-              : kind === 'shared' || kind === 'creator' || kind === 'game-pass'
-                ? sharedPriced
+              : stored
+                ? pricesShown
                   ? tiered
-                    ? SHARED_TIERED_COLUMNS
-                    : SHARED_PRICED_COLUMNS
-                  : RECENT_COLUMNS
-                : OWNED_COLUMNS;
+                    ? USER_TIERED_COLUMNS
+                    : USER_PRICED_COLUMNS
+                  : USER_COLUMNS
+                : pricesShown
+                  ? pricedColumns
+                  : RECENT_COLUMNS;
   const columns = insertColumnsAfter(
     insertColumnsAfter(
-      inputs.arrivals ? insertColumnsAfter(kindColumns, 'releaseDate', ARRIVED_COLUMN) : kindColumns,
+      inputs.arrivals ? insertColumnsAfter(listColumns, 'releaseDate', ARRIVED_COLUMN) : listColumns,
       'releaseDate',
       ...(inputs.newSource ? [newColumn(inputs.newGames)] : []),
       failedColumn(),
@@ -575,43 +635,49 @@ export function listTable(inputs: ListTableInputs): ListTable {
     similarityColumn(inputs.similarityScores),
     tasteFitColumn(inputs.tasteFitSource),
   ) as unknown as ColumnDef<Game>[];
-  const kindDefaultVisible = isRanked
-    ? [...RANKED_DEFAULT_VISIBLE, ...(priced ? PRICED_DEFAULT_VISIBLE : [])]
-    : kind === 'wishlist'
+  const listDefaultVisible = ranked
+    ? [...RANKED_DEFAULT_VISIBLE, ...(pricesShown ? PRICED_DEFAULT_VISIBLE : [])]
+    : source === 'wishlist'
       ? WISHLIST_DEFAULT_VISIBLE.filter((key) => pricesShown || !PRICE_KEYS.has(key))
-      : kind === 'bundle'
+      : source === 'bundle'
         ? pickBundle
           ? PICK_BUNDLE_DEFAULT_VISIBLE
           : BUNDLE_DEFAULT_VISIBLE
-        : (kind === 'user' && priced) || sharedPriced
-          ? [...RECENT_DEFAULT_VISIBLE, ...(tiered ? ['tierPrice'] : []), ...PRICED_DEFAULT_VISIBLE]
-          : kind === 'recent'
-            ? LOOKED_UP_DEFAULT_VISIBLE
-            : kind === 'compare'
-              ? [...RECENT_DEFAULT_VISIBLE, ...players.map((_, i) => playedByKey(i)), GROUP_FIT_KEY]
-              : kind === 'user' || kind === 'shared'
-                ? RECENT_DEFAULT_VISIBLE
-                : kind === 'creator' || kind === 'game-pass'
+        : players.length
+          ? // Best Deal only: the per-player columns fill the width.
+            [
+              ...RECENT_DEFAULT_VISIBLE,
+              ...players.map((_, i) => playedByKey(i)),
+              GROUP_FIT_KEY,
+              ...(pricesShown ? ['bestDealPrice'] : []),
+            ]
+          : pricesShown
+            ? [...RECENT_DEFAULT_VISIBLE, ...(tiered ? ['tierPrice'] : []), ...PRICED_DEFAULT_VISIBLE]
+            : source === 'recent'
+              ? LOOKED_UP_DEFAULT_VISIBLE
+              : source === 'owned'
+                ? OWNED_DEFAULT_VISIBLE
+                : source === 'creator' || source === 'game-pass'
                   ? [...RECENT_DEFAULT_VISIBLE, TASTE_FIT_KEY]
-                  : OWNED_DEFAULT_VISIBLE;
+                  : RECENT_DEFAULT_VISIBLE;
   // A Taste Fit with no taste on this device would be a column of "—": hidden until there is one.
-  const defaultVisible = kindDefaultVisible.filter((key) => key !== TASTE_FIT_KEY || inputs.tastePresent);
-  const sort = isRanked
+  const defaultVisible = listDefaultVisible.filter((key) => key !== TASTE_FIT_KEY || inputs.tastePresent);
+  const sort = ranked
     ? RANKED_DEFAULT_SORT
-    : kind === 'bundle'
+    : source === 'bundle'
       ? pickBundle
         ? PICK_BUNDLE_DEFAULT_SORT
         : BUNDLE_DEFAULT_SORT
-      : kind === 'recent'
+      : source === 'recent'
         ? LOOKED_UP_DEFAULT_SORT
         : DEFAULT_SORT;
   const { groups, sourceNames } = inputs;
   return {
     columns: groups
-      ? [...columns, membershipColumn(groups, [...sourceNames.keys()], sourceNames, kind === 'compare')]
+      ? [...columns, membershipColumn(groups, [...sourceNames.keys()], sourceNames, players.length > 0)]
       : columns,
     defaultVisible,
     sort,
-    groupBy: groups ? [MEMBERSHIP_KEY] : kind === 'bundle' ? [pickBundle ? 'ownershipStatus' : 'tierPrice'] : null,
+    groupBy: groups ? [MEMBERSHIP_KEY] : source === 'bundle' ? [pickBundle ? 'ownershipStatus' : 'tierPrice'] : null,
   };
 }
