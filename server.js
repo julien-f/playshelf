@@ -1772,8 +1772,10 @@ app.delete('/api/me', rejectCrossSite, authLimit, requireAuth, (req, res) => {
 const prefsBody = express.json({ limit: PREFS_MAX_BYTES + 1024 });
 // Apart from sign-in's: a first sign-in pushes every local key at once.
 const prefsLimit = namedRateLimit('prefs', { max: PREFS_RATE_LIMIT_MAX });
-// The body before the session: checked after a slow upload, so a DELETE /api/me meanwhile can't be undone by it.
-prefsRouter.put('/:key', prefsLimit, prefsBody, requireAuth, (req, res) => {
+// The session before the body (no parsing for anonymous clients), and again after it: a DELETE /api/me
+// during a slow upload must not be undone by it.
+prefsRouter.put('/:key', prefsLimit, requireAuth, prefsBody, (req, res) => {
+  if (getSessionSteamid(sessionIdOf(req)) !== req.steamid) return res.status(401).json({ error: 'Not signed in' });
   const { value, updatedAt } = req.body;
   if (!('value' in req.body) || typeof updatedAt !== 'number') {
     return res.status(400).json({ error: 'body must be { value, updatedAt }' });

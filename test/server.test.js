@@ -4793,6 +4793,43 @@ test("DELETE /api/me: deletes the user's synced prefs, sessions and row, and sig
   assert.equal(count('user_prefs', steamid), 0);
 });
 
+test('PUT /api/me/prefs/:key: a signed-out client gets its 401 before its body is parsed', async () => {
+  await api.put('/api/me/prefs/region').set('Content-Type', 'application/json').send('{bad').expect(401);
+});
+
+test('PUT /api/me/prefs/:key: a push whose body lands after DELETE /api/me writes nothing back', async (t) => {
+  const { createSession, upsertUser } = require('../lib/auth');
+  const steamid = '76561198000000237';
+  upsertUser(steamid);
+  const sid = createSession(steamid);
+  const server = app.listen(0);
+  t.after(() => server.close());
+  const body = JSON.stringify({ value: 'IT', updatedAt: 1000 });
+  const answer = new Promise((resolve, reject) => {
+    const req = http.request(
+      {
+        port: server.address().port,
+        method: 'PUT',
+        path: '/api/me/prefs/region',
+        headers: { cookie: `sid=${sid}`, 'content-type': 'application/json', 'content-length': body.length },
+      },
+      (res) => resolve(res.statusCode),
+    );
+    req.on('error', reject);
+    // The body parser resuming the stream means the session check before it passed: delete, then send the body.
+    server.once('request', (incoming) =>
+      incoming.once('resume', async () => {
+        await supertest(server).delete('/api/me').set('Cookie', `sid=${sid}`).expect(200);
+        req.end(body);
+      }),
+    );
+    req.flushHeaders();
+  });
+
+  assert.equal(await answer, 401);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM user_prefs WHERE steamid = ?').get(steamid).n, 0);
+});
+
 test('DELETE /api/me: answers ok for a user with nothing synced', async (t) => {
   const agent = await loginAs(t, '76561198000000236');
   assert.deepEqual((await agent.delete('/api/me').expect(200)).body, { ok: true });
