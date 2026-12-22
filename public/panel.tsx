@@ -103,7 +103,7 @@ import {
 import { Dynamic, render } from 'solid-js/web';
 import { A, useLocation, useCurrentMatches } from '@solidjs/router';
 import { creatorListPath, type CreatorRole } from './creatorData.ts';
-import { present, presented, privateMode, stopPresenting } from './presentation.ts';
+import { present, presented, stopPresenting } from './presentation.ts';
 import Kbd from './Kbd.tsx';
 import Chip from './Chip.tsx';
 import ArrowUpDown from 'lucide-solid/icons/arrow-up-down';
@@ -1388,8 +1388,6 @@ function HeroMain(props: { items: MediaItem[]; idx: number }): JSX.Element {
   const [brokenStandIn, setBrokenStandIn] = createSignal<string>();
   const fallbackArt = () => (standIn() !== src() && brokenStandIn() !== standIn() ? standIn() : undefined);
   const isOnTv = createMemo(() => onTv(current().shotId));
-  // While presenting (and not private), the lightbox it opens puts it on the TV and steers it there.
-  const toTv = () => !!presented() && !privateMode();
   // A pointer click on a loaded picture morphs it into the lightbox's; a key or a video opens at once.
   // Any other than a plain click opens the link's address the browser's way.
   let openLink!: HTMLAnchorElement;
@@ -1418,10 +1416,7 @@ function HeroMain(props: { items: MediaItem[]; idx: number }): JSX.Element {
     >
       <a
         class="panel-hero-open"
-        classList={{ 'panel-hero-open--present': toTv() }}
-        aria-label={
-          isOnTv() ? 'On TV: open in the lightbox' : toTv() ? 'Present and open in the lightbox' : 'Open in lightbox'
-        }
+        aria-label="Open in lightbox"
         // Space too, as when it was a button: on release, so the lightbox's Close doesn't take it as well.
         ref={(el) => {
           openLink = el;

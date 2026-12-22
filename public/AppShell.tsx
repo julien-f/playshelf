@@ -13,9 +13,10 @@ import { onMount, onCleanup, createEffect, createRoot, createSignal, on, For, Sh
 import { A, useNavigate, useLocation, useIsRouting, type RouteSectionProps } from '@solidjs/router';
 import { PREFS_PANEL_ID, PrefsPanel } from './prefsPopover.tsx';
 import { Popover } from './Popover.tsx';
-import { initLightbox, openLightbox, repointLightboxGame } from './lightbox.tsx';
+import { initLightbox, lightboxShot, openLightbox, repointLightboxGame } from './lightbox.tsx';
+import type { Rejoined } from './lightbox.tsx';
 import { gameMediaItems, preferredShotIndex } from './mediaItems.ts';
-import { presented, setPrivateMode } from './presentation.ts';
+import { presented } from './presentation.ts';
 import { initPanel, isPanelOpen, getPanelGame } from './panel.tsx';
 import { bindPanelKeyboardShortcuts } from './panelKeyboard.ts';
 import { initGameSearch } from './gameSearch.ts';
@@ -175,11 +176,12 @@ export function AppShell(props: RouteSectionProps): JSX.Element {
     navigate(lookupHref(appid), { state: { lookup: true } }); // closes back here: overlayHistory.ts's `ownPage`
   }
 
-  // Opens what's on the TV in the lightbox, steering it without sending it again: the panel on its game
-  // first (game steps go through its list), then the item once loaded (5 s at most), else a game step's landing.
-  function rejoinTv(): Promise<boolean> {
+  // Opens what's on the TV in the live lightbox: the panel on its game first (game steps go through its list), then the
+  // item once loaded (5 s at most). A preview stays up meanwhile; closed or on another game, it's no longer asked for.
+  function rejoinTv(): Promise<Rejoined> {
     const on = presented();
-    if (!on) return Promise.resolve(false);
+    if (!on) return Promise.resolve('dropped');
+    const preview = lightboxShot()?.appid;
     if (getPanelGame()?.appid !== on.appid) openGameGlobally(on.appid);
     return new Promise((resolve) =>
       createRoot((dispose) => {
@@ -189,13 +191,19 @@ export function AppShell(props: RouteSectionProps): JSX.Element {
           settled = true;
           clearTimeout(timeout);
           dispose();
+          // What's on the TV by now: it may have been stepped, or shown another game, during the wait.
+          const now = presented();
+          if (!now || lightboxShot()?.appid !== preview) return resolve('dropped');
+          if (now.appid !== on.appid) return resolve(rejoinTv());
           // Its media never came (5 s): nothing to open on but the Cover, which the TV doesn't show.
-          if (!game || (detailsPending(game) && on.item.shotId !== 'banner')) return resolve(false);
-          setPrivateMode(false);
+          if (!game || (detailsPending(game) && now.item.shotId !== 'banner')) {
+            if (preview != null && preview !== on.appid) openGameGlobally(preview); // the panel back under it
+            return resolve('failed');
+          }
           const items = gameMediaItems(game);
-          const i = items.findIndex((s) => s.shotId === on.item.shotId);
-          openLightbox(game, i >= 0 ? i : preferredShotIndex(items, on.item.type));
-          resolve(true);
+          const i = items.findIndex((s) => s.shotId === now.item.shotId);
+          openLightbox(game, i >= 0 ? i : preferredShotIndex(items, now.item.type), { live: true });
+          resolve('live');
         };
         const ours = () => {
           const game = getPanelGame();
@@ -203,9 +211,11 @@ export function AppShell(props: RouteSectionProps): JSX.Element {
         };
         const timeout = setTimeout(() => done(ours()), 5000);
         createEffect(() => {
+          const now = presented();
+          if (now?.appid !== on.appid || lightboxShot()?.appid !== preview) return done(null);
           const game = ours();
           // Details in, media too unless failed: a failed store page waits for nothing (↻ retries it).
-          if (game && ((game.details && !mediaPending(game)) || on.item.shotId === 'banner')) done(game);
+          if (game && ((game.details && !mediaPending(game)) || now.item.shotId === 'banner')) done(game);
         });
       }),
     );

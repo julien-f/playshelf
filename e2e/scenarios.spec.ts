@@ -1793,6 +1793,23 @@ async function startPresenting(page: Page) {
   return popup;
 }
 
+// The remote's picture, in the nav or a preview: the live lightbox, which the TV follows.
+async function goLive(page: Page) {
+  const lightbox = page.locator('#screenshot-lightbox');
+  const open = (await lightbox.getAttribute('open')) !== null;
+  const picture = (open ? lightbox : page.getByRole('banner')).getByRole('button', { name: "Open what's on the TV" });
+  await picture.click();
+  await expect(lightbox.locator('.lb-live')).toContainText('Live on TV');
+}
+
+// The media keys and P leave where they are: a preview's own trailer.
+const localTrailer = (page: Page) =>
+  page.locator('#screenshot-lightbox video').evaluate((v: HTMLVideoElement) => ({
+    t: Math.round(v.currentTime),
+    paused: v.paused,
+    muted: v.muted,
+  }));
+
 // Says something to the TV as the main window would (for what no control sends yet).
 async function tellTv(page: Page, body: Record<string, unknown>) {
   await page.evaluate(
@@ -2176,8 +2193,8 @@ test.describe(() => {
     await expect(bar).toBeFocused();
   });
 
-  // The lightbox private on Hades' first screenshot, its trailer playing on the TV at 0:30 of 1:30.
-  async function privateOverTrailer(page: Page) {
+  // The lightbox previewing Hades' first screenshot, its trailer playing on the TV at 0:30 of 1:30.
+  async function previewOverTrailer(page: Page) {
     await fakePlayback(page);
     await hookPresentation(page, { fakePlayback: true });
     await mockApi(page, { states: ['playable-trailers'] });
@@ -2188,7 +2205,6 @@ test.describe(() => {
     const tv = shown.locator('video.pres-media');
     await expect(tv).toHaveJSProperty('paused', false);
     await tv.evaluate((v: HTMLVideoElement) => (v.currentTime = 30));
-    await page.keyboard.press('p'); // private
     await page.keyboard.press('ArrowRight');
     await expect(lightbox.locator('.lb-counter-n')).toHaveText('3 / 5');
     const remote = lightbox.getByRole('group', { name: /^Presenting Hades/ });
@@ -2197,7 +2213,7 @@ test.describe(() => {
   }
 
   test("C8.5: the lightbox's remote pauses, seeks and steps the TV without moving the lightbox", async ({ page }) => {
-    const { lightbox, remote, shown, tv, counter } = await privateOverTrailer(page);
+    const { lightbox, remote, shown, tv, counter } = await previewOverTrailer(page);
     await expect(remote).toContainText('On TV · Trailer 1 / 1');
     // Docked: the picture ends above it.
     const dock = await visibleBox(remote);
@@ -2249,7 +2265,7 @@ test.describe(() => {
   });
 
   test("C8 edge: after a click on the remote's pause or its bar, an arrow steps the preview only", async ({ page }) => {
-    const { remote, shown, tv, counter } = await privateOverTrailer(page);
+    const { remote, shown, tv, counter } = await previewOverTrailer(page);
     await remote.getByRole('button', { name: 'Pause the TV' }).click();
     await expect(tv).toHaveJSProperty('paused', true);
     await page.keyboard.press('ArrowRight');
@@ -2265,10 +2281,11 @@ test.describe(() => {
   });
 
   test('C8 edge: with keyboard focus on the remote, Space, M and arrows reach the TV only', async ({ page }) => {
-    const { lightbox, remote, tv, counter } = await privateOverTrailer(page);
-    await page.keyboard.press('ArrowLeft'); // the preview's own trailer, held: Space or M would play or mute it
+    const { lightbox, remote, tv, counter } = await previewOverTrailer(page);
+    await page.keyboard.press('ArrowLeft'); // the preview's own trailer: Space or M would pause or mute it
     await expect(counter).toHaveText('2 / 5');
-    const local = lightbox.locator('video');
+    await expect(lightbox.locator('video')).toHaveJSProperty('paused', false);
+    const local = await localTrailer(page);
     await remote.focus();
     await page.keyboard.press(' ');
     await expect(tv).toHaveJSProperty('paused', true);
@@ -2289,7 +2306,7 @@ test.describe(() => {
     await page.keyboard.press('ArrowRight');
     await expect(remote).toContainText('On TV · Screenshot 2 / 3');
     await expect(counter).toHaveText('2 / 5');
-    expect(await local.evaluate((v: HTMLVideoElement) => [v.paused, v.muted])).toEqual([true, false]);
+    expect(await localTrailer(page)).toEqual(local);
     // Stopped from the keyboard, the lightbox has the focus back.
     await remote.getByRole('button', { name: 'Stop presenting' }).press('Enter');
     await expect(remote).toHaveCount(0);
@@ -2297,7 +2314,7 @@ test.describe(() => {
   });
 
   test('C8 edge: Tab goes round the lightbox through the remote', async ({ page }) => {
-    const { lightbox, remote } = await privateOverTrailer(page);
+    const { lightbox, remote } = await previewOverTrailer(page);
     const stop = remote.getByRole('button', { name: 'Stop presenting' });
     const first = lightbox.getByRole('button', { name: 'Previous screenshot' });
     await first.focus();
@@ -2336,7 +2353,6 @@ test.describe(() => {
     expect(await bottom()).toBe(0);
     const shown = await startPresenting(page);
     await expect(shown.locator('.pres-caption-name')).toHaveText('Hades');
-    await page.keyboard.press('p'); // private
     await expect(lightbox.locator('.present-chip')).toBeVisible();
     expect(await bottom()).toBe(56);
     await shown.close(); // the 2 s bye grace
@@ -2645,7 +2661,7 @@ test.describe(() => {
     await expect(chip).toBeHidden(); // the 2 s bye grace, within expect's 5 s; heartbeats alone take 20 s
   });
 
-  test('C8.6: while presenting, a media opened from the panel opens the lightbox on the TV, which follows its steps', async ({
+  test('C8.6: a media opened from the panel while presenting is a preview: opening and stepping send the TV nothing', async ({
     page,
   }) => {
     await hookPresentation(page, {});
@@ -2655,26 +2671,87 @@ test.describe(() => {
     await page.clock.install(); // after the TV opens: its windows below run on it too
     await expect(shown.locator('.pres-caption-name')).toHaveText('Hades');
     await page.getByRole('button', { name: 'Screenshot 3 of 3' }).click();
-    const picture = () => shown.locator('img.pres-media').getAttribute('src');
-    expect(await picture()).toContain('header.jpg'); // browsing the panel moves nothing: still the Cover
-    await page.getByRole('link', { name: 'Present and open in the lightbox' }).click();
+    await page.getByRole('link', { name: 'Open in lightbox' }).click();
     const lightbox = page.locator('#screenshot-lightbox');
     await expect(lightbox).toHaveAttribute('open');
-    await expect.poll(picture).toContain('Screenshot%203');
-    await expect(lightbox.locator('.lb-tv-toggle')).toHaveAccessibleName('On TV');
-    await expect(lightbox.locator('.lb-status')).toHaveText(
-      'Linked to the TV. On TV: Hades, game 1 of 1, Screenshot 3 of 3',
-    );
+    await expect(lightbox.locator('.lb-status')).toHaveText('Preview. Hades, game 1 of 1, Screenshot 3 of 3');
+    await expect(lightbox.getByRole('group', { name: /^Presenting Hades/ })).toBeVisible(); // the TV's remote
+    await expect(lightbox.locator('.lb-live')).toHaveCount(0);
     await page.keyboard.press('ArrowLeft');
-    await expect.poll(picture).toContain('Screenshot%202');
+    await expect(lightbox.locator('.lb-status')).toHaveText('Screenshot 2 of 3');
+    await page.keyboard.press('Home');
+    await page.keyboard.press('End');
+    await page.clock.runFor(500); // past any settle
+    await page.keyboard.press('Escape');
+    await expect(lightbox).not.toHaveAttribute('open');
+    await page.clock.runFor(500);
+    expect(await sentShots(shown)).toEqual(['banner']);
+  });
+
+  test('C8.6: P in a preview shows its item on the TV and stays a preview', async ({ page }) => {
+    await hookPresentation(page, {});
+    await page.goto('/game/1145360?shot=s1');
+    const lightbox = page.locator('#screenshot-lightbox');
+    await stillShown(page, 'Screenshot 1 of 3');
+    // Nothing presented yet: an icon among the controls, hiding with them.
+    await reachForControls(page);
+    const present = lightbox.locator('.lb-present');
+    await expect(present).toHaveAccessibleName('Present this media');
+    await expect(present).toHaveText('');
+    const shown = await startPresenting(page);
+    await page.clock.install(); // after the TV opens: its windows below run on it too
+    await expect.poll(() => sentShots(shown)).toEqual(['s1']);
+    await expect(lightbox.locator('.lb-status')).toHaveText('Hades, Screenshot 1 of 3 sent to the TV');
+    await expect(present).toHaveAccessibleName('On TV: present again');
+    await page.keyboard.press('ArrowRight');
+    await expect(present).toHaveAccessibleName('Present this media');
+    await expect(present).toHaveText('Present');
+    await page.clock.runFor(500);
+    expect(await sentShots(shown)).toEqual(['s1']);
+    // Held, it sends once.
+    await page.keyboard.down('p');
+    await page.keyboard.down('p');
+    await page.keyboard.up('p');
+    await expect(lightbox.locator('.lb-status')).toHaveText('Hades, Screenshot 2 of 3 sent to the TV');
+    // The button does as P, and what it left on the TV isn't followed.
+    await page.keyboard.press('ArrowRight');
+    await reachForControls(page);
+    await present.click();
+    await expect.poll(() => sentShots(shown)).toEqual(['s1', 's2', 's3']);
+    await page.keyboard.press('ArrowLeft');
+    await page.clock.runFor(500);
+    expect(await sentShots(shown)).toEqual(['s1', 's2', 's3']);
+    await expect(lightbox.locator('.lb-live')).toHaveCount(0);
+  });
+
+  test("C8.7: the chip's picture opens the live lightbox, which the TV follows; closed, the next open is a preview", async ({
+    page,
+  }) => {
+    await hookPresentation(page, {});
+    await page.goto('/game/1145360');
+    await expect(page.locator('#panel-title')).toHaveText('Hades');
+    await page.getByRole('button', { name: 'Screenshot 3 of 3' }).click();
+    const shown = await startPresenting(page);
+    await page.clock.install(); // after the TV opens: its windows below run on it too
+    await expect.poll(() => sentShots(shown)).toEqual(['s3']);
+    await goLive(page);
+    const lightbox = page.locator('#screenshot-lightbox');
+    await expect(lightbox.locator('.lb-status')).toHaveText('Live on TV. On TV: Hades, game 1 of 1, Screenshot 3 of 3');
+    await expect(lightbox.locator('.lb-live')).toContainText('The room sees every step');
+    await page.keyboard.press('ArrowLeft');
+    await expect.poll(() => sentShots(shown)).toEqual(['s3', 's2']);
     await expect(lightbox.locator('.lb-status')).toHaveText('On TV: Screenshot 2 of 3');
     // Said once, by the lightbox: the shell's own status line sits in the page the dialog makes inert.
     await expect(page.locator('[role="status"]', { hasText: 'Presenting Hades, Screenshot 2' })).toHaveCount(0);
     await page.keyboard.press('Escape');
     await expect(lightbox).not.toHaveAttribute('open');
-    await page.clock.runFor(300);
-    expect(await picture()).toContain('Screenshot%202'); // the TV keeps it
-    await expect(page.locator('.panel-hero-present')).toHaveText('On TV');
+    await expect(page.locator('.panel-hero-present')).toHaveText('On TV'); // the TV keeps it
+    await page.getByRole('link', { name: 'Open in lightbox' }).click();
+    await expect(lightbox).toHaveAttribute('open');
+    await expect(lightbox.locator('.lb-live')).toHaveCount(0);
+    await page.keyboard.press('ArrowLeft');
+    await page.clock.runFor(500);
+    expect(await sentShots(shown)).toEqual(['s3', 's2']);
   });
 
   test('C8 edge: a burst of steps sends the TV its first at once and then only where it stops; Esc sends that at once', async ({
@@ -2685,6 +2762,7 @@ test.describe(() => {
     await expect(page.locator('#screenshot-lightbox')).toHaveAttribute('open');
     const shown = await startPresenting(page);
     await expect(shown.locator('img.pres-media')).toHaveAttribute('src', /Screenshot%203/);
+    await goLive(page);
     // Frozen, so a slow poll can't miss the burst's first before the settle sends its last.
     await page.clock.install();
     await page.clock.pauseAt(Date.now() + 60_000);
@@ -2699,18 +2777,17 @@ test.describe(() => {
     await expect.poll(() => sentShots(shown)).toEqual(['s3', 's2', 'v1', 's1', 's2']);
   });
 
-  test('C8 edge: game steps in the linked lightbox put each game on the TV once its media is in', async ({ page }) => {
+  test('C8 edge: game steps in the live lightbox put each game on the TV once its media is in', async ({ page }) => {
     await hookPresentation(page, {});
     await asPlayer(page, ALICE, { recentGames: [620, 1145360, 105600] });
     const terrariaMedia = await gate(page, '**/api/game-meta/105600');
     await page.goto('/game/1145360?shot=s1');
     const lightbox = page.locator('#screenshot-lightbox');
     await expect(lightbox.locator('.lb-caption-text')).toHaveText('Hades');
-    // P in a lightbox not presenting yet: presents, and the lightbox stays, now on the TV.
     const shown = await startPresenting(page);
     await page.clock.install(); // after the TV opens: its windows below run on it too
-    await expect(lightbox).toHaveAttribute('open');
     await expect(shown.locator('.pres-caption-name')).toHaveText('Hades');
+    await goLive(page);
     // Every line said, as the TV may say something after (its fixture media doesn't load).
     await lightbox.locator('.lb-status').evaluate((el) => {
       const w = window as unknown as { said: string[] };
@@ -2738,59 +2815,285 @@ test.describe(() => {
     await expect(shown.locator('.pres-caption-name')).toHaveText('Hades');
   });
 
-  test('C8 edge: P in the linked lightbox keeps what follows private, sticking until P again', async ({ page }) => {
-    await hookPresentation(page, {});
-    await page.goto('/game/1145360?shot=s3');
+  test('C8 edge: P in the live lightbox only shows the caption again, its steps still followed', async ({ page }) => {
+    await hookPresentation(page, { fakePlayback: true });
+    await mockApi(page, { states: ['playable-trailers'] });
+    await page.goto('/game/1145360?shot=v1');
     const lightbox = page.locator('#screenshot-lightbox');
     await expect(lightbox.locator('.lb-caption-text')).toHaveText('Hades'); // opened: P is now the lightbox's
     const shown = await startPresenting(page);
     await page.clock.install(); // after the TV opens: its windows below run on it too
-    await expect.poll(() => sentShots(shown)).toEqual(['s3']);
-    await expect(lightbox.locator('.lb-status')).toContainText('Linked to the TV');
+    const tv = shown.locator('video.pres-media');
+    await expect(tv).toHaveJSProperty('paused', false);
+    await goLive(page);
+    await tv.evaluate((v: HTMLVideoElement) => {
+      v.currentTime = 30;
+      v.pause();
+    });
+    await expect(shown.locator('.pres-caption')).not.toHaveClass(/pres-caption--on/, { timeout: 8000 });
     await page.keyboard.press('p');
-    const pill = lightbox.locator('.lb-tv-toggle');
-    await expect(pill).toHaveAccessibleName('Private · P to show');
-    await expect(lightbox.locator('.lb-status')).toHaveText('Private, the TV keeps Hades');
-    await page.keyboard.press('ArrowLeft');
-    await page.keyboard.press('Escape');
-    // Reopened from the panel: still private, and nothing sent.
-    await page.getByRole('link', { name: 'Open in lightbox' }).click();
-    await expect(lightbox).toHaveAttribute('open');
-    await page.clock.runFor(500);
-    expect(await sentShots(shown)).toEqual(['s3']);
-    // Its pill does as P: a click puts it back on the TV.
-    await reachForControls(page);
-    await pill.click();
-    await expect(pill).toHaveAccessibleName('On TV');
-    await expect.poll(() => sentShots(shown)).toEqual(['s3', 's2']);
+    await expect(shown.locator('.pres-caption')).toHaveClass(/pres-caption--on/);
+    expect(await tv.evaluate((v: HTMLVideoElement) => [v.currentTime, v.paused])).toEqual([30, true]);
+    await expect(lightbox.locator('.lb-live')).toBeVisible();
+    // A step still settling goes first: P is about what's on screen.
+    await page.clock.pauseAt(Date.now() + 60_000);
+    await stepsAtOnce(page, ['ArrowRight', 'ArrowRight', 'p']);
+    await expect.poll(() => sentShots(shown)).toEqual(['v1', 'v1', 's1', 's2', 's2']);
   });
 
-  test("C8 edge: stopping from the lightbox's pill, or losing the TV, leaves a plain lightbox", async ({ page }) => {
+  test('C8 edge: a trailer sent stays paused and silent here through a refresh, muted once played', async ({
+    page,
+  }) => {
+    await fakePlayback(page);
+    await hookPresentation(page, { fakePlayback: true });
+    await mockApi(page, { states: ['playable-trailers'] });
+    await page.goto('/game/1145360?shot=v1');
+    const lightbox = page.locator('#screenshot-lightbox');
+    const local = lightbox.locator('video');
+    await expect(local).toHaveJSProperty('paused', false);
+    await page.keyboard.press(' '); // paused at a moment the host chose
+    await local.evaluate((v: HTMLVideoElement) => (v.currentTime = 42));
+    await page.keyboard.press(' ');
+    await expect(local).toHaveJSProperty('paused', false);
+    const shown = await startPresenting(page);
+    await expect(shown.locator('video.pres-media')).toHaveJSProperty('paused', false);
+    expect(await localTrailer(page)).toEqual({ t: 42, paused: true, muted: true });
+    // The panel's ↻, behind it: the media come again, and the lightbox draws its item again.
+    await local.evaluate((v: HTMLVideoElement) => (v.poster = 'about:blank'));
+    await page.evaluate(() => document.querySelector<HTMLElement>('[aria-label="Refresh details"]')!.click());
+    await expect(local).not.toHaveJSProperty('poster', 'about:blank');
+    expect(await localTrailer(page)).toEqual({ t: 42, paused: true, muted: true });
+    await page.keyboard.press(' ');
+    await expect.poll(() => localTrailer(page)).toEqual({ t: 42, paused: false, muted: true });
+    expect(await sentShots(shown)).toEqual(['v1']);
+  });
+
+  test("C8 edge: a trailer sent before it starts here doesn't start", async ({ page }) => {
+    await fakePlayback(page);
+    await hookPresentation(page, { fakePlayback: true });
+    await mockApi(page, { states: ['playable-trailers'] });
+    await page.goto('/game/1145360?shot=s1');
+    const lightbox = page.locator('#screenshot-lightbox');
+    await stillShown(page, 'Screenshot 1 of 3');
+    await page.clock.install();
+    await page.clock.pauseAt(Date.now() + 60_000);
+    const popup = page.waitForEvent('popup');
+    await stepsAtOnce(page, ['ArrowRight', 'ArrowLeft', 'ArrowLeft']); // a burst, whose trailer waits for its end
+    await page.keyboard.press('p');
+    const shown = await popup;
+    await expect.poll(() => sentShots(shown)).toEqual(['v1']);
+    await page.clock.runFor(1000);
+    expect(await localTrailer(page)).toEqual({ t: 0, paused: true, muted: true });
+    await expect(lightbox.getByRole('button', { name: 'Play trailer' })).toBeVisible();
+  });
+
+  test('C8 edge: two P before the TV answers keep the playhead', async ({ page }) => {
+    await fakePlayback(page);
+    await hookPresentation(page, { fakePlayback: true });
+    let answer!: () => void;
+    const answered = new Promise<void>((resolve) => (answer = resolve));
+    await page.context().route('**/present.html*', async (route) => {
+      await answered;
+      await route.fallback();
+    });
+    await mockApi(page, { states: ['playable-trailers'] });
+    await page.goto('/game/1145360?shot=v1');
+    const lightbox = page.locator('#screenshot-lightbox');
+    await expect(lightbox.locator('video')).toHaveJSProperty('paused', false);
+    await page.keyboard.press(' ');
+    await lightbox.locator('video').evaluate((v: HTMLVideoElement) => (v.currentTime = 42));
+    const popup = page.waitForEvent('popup'); // told of once its page answers
+    await page.keyboard.press('p');
+    await page.keyboard.press('p');
+    answer();
+    const shown = await popup;
+    await expect(shown.locator('video.pres-media')).toHaveJSProperty('currentTime', 42);
+  });
+
+  test('C8 edge: a blocked pop-up is said in the lightbox, its trailer playing on', async ({ page }) => {
+    await page.addInitScript(() => (window.open = () => null));
+    await fakePlayback(page);
+    await mockApi(page, { states: ['playable-trailers'] });
+    await page.goto('/game/1145360?shot=v1');
+    const lightbox = page.locator('#screenshot-lightbox');
+    await expect(lightbox.locator('video')).toHaveJSProperty('paused', false);
+    await expect(lightbox.locator('.lb-status')).toContainText('Trailer 1 of 1');
+    await page.keyboard.press('p');
+    await expect(lightbox.locator('.lb-status')).toHaveText('Allow pop-ups for this site to present.');
+    expect(await localTrailer(page)).toMatchObject({ paused: false, muted: false });
+    await expect(lightbox.locator('.present-chip')).toHaveCount(0);
+  });
+
+  test('C8 edge: Present keeps the focus', async ({ page }) => {
+    await hookPresentation(page, {});
+    await page.goto('/game/1145360?shot=s1');
+    const lightbox = page.locator('#screenshot-lightbox');
+    await expect(lightbox.locator('.lb-caption-text')).toHaveText('Hades');
+    const present = lightbox.locator('.lb-present');
+    await present.focus();
+    const popup = page.waitForEvent('popup');
+    await page.keyboard.press('Enter');
+    const shown = await popup;
+    await expect(present).toHaveAccessibleName('On TV: present again');
+    await expect(present).toBeFocused();
+    await page.keyboard.press('ArrowRight');
+    await expect(present).toHaveAccessibleName('Present this media');
+    await page.keyboard.press('Enter');
+    await expect.poll(() => sentShots(shown)).toEqual(['s1', 's2']);
+    await expect(present).toBeFocused();
+    // Gone with going live, it leaves the focus in the lightbox.
+    await lightbox.getByRole('button', { name: "Open what's on the TV" }).press('Enter');
+    await expect(lightbox.locator('.lb-live')).toBeVisible();
+    await expect(lightbox.locator('.lb-surface')).toBeFocused();
+    await lightbox.getByRole('button', { name: 'Back to preview' }).press('Enter');
+    await expect(lightbox.locator('.lb-live')).toHaveCount(0);
+    await expect(lightbox.locator('.lb-surface')).toBeFocused();
+  });
+
+  test("C8 edge: from a preview of another game, the remote's picture goes live on the TV's, in the list or not, and Back leaves cleanly", async ({
+    page,
+  }) => {
+    await hookPresentation(page, {});
+    await asPlayer(page, ALICE);
+    await page.goto('/lists/owned?game=1145360');
+    await expect(page.locator('#panel-title')).toHaveText('Hades');
+    await page.getByRole('button', { name: 'Screenshot 2 of 3' }).click();
+    const shown = await startPresenting(page);
+    await expect.poll(() => sentShots(shown)).toEqual(['s2']);
+    const lightbox = page.locator('#screenshot-lightbox');
+    // Terraria previewed: Hades is in Alice's library, not in Bob's.
+    for (const list of ['/lists/owned?game=105600&shot=s1', '/lists/owned?u=bob&game=105600&shot=s1']) {
+      await page.goto(list);
+      await expect(lightbox.locator('.lb-caption-text')).toHaveText('Terraria');
+      await goLive(page);
+      await expect(lightbox.locator('.lb-caption-text')).toHaveText('Hades');
+      await expect(lightbox.locator('.lb-status')).toContainText('Screenshot 2 of 3');
+      await expect(page).toHaveURL(/game=1145360&shot=s2/);
+      expect(await sentShots(shown)).toEqual(['s2']);
+      await page.goBack();
+      await expect(lightbox).not.toHaveAttribute('open');
+      await expect(page).toHaveURL(/game=1145360$/);
+      await expect(page.locator('#panel-title')).toHaveText('Hades');
+      await page.goBack();
+      await expect(page.locator('#game-panel')).not.toHaveClass(/open/);
+    }
+  });
+
+  // A preview of Terraria in Bob's library, Hades (not in it) on the TV, its details held back.
+  async function previewWhileTvGameLoads(page: Page) {
+    await hookPresentation(page, {});
+    await asPlayer(page, ALICE);
+    await page.goto('/game/1145360?shot=s1');
+    const lightbox = page.locator('#screenshot-lightbox');
+    await expect(lightbox.locator('.lb-caption-text')).toHaveText('Hades');
+    const shown = await startPresenting(page);
+    await expect.poll(() => sentShots(shown)).toEqual(['s1']);
+    const hades = await gate(page, '**/api/game-details/1145360');
+    await page.goto('/lists/owned?u=bob&game=105600&shot=s1');
+    await expect(lightbox.locator('.lb-caption-text')).toHaveText('Terraria');
+    const remote = lightbox.getByRole('group', { name: /^Presenting Hades/ });
+    await remote.getByRole('button', { name: "Open what's on the TV" }).click();
+    await hades.requested;
+    return { lightbox, remote, shown, hades };
+  }
+
+  test('C8 edge: a TV step while the live lightbox is loading is kept', async ({ page }) => {
+    const { lightbox, remote, shown, hades } = await previewWhileTvGameLoads(page);
+    await expect(lightbox.locator('.lb-caption-text')).toHaveText('Terraria'); // the preview, until it's ready
+    await remote.getByRole('button', { name: 'Next media on the TV' }).click();
+    await expect(remote).toContainText('Screenshot 2 / 3');
+    hades.release();
+    await expect(lightbox.locator('.lb-live')).toBeVisible();
+    await expect(lightbox.locator('.lb-status')).toContainText('Hades, Screenshot 2 of 3');
+    expect(await sentShots(shown)).toEqual(['s1', 's2']);
+  });
+
+  test("C8 edge: the TV's game not loading in 5 s leaves the preview, which says so; closed meanwhile, nothing opens", async ({
+    page,
+  }) => {
+    const { lightbox, remote, shown, hades } = await previewWhileTvGameLoads(page);
+    await expect(lightbox.locator('.lb-status')).toHaveText("Couldn't open what's on the TV", { timeout: 8000 });
+    await expect(lightbox.locator('.lb-live')).toHaveCount(0);
+    await expect(lightbox.locator('.lb-caption-text')).toHaveText('Terraria');
+    await expect(page.locator('#panel-title')).toHaveText('Terraria'); // the panel behind, back on it too
+    await expect(page).toHaveURL(/game=105600&shot=s1/);
+    await remote.getByRole('button', { name: "Open what's on the TV" }).click();
+    await page.keyboard.press('Escape');
+    hades.release();
+    await expect(page.locator('#panel-hero .panel-film-item')).toHaveCount(5); // Hades' media, in
+    await expect(lightbox).not.toHaveAttribute('open');
+    expect(await sentShots(shown)).toEqual(['s1']);
+  });
+
+  test('C8 edge: a main window reloaded on a live lightbox comes back as a preview', async ({ page }) => {
+    await hookPresentation(page, {});
+    await page.goto('/game/1145360?shot=s1');
+    const lightbox = page.locator('#screenshot-lightbox');
+    await expect(lightbox.locator('.lb-caption-text')).toHaveText('Hades');
+    const shown = await startPresenting(page);
+    await expect.poll(() => sentShots(shown)).toEqual(['s1']);
+    await goLive(page);
+    await page.reload();
+    await expect(lightbox.getByRole('group', { name: /^Presenting Hades/ })).toBeVisible();
+    await expect(lightbox.locator('.lb-caption-text')).toHaveText('Hades');
+    await expect(lightbox.locator('.lb-live')).toHaveCount(0);
+    await page.clock.install();
+    await page.keyboard.press('ArrowRight');
+    await expect(lightbox.locator('.lb-status')).toContainText('Screenshot 2 of 3');
+    await page.clock.runFor(500);
+    expect(await sentShots(shown)).toEqual(['s1']);
+  });
+
+  test('C8 edge: the TV closed or slowly reloaded under a live lightbox leaves a preview, P included', async ({
+    page,
+  }) => {
+    await hookPresentation(page, { occludable: true });
     await page.goto('/game/1145360?shot=s3');
     const lightbox = page.locator('#screenshot-lightbox');
     await expect(lightbox.locator('.lb-caption-text')).toHaveText('Hades'); // opened: P is now the lightbox's
     let shown = await startPresenting(page);
-    await expect(shown.locator('.pres-caption-name')).toHaveText('Hades');
-    await expect(lightbox.locator('.lb-status')).toContainText('Linked to the TV');
+    await expect.poll(() => sentShots(shown)).toEqual(['s3']);
+    await goLive(page);
+    // A reload slower than the 2 s bye grace, its heartbeats silenced: they'd cancel the bye.
+    const say = (type: string) =>
+      shown.evaluate(
+        ([name, type]) => {
+          const channel = new BroadcastChannel(name);
+          channel.postMessage({ main: new URLSearchParams(location.search).get('main'), type });
+          channel.close();
+        },
+        [PRESENTATION_CHANNEL, type],
+      );
+    await shown.evaluate(() => (window as unknown as { presTest: PresTest }).presTest.hide());
+    await say('bye');
+    await expect(lightbox.locator('.lb-live')).toHaveCount(0);
+    await expect(lightbox.locator('.lb-status')).toHaveText('Presentation window closed');
+    await expect(lightbox.locator('.present-chip')).toHaveCount(0);
+    await say('hello');
+    await expect(lightbox.locator('.present-chip')).toBeVisible();
+    await expect(lightbox.locator('.lb-live')).toHaveCount(0);
+
+    // Lost for good, then presented again: still a preview.
+    await goLive(page);
+    await shown.close();
+    await expect(lightbox.locator('.lb-live')).toHaveCount(0);
+    await expect(lightbox.locator('.present-chip')).toHaveCount(0);
+    shown = await startPresenting(page);
+    await expect(lightbox.locator('.present-chip')).toBeVisible();
+    await expect(lightbox.locator('.lb-live')).toHaveCount(0);
+
+    // Stopped from the live strip: a plain lightbox.
+    await expect.poll(() => sentShots(shown)).toEqual(['s3']);
+    await goLive(page);
     const closed = shown.waitForEvent('close');
-    await reachForControls(page);
-    await lightbox.getByRole('button', { name: 'Stop presenting' }).click();
+    await lightbox.locator('.lb-live').getByRole('button', { name: 'Stop presenting' }).click();
     await closed;
     await expect(lightbox).toHaveAttribute('open');
-    await expect(lightbox.locator('.lb-tv')).toBeHidden();
+    await expect(lightbox.locator('.lb-live, .present-chip')).toHaveCount(0);
     await expect(lightbox.locator('.lb-status')).toHaveText('Stopped presenting');
-    shown = await startPresenting(page);
-    await expect(shown.locator('.pres-caption-name')).toHaveText('Hades');
-    await expect(lightbox.locator('.lb-tv')).toBeVisible();
-    await shown.close();
-    await expect(lightbox.locator('.lb-tv')).toBeHidden(); // the 2 s bye grace
-    await expect(lightbox).toHaveAttribute('open');
-    await expect(lightbox.locator('.lb-status')).toHaveText('Presentation window closed');
   });
 
-  test('C8 edge: a trailer in the linked lightbox plays on the TV only; private, it waits for a press', async ({
-    page,
-  }) => {
+  test('C8 edge: a trailer in the live lightbox plays on the TV only', async ({ page }) => {
     await fakePlayback(page);
     await hookPresentation(page, { fakePlayback: true });
     await mockApi(page, { states: ['playable-trailers'] });
@@ -2798,20 +3101,15 @@ test.describe(() => {
     const lightbox = page.locator('#screenshot-lightbox');
     await expect(lightbox.locator('.lb-caption-text')).toHaveText('Hades'); // opened: P is now the lightbox's
     const shown = await startPresenting(page);
-    await page.clock.install(); // after the TV opens: its windows below run on it too
     await expect(shown.locator('.pres-caption-name')).toHaveText('Hades');
+    await goLive(page);
     await page.keyboard.press('ArrowLeft'); // the trailer
-    await expect.poll(() => shown.locator('video.pres-media').evaluate((v: HTMLVideoElement) => !v.paused)).toBe(true);
+    await expect(shown.locator('video.pres-media')).toHaveJSProperty('paused', false);
     await expect(lightbox.locator('video')).toHaveCount(0); // no second decoder, no second sound
     await expect(lightbox.locator('.lb-img')).toBeVisible();
-    await page.keyboard.press('p'); // private: the local trailer is there, but not started
-    await expect(lightbox.locator('video')).toHaveCount(1);
-    await page.clock.runFor(300);
-    expect(await lightbox.locator('video').evaluate((v: HTMLVideoElement) => v.paused)).toBe(true);
-    await expect(lightbox.getByRole('button', { name: 'Play trailer' })).toBeVisible();
   });
 
-  test("C8 edge: a trailer on the TV preloads its neighbours' thumbnails in the linked lightbox", async ({ page }) => {
+  test("C8 edge: a trailer on the TV preloads its neighbours' thumbnails in the live lightbox", async ({ page }) => {
     await fakePlayback(page);
     await hookPresentation(page, { fakePlayback: true });
     await mockApi(page, { states: ['playable-trailers', 'slow-media'] }); // a screenshot's thumbnail apart
@@ -2821,6 +3119,7 @@ test.describe(() => {
     const shown = await startPresenting(page);
     await page.clock.install();
     await expect(shown.locator('.pres-caption-name')).toHaveText('Hades');
+    await goLive(page);
     await page.keyboard.press('ArrowLeft'); // the trailer: its poster here
     await expect(lightbox.locator('.lb-img')).toHaveAttribute('src', /Trailer/);
     await page.clock.runFor(200);
@@ -2837,7 +3136,7 @@ test.describe(() => {
     await closed;
   });
 
-  test("C8 edge: a linked trailer's controls drive the TV, showing one state at a time", async ({ page }) => {
+  test("C8 edge: a live trailer's controls drive the TV, showing one state at a time", async ({ page }) => {
     await fakePlayback(page);
     await hookPresentation(page, { fakePlayback: true, neverActivated: true });
     await mockApi(page, { states: ['playable-trailers'] });
@@ -2847,6 +3146,7 @@ test.describe(() => {
     const shown = await startPresenting(page);
     const tv = shown.locator('video.pres-media');
     await expect(tv).toHaveJSProperty('paused', false);
+    await goLive(page);
     // One overlay at a time: failed > buffering > paused or ended > playing.
     const overlays = () =>
       lightbox.evaluate((lb) =>
@@ -2902,13 +3202,14 @@ test.describe(() => {
     await expect.poll(() => tv.evaluate((v: HTMLVideoElement) => [v.currentTime, v.paused])).toEqual([0, false]);
   });
 
-  test('C8 edge: what the TV fails to load the linked lightbox says, and retries', async ({ page }) => {
+  test('C8 edge: what the TV fails to load the live lightbox says, and retries', async ({ page }) => {
     await mockApi(page, { states: ['broken-trailer'] });
     await page.goto('/game/1145360?shot=s1');
     const lightbox = page.locator('#screenshot-lightbox');
     await expect(lightbox.locator('.lb-caption-text')).toHaveText('Hades'); // opened: P is now the lightbox's
     const shown = await startPresenting(page);
     await expect(shown.locator('.pres-caption-name')).toHaveText('Hades');
+    await goLive(page);
     await page.keyboard.press('ArrowLeft'); // the trailer, broken
     await expect(shown.getByRole('alert')).toHaveText("Couldn't load this video.");
     await expect(lightbox.getByRole('alert')).toContainText("Couldn't load on the TV");
@@ -2926,9 +3227,7 @@ test.describe(() => {
     await expect(lightbox.getByRole('alert')).toBeHidden();
   });
 
-  test('C8 edge: a linked trailer goes back to the lightbox paused where the TV was, and back to the TV where the host was', async ({
-    page,
-  }) => {
+  test('C8 edge: Back to preview leaves the TV as it is', async ({ page }) => {
     await fakePlayback(page);
     await hookPresentation(page, { fakePlayback: true });
     await mockApi(page, { states: ['playable-trailers'] });
@@ -2936,30 +3235,38 @@ test.describe(() => {
     const lightbox = page.locator('#screenshot-lightbox');
     await expect(lightbox.locator('.lb-caption-text')).toHaveText('Hades'); // opened: P is now the lightbox's
     const shown = await startPresenting(page);
-    await page.clock.install(); // after the TV opens: its windows below run on it too
     const tv = shown.locator('video.pres-media');
     await expect(tv).toHaveJSProperty('paused', false);
+    await goLive(page);
+    await expect(lightbox.locator('.lb-status')).toContainText('Live on TV'); // its timer done before the clock's
+    await page.clock.install(); // after the TV opens: its windows below run on it too
     await tv.evaluate((v: HTMLVideoElement) => (v.currentTime = 30));
-    // Private: the local trailer waits for a press, from where the TV was.
-    await page.keyboard.press('p');
+    await expect(lightbox.locator('.lb-vc-time')).toHaveText(/^0:3\d/);
+    await lightbox.getByRole('button', { name: 'Back to preview' }).click();
+    await expect(lightbox.locator('.lb-live')).toHaveCount(0);
+    await expect(lightbox.locator('.present-chip')).toBeVisible();
+    await expect(lightbox.locator('.lb-status')).toContainText('Preview');
+    // The local trailer waits for a press, from where the TV was.
     const local = lightbox.locator('video');
     await expect(local).toHaveCount(1);
-    expect(await local.evaluate((v: HTMLVideoElement) => v.paused)).toBe(true);
+    await page.clock.runFor(500);
+    expect((await localTrailer(page)).paused).toBe(true);
     await page.keyboard.press(' ');
-    await expect
-      .poll(() => local.evaluate((v: HTMLVideoElement) => [Math.round(v.currentTime), v.paused]))
-      .toEqual([30, false]);
-    // Back on the TV: it moves to where the host got to, the trailer already being on it.
-    await local.evaluate((v: HTMLVideoElement) => (v.currentTime = 42));
-    await page.keyboard.press('p');
-    await expect(tv).toHaveJSProperty('currentTime', 42);
+    await expect.poll(async () => (await localTrailer(page)).paused).toBe(false);
+    expect((await localTrailer(page)).t).toBeGreaterThanOrEqual(30);
+    expect((await localTrailer(page)).t).toBeLessThan(40);
+    await page.keyboard.press('ArrowRight');
+    await page.clock.runFor(500);
+    expect(await sentShots(shown)).toEqual(['v1']);
+    expect(await tv.evaluate((v: HTMLVideoElement) => [v.currentTime, v.paused])).toEqual([30, false]);
+    // Live on it again, the TV gone: no sound starting here by itself.
+    await goLive(page);
     await expect(local).toHaveCount(0);
-    // The TV gone: no sound starting here by itself.
     await shown.close();
-    await expect(lightbox.locator('.lb-tv')).toBeHidden();
+    await expect(lightbox.locator('.lb-live')).toHaveCount(0);
     await expect(local).toHaveCount(1);
     await page.clock.runFor(300);
-    expect(await local.evaluate((v: HTMLVideoElement) => v.paused)).toBe(true);
+    expect((await localTrailer(page)).paused).toBe(true);
   });
 
   test("C8 edge: the chip opens what's on the TV in the lightbox, steering it from that game, without sending it again", async ({
@@ -2978,7 +3285,7 @@ test.describe(() => {
     await expect(page).toHaveURL(/\/$/);
     await page.getByRole('button', { name: "Open what's on the TV" }).click();
     await expect(lightbox.locator('.lb-caption-text')).toHaveText('Hades');
-    await expect(lightbox.locator('.lb-tv-toggle')).toHaveAccessibleName('On TV');
+    await expect(lightbox.locator('.lb-live')).toBeVisible();
     await page.clock.runFor(500);
     expect(await sentShots(shown)).toEqual(['s1']);
     await page.keyboard.press('ArrowDown');
@@ -3005,7 +3312,7 @@ test.describe(() => {
     await expect(lightbox).not.toHaveAttribute('open');
     hadesMedia.release();
     await expect(lightbox.locator('.lb-status')).toContainText('Screenshot 2 of 3');
-    await expect(lightbox.locator('.lb-tv-toggle')).toHaveAccessibleName('On TV');
+    await expect(lightbox.locator('.lb-live')).toBeVisible();
     await page.clock.runFor(500);
     expect(await sentShots(shown)).toEqual(['s2']);
   });
@@ -3021,17 +3328,17 @@ test.describe(() => {
     await expect(lightbox.locator('.lb-caption-text')).toHaveText('Hades');
     const shown = await startPresenting(page);
     await expect.poll(() => sentShots(shown)).toEqual(['s1']);
+    await goLive(page);
     await page.keyboard.press('ArrowDown');
     await expect(lightbox.locator('.lb-caption-text')).toHaveText('Terraria');
     await expect(shown.locator('.pres-caption-name')).toHaveText('Terraria');
     expect(await sentShots(shown)).toEqual(['s1', 'banner']);
   });
 
-  test("C8 edge: keys pressed on the TV step it through the main window's lightbox, opening it if need be; private, they don't", async ({
+  test("C8 edge: keys pressed on the TV step it through the main window's lightbox, opening it live if need be", async ({
     page,
   }) => {
     await hookPresentation(page, {});
-    await page.clock.install();
     await page.goto('/game/1145360');
     await expect(page.locator('#panel-title')).toHaveText('Hades');
     await page.getByRole('button', { name: 'Screenshot 1 of 3' }).click();
@@ -3039,17 +3346,10 @@ test.describe(() => {
     await expect.poll(() => sentShots(shown)).toEqual(['s1']);
     await shown.locator('.pres').click(); // its first click; then keys go on to the main window
     await shown.keyboard.press('ArrowRight');
-    const lightbox = page.locator('#screenshot-lightbox');
-    await expect(lightbox).toHaveAttribute('open');
+    await expect(page.locator('#screenshot-lightbox .lb-live')).toBeVisible();
     await expect.poll(() => sentShots(shown)).toEqual(['s1', 's2']);
-    await page.keyboard.press('p'); // private
-    await page.keyboard.press('Escape');
-    await expect(lightbox).not.toHaveAttribute('open');
     await shown.keyboard.press('ArrowRight');
-    await expect(shown.locator('.pres-caption')).toHaveClass(/pres-caption--on/); // the TV says what it still shows
-    await page.clock.runFor(500);
-    await expect(lightbox).not.toHaveAttribute('open');
-    expect(await sentShots(shown)).toEqual(['s1', 's2']);
+    await expect.poll(() => sentShots(shown)).toEqual(['s1', 's2', 's3']);
   });
 
   test('C8 edge: hidden behind a fullscreen TV, the main window sends a key held there once, on its release', async ({
@@ -3061,6 +3361,7 @@ test.describe(() => {
     await expect(lightbox.locator('.lb-caption-text')).toHaveText('Hades'); // opened: P is now the lightbox's
     const shown = await startPresenting(page);
     await expect.poll(() => sentShots(shown)).toEqual(['s3']);
+    await goLive(page);
     await shown.locator('.pres').click();
     // Hidden, its timers throttled: frozen here, so only the release can send it.
     await page.clock.install();
@@ -3075,33 +3376,7 @@ test.describe(() => {
     expect(await sentShots(shown)).toEqual(['s3', 's2', 'v1']);
   });
 
-  test('C8 edge: private, a trailer played here stops when a step lands on another, which waits for its own press', async ({
-    page,
-  }) => {
-    await fakePlayback(page);
-    await hookPresentation(page, { fakePlayback: true });
-    await mockApi(page, { states: ['playable-trailers'] });
-    await asPlayer(page, ALICE, { recentGames: [1145360, 105600] });
-    await page.goto('/game/1145360?shot=v1');
-    const lightbox = page.locator('#screenshot-lightbox');
-    await expect(lightbox.locator('.lb-caption-text')).toHaveText('Hades'); // opened: P is now the lightbox's
-    const shown = await startPresenting(page);
-    await expect(shown.locator('.pres-caption-name')).toHaveText('Hades');
-    await page.keyboard.press('p'); // private
-    const local = lightbox.locator('video');
-    await page.keyboard.press(' ');
-    await expect(local).toHaveJSProperty('paused', false);
-    await page.keyboard.press('ArrowDown'); // Terraria, landing on its trailer
-    await expect(lightbox.locator('.lb-caption-text')).toHaveText('Terraria');
-    await expect(local).toHaveJSProperty('paused', true);
-    expect(await local.evaluate((v: HTMLVideoElement) => v.getAttribute('src'))).toBeNull(); // unloaded
-    await page.keyboard.press(' ');
-    await expect
-      .poll(() => local.evaluate((v: HTMLVideoElement) => v.currentSrc || v.getAttribute('src')))
-      .toContain('105600');
-  });
-
-  test("C8 edge: a linked trailer's scrubber seeks the TV once when let go; a cancelled drag sends nothing and lets the TV's time back", async ({
+  test("C8 edge: a live trailer's scrubber seeks the TV once when let go; a cancelled drag sends nothing and lets the TV's time back", async ({
     page,
   }) => {
     await fakePlayback(page);
@@ -3113,6 +3388,7 @@ test.describe(() => {
     const shown = await startPresenting(page);
     const tv = shown.locator('video.pres-media');
     await expect(tv).toHaveJSProperty('paused', false);
+    await goLive(page);
     await reachForControls(page);
     const scrub = lightbox.getByRole('slider', { name: 'Seek on the TV' });
     const box = await visibleBox(scrub);
@@ -3136,7 +3412,7 @@ test.describe(() => {
     expect(await seeks()).toBe(1);
   });
 
-  test('C8 edge: P in the lightbox presents its media and keeps the lightbox, now on the TV', async ({ page }) => {
+  test('C8 edge: P in a lightbox with nothing presented opens the TV on its media, once', async ({ page }) => {
     // A second present() in the same keydown (the panel's own P, once the lightbox closed) would send it the media.
     await page.addInitScript(() => {
       const w = window as unknown as { posts: number; postsAtKey: number[] };
@@ -3162,7 +3438,7 @@ test.describe(() => {
     const shown = await popup;
     await expect(shown.locator('img.pres-media')).toHaveAttribute('src', /Screenshot%203/);
     await expect(lightbox).toHaveAttribute('open');
-    await expect(lightbox.locator('.lb-tv-toggle')).toHaveAccessibleName('On TV');
+    await expect(lightbox.locator('.lb-present')).toHaveAccessibleName('On TV: present again');
     await expect(page.getByRole('banner').locator('.present-chip')).toContainText('Hades');
     expect(popups).toBe(1);
     expect(await page.evaluate(() => (window as unknown as { postsAtKey: number[] }).postsAtKey)).toEqual([0]);
@@ -3286,21 +3562,49 @@ test.describe(() => {
     await expect.poll(async () => (await seen()).plays).toBe(1);
   });
 
-  test('C8 edge: P on a lightbox trailer carries on where it was on the TV', async ({ page }) => {
+  test('C8 edge: P on a trailer paused at a chosen moment plays it on the TV from there', async ({ page }) => {
     await fakePlayback(page);
     await hookPresentation(page, { fakePlayback: true });
     await mockApi(page, { states: ['playable-trailers'] });
     await page.goto('/game/1145360?shot=v1');
-    await expect(page.locator('#screenshot-lightbox')).toHaveAttribute('open');
-    // Played to 0:42 (the fake stream errors in the lightbox, whose card would cover its play button).
-    await page.locator('#screenshot-lightbox .lb-video').evaluate((v: HTMLVideoElement) => {
-      v.currentTime = 42;
-      return v.play();
-    });
+    const local = page.locator('#screenshot-lightbox video');
+    await expect(local).toHaveJSProperty('paused', false);
+    await page.keyboard.press(' ');
+    await local.evaluate((v: HTMLVideoElement) => (v.currentTime = 42)); // where the pause landed
     const shown = await startPresenting(page);
-    const video = shown.locator('video.pres-media');
-    await expect(video).toHaveJSProperty('currentTime', 42);
-    expect(await video.evaluate((v: HTMLVideoElement) => v.paused)).toBe(false);
+    const tv = shown.locator('video.pres-media');
+    await expect(tv).toHaveJSProperty('currentTime', 42);
+    await expect(tv).toHaveJSProperty('paused', false);
+  });
+
+  test("C8 edge: P on an autoplayed preview starts the TV at 0; on the item already up, it doesn't seek", async ({
+    page,
+  }) => {
+    await fakePlayback(page);
+    await hookPresentation(page, { fakePlayback: true });
+    await mockApi(page, { states: ['playable-trailers'] });
+    await page.goto('/game/1145360?shot=v1');
+    const local = page.locator('#screenshot-lightbox video');
+    await expect(local).toHaveJSProperty('paused', false);
+    await local.evaluate((v: HTMLVideoElement) => (v.currentTime = 20)); // played on by itself
+    const shown = await startPresenting(page);
+    const tv = shown.locator('video.pres-media');
+    await expect(tv).toHaveJSProperty('paused', false);
+    const sent = async () => (await sentOnAir(shown)) as { startAt?: number }[];
+    expect((await sent()).map((m) => m.startAt)).toEqual([undefined]);
+    // Paused on the TV, then sought here: P again moves nothing there.
+    await tv.evaluate((v: HTMLVideoElement) => {
+      v.currentTime = 50;
+      v.pause();
+    });
+    await page.keyboard.press('Shift+ArrowRight');
+    await page.keyboard.press('p');
+    await expect.poll(async () => (await sent()).length).toBe(2);
+    expect(await tv.evaluate((v: HTMLVideoElement) => [v.currentTime, v.paused])).toEqual([50, true]);
+    // Once ended, it plays again.
+    await tv.evaluate((v: HTMLVideoElement) => (v.currentTime = 90));
+    await page.keyboard.press('p');
+    await expect(tv).toHaveJSProperty('paused', false);
   });
 
   test('C8 edge: the TV seeks where it is told and reports seeks and stalls at once', async ({ page }) => {
@@ -3324,21 +3628,6 @@ test.describe(() => {
     await expect.poll(() => lastPlayback(shown)).toMatchObject({ buffering: true });
     await shown.evaluate(() => (window as unknown as { presTest: PresTest }).presTest.resume());
     await expect.poll(() => lastPlayback(shown)).toMatchObject({ buffering: false });
-  });
-
-  test('C8 edge: a handover on the trailer already on the TV moves it there', async ({ page }) => {
-    await hookPresentation(page, { fakePlayback: true });
-    await mockApi(page, { states: ['playable-trailers'] });
-    await page.goto('/game/1145360');
-    await page.getByRole('button', { name: 'Trailer 1 of 1' }).click();
-    const shown = await startPresenting(page);
-    const video = shown.locator('video.pres-media');
-    await expect(video).toHaveJSProperty('paused', false);
-    const onAir = await shown.evaluate(
-      () => (window as unknown as { presTest: PresTest }).presTest.heard.findLast((m) => m.type === 'state')!.onAir,
-    );
-    await tellTv(page, { type: 'onAir', onAir: { ...(onAir as object), startAt: 42, paused: true } });
-    await expect.poll(() => video.evaluate((v: HTMLVideoElement) => [v.currentTime, v.paused])).toEqual([42, true]);
   });
 
   test("C8 edge: a screenshot whose thumbnail is broken but picture loads isn't called broken", async ({ page }) => {
@@ -9553,15 +9842,19 @@ test('F1 edge: on a phone, the previous/next media buttons sit clear of the medi
   await clear('#screenshot-lightbox :is(.lb-vc-row > *, .lb-vc-scrub)');
 });
 
-test("F1 edge: the viewer's toolbar holds only fullscreen, zoom and close", { tag: '@any-width' }, async ({ page }) => {
+test("F1 edge: the viewer's toolbar holds only Present, on a computer, fullscreen, zoom and close", async ({
+  page,
+}, testInfo) => {
   await page.clock.install();
   await page.clock.pauseAt(Date.now() + 1000); // load would otherwise outlast the lightbox's timers (testing.md)
   await asPlayer(page, ALICE);
   await page.goto('/lists/owned?game=1145360&shot=s1');
   // The address bar already holds the media's link (`?shot=`), so there is no copy button.
   const buttons = page.locator('.lb-toolbar-right button');
-  await expect(buttons.first()).toBeVisible();
+  await expect(buttons.last()).toBeVisible();
+  await expect(buttons.first()).toBeVisible({ visible: testInfo.project.name === 'desktop' });
   expect(await buttons.evaluateAll((els) => els.map((el) => el.getAttribute('aria-label')))).toEqual([
+    'Present this media',
     'Enter fullscreen',
     'Zoom',
     'Close lightbox',
@@ -11148,9 +11441,10 @@ test('I2 edge: Tab cycles the lightbox controls on a game with a single item', a
     seen.push(await focused());
   }
   // Zoom only where the 1280 px cover is drawn smaller: a phone, not desktop.
-  const cycle = ['Previous game', 'Next game', 'Enter fullscreen'];
-  if (testInfo.project.name === 'phone') cycle.push('Zoom');
-  cycle.push('Close lightbox');
+  const cycle =
+    testInfo.project.name === 'phone'
+      ? ['Previous game', 'Next game', 'Enter fullscreen', 'Zoom', 'Close lightbox']
+      : ['Previous game', 'Next game', 'Present this media', 'Enter fullscreen', 'Close lightbox'];
   expect(seen).toEqual([...cycle, ...cycle].slice(0, 6));
 });
 

@@ -51,7 +51,7 @@
   #screenshot-lightbox {
     --lb-dock: 0px;
   }
-  #screenshot-lightbox:has(.present-chip--docked) {
+  #screenshot-lightbox:has(.present-chip--docked, .lb-live) {
     --lb-dock: 56px;
   }
   .lb-stage {
@@ -413,7 +413,7 @@
   #screenshot-lightbox.lb--automuted .lb-unmute {
     display: flex;
   }
-  /* A linked trailer playing on the TV, over its poster here; chrome or not. */
+  /* A live trailer playing on the TV, over its poster here; chrome or not. */
   .lb-tvplaying {
     position: absolute;
     top: 50%;
@@ -540,43 +540,26 @@
     gap: var(--space-4);
     margin-left: auto;
   }
-  /* Presenting: steering the TV (the cast in the accent), or private; the toggle, then the × that stops presenting. */
-  .lb-tv {
-    flex: none;
-    display: flex;
-    align-items: center;
-    height: 40px;
-    border-radius: var(--radius-pill);
-  }
-  .lb-tv .lb-tv-toggle {
+  /* Present: an icon like the others until something is presented, then named, or "On TV". */
+  .lb-toolbar-right .lb-present--named {
     width: auto;
-    height: 100%;
     gap: var(--space-3);
-    padding: 0 var(--space-6) 0 var(--space-6);
-    border-radius: var(--radius-pill) 0 0 var(--radius-pill);
-    background: none;
-    color: var(--on-media);
-    font: inherit;
+    padding: 0 var(--space-7);
+    border-radius: var(--radius-pill);
     font-size: var(--fs-ui);
     white-space: nowrap;
   }
-  .lb-tv-toggle .lucide {
-    width: 16px;
-    height: 16px;
-    color: var(--accent);
+  .lb-present-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: var(--radius-round);
+    background: var(--accent);
   }
-  .lb-tv--private .lb-tv-toggle .lucide {
-    color: var(--veil-60);
-  }
-  .lb-tv .lb-tv-stop {
-    width: 28px;
-    height: 28px;
-    margin-right: var(--space-3);
-    border-left: 1px solid var(--veil-18);
-    border-radius: 0 var(--radius-pill) var(--radius-pill) 0;
-    background: none;
-    color: var(--on-media);
-    font-size: var(--fs-title);
+  /* A second window on a second screen: a computer's, as the panel's Present. */
+  @media not (any-pointer: fine) {
+    .lb-toolbar-right .lb-present {
+      display: none;
+    }
   }
   /* A trailer's title after its number, cut short rather than pushing the toolbar around. */
   .lb-counter-name:not(:empty) {
@@ -590,13 +573,6 @@
   .lb-counter-date:not(:empty) {
     margin-left: 1ch;
     white-space: nowrap;
-  }
-  /* "· On TV" after the counter: only in a keyboard step's flash, the chrome having the pill. */
-  .lb-counter-tv {
-    margin-left: 1ch;
-  }
-  #screenshot-lightbox:not(.lb-idle) .lb-counter-tv {
-    display: none;
   }
 
   /* The TV's remote (PresentationChip.tsx), docked: over a zoomed or leaving picture, and never hidden with the chrome. */
@@ -666,6 +642,55 @@
   }
   .present-chip--docked .present-chip-seek ~ .present-chip-stop {
     margin-left: var(--space-7);
+  }
+
+  /* Live, the same strip says so, never hidden either: the accent's fill, then how to leave. */
+  .lb-live {
+    position: absolute;
+    inset: auto 0 0;
+    z-index: 3;
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    gap: var(--space-6);
+    height: var(--lb-dock);
+    padding: 0 var(--space-7);
+    border-top: 2px solid var(--accent);
+    background: color-mix(in srgb, var(--accent) 24%, var(--surface));
+    color: var(--text);
+    cursor: default;
+  }
+  .lb-live-label {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+    height: 32px;
+    padding: 0 var(--space-6);
+    border-radius: var(--radius-pill);
+    background: var(--accent);
+    color: var(--bg);
+    font-size: var(--fs-body);
+    font-weight: 600;
+  }
+  .lb-live-label .lucide {
+    width: 18px;
+    height: 18px;
+  }
+  .lb-live-note {
+    min-width: 0;
+    overflow: hidden;
+    font-size: var(--fs-ui);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .lb-live-back {
+    flex: none;
+    margin-left: auto;
+  }
+  .lb-live .icon-btn--ghost-present {
+    min-width: 36px;
+    height: 36px;
   }
 
   /* The new item slides in from a screen away on the side it was stepped toward (from where a swipe's peek was). */
@@ -821,14 +846,9 @@
       height: 44px;
     }
     .lb-caption,
-    .lb-counter,
-    .lb-tv {
+    .lb-counter {
       height: 44px;
       border-radius: var(--radius-pill);
-    }
-    .lb-tv .lb-tv-stop {
-      width: 36px;
-      height: 36px;
     }
     .lb-caption a {
       width: 34px;
@@ -893,13 +913,12 @@
     .lb-vc-scrub {
       appearance: auto;
     }
-    /* On the TV, said without the accent. */
-    .lb-tv-toggle .lucide {
-      color: CanvasText;
+    /* Drawn without the accent. */
+    .lb-present-dot {
+      background: CanvasText;
     }
-    .lb-tv:not(.lb-tv--private) .lb-tv-toggle {
-      outline: 2px solid Highlight;
-      outline-offset: -2px;
+    .lb-live-label {
+      border: 2px solid Highlight;
     }
   }
 

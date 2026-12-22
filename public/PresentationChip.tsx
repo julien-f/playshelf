@@ -1,5 +1,5 @@
-// What's on the TV (`onOpen` opens it in the lightbox) and the host's remote for it: play/pause/replay, mute, seek bar,
-// ‹ › through the game's media, Retry, × to stop. In the site nav while presenting, and docked in a private lightbox.
+// What's on the TV (`onOpen` opens it in the live lightbox) and the host's remote for it: play/pause/replay, mute, seek bar,
+// ‹ › through the game's media, Retry, × to stop. In the site nav while presenting, and docked in the lightbox's preview.
 import { createEffect, createSignal, onCleanup, Show, untrack, type JSX } from 'solid-js';
 import ChevronLeft from 'lucide-solid/icons/chevron-left';
 import ChevronRight from 'lucide-solid/icons/chevron-right';

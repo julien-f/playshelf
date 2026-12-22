@@ -190,7 +190,7 @@ test('Stop presenting before the window says hello closes it, after the fade a r
 test('a blocked pop-up leaves nothing presented, and says so', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   openResult = null;
-  p.present(game(1), 'banner');
+  assert.equal(p.present(game(1), 'banner'), false);
   assert.equal(p.presented(), null);
   t.mock.timers.tick(100);
   assert.equal(announced.at(-1), 'Allow pop-ups for this site to present.');
@@ -377,9 +377,8 @@ test("the window's relayed keys reach the one subscriber, down and up", async ()
   ]);
 });
 
-test('a window reloading slower than the bye grace gets its media back, private mode too, and says so', async (t) => {
+test('a window reloading slower than the bye grace gets its media back, and says so', async (t) => {
   const remote = await started();
-  p.setPrivateMode(true);
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
   remote.say({ type: 'bye' });
   await flush();
@@ -391,7 +390,6 @@ test('a window reloading slower than the bye grace gets its media back, private 
   t.mock.timers.tick(100); // the status line's own delay
   t.mock.timers.reset();
   assert.equal(p.presented()?.appid, 10);
-  assert.equal(p.privateMode(), true);
   assert.equal(remote.got.filter((m) => m.type === 'onAir').length, 2);
   assert.equal(announced.at(-1), 'Presenting Game 10 again');
 });
@@ -409,20 +407,10 @@ test('a hello 10 s after the bye that lost the window restores nothing', async (
   assert.equal(p.presented(), null);
 });
 
-test('private mode is kept for a reload of the main window, and ends with presenting', async (t) => {
-  p.setPrivateMode(true);
-  assert.equal(session.get('playshelf-presentation-private'), '1');
-  const { main } = await reloadedMain(t, 'privately');
-  assert.equal(main.privateMode(), true);
-  main.stopPresenting();
-  assert.equal(main.privateMode(), false);
-  assert.equal(session.has('playshelf-presentation-private'), false);
-});
-
 test("a lightbox handover reaches the window's first hello only, and not a media presented after it", async () => {
-  p.present(game(10), 'banner', { startAt: 42, paused: true });
+  p.present(game(10), 'banner', { startAt: 42 });
   const id = mainIdOf(opened.at(-1));
-  p.present(game(10), 'banner', { startAt: 42, paused: true }); // again before the hello: still kept
+  p.present(game(10), 'banner'); // again before the hello: still kept
   const remote = fakeWindow(id);
   remote.say({ type: 'hello' });
   await tick();

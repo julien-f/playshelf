@@ -14,8 +14,6 @@ const MISSED_BEATS = 3;
 // A hidden window's throttled timers beat about once a minute: its silence means less.
 const HIDDEN_SILENCE_MS = 150_000;
 const ID_KEY = 'playshelf-presentation-main';
-// Kept beside the id: a reloaded main window mustn't push to the room what the host was browsing privately.
-const PRIVATE_KEY = 'playshelf-presentation-private';
 // How long after a bye-loss the window's hello still gets its media back: a slow reload (its own `main` grace).
 const RELOAD_GRACE_MS = 10_000;
 
@@ -25,27 +23,20 @@ const [presented, setPresented] = createSignal<OnAir | null>(null);
 const [source, setSource] = createSignal<ReadonlyGame | null>(null);
 // How the presented trailer (or picture) is doing, as the window last reported; null until it does.
 const [playback, setPlayback] = createSignal<TimedPlayback | null>(null);
-// The host's "private": the lightbox no longer steers the TV, on every open, until P relinks it or presenting stops.
-const [privateMode, setPrivate] = createSignal(false);
-export { presented, playback, privateMode };
-
-export function setPrivateMode(on: boolean): void {
-  setPrivate(on);
-  storageSet('sessionStorage', PRIVATE_KEY, on ? '1' : null); // refused: it just won't survive a reload
-}
+export { presented, playback };
 
 let mainId: string | null = null;
 let channel: BroadcastChannel | null = null;
 let win: Window | null = null;
 let lastSeen = 0;
 let lastHidden = false;
-// A lightbox trailer's playhead for the window's first sight of it (sent, or answered on its hello),
+// Where the host left a lightbox trailer, for the window's first sight of it (sent, or answered on its hello),
 // never kept in `presented()`: a reload or a retry would replay it.
-let handover: Pick<OnAir, 'startAt' | 'paused'> | undefined;
+let handover: Pick<OnAir, 'startAt'> | undefined;
 // Whether the window has said hello (or its state): until then a post goes unheard, the handover kept for its hello.
 let helloed = false;
 // What a bye-loss forgot, for a hello within `RELOAD_GRACE_MS` (a reload slower than the bye grace).
-let recentlyLost: { onAir: OnAir; privately: boolean; at: number } | null = null;
+let recentlyLost: { onAir: OnAir; at: number } | null = null;
 let heartbeatTimer: ReturnType<typeof setInterval> | undefined;
 let relayedKey: ((key: string, up: boolean) => void) | undefined;
 let byeTimer: ReturnType<typeof setTimeout> | undefined;
@@ -85,7 +76,6 @@ function forget() {
   setPresented(null);
   setSource(null);
   setPlayback(null);
-  setPrivateMode(false);
   clearInterval(heartbeatTimer);
   heartbeatTimer = undefined;
 }
@@ -98,7 +88,7 @@ function onMessage(e: MessageEvent<FromPresentation>) {
   if (msg.type === 'bye') {
     byeTimer = setTimeout(() => {
       const onAir = presented();
-      recentlyLost = onAir && { onAir, privately: privateMode(), at: Date.now() };
+      recentlyLost = onAir && { onAir, at: Date.now() };
       lost();
     }, 2000);
     return;
@@ -106,7 +96,6 @@ function onMessage(e: MessageEvent<FromPresentation>) {
   // Back from a slow reload: what it showed, as it was.
   if (msg.type === 'hello' && !presented() && recentlyLost && Date.now() - recentlyLost.at < RELOAD_GRACE_MS) {
     setPresented(recentlyLost.onAir);
-    setPrivateMode(recentlyLost.privately);
     announce(`Presenting ${recentlyLost.onAir.name} again`);
   }
   recentlyLost = null;
@@ -126,7 +115,7 @@ function onMessage(e: MessageEvent<FromPresentation>) {
   if (msg.type === 'hello' && current) post({ main: mainId, type: 'onAir', onAir: { ...current, ...handover } });
   if (msg.type === 'hello') handover = undefined;
   if (msg.type === 'state' && !current && msg.onAir) {
-    const { startAt, paused, ...kept } = msg.onAir; // a handover is never kept
+    const { startAt, ...kept } = msg.onAir; // a handover is never kept
     setPresented(kept);
   }
 }
@@ -141,30 +130,27 @@ function connect(id: string) {
   post({ main: id, type: 'main' });
 }
 
-// A tab that presented before a reload keeps driving the same window, privately if it was.
+// A tab that presented before a reload keeps driving the same window.
 const resumedId = storedId();
-if (resumedId) {
-  connect(resumedId);
-  setPrivate(storageGet('sessionStorage', PRIVATE_KEY) === '1');
-}
+if (resumedId) connect(resumedId);
 // Going: the window closes unless `main` follows (a reload), or this page comes back from the bfcache.
 addEventListener('pagehide', () => mainId && post({ main: mainId, type: 'bye' }));
 addEventListener('pageshow', (e) => e.persisted && mainId && post({ main: mainId, type: 'main' }));
 
-// Shows one media of `game` in the presentation window, opening it first if needed (it then asks for
-// the media on hello). A plain object: store rows are proxies, which postMessage can't clone.
+// Shows one media of `game` in the presentation window, opened first if needed (it then asks for it on hello); false when
+// it couldn't (a blocked pop-up). A plain object: store rows are proxies, which postMessage can't clone.
 export function present(
   game: ReadonlyGame,
   shotId: string,
-  from?: Pick<OnAir, 'startAt' | 'paused'>,
-  // The linked lightbox says it on its own status line (the shell's is inert under its modal).
+  from?: Pick<OnAir, 'startAt'>,
+  // The lightbox says it in its own words, on its own status line.
   { silent = false } = {},
-): void {
+): boolean {
   const items = gameMediaItems(game);
   const i = items.findIndex((s) => s.shotId === shotId);
-  if (i < 0) return;
+  if (i < 0) return false;
   setSource(() => game);
-  putOnAir({ appid: game.appid, name: game.name || `App ${game.appid}` }, items, i, from, silent);
+  return putOnAir({ appid: game.appid, name: game.name || `App ${game.appid}` }, items, i, from, silent);
 }
 
 // The media the nav chip steps through: the game's, or those it had when presented (after a reload, or a refresh
@@ -190,37 +176,46 @@ function putOnAir(
   { appid, name }: Pick<OnAir, 'appid' | 'name'>,
   items: MediaItem[],
   i: number,
-  from?: Pick<OnAir, 'startAt' | 'paused'>,
+  from?: Pick<OnAir, 'startAt'>,
   silent = false,
-): void {
-  const wasPresenting = presented() != null;
+): boolean {
+  // An open window main forgot (missed beats) is sent to, not reopened: that would reload it out of fullscreen.
+  const reuse = win ? !win.closed : presented() != null;
+  if (!reuse && !openWindow()) {
+    forget();
+    announce('Allow pop-ups for this site to present.'); // the browser's own blocked-pop-up icon is visual only
+    return false;
+  }
   const spoken = mediaLabel(items, i);
   const onAir = { appid, name, item: items[i], label: spoken.replace(' of ', ' / '), spoken, items };
-  handover = from;
-  if (presented()?.item.shotId !== items[i].shotId || presented()?.appid !== appid) setPlayback(null);
+  const same = presented()?.item.shotId === items[i].shotId && presented()?.appid === appid;
+  // The same item again before the window's hello: where the host left it still stands.
+  handover = same && !helloed ? (from ?? handover) : from;
+  if (!same) setPlayback(null);
   if (!silent) announce(`Presenting ${name}, ${spoken}`);
   setPresented(onAir);
   seen();
-  // An open window main forgot (missed beats) is sent to, not reopened: that would reload it out of fullscreen.
-  if (win ? !win.closed : wasPresenting) {
+  if (reuse) {
     post({ main: mainId!, type: 'onAir', onAir: { ...onAir, ...handover } });
     if (helloed) handover = undefined;
-    return;
   }
+  return true;
+}
+
+// False when the browser blocked it: P or a click is a user gesture, so browsers seldom do.
+function openWindow(): boolean {
   const id = storedId() ?? crypto.randomUUID();
   storageSet('sessionStorage', ID_KEY, id); // refused: presenting still works, but not across a reload
   connect(id);
   const url = `/present.html?main=${encodeURIComponent(id)}`;
-  // Blocked: P or a click is a user gesture, so browsers seldom do.
   // Straight onto the screen it was placed on last time (the browser keeps it on this one without the permission).
   const at = remembered();
   const where = at
     ? `left=${at.availLeft},top=${at.availTop},width=${at.availWidth},height=${at.availHeight}`
     : 'width=960,height=540';
+  helloed = false; // the last window's, closed by hand
   win = window.open(url, `playshelf-presentation-${id}`, `popup,${where}`);
-  if (win) return;
-  forget();
-  announce('Allow pop-ups for this site to present.'); // the browser's own blocked-pop-up icon is visual only
+  return !!win;
 }
 
 // The stepping keys pressed in the window (one subscriber: the lightbox); returns the unsubscribe.

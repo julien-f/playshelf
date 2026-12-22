@@ -13,10 +13,8 @@ export interface OnAir {
   spoken: string;
   // All the game's media when presented: echoed by the window, so a reloaded main window can still step them.
   items?: MediaItem[];
-  // A trailer handed over from the lightbox: where it was, and whether it was paused. Optional: a
-  // window opened before they existed still takes the message.
+  // Where a trailer starts, when the host chose the moment in the lightbox; it plays from there.
   startAt?: number;
-  paused?: boolean;
 }
 // The host's remote control (the nav chip). `seekBy` is applied to the TV's own position, so presses add up.
 export type Control =
@@ -38,7 +36,7 @@ export interface Playback {
 export type ToPresentation = { main: string } & (
   | { type: 'onAir'; onAir: OnAir }
   | { type: 'control'; control: Control }
-  // The caption again: a key pressed there that does nothing (the host browsing privately).
+  // The caption again: a key pressed there that does nothing (the host previewing).
   | { type: 'caption' }
   | { type: 'close' }
   | { type: 'main' }
