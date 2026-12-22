@@ -60,7 +60,6 @@ UX backlog from `ux-review` runs against [journeys.md](journeys.md) and [ui-guid
 
 ## Comparing
 
-- **U308 · minor · C1, A2** — on `/lists/compare`, a plain click on the account chip's Switch account adopts the account through `adoptAccount`, which strips every `u=`, leaving an empty comparison instead of that account's page (read in the code, not reproduced). Go to Home as that account, as the link's href already does.
 - **U306 · minor · C1, C7** — a comparison whose players have too few games played for a profile still shows the whole Players section open: three "too few games played here for a profile" cards, then "needs two players with a profile", "none yet" and a Suggest select over another "too few" line, so the first row starts at 677 px of 900 at 1440 (mocked Alice, Bob, Carol). A5 asks figures to stay silent below their threshold, with no empty box. Collapse the section to one line saying why when no player has a profile (U213 is its open/closed default; this is its empty content).
 - **U259 · minor · A4** — Back from **Compare with Alice (2)** lands on Home with the friends list collapsed and the ticks cleared, so adding a third friend means reopening it and ticking everyone again. Keep the list open with the selection while the tab lives (or pre-tick from the comparison just left).
 - **U261 · minor · C1** — filtering a comparison by tag adds **Tag Match** as the last column, past Genres, off-screen at 1440 px (the table scrolls sideways), so the host doesn't see why the rows reordered. Insert it next to Name, as the lead sort it becomes.

@@ -114,7 +114,9 @@ export function adoptAccount(
   clearAccountOverride();
   setCurrentAccount(account);
   const here = currentAddress();
-  navigate(urlWithoutAccountParam(here.pathname, here.search), { replace: true });
+  // A comparison's `u=` are its players: stripping them would leave it empty, so go Home as accountSwitchHref does.
+  if (here.pathname === COMPARE_PATH) navigate('/', { replace: false });
+  else navigate(urlWithoutAccountParam(here.pathname, here.search), { replace: true });
 }
 
 // A switch's href: a new tab explores `account` as a `?u=` override, a plain click adopts it.

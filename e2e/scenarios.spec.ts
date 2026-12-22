@@ -365,6 +365,17 @@ test('A2 edge: a switch link and a switch follow the panel opened or closed sinc
   await expect(page.locator('#panel-title')).toBeHidden();
 });
 
+test('C1 edge: a switch from a comparison lands on Home as that account, not on an empty comparison', async ({
+  page,
+}) => {
+  await asPlayer(page, ALICE, { otherAccounts: ['Dana'] });
+  await page.goto('/lists/compare?u=alice&u=bob');
+  await page.locator('.btn--avatar-account').click();
+  await page.locator('#account-chip-panel').getByRole('link', { name: /Dana/ }).click();
+  await expect(page.locator('.btn--avatar-account')).toHaveAccessibleName(/Dana/);
+  await expect(page).toHaveURL('/');
+});
+
 test('F1 edge: Space presses a focused previous/next link, as it did the button', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name === 'phone', 'a keyboard path');
   await mockApi(page, { states: ['playable-trailers'] });
