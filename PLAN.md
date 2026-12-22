@@ -48,6 +48,8 @@ Items 1 and 2 ship usable on their own; 3 to 7 change what P and an open mean, s
 - **The panel steering the TV**: the room would see everything browsed (already rejected with the chip's ‹ ›).
 - **A game step on the remote**: "next" has no clear list once the host browses elsewhere; the live lightbox does it.
 
+- **A floating remote hiding with the controls**: the media keeps its full height, but it covers part of it and what the room sees goes unknown once hidden (the user's choice, on the mockup).
+
 ## Out of scope
 
 - A separate audio output for the preview (headphones): browser support to check first.
@@ -55,4 +57,4 @@ Items 1 and 2 ship usable on their own; 3 to 7 change what P and an open mean, s
 
 ## Open questions
 
-- Where the remote sits in the lightbox: docked at the bottom (recommended: always says what the room sees, no overlap) or a floating pill hiding with the controls (in `.lb-toolbar`, the media keeping its full height). Mockup shown to the user; items assume docked.
+None: the user chose the docked remote on the mockup.
