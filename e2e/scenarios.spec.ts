@@ -2845,6 +2845,22 @@ test.describe(() => {
     await expect(shown.locator('.pres-caption-name')).toHaveText('Hades');
   });
 
+  test('C8 edge: R in the live lightbox puts another game on the TV, still live', async ({ page }) => {
+    await hookPresentation(page, {});
+    await asPlayer(page, ALICE, { recentGames: [620, 1145360, 892970] });
+    await page.goto('/game/1145360?shot=s1');
+    const lightbox = page.locator('#screenshot-lightbox');
+    await expect(lightbox.locator('.lb-caption-text')).toHaveText('Hades');
+    const shown = await startPresenting(page);
+    await expect.poll(() => sentShots(shown)).toEqual(['s1']);
+    await goLive(page);
+    await page.keyboard.press('r');
+    await expect(lightbox.locator('.lb-caption-text')).toHaveText(/^(Portal 2|Valheim)$/);
+    const game = (await lightbox.locator('.lb-caption-text').textContent())!;
+    await expect(shown.locator('.pres-caption-name')).toHaveText(game);
+    await expect(lightbox.locator('.lb-live')).toBeVisible();
+  });
+
   test('C8 edge: P in the live lightbox only shows the caption again, its steps still followed', async ({ page }) => {
     await hookPresentation(page, { fakePlayback: true });
     await mockApi(page, { states: ['playable-trailers'] });
@@ -3908,6 +3924,42 @@ test.describe(() => {
     await expect(tv).toHaveJSProperty('paused', false);
   });
 
+  test("C8 edge: P sends a trailer not up yet from where a seek, a pressed play or an unmute chose, over what's on the TV", async ({
+    page,
+  }) => {
+    const { lightbox, shown } = await previewTrailer(page);
+    const local = lightbox.locator('video');
+    const at = (t: number) => local.evaluate((v: HTMLVideoElement, t) => (v.currentTime = t), t);
+    const starts = async () => ((await sentOnAir(shown)) as { startAt?: number }[]).map((m) => m.startAt);
+    // Afresh each time: the TV on a picture, the trailer autoplaying here.
+    const again = async () => {
+      await page.keyboard.press('ArrowRight');
+      await expect(local).toHaveCount(0);
+      await page.keyboard.press('p');
+      await expect(lightbox.locator('.present-chip')).toContainText('Screenshot 1 / 3');
+      await page.keyboard.press('ArrowLeft');
+      await expect(local).toHaveJSProperty('paused', false);
+    };
+    await at(20);
+    await page.keyboard.press('Shift+ArrowRight');
+    await page.keyboard.press('p');
+    await expect.poll(starts).toEqual([undefined, 25]);
+
+    await again();
+    await local.evaluate((v: HTMLVideoElement) => v.pause()); // not the host's: the browser's, on a hidden tab
+    await page.keyboard.press(' ');
+    await expect(local).toHaveJSProperty('paused', false);
+    await at(33);
+    await page.keyboard.press('p');
+    await expect.poll(starts).toEqual([undefined, 25, undefined, 33]);
+
+    await again();
+    await lightbox.locator('.lb-unmute').click();
+    await at(41);
+    await page.keyboard.press('p');
+    await expect.poll(starts).toEqual([undefined, 25, undefined, 33, undefined, 41]);
+  });
+
   test("C8 edge: P on an autoplayed preview starts the TV at 0; on the item already up, it doesn't seek", async ({
     page,
   }) => {
@@ -3985,6 +4037,16 @@ test.describe(() => {
     await expect(shown.locator('img.pres-media')).toHaveAttribute('src', /Screenshot%201/);
     await expect(error).toBeHidden();
   });
+});
+
+test("C8 edge: the lightbox offers Present on a computer only, a touch screen's having no second window", async ({
+  page,
+}, testInfo) => {
+  await page.goto('/game/1145360?shot=s1');
+  const lightbox = page.locator('#screenshot-lightbox');
+  await expect(lightbox.locator('.lb-caption-text')).toHaveText('Hades');
+  await expect(lightbox.locator('.lb-close')).toBeVisible();
+  await expect(lightbox.locator('.lb-present')).toBeVisible({ visible: testInfo.project.name !== 'phone' });
 });
 
 test('C8 edge: the tokens shared with the TV leave the app as it was', async ({ page }) => {
