@@ -51,6 +51,7 @@ function SeekBar(props: { docked?: boolean }): JSX.Element {
   };
   let drag: AbortController | undefined;
   const onPress = (e: PointerEvent & { currentTarget: HTMLInputElement }) => {
+    if (e.button !== 0) return; // no drag: its context menu may take the release
     clearTimeout(holdTimer);
     dragging = true;
     setHeld(Number(e.currentTarget.value));

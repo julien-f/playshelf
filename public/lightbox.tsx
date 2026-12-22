@@ -1810,7 +1810,8 @@ function wireVideoControls(lb: HTMLElement) {
     vid2.currentTime = Number(scrub.value) * vid2.duration;
   });
   // On the TV, one seek where the scrubber is let go; keys held on it settle like steps.
-  scrub.addEventListener('pointerdown', () => (lbScrubDragged = true));
+  // A right press is no drag: its context menu may take the release.
+  scrub.addEventListener('pointerdown', (e) => e.button === 0 && (lbScrubDragged = true));
   // After the `change` a release fires, if any: a press that moved nothing, or a cancelled one, fires none.
   scrub.addEventListener('pointerup', () => setTimeout(() => (lbScrubDragged = false)));
   scrub.addEventListener('pointercancel', () => (lbScrubDragged = false));

@@ -2167,6 +2167,31 @@ test.describe(() => {
     await expect(chip.getByRole('button', { name: 'Pause the TV' })).toBeVisible();
   });
 
+  test("C8 edge: a right press on a TV seek bar, the remote's or the live lightbox's, holds nothing", async ({
+    page,
+  }) => {
+    const { tv } = await trailerOnTv(page);
+    const rightPress = async (bar: Locator) => {
+      const box = await visibleBox(bar);
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.down({ button: 'right' }); // let go in its menu: no pointerup comes
+    };
+    const bar = page.getByRole('slider', { name: 'Seek on the TV' });
+    await expect(bar).toHaveAttribute('aria-valuetext', /^0:3/);
+    await rightPress(bar);
+    await tv.evaluate((v: HTMLVideoElement) => (v.currentTime = 60));
+    await expect(bar).toHaveAttribute('aria-valuetext', /^1:0/);
+    await page.mouse.up({ button: 'right' });
+
+    await goLive(page);
+    const live = page.locator('#screenshot-lightbox');
+    const time = live.locator('.lb-vc-time');
+    await expect(time).toHaveText(/^1:0/);
+    await rightPress(live.locator('.lb-vc-scrub'));
+    await tv.evaluate((v: HTMLVideoElement) => (v.currentTime = 30));
+    await expect(time).toHaveText(/^0:3/);
+  });
+
   test('C8 edge: every key of the seek bar stays on it', async ({ page }) => {
     await asPlayer(page, ALICE, { recentGames: [620, 1145360, 892970] }); // games ↑/↓ would step to
     const { tv } = await trailerOnTv(page);
