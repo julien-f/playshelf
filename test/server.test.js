@@ -4598,6 +4598,30 @@ test("GET /api/me: 200 with a null steamid/prefs when not signed in — checking
   assert.deepEqual(res.body, { steamid: null, prefs: null });
 });
 
+test('GET /api/me: 429 past 120 calls a minute from one client', async (t) => {
+  const restore = process.env.RATE_LIMIT_ENABLED;
+  process.env.RATE_LIMIT_ENABLED = 'true';
+  t.after(() => {
+    if (restore === undefined) delete process.env.RATE_LIMIT_ENABLED;
+    else process.env.RATE_LIMIT_ENABLED = restore;
+  });
+  for (let i = 1; i <= 120; i++) await api.get('/api/me').expect(200);
+  const res = await api.get('/api/me').expect(429);
+  assert.equal(typeof res.body.error, 'string');
+});
+
+test("PUT /api/me/prefs/:key: authenticates without reading the account's stored prefs", async (t) => {
+  const steamid = '76561198000000233';
+  const agent = await loginAs(t, steamid);
+  db.prepare('INSERT INTO user_prefs (steamid, key, value, updated_at) VALUES (?, ?, ?, ?)').run(
+    steamid,
+    'lists',
+    '{not json',
+    1000,
+  );
+  await agent.put('/api/me/prefs/region').send({ value: 1, updatedAt: 1000 }).expect(200);
+});
+
 test('PUT /api/me/prefs/:key: saves one key with its updatedAt, visible from a later GET /api/me', async (t) => {
   const agent = await loginAs(t, '76561198000000203');
   await agent

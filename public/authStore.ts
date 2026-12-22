@@ -165,17 +165,32 @@ export function _resetPrefsSynced(): void {
   prefsSynced = Promise.withResolvers<void>();
 }
 
+// Null when the answer can't tell (offline, a 429 or 5xx, a proxy's HTML page).
+async function fetchMe(): Promise<{ steamid: string | null; prefs: Record<string, PrefEntry> | null } | null> {
+  try {
+    const res = await fetch('/api/me');
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return await res.json();
+  } catch (err) {
+    console.warn("[auth] couldn't check sign-in status; signed out for this page load", err);
+    return null;
+  }
+}
+
 // Fire-and-forget from AppShell's onMount — checks whether a session cookie is already signed
 // in (e.g. returning from /auth/steam/callback, or just a normal page load while signed in) and
 // merges prefs with the server every time, not just the first.
 export async function initAuth(): Promise<void> {
   setOnSessionLost(handleSessionLost);
   try {
-    const res = await fetch('/api/me');
-    const { steamid, prefs } = (await res.json()) as {
-      steamid: string | null;
-      prefs: Record<string, PrefEntry> | null;
-    };
+    const me = await fetchMe();
+    if (!me) {
+      // Unknown, not signed out: no expired notice, and the next page load asks again.
+      setCurrentUser(null);
+      setSignedInSteamid(null);
+      return;
+    }
+    const { steamid, prefs } = me;
     if (!steamid) {
       setCurrentUser(null);
       setSignedInSteamid(null);

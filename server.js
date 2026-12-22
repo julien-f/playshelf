@@ -112,7 +112,8 @@ const {
   createSession,
   touchSession,
   destroySession,
-  getSessionUser,
+  getSessionSteamid,
+  getUserPrefs,
   setUserPref,
   isSyncedPrefKey,
   prefFits,
@@ -1652,10 +1653,15 @@ const authLimit = namedRateLimit('auth', {
 
 const sessionIdOf = (req) => parseCookies(req.headers.cookie)[SESSION_COOKIE];
 
+// One call per page load (initAuth), so a handful of tabs stays far below it.
+const meLimit = namedRateLimit('me', {
+  max: 120,
+});
+
 function requireAuth(req, res, next) {
-  const user = getSessionUser(sessionIdOf(req));
-  if (!user) return res.status(401).json({ error: 'Not signed in' });
-  req.user = user;
+  const steamid = getSessionSteamid(sessionIdOf(req));
+  if (!steamid) return res.status(401).json({ error: 'Not signed in' });
+  req.steamid = steamid;
   next();
 }
 
@@ -1737,16 +1743,17 @@ app.post('/auth/logout', rejectCrossSite, (req, res) => {
 // most visits are anonymous, so that isn't an error condition worth a console-level 401 on
 // every single one of them.
 // Also where a session slides forward (touchSession): the one call every page load makes.
-app.get('/api/me', (req, res) => {
+app.get('/api/me', meLimit, (req, res) => {
   const sessionId = sessionIdOf(req);
-  const user = getSessionUser(sessionId);
-  if (user && touchSession(sessionId)) {
+  const steamid = getSessionSteamid(sessionId);
+  if (!steamid) return res.json({ steamid: null, prefs: null });
+  if (touchSession(sessionId)) {
     res.setHeader(
       'Set-Cookie',
       serializeCookie(SESSION_COOKIE, sessionId, { maxAgeMs: SESSION_TTL_MS, secure: signInCookieSecure() }),
     );
   }
-  res.json(user ? { steamid: user.steamid, prefs: user.prefs } : { steamid: null, prefs: null });
+  res.json({ steamid, prefs: getUserPrefs(steamid) });
 });
 
 // One key per request, never a whole-blob PUT — matches prefs.ts's own per-key setPref, so
@@ -1762,10 +1769,10 @@ prefsRouter.put('/:key', prefsLimit, requireAuth, prefsBody, (req, res) => {
     return res.status(400).json({ error: 'body must be { value, updatedAt }' });
   }
   if (!isSyncedPrefKey(req.params.key)) return res.status(400).json({ error: 'unknown pref key' });
-  if (!prefFits(req.user.steamid, req.params.key, value)) {
+  if (!prefFits(req.steamid, req.params.key, value)) {
     return res.status(413).json({ error: 'saved settings are over their size limit' });
   }
-  setUserPref(req.user.steamid, req.params.key, value, updatedAt);
+  setUserPref(req.steamid, req.params.key, value, updatedAt);
   res.json({ ok: true });
 });
 

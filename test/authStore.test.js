@@ -461,20 +461,46 @@ test('initAuth (signed out): no user, no reload, and edits stay local', async (t
   assert.deepEqual(pushes(calls), []);
 });
 
-test('initAuth: /api/me failing reads as signed out, without throwing', async (t) => {
-  const seen = withBrowser(t);
-  await signIn(t);
-  const error = t.mock.method(console, 'error', () => {});
-  withFetch(t, async () => {
+// /api/me answers that can't say whether anyone is signed in.
+const UNKNOWN_ME_ANSWERS = {
+  'a 429': async () => ({ ok: false, status: 429, json: async () => ({ error: 'Too many requests' }) }),
+  'a 500': async () => ({ ok: false, status: 500, json: async () => ({ error: 'Internal error' }) }),
+  'a non-JSON body': async () => ({
+    ok: true,
+    status: 200,
+    json: async () => {
+      throw new SyntaxError('Unexpected token <');
+    },
+  }),
+  'a thrown fetch': async () => {
     throw new Error('network down');
+  },
+};
+
+for (const [name, answer] of Object.entries(UNKNOWN_ME_ANSWERS)) {
+  test(`initAuth: ${name} from /api/me is unknown, not signed out: no expired notice, edits stay local`, async (t) => {
+    const seen = withBrowser(t);
+    await signIn(t);
+    auth()._resetPrefsSynced();
+    const warn = t.mock.method(console, 'warn', () => {});
+    const calls = [];
+    withFetch(t, async (url, opts = {}) => {
+      calls.push({ url, method: opts.method ?? 'GET' });
+      return answer();
+    });
+
+    await assert.doesNotReject(auth().initAuth());
+    await auth().whenPrefsSynced();
+
+    assert.equal(auth().getAuthUser(), null);
+    assert.equal(auth().isSessionExpired(), false);
+    assert.equal(global.localStorage.getItem('steam.isonoe.net:signed-in-as'), STEAMID);
+    assert.equal(seen.reloads, 0);
+    assert.ok(warn.mock.calls.some((c) => String(c.arguments[0]).startsWith('[auth]')));
+    prefs().setPref('region', 'DE');
+    assert.deepEqual(pushes(calls), []);
   });
-
-  await assert.doesNotReject(auth().initAuth());
-
-  assert.equal(auth().getAuthUser(), null);
-  assert.equal(seen.reloads, 0);
-  assert.equal(error.mock.callCount(), 1);
-});
+}
 
 test('signOut: logs out, clears the user and stops syncing edits', async (t) => {
   const seen = withBrowser(t);
@@ -595,7 +621,7 @@ test('dismissSessionExpired: "Stay signed out" hides it, and a later load keeps 
 test("isSessionExpired: set by a push's 401, not by a sign-in check that failed", async (t) => {
   withBrowser(t);
   await signIn(t);
-  t.mock.method(console, 'error', () => {});
+  t.mock.method(console, 'warn', () => {});
   withFetch(t, async () => {
     throw new Error('network down');
   });
@@ -644,7 +670,7 @@ test("whenPrefsSynced: settles only once initAuth has merged the account's prefs
 test('whenPrefsSynced: settles when signed out or /api/me fails, with nothing to merge', async (t) => {
   withBrowser(t);
   auth()._resetPrefsSynced();
-  t.mock.method(console, 'error', () => {});
+  t.mock.method(console, 'warn', () => {});
   withFetch(t, async () => {
     throw new Error('network down');
   });
