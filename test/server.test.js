@@ -4745,6 +4745,42 @@ test('POST /auth/logout: session stops working afterwards', async (t) => {
   assert.equal(after.body.steamid, null);
 });
 
+// Each a cross-site request's headers: Sec-Fetch-Site decides alone when sent, else Origin.
+const CROSS_SITE_HEADERS = [
+  { 'Sec-Fetch-Site': 'cross-site' },
+  { 'Sec-Fetch-Site': 'same-site' },
+  { 'Sec-Fetch-Site': 'cross-site', Origin: 'http://app.example' },
+  { Origin: 'http://evil.example' },
+  { Origin: 'null' },
+];
+
+test('POST /auth/logout: 403 from another site, which keeps the session and clears no cookie', async (t) => {
+  const steamid = '76561198000000231';
+  const agent = await loginAs(t, steamid);
+  for (const headers of CROSS_SITE_HEADERS) {
+    const res = await agent.post('/auth/logout').set(headers).expect(403);
+    assert.equal(typeof res.body.error, 'string', JSON.stringify(headers));
+    assert.equal(res.headers['set-cookie'], undefined, JSON.stringify(headers));
+    assert.equal((await agent.get('/api/me').expect(200)).body.steamid, steamid, JSON.stringify(headers));
+  }
+});
+
+test('POST /auth/logout: signs out from this site, or with no fetch-metadata header at all', async (t) => {
+  for (const headers of [
+    { 'Sec-Fetch-Site': 'same-origin' },
+    { 'Sec-Fetch-Site': 'none' },
+    { 'Sec-Fetch-Site': 'same-origin', Origin: 'http://evil.example' },
+    { Origin: 'http://app.example' },
+    { Host: 'other.example', Origin: 'http://other.example' },
+    {},
+  ]) {
+    const agent = await loginAs(t, '76561198000000232');
+    const res = await agent.post('/auth/logout').set(headers).expect(200);
+    assert.match(String(res.headers['set-cookie']), /^sid=;/, JSON.stringify(headers));
+    assert.equal((await agent.get('/api/me').expect(200)).body.steamid, null, JSON.stringify(headers));
+  }
+});
+
 test('GET /api/me: a session past SESSION_TTL_MS is signed out and its row deleted', async (t) => {
   const steamid = '76561198000000209';
   const agent = await loginAs(t, steamid);

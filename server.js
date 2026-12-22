@@ -1710,7 +1710,23 @@ app.get('/auth/steam/callback', authLimit, requireSignIn, async (req, res) => {
   res.redirect('/');
 });
 
-app.post('/auth/logout', (req, res) => {
+// SameSite=Lax keeps `sid` off another site's form POST, but not the Set-Cookie answering it. Sec-Fetch-Site
+// decides alone when sent: `same-site` is a sibling subdomain, and Vite's dev proxy may rewrite Host.
+const publicHost = PUBLIC_ORIGIN ? new URL(PUBLIC_ORIGIN).host : null;
+function rejectCrossSite(req, res, next) {
+  const site = req.get('sec-fetch-site');
+  const origin = req.get('origin');
+  let sameSite = true;
+  if (site !== undefined) sameSite = site === 'same-origin' || site === 'none';
+  else if (origin !== undefined) {
+    const host = URL.parse(origin)?.host;
+    sameSite = !!host && (host === req.get('host') || host === publicHost);
+  }
+  if (!sameSite) return res.status(403).json({ error: 'Cross-site request refused' });
+  next();
+}
+
+app.post('/auth/logout', rejectCrossSite, (req, res) => {
   destroySession(sessionIdOf(req));
   res.setHeader('Set-Cookie', serializeCookie(SESSION_COOKIE, '', {}));
   res.json({ ok: true });
