@@ -3081,7 +3081,7 @@ export default function ListRoute() {
         : priceFetchedAt() === undefined
           ? refreshTileValue('Refresh prices')
           : refreshTileValue(`Updated ${fmtAge(priceFetchedAt())}`),
-      subTitle: 'Re-fetch current prices and historical lows for every game in this list',
+      subTitle: `Re-fetch current prices and historical lows for ${traits().pricedByPlayers ? "the games a player here doesn't own" : 'every game in this list'}`,
       subOnClick: handleRefreshPrices,
       subDisabled: refreshingPrices(),
     };

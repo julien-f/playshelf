@@ -3370,6 +3370,9 @@ test('C2 edge: a saved comparison prices only what a player lacks, again in a ne
   const everyone = row(page, 'Portal 2').locator('[data-col-key="bestDealPrice"]');
   await expect(everyone).toHaveText('—');
   await expect(everyone.getByTitle('Everyone here owns it')).toHaveCount(1);
+  await expect(
+    page.getByTitle("Re-fetch current prices and historical lows for the games a player here doesn't own"),
+  ).toHaveCount(1);
 
   await page.getByTitle('Preferences').click();
   const repriced = page.waitForResponse(/\/api\/prices\?country=US/);
