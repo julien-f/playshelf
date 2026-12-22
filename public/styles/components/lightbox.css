@@ -44,11 +44,22 @@
   .lb-surface {
     position: absolute;
     inset: 0;
+    outline: none;
+    touch-action: none;
+  }
+  /* The media and its controls; the TV's remote, docked, takes its height off them. */
+  #screenshot-lightbox {
+    --lb-dock: 0px;
+  }
+  #screenshot-lightbox:has(.present-chip--docked) {
+    --lb-dock: 56px;
+  }
+  .lb-stage {
+    position: absolute;
+    inset: 0 0 var(--lb-dock);
     display: flex;
     align-items: center;
     justify-content: center;
-    outline: none;
-    touch-action: none;
   }
   .lb-surface :is(button, a, input) {
     touch-action: manipulation;
@@ -79,11 +90,11 @@
     background: var(--media-ground);
     cursor: zoom-out;
   }
-  /* The media gets the whole viewport, fullscreen or not; the chrome floats over it on scrims and glass. */
+  /* The media gets the whole viewport, fullscreen or not, but the docked remote's strip; the chrome floats over it on scrims and glass. */
   .lb-img {
     position: relative;
     max-width: 100dvw;
-    max-height: 100dvh;
+    max-height: calc(100dvh - var(--lb-dock));
     width: auto;
     height: auto;
     object-fit: contain;
@@ -134,7 +145,7 @@
   .lb-peek {
     position: absolute;
     max-width: 100dvw;
-    max-height: 100dvh;
+    max-height: calc(100dvh - var(--lb-dock));
     object-fit: contain;
     pointer-events: none;
     visibility: hidden;
@@ -421,7 +432,7 @@
     opacity: 0;
     visibility: hidden;
   }
-  #screenshot-lightbox.lb--tv-failed .lb-surface::after {
+  #screenshot-lightbox.lb--tv-failed .lb-stage::after {
     display: none;
   }
 
@@ -588,6 +599,75 @@
     display: none;
   }
 
+  /* The TV's remote (PresentationChip.tsx), docked: over a zoomed or leaving picture, and never hidden with the chrome. */
+  .present-chip--docked {
+    position: absolute;
+    inset: auto 0 0;
+    z-index: 3;
+    box-sizing: border-box;
+    gap: var(--space-4);
+    height: var(--lb-dock);
+    padding: 0 var(--space-7);
+    border-width: 2px 0 0;
+    border-radius: 0;
+    background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+    cursor: default;
+  }
+  .present-chip--docked:focus-visible {
+    outline-offset: calc(-1 * var(--ring-w));
+  }
+  .present-chip--docked .present-chip-open {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: var(--space-4);
+    height: 44px;
+    padding: 0 var(--space-4) 0 var(--space-2);
+    text-align: start;
+  }
+  .present-chip--docked :is(.present-chip-thumb, .present-chip-alert) {
+    grid-row: span 2;
+  }
+  .present-chip--docked .present-chip-thumb {
+    display: block;
+    width: 64px;
+    height: 36px;
+  }
+  .present-chip--docked .present-chip-name {
+    align-self: end;
+    max-width: 24ch;
+    padding: 0;
+    font-weight: 600;
+  }
+  .present-chip--docked .present-chip-item {
+    display: block;
+    align-self: start;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .present-chip--docked .present-chip-time {
+    display: block;
+    color: var(--text);
+  }
+  .present-chip--docked .present-chip-seek {
+    display: block;
+    flex: 1 1 100px;
+    min-width: 60px;
+  }
+  .present-chip--docked .icon-btn--ghost-present {
+    min-width: 36px;
+    height: 36px;
+  }
+  .present-chip--docked .icon-btn--ghost-present .lucide {
+    width: 20px;
+    height: 20px;
+  }
+  .present-chip--docked .present-chip-stop {
+    margin-left: auto;
+  }
+  .present-chip--docked .present-chip-seek ~ .present-chip-stop {
+    margin-left: var(--space-7);
+  }
+
   /* The new item slides in from a screen away on the side it was stepped toward (from where a swipe's peek was). */
   @keyframes lb-enter {
     from {
@@ -598,7 +678,7 @@
     animation: lb-enter var(--dur-3) var(--ease-out);
   }
   /* After a moment only, so a cached picture never flashes it: a thin ring on a glass disc. */
-  #screenshot-lightbox:is(.lb--loading, .lb--buffering) .lb-surface::after {
+  #screenshot-lightbox:is(.lb--loading, .lb--buffering) .lb-stage::after {
     content: '';
     position: absolute;
     width: 24px;

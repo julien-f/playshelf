@@ -12,9 +12,11 @@ import {
   stopPresenting,
 } from './presentation.ts';
 import type { HlsVideo } from './hlsPlayer.ts';
+import { PresentationChip } from './PresentationChip.tsx';
+import { announceThrough } from './announce.ts';
 import { NO_CLOCK, tvClock, tvTime } from './tvClock.ts';
 import { urlWithoutShot } from './urlState.ts';
-import { focusFirst, focusVisible, handOffFocus } from './focusHandoff.ts';
+import { focusFirst, focusLost, focusVisible, handOffFocus } from './focusHandoff.ts';
 import { gameMediaItems, resolveShotIndex, preferredShotIndex, mediaLabel } from './mediaItems.ts';
 import type { MediaItem, ShotKind } from './mediaItems.ts';
 import type { Game, ReadonlyGame } from './types.ts';
@@ -76,6 +78,8 @@ const gameName = () => lbGame()?.name ?? '';
 // While presenting and not set private, the lightbox steers the TV: the item it rests on is presented
 // (the effect at the foot of this file), and a trailer plays there only.
 const linked = createRoot(() => createMemo(() => lbGame() !== null && !!presented() && !privateMode()));
+// The TV's remote along the lightbox's bottom (PresentationChip.tsx): presenting, without steering it.
+const remoteDocked = () => !!presented() && privateMode();
 // The game and item `renderLightbox` last drew, so a render can tell a game step from a media step,
 // and whether that one was the TV's (poster only), so unlinking on it doesn't start it here by itself.
 let lbRenderedAppid: number | undefined;
@@ -167,7 +171,7 @@ function lbUrlSize(src: string) {
   return m && { w: Number(m[1]), h: Number(m[2]) };
 }
 function lbBoxWidth(w: number, h: number, cap = true) {
-  return `min(100dvw, ${(100 * w) / h}dvh${cap ? `, ${w}px` : ''})`;
+  return `min(100dvw, ${w / h} * (100dvh - var(--lb-dock))${cap ? `, ${w}px` : ''})`;
 }
 type LbFlashEl = HTMLElement & { _flashTimer?: ReturnType<typeof setTimeout> };
 
@@ -892,7 +896,7 @@ function schedHideLbChrome() {
     // A keyboard user's focused control stays in sight (WCAG 2.4.7), as does one under a mouse (touch leaves
     // `:hover` stuck on the last tapped); checked again later.
     const held = matchMedia('(hover: hover)').matches ? ':is(:focus-visible, :hover)' : ':focus-visible';
-    if (lb.querySelector(`:is(button, a, input)${held}`)) schedHideLbChrome();
+    if (lb.querySelector(`.lb-stage :is(button, a, input)${held}`)) schedHideLbChrome();
     else lb.classList.add('lb-idle');
   }, 3000);
 }
@@ -957,9 +961,9 @@ function lbSurface(lb: HTMLElement): HTMLElement {
 
 // Rendered ones only: the trap's wrap landing on a CSS-hidden button (‹ › with one item) loses focus.
 function getFocusable(lb: HTMLElement): HTMLElement[] {
-  return [...lb.querySelectorAll<HTMLElement>('button:not([disabled]), a[href]')].filter((el) =>
-    el.checkVisibility({ visibilityProperty: true }),
-  );
+  return [
+    ...lb.querySelectorAll<HTMLElement>('button:not([disabled]), a[href], .present-chip, .present-chip-seek'),
+  ].filter((el) => el.checkVisibility({ visibilityProperty: true }));
 }
 
 // ── DOM creation ───────────────────────────────────────────────────────────
@@ -984,126 +988,135 @@ function LightboxDom() {
         <span id="lb-title" hidden>
           media viewer
         </span>
-        <div class="lb-backdrop" />
-        <button class="lb-btn lb-glass lb-prev" aria-label="Previous screenshot">
-          <ChevronLeft />
-        </button>
-        {/* The picture's box while it loads: an <img> without a src would draw its alt. */}
-        <div class="lb-frame" style={{ display: 'none' }} aria-hidden="true" />
-        <img class="lb-img" src="" alt="Screenshot" />
-        {/* The neighbour a horizontal swipe drags in beside the item. */}
-        <img class="lb-peek" alt="" aria-hidden="true" />
-        <video class="lb-video" playsinline />
-        <button class="lb-btn lb-glass lb-next" aria-label="Next screenshot">
-          <ChevronRight />
-        </button>
-        <div class="lb-error lb-glass" style={{ display: 'none' }} role="alert">
-          <TriangleAlert class="lb-error-icon" />
-          <p class="lb-error-msg" />
-          <button class="btn--on-media btn--on-media-retry">Retry</button>
-        </div>
-        <div class="lb-seek-flash lb-glass lb-seek-flash-left" aria-hidden="true">
-          <Rewind /> <span class="lb-seek-flash-n" />
-        </div>
-        <div class="lb-seek-flash lb-glass lb-seek-flash-right" aria-hidden="true">
-          <span class="lb-seek-flash-n" /> <FastForward />
-        </div>
-        {/* Shown while a trailer isn't playing; under a finger, also with the controls, as their play/pause. */}
-        <button class="lb-bigplay lb-glass" aria-label="Play trailer">
-          <Play class="lb-icon-off" />
-          <Pause class="lb-icon-on" />
-          <RotateCcw class="lb-bigplay-replay" />
-          <span class="lb-bigplay-replay">Replay</span>
-        </button>
-        <button class="btn--glass btn--glass-unmute lb-unmute lb-glass">
-          <VolumeX /> {lbTvTrailer() ? 'Click the TV for sound' : 'Unmute'}
-        </button>
-        {/* A linked trailer plays on the TV only: said over its poster, so it never looks stuck. */}
-        <p class="chip--status chip--status-tv lb-tvplaying lb-glass" aria-hidden="true">
-          <Cast /> Playing on TV
-        </p>
-        {/* The seek line across the top, the buttons and time below it (YouTube's). */}
-        <div class="lb-vctrls" style={{ display: 'none' }}>
-          <input
-            class="lb-vc-scrub"
-            type="range"
-            min="0"
-            max="1"
-            step="0.001"
-            value="0"
-            aria-label="Seek"
-            tabindex="-1"
-          />
-          <div class="lb-vc-row">
-            {/* Two-state controls draw both icons; `lb-on` picks which shows. */}
-            <button class="lb-vc-btn lb-glass lb-vc-play" aria-label="Play">
-              <Play class="lb-icon-off" />
-              <Pause class="lb-icon-on" />
-            </button>
-            <button class="lb-vc-btn lb-glass lb-vc-mute" aria-label="Mute">
-              <Volume2 class="lb-icon-off" />
-              <VolumeX class="lb-icon-on" />
-            </button>
-            <span class="lb-vc-time lb-glass">0:00 / 0:00</span>
+        {/* The media and the lightbox's own controls: all but the TV's remote, docked under them. */}
+        <div class="lb-stage">
+          <div class="lb-backdrop" />
+          <button class="lb-btn lb-glass lb-prev" aria-label="Previous screenshot">
+            <ChevronLeft />
+          </button>
+          {/* The picture's box while it loads: an <img> without a src would draw its alt. */}
+          <div class="lb-frame" style={{ display: 'none' }} aria-hidden="true" />
+          <img class="lb-img" src="" alt="Screenshot" />
+          {/* The neighbour a horizontal swipe drags in beside the item. */}
+          <img class="lb-peek" alt="" aria-hidden="true" />
+          <video class="lb-video" playsinline />
+          <button class="lb-btn lb-glass lb-next" aria-label="Next screenshot">
+            <ChevronRight />
+          </button>
+          <div class="lb-error lb-glass" style={{ display: 'none' }} role="alert">
+            <TriangleAlert class="lb-error-icon" />
+            <p class="lb-error-msg" />
+            <button class="btn--on-media btn--on-media-retry">Retry</button>
           </div>
-        </div>
-        <div class="lb-toolbar">
-          {/* The list stepper, on the thing it changes; ↑/↓ first, so they stay put whatever the name's length. */}
-          <div class="lb-caption lb-glass">
-            <a class="lb-game-prev" aria-label="Previous game">
-              <ChevronUp />
-            </a>
-            <a class="lb-game-next" aria-label="Next game">
-              <ChevronDown />
-            </a>
-            <span class="lb-caption-text" id="lb-caption-text" />
-            <span class="lb-caption-pos" />
+          <div class="lb-seek-flash lb-glass lb-seek-flash-left" aria-hidden="true">
+            <Rewind /> <span class="lb-seek-flash-n" />
           </div>
-          {/* Its full wording ("Screenshot 3 of 12") is the status line's, below. */}
-          <div class="lb-counter lb-glass" aria-hidden="true">
-            <span class="lb-counter-n" />
-            <span class="lb-counter-name" />
-            <span class="lb-counter-date" />
-            {/* Only in the keyboard's step flash (CSS): with the chrome, the pill says it. */}
-            <Show when={linked()}>
-              <span class="lb-counter-tv">· On TV</span>
-            </Show>
+          <div class="lb-seek-flash lb-glass lb-seek-flash-right" aria-hidden="true">
+            <span class="lb-seek-flash-n" /> <FastForward />
           </div>
-          <div class="lb-toolbar-right">
-            {/* Steering the TV, or private; its × stops presenting (the nav chip is under this modal). */}
-            <Show when={presented()}>
-              <div class="lb-tv lb-glass" classList={{ 'lb-tv--private': !linked() }}>
-                <button class="lb-tv-toggle" aria-keyshortcuts="P" onClick={toggleTv}>
-                  <Cast aria-hidden="true" />
-                  {linked() ? 'On TV' : 'Private · P to show'}
-                </button>
-                <button class="lb-tv-stop" aria-label="Stop presenting" onClick={stopPresentingFromLb}>
-                  <X />
-                </button>
-              </div>
-            </Show>
-            <button class="lb-fullscreen lb-glass" aria-label="Enter fullscreen">
-              <Maximize class="lb-icon-off" />
-              <Minimize class="lb-icon-on" />
-            </button>
-            <button class="lb-zoom lb-glass" aria-label="Zoom" aria-pressed="false">
-              <ZoomIn />
-            </button>
-            <button class="lb-close lb-glass" aria-label="Close lightbox">
-              <X />
-            </button>
+          {/* Shown while a trailer isn't playing; under a finger, also with the controls, as their play/pause. */}
+          <button class="lb-bigplay lb-glass" aria-label="Play trailer">
+            <Play class="lb-icon-off" />
+            <Pause class="lb-icon-on" />
+            <RotateCcw class="lb-bigplay-replay" />
+            <span class="lb-bigplay-replay">Replay</span>
+          </button>
+          <button class="btn--glass btn--glass-unmute lb-unmute lb-glass">
+            <VolumeX /> {lbTvTrailer() ? 'Click the TV for sound' : 'Unmute'}
+          </button>
+          {/* A linked trailer plays on the TV only: said over its poster, so it never looks stuck. */}
+          <p class="chip--status chip--status-tv lb-tvplaying lb-glass" aria-hidden="true">
+            <Cast /> Playing on TV
+          </p>
+          {/* The seek line across the top, the buttons and time below it (YouTube's). */}
+          <div class="lb-vctrls" style={{ display: 'none' }}>
+            <input
+              class="lb-vc-scrub"
+              type="range"
+              min="0"
+              max="1"
+              step="0.001"
+              value="0"
+              aria-label="Seek"
+              tabindex="-1"
+            />
+            <div class="lb-vc-row">
+              {/* Two-state controls draw both icons; `lb-on` picks which shows. */}
+              <button class="lb-vc-btn lb-glass lb-vc-play" aria-label="Play">
+                <Play class="lb-icon-off" />
+                <Pause class="lb-icon-on" />
+              </button>
+              <button class="lb-vc-btn lb-glass lb-vc-mute" aria-label="Mute">
+                <Volume2 class="lb-icon-off" />
+                <VolumeX class="lb-icon-on" />
+              </button>
+              <span class="lb-vc-time lb-glass">0:00 / 0:00</span>
+            </div>
           </div>
+          <div class="lb-toolbar">
+            {/* The list stepper, on the thing it changes; ↑/↓ first, so they stay put whatever the name's length. */}
+            <div class="lb-caption lb-glass">
+              <a class="lb-game-prev" aria-label="Previous game">
+                <ChevronUp />
+              </a>
+              <a class="lb-game-next" aria-label="Next game">
+                <ChevronDown />
+              </a>
+              <span class="lb-caption-text" id="lb-caption-text" />
+              <span class="lb-caption-pos" />
+            </div>
+            {/* Its full wording ("Screenshot 3 of 12") is the status line's, below. */}
+            <div class="lb-counter lb-glass" aria-hidden="true">
+              <span class="lb-counter-n" />
+              <span class="lb-counter-name" />
+              <span class="lb-counter-date" />
+              {/* Only in the keyboard's step flash (CSS): with the chrome, the pill says it. */}
+              <Show when={linked()}>
+                <span class="lb-counter-tv">· On TV</span>
+              </Show>
+            </div>
+            <div class="lb-toolbar-right">
+              {/* Steering the TV, its × stopping it (the nav chip is under this modal); or private, the remote below having the ×. */}
+              <Show when={presented()}>
+                <div class="lb-tv lb-glass" classList={{ 'lb-tv--private': !linked() }}>
+                  <button class="lb-tv-toggle" aria-keyshortcuts="P" onClick={toggleTv}>
+                    <Cast aria-hidden="true" />
+                    {linked() ? 'On TV' : 'Private · P to show'}
+                  </button>
+                  <Show when={linked()}>
+                    <button class="lb-tv-stop" aria-label="Stop presenting" onClick={stopPresentingFromLb}>
+                      <X />
+                    </button>
+                  </Show>
+                </div>
+              </Show>
+              <button class="lb-fullscreen lb-glass" aria-label="Enter fullscreen">
+                <Maximize class="lb-icon-off" />
+                <Minimize class="lb-icon-on" />
+              </button>
+              <button class="lb-zoom lb-glass" aria-label="Zoom" aria-pressed="false">
+                <ZoomIn />
+              </button>
+              <button class="lb-close lb-glass" aria-label="Close lightbox">
+                <X />
+              </button>
+            </div>
+          </div>
+          <p class="lb-status visually-hidden" role="status" />
+          <div class="lb-osd lb-glass" aria-hidden="true">
+            <Play class="lb-osd-play" />
+            <Pause class="lb-osd-pause" />
+            <VolumeX class="lb-osd-mute" />
+            <Volume2 class="lb-osd-unmute" />
+            <span class="lb-osd-time" />
+            <span class="lb-osd-bar" />
+          </div>
+          <p class="lb-hint lb-glass" aria-hidden="true" />
         </div>
-        <p class="lb-status visually-hidden" role="status" />
-        <div class="lb-osd lb-glass" aria-hidden="true">
-          <Play class="lb-osd-play" />
-          <Pause class="lb-osd-pause" />
-          <VolumeX class="lb-osd-mute" />
-          <Volume2 class="lb-osd-unmute" />
-          <span class="lb-osd-time" />
-          <span class="lb-osd-bar" />
-        </div>
-        <p class="lb-hint lb-glass" aria-hidden="true" />
+        {/* Private, not only while open: gone on close, the media would jump as the lightbox fades out. */}
+        <Show when={remoteDocked()}>
+          <PresentationChip docked onOpen={() => void _onRejoin()} onStop={stopPresentingFromLb} />
+        </Show>
       </div>
     </dialog>
   );
@@ -1254,6 +1267,29 @@ function wireKeyboard(lb: HTMLElement) {
   );
 }
 
+const onRemote = (e: Event) => !!(e.target as Element).closest('.present-chip');
+
+// A press on the TV's remote leaves the focus in the lightbox, whose keys go on stepping the preview: a button never
+// takes it, its seek bar (which has to, to be dragged) gives it back once let go.
+function wireRemotePress(lb: HTMLElement) {
+  let back: HTMLElement | null = null;
+  lb.addEventListener('pointerdown', (e) => {
+    if (!onRemote(e)) return;
+    const on = document.activeElement;
+    back = on && lb.contains(on) && !on.closest('.present-chip') ? (on as HTMLElement) : lbSurface(lb);
+  });
+  lb.addEventListener('mousedown', (e) => {
+    // Without a press going on: a touch's, sent once it's over.
+    if (onRemote(e) && !(back && (e.target as Element).matches('input'))) e.preventDefault();
+  });
+  const letGo = () => {
+    const to = back;
+    back = null;
+    if (to) setTimeout(() => document.activeElement?.closest('.present-chip--docked') && to.focus());
+  };
+  for (const type of ['pointerup', 'pointercancel']) document.addEventListener(type, letGo, { signal: _lbSignal });
+}
+
 function wireMouseHandlers(lb: HTMLElement) {
   const lbImg = lb.querySelector<HTMLImageElement>('.lb-img')!;
   // A trackpad's sideways swipe steps once per gesture: the gesture ends after a pause in its events.
@@ -1265,6 +1301,7 @@ function wireMouseHandlers(lb: HTMLElement) {
     (e) => {
       if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
         e.preventDefault();
+        if (onRemote(e)) return;
         clearTimeout(swipeEnd);
         swipeEnd = setTimeout(() => ((swipeDx = 0), (swiped = false)), 300);
         if (lbZoom > 1) {
@@ -1434,7 +1471,7 @@ function wireTouchHandlers(lb: HTMLElement) {
       } else if (e.touches.length === 1) {
         // A touch starting on the chrome is operating it, not swiping the media behind it —
         // dragging the video scrubber sideways otherwise steps to the next shot as well.
-        if ((e.target as Element).closest('.lb-vctrls, .lb-toolbar, .lb-btn, .lb-bigplay, .lb-unmute')) {
+        if ((e.target as Element).closest('.lb-vctrls, .lb-toolbar, .lb-btn, .lb-bigplay, .lb-unmute, .present-chip')) {
           lbActive = false;
           return;
         }
@@ -1728,7 +1765,7 @@ function wireVideoControls(lb: HTMLElement) {
     (e) => {
       const t = e.changedTouches[0];
       // Already taken by wireTouchHandlers' own touchend: a double-tap's zoom or seek, a seek streak.
-      if (e.defaultPrevented) return;
+      if (e.defaultPrevented || onRemote(e)) return;
       if (Math.abs(t.clientX - tapX) >= 10 || Math.abs(t.clientY - tapY) >= 10) return;
       if ((e.target as HTMLElement).closest('button, a, input')) return revealLbChrome();
       if (lbShowingVideo() || lbTvTrailer()) e.preventDefault(); // its click would play or pause: the centre button does
@@ -1789,6 +1826,7 @@ function mountLightboxDom(): () => void {
   wireButtons(lb);
   wireKeyboard(lb);
   wireMouseHandlers(lb);
+  wireRemotePress(lb);
   wireTouchHandlers(lb);
   wireVideoControls(lb);
   // On the image's drawn size, not the window's: it can load before it's laid out (width 0).
@@ -2416,6 +2454,16 @@ createRoot(() => {
     }
     lbStopped = false;
     lastTvState = now;
+  });
+  // While its remote shows, the lightbox says what the TV does; gone with the focus in it, the lightbox has that back.
+  let hadRemote = false;
+  createEffect(() => {
+    const has = lbGame() !== null && remoteDocked();
+    if (has === hadRemote) return;
+    hadRemote = has;
+    const lb = document.getElementById('screenshot-lightbox')!;
+    announceThrough(has ? (message) => noteLb(lb, message) : null);
+    if (!has && untrack(lbGame) && focusLost()) lbSurface(lb).focus();
   });
   createEffect(() => {
     if (shots().length) renderLbCaption();

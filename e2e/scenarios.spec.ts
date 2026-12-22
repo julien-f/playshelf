@@ -2176,6 +2176,174 @@ test.describe(() => {
     await expect(bar).toBeFocused();
   });
 
+  // The lightbox private on Hades' first screenshot, its trailer playing on the TV at 0:30 of 1:30.
+  async function privateOverTrailer(page: Page) {
+    await fakePlayback(page);
+    await hookPresentation(page, { fakePlayback: true });
+    await mockApi(page, { states: ['playable-trailers'] });
+    await page.goto('/game/1145360?shot=v1');
+    const lightbox = page.locator('#screenshot-lightbox');
+    await expect(lightbox.locator('.lb-caption-text')).toHaveText('Hades'); // opened: P is now the lightbox's
+    const shown = await startPresenting(page);
+    const tv = shown.locator('video.pres-media');
+    await expect(tv).toHaveJSProperty('paused', false);
+    await tv.evaluate((v: HTMLVideoElement) => (v.currentTime = 30));
+    await page.keyboard.press('p'); // private
+    await page.keyboard.press('ArrowRight');
+    await expect(lightbox.locator('.lb-counter-n')).toHaveText('3 / 5');
+    const remote = lightbox.getByRole('group', { name: /^Presenting Hades/ });
+    await expect(remote.getByRole('slider', { name: 'Seek on the TV' })).toBeVisible();
+    return { lightbox, remote, shown, tv, counter: lightbox.locator('.lb-counter-n') };
+  }
+
+  test("C8.5: the lightbox's remote pauses, seeks and steps the TV without moving the lightbox", async ({ page }) => {
+    const { lightbox, remote, shown, tv, counter } = await privateOverTrailer(page);
+    await expect(remote).toContainText('On TV · Trailer 1 / 1');
+    // Docked: the picture ends above it.
+    const dock = await visibleBox(remote);
+    expect(dock.y + dock.height).toBe(page.viewportSize()!.height);
+    const picture = await visibleBox(lightbox.locator('.lb-img'));
+    expect(picture.y + picture.height).toBeLessThanOrEqual(dock.y);
+
+    await remote.getByRole('button', { name: 'Pause the TV' }).click();
+    await expect(tv).toHaveJSProperty('paused', true);
+    const box = await visibleBox(remote.getByRole('slider', { name: 'Seek on the TV' }));
+    await page.mouse.move(box.x + box.width * 0.4, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * 0.8, box.y + box.height / 2, { steps: 5 });
+    await page.mouse.up();
+    await expect.poll(() => tv.evaluate((v: HTMLVideoElement) => Math.round(v.currentTime / 9))).toBe(8); // ≈ 72 s of 90
+    await remote.getByRole('button', { name: 'Next media on the TV' }).click();
+    await expect(remote).toContainText('On TV · Screenshot 1 / 3');
+    await expect(shown.locator('img.pres-media')).toHaveAttribute('src', /Screenshot%201/);
+    // Said by the lightbox: the shell's status line is inert under it.
+    await expect(lightbox.locator('.lb-status')).toHaveText('Presenting Hades, Screenshot 1 of 3');
+    // A sideways wheel or swipe on it steps nothing.
+    await page.mouse.wheel(120, 0);
+    await remote.evaluate((el) => {
+      const at = (x: number) =>
+        new Touch({ identifier: 1, target: el, clientX: x, clientY: el.getBoundingClientRect().top + 9 });
+      const fire = (type: string, x: number, touches: Touch[]) =>
+        el.dispatchEvent(
+          new TouchEvent(type, {
+            bubbles: true,
+            cancelable: true,
+            touches,
+            changedTouches: [at(x)],
+            targetTouches: [],
+          }),
+        );
+      fire('touchstart', 700, [at(700)]);
+      for (const x of [600, 400, 200]) fire('touchmove', x, [at(x)]);
+      fire('touchend', 200, []);
+    });
+    await expect(counter).toHaveText('3 / 5');
+    await expect(page).toHaveURL(/shot=s1/);
+
+    await remote.getByRole('button', { name: 'Stop presenting' }).click();
+    await expect(remote).toHaveCount(0);
+    await expect(lightbox.locator('.lb-status')).toHaveText('Stopped presenting');
+    await expect(lightbox).toHaveAttribute('open');
+    await page.keyboard.press('ArrowRight');
+    await expect(counter).toHaveText('4 / 5');
+  });
+
+  test("C8 edge: after a click on the remote's pause or its bar, an arrow steps the preview only", async ({ page }) => {
+    const { remote, shown, tv, counter } = await privateOverTrailer(page);
+    await remote.getByRole('button', { name: 'Pause the TV' }).click();
+    await expect(tv).toHaveJSProperty('paused', true);
+    await page.keyboard.press('ArrowRight');
+    await expect(counter).toHaveText('4 / 5');
+    const bar = remote.getByRole('slider', { name: 'Seek on the TV' });
+    await bar.click(); // its middle
+    await expect.poll(() => tv.evaluate((v: HTMLVideoElement) => Math.round(v.currentTime))).toBe(45);
+    await expect(bar).not.toBeFocused();
+    await page.keyboard.press('ArrowRight');
+    await expect(counter).toHaveText('5 / 5');
+    expect(await tv.evaluate((v: HTMLVideoElement) => Math.round(v.currentTime))).toBe(45);
+    expect(await sentShots(shown)).toEqual(['v1']);
+  });
+
+  test('C8 edge: with keyboard focus on the remote, Space, M and arrows reach the TV only', async ({ page }) => {
+    const { lightbox, remote, tv, counter } = await privateOverTrailer(page);
+    await page.keyboard.press('ArrowLeft'); // the preview's own trailer, held: Space or M would play or mute it
+    await expect(counter).toHaveText('2 / 5');
+    const local = lightbox.locator('video');
+    await remote.focus();
+    await page.keyboard.press(' ');
+    await expect(tv).toHaveJSProperty('paused', true);
+    await page.keyboard.press('m');
+    await expect(tv).toHaveJSProperty('muted', true);
+    await page.keyboard.press('Shift+ArrowRight');
+    await expect(tv).toHaveJSProperty('currentTime', 35);
+    // From a button: K and the arrows still the TV's, Space the button's own press.
+    const mute = remote.getByRole('button', { name: 'Unmute the TV' });
+    await mute.focus();
+    await page.keyboard.press('k');
+    await expect(tv).toHaveJSProperty('paused', false);
+    await page.keyboard.press('ArrowRight');
+    await expect(remote).toContainText('On TV · Screenshot 1 / 3');
+    // The mute button went with the trailer: the remote keeps the focus, and the keys.
+    await expect(remote).toBeFocused();
+    await page.keyboard.press(' '); // a picture: nothing to play, there or here
+    await page.keyboard.press('ArrowRight');
+    await expect(remote).toContainText('On TV · Screenshot 2 / 3');
+    await expect(counter).toHaveText('2 / 5');
+    expect(await local.evaluate((v: HTMLVideoElement) => [v.paused, v.muted])).toEqual([true, false]);
+    // Stopped from the keyboard, the lightbox has the focus back.
+    await remote.getByRole('button', { name: 'Stop presenting' }).press('Enter');
+    await expect(remote).toHaveCount(0);
+    await expect(lightbox.locator('.lb-surface')).toBeFocused();
+  });
+
+  test('C8 edge: Tab goes round the lightbox through the remote', async ({ page }) => {
+    const { lightbox, remote } = await privateOverTrailer(page);
+    const stop = remote.getByRole('button', { name: 'Stop presenting' });
+    const first = lightbox.getByRole('button', { name: 'Previous screenshot' });
+    await first.focus();
+    await page.keyboard.press('Shift+Tab');
+    await expect(stop).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(first).toBeFocused();
+    const passed: string[] = [];
+    while (!(await stop.evaluate((el) => el === document.activeElement)) && passed.length < 30) {
+      await page.keyboard.press('Tab');
+      passed.push(
+        await page.evaluate(() => {
+          const el = document.activeElement!;
+          return el.closest('#screenshot-lightbox') ? (el.getAttribute('aria-label') ?? '') : 'outside';
+        }),
+      );
+    }
+    expect(passed).not.toContain('outside');
+    expect(passed).toEqual(
+      expect.arrayContaining([
+        'Presenting Hades, Trailer 1 of 1',
+        'Pause the TV',
+        'Seek on the TV',
+        'Next media on the TV',
+      ]),
+    );
+  });
+
+  test('C8 edge: nothing presented, no remote', async ({ page }) => {
+    await page.goto('/game/1145360?shot=s1');
+    const lightbox = page.locator('#screenshot-lightbox');
+    await expect(lightbox.locator('.lb-caption-text')).toHaveText('Hades');
+    await expect(lightbox.locator('.present-chip')).toHaveCount(0);
+    const bottom = () =>
+      lightbox.locator('.lb-stage').evaluate((el) => innerHeight - el.getBoundingClientRect().bottom);
+    expect(await bottom()).toBe(0);
+    const shown = await startPresenting(page);
+    await expect(shown.locator('.pres-caption-name')).toHaveText('Hades');
+    await page.keyboard.press('p'); // private
+    await expect(lightbox.locator('.present-chip')).toBeVisible();
+    expect(await bottom()).toBe(56);
+    await shown.close(); // the 2 s bye grace
+    await expect(lightbox.locator('.present-chip')).toHaveCount(0);
+    expect(await bottom()).toBe(0);
+  });
+
   test('C8 edge: P on what failed on the TV tries it again', async ({ page }) => {
     await mockApi(page, { states: ['slow-media'] });
     let broken = true;
@@ -11689,7 +11857,7 @@ test.describe('with motion on', () => {
         new MutationObserver((records) => {
           for (const r of records)
             for (const n of r.addedNodes) if ((n as Element).classList?.contains('lb-ghost')) w.seen.push('ghost');
-        }).observe(document.querySelector('.lb-surface')!, { childList: true });
+        }).observe(document.querySelector('.lb-stage')!, { childList: true });
       });
       await page.keyboard.press('ArrowRight');
       const seen = () => page.evaluate(() => (window as unknown as { seen: string[] }).seen);
@@ -11731,7 +11899,7 @@ test.describe('with motion on', () => {
             if (!el.classList?.contains('lb-ghost')) continue;
             w.ghost = { animation: getComputedStyle(el).animationName, to: el.style.getPropertyValue('--lb-exit-to') };
           }
-      }).observe(document.querySelector('.lb-surface')!, { childList: true });
+      }).observe(document.querySelector('.lb-stage')!, { childList: true });
     });
     const box = await visibleBox(img);
     const y = box.y + box.height / 2;
@@ -12070,7 +12238,7 @@ test.describe('with motion on', () => {
             const el = n as HTMLElement;
             if (el.classList?.contains('lb-ghost')) w.ghosts.push(el instanceof HTMLImageElement ? el.src : el.tagName);
           }
-      }).observe(document.querySelector('.lb-surface')!, { childList: true });
+      }).observe(document.querySelector('.lb-stage')!, { childList: true });
     });
     const ghosts = () => page.evaluate(() => (window as unknown as { ghosts: string[] }).ghosts);
     // No frame yet (the fixture stream never has one, whatever its readyState says): its poster fades out.
