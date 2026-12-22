@@ -12,6 +12,7 @@ import {
   stopPresenting,
 } from './presentation.ts';
 import type { HlsVideo } from './hlsPlayer.ts';
+import { NO_CLOCK, tvClock, tvTime } from './tvClock.ts';
 import { urlWithoutShot } from './urlState.ts';
 import { focusFirst, focusVisible, handOffFocus } from './focusHandoff.ts';
 import { gameMediaItems, resolveShotIndex, preferredShotIndex, mediaLabel } from './mediaItems.ts';
@@ -88,7 +89,7 @@ let lbHeldStart: (() => void) | null = null;
 // A linked trailer on screen: its controls drive the TV and mirror its `playback`.
 const [lbTvTrailer, setLbTvTrailer] = createSignal(false);
 // The TV's playhead as last reported, run on locally between its 1 s reports.
-let lbTvClock = { t: 0, dur: 0, at: 0, playing: false };
+let lbTvClock = NO_CLOCK;
 let lbTvTick: ReturnType<typeof setInterval> | undefined;
 // The scrubber's own value wins while it's dragged, and until the TV reports its seek (1 s at most).
 let lbScrubDragged = false;
@@ -305,9 +306,7 @@ function stopPresentingFromLb() {
 }
 
 function lbTvTime() {
-  const { t, dur, at, playing } = lbTvClock;
-  const now = playing ? t + (performance.now() - at) / 1000 : t;
-  return dur ? Math.min(now, dur) : now;
+  return tvTime(lbTvClock);
 }
 
 // Seeking, here or on the TV: Shift+←/→, J/L, a double-tap's third.
@@ -381,7 +380,7 @@ function syncLbTv(lb: HTMLElement, onTv: boolean, trailer: boolean) {
   muteBtn.setAttribute('aria-label', pb?.muted || pb?.needsClick ? 'Unmute the TV' : 'Mute the TV');
   muteBtn.setAttribute('aria-disabled', String(!!pb?.needsClick));
   muteBtn.setAttribute('title', pb?.needsClick ? 'Click the TV for sound' : '');
-  if (pb) lbTvClock = { t: pb.t, dur: pb.dur, at: performance.now(), playing: !paused && !pb.buffering };
+  if (pb) lbTvClock = tvClock(pb);
   // The TV's report of the seek the scrubber asked for ends its hold.
   if (lbScrubTarget !== null && pb && Math.abs(pb.t - lbScrubTarget) < 1) lbScrubUntil = 0;
   drawLbTvTime();
@@ -2182,7 +2181,7 @@ function renderLightbox() {
   setLbTvTrailer(lbRenderedOnTv);
   lb.classList.toggle('lb--tv', lbRenderedOnTv);
   lb.classList.remove('lb--tv-playing');
-  lbTvClock = { t: 0, dur: 0, at: 0, playing: false };
+  lbTvClock = NO_CLOCK;
   lbScrubUntil = 0;
   lbScrubTarget = null;
   clearTimeout(lbScrubTimer); // a keyboard scrub of the item left

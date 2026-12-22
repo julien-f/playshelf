@@ -2061,6 +2061,121 @@ test.describe(() => {
     await expect(chip).toContainText('Screenshot 2 / 3');
   });
 
+  // A trailer of Hades on the TV, playing at 0:30 of 1:30, presented from the panel.
+  async function trailerOnTv(page: Page) {
+    await page.setViewportSize({ width: 1700, height: 900 }); // room for the chip's seek bar beside the panel
+    await hookPresentation(page, { fakePlayback: true });
+    await mockApi(page, { states: ['playable-trailers'] });
+    await page.goto('/game/1145360');
+    await page.getByRole('button', { name: 'Trailer 1 of 1' }).click();
+    const shown = await startPresenting(page);
+    const tv = shown.locator('video.pres-media');
+    await expect(tv).toHaveJSProperty('paused', false);
+    await tv.evaluate((v: HTMLVideoElement) => (v.currentTime = 30));
+    return { shown, tv };
+  }
+
+  // The TV's last report again, changed: a state its fake trailer can't get into.
+  async function reportAs(shown: Page, change: Record<string, unknown>) {
+    const last = await lastPlayback(shown);
+    await shown.evaluate(
+      ([name, playback]) => {
+        const channel = new BroadcastChannel(name as string);
+        channel.postMessage({ main: new URLSearchParams(location.search).get('main'), type: 'playback', playback });
+        channel.close();
+      },
+      [PRESENTATION_CHANNEL, { ...(last as object), ...change }] as const,
+    );
+  }
+
+  test("C8.5: the chip's seek bar moves the TV's trailer, the panel staying put", async ({ page }) => {
+    const { tv } = await trailerOnTv(page);
+    await page.getByRole('button', { name: 'Screenshot 1 of 3' }).click();
+    const hero = page.locator('#panel-hero img').first();
+    const heroSrc = await hero.getAttribute('src');
+    const chip = page.getByRole('group', { name: /^Presenting Hades/ });
+    const bar = chip.getByRole('slider', { name: 'Seek on the TV' });
+    await expect(bar).toHaveAttribute('aria-valuetext', /^0:3\d of 1:30$/);
+    const box = await visibleBox(bar);
+    await page.mouse.move(box.x + box.width * 0.4, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * 0.8, box.y + box.height / 2, { steps: 5 });
+    // Dragged: its own time, the TV's untouched until let go.
+    await expect(bar).toHaveAttribute('aria-valuetext', /^1:1\d of 1:30$/);
+    expect(await tv.evaluate((v: HTMLVideoElement) => v.currentTime)).toBe(30);
+    await page.mouse.up();
+    await expect.poll(() => tv.evaluate((v: HTMLVideoElement) => Math.round(v.currentTime / 9))).toBe(8); // ≈ 72 s of 90
+    await expect(chip.locator('.present-chip-time').first()).toHaveText(/^1:1\d$/);
+    expect(await hero.getAttribute('src')).toBe(heroSrc);
+    await expect(page.locator('#screenshot-lightbox')).not.toHaveAttribute('open');
+
+    // On the chip itself, Shift+←/→ seek; ←/→ alone still step its media.
+    await tv.evaluate((v: HTMLVideoElement) => (v.currentTime = 30));
+    await chip.focus();
+    await page.keyboard.press('Shift+ArrowRight');
+    await expect(tv).toHaveJSProperty('currentTime', 35);
+    await page.keyboard.press('Shift+ArrowLeft');
+    await expect(tv).toHaveJSProperty('currentTime', 30);
+    expect(await hero.getAttribute('src')).toBe(heroSrc);
+    await expect(chip).toContainText('Trailer 1 / 1');
+  });
+
+  test("C8 edge: no seek bar before the trailer's length is known, once it failed, or in a narrow nav", async ({
+    page,
+  }) => {
+    const { shown } = await trailerOnTv(page);
+    const chip = page.getByRole('group', { name: /^Presenting Hades/ });
+    const bar = chip.getByRole('slider', { name: 'Seek on the TV' });
+    await expect(bar).toBeVisible();
+    await reportAs(shown, { dur: 0 });
+    await expect(bar).toBeHidden();
+    await reportAs(shown, { dur: 90, failed: false });
+    await expect(bar).toBeVisible();
+    await reportAs(shown, { failed: true });
+    await expect(chip.getByRole('button', { name: 'Retry' })).toBeVisible();
+    await expect(bar).toBeHidden();
+    await reportAs(shown, { dur: 90, failed: false });
+    await expect(bar).toBeVisible();
+    await page.setViewportSize({ width: 1440, height: 900 }); // narrow beside the open panel, wide once it's closed
+    await expect(bar).toBeHidden();
+    await page.getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(bar).toBeVisible();
+    await page.setViewportSize({ width: 1250, height: 800 });
+    await expect(bar).toBeHidden();
+    await expect(chip.getByRole('button', { name: 'Pause the TV' })).toBeVisible();
+  });
+
+  test('C8 edge: every key of the seek bar stays on it', async ({ page }) => {
+    await asPlayer(page, ALICE, { recentGames: [620, 1145360, 892970] }); // games ↑/↓ would step to
+    const { tv } = await trailerOnTv(page);
+    const chip = page.getByRole('group', { name: /^Presenting Hades/ });
+    const bar = chip.getByRole('slider', { name: 'Seek on the TV' });
+    const at = () => tv.evaluate((v: HTMLVideoElement) => v.currentTime);
+    await bar.focus();
+    await page.evaluate(() => {
+      const w = window as unknown as { leaked: string[] };
+      w.leaked = [];
+      document.addEventListener('keydown', (e) => w.leaked.push(e.key));
+    });
+    for (const [key, time] of [
+      ['ArrowRight', 35],
+      ['ArrowLeft', 30],
+      ['ArrowUp', 30],
+      ['ArrowDown', 30],
+      ['PageUp', 39],
+      ['PageDown', 30],
+      ['Home', 0],
+      ['End', 90],
+    ] as const) {
+      await page.keyboard.press(key);
+      await expect.poll(at, key).toBe(time);
+    }
+    expect(await page.evaluate(() => (window as unknown as { leaked: string[] }).leaked)).toEqual([]);
+    await expect(page.locator('#panel-title')).toHaveText('Hades');
+    await expect(chip).toContainText('Trailer 1 / 1');
+    await expect(bar).toBeFocused();
+  });
+
   test('C8 edge: P on what failed on the TV tries it again', async ({ page }) => {
     await mockApi(page, { states: ['slow-media'] });
     let broken = true;

@@ -4,7 +4,8 @@ import { createSignal } from 'solid-js';
 import { gameMediaItems, mediaLabel, type MediaItem } from './mediaItems.ts';
 import type { ReadonlyGame } from './types.ts';
 import { PRESENTATION_CHANNEL, HEARTBEAT_MS } from './presentationProtocol.ts';
-import type { Control, FromPresentation, OnAir, Playback, ToPresentation } from './presentationProtocol.ts';
+import type { Control, FromPresentation, OnAir, ToPresentation } from './presentationProtocol.ts';
+import type { TimedPlayback } from './tvClock.ts';
 import { announce } from './announce.ts';
 import { remembered } from './presentationScreen.ts';
 import { storageGet, storageSet } from './safeStorage.ts';
@@ -23,7 +24,7 @@ const [presented, setPresented] = createSignal<OnAir | null>(null);
 // Its game, whose media may arrive after it was presented; null after a reload.
 const [source, setSource] = createSignal<ReadonlyGame | null>(null);
 // How the presented trailer (or picture) is doing, as the window last reported; null until it does.
-const [playback, setPlayback] = createSignal<Playback | null>(null);
+const [playback, setPlayback] = createSignal<TimedPlayback | null>(null);
 // The host's "private": the lightbox no longer steers the TV, on every open, until P relinks it or presenting stops.
 const [privateMode, setPrivate] = createSignal(false);
 export { presented, playback, privateMode };
@@ -116,7 +117,7 @@ function onMessage(e: MessageEvent<FromPresentation>) {
     // The nav chip's warning sign, said: the shell's status line (the lightbox's error card is its own alert).
     const on = presented();
     if (msg.playback.failed && !playback()?.failed && on) announce(`Couldn't load ${on.name}, ${on.spoken} on the TV`);
-    setPlayback(msg.playback);
+    setPlayback({ ...msg.playback, at: performance.now() });
   }
   if (msg.type === 'key') relayedKey?.(msg.key, msg.up);
   const current = presented();
