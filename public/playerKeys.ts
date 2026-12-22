@@ -19,6 +19,9 @@ export function listPlayers(list: GameList | null): string[] {
   return ids.length >= 2 ? ids : [];
 }
 
+const isEmpty = (value: unknown) =>
+  Array.isArray(value) ? value.length === 0 : value != null && typeof value === 'object' && !Object.keys(value).length;
+
 // A layout's per-player keys moved to each player's new position, a removed player's dropped.
 export function remapPlayerKeys(
   view: TableViewState,
@@ -60,6 +63,10 @@ export function remapPlayerKeys(
     // Collapsed groups are keyed by the grouped columns' values: stale once a grouped column is dropped.
     collapsedGroups: groupBy?.length === view.groupBy?.length ? view.collapsedGroups : undefined,
   };
-  for (const field of Object.keys(next) as (keyof TableViewState)[]) if (next[field] === undefined) delete next[field];
+  // A field emptied by a removed player goes, so the table falls back to its default (an empty `sorts` reads as unsorted).
+  for (const field of Object.keys(next) as (keyof TableViewState)[]) {
+    const value = next[field];
+    if (value === undefined || (isEmpty(value) && !isEmpty(view[field]))) delete next[field];
+  }
   return next;
 }

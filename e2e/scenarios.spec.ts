@@ -3521,6 +3521,23 @@ for (const saved of [true, false])
     await expect(rows(page)).toHaveCount(4);
   });
 
+test("C3 edge: a saved comparison sorted by a removed player's Played falls back to its default sort", async ({
+  page,
+}) => {
+  const tableView = { sorts: [{ key: 'playtime:0', dir: 'desc' }] };
+  await asPlayer(page, ALICE, { lists: [{ ...savedOver('trio', 'union', ALICE, DAVE, CAROL), tableView }] });
+  await page.goto('/lists/trio');
+  await expect(page.locator('.dt-th[data-col-key="playtime:0"]')).toHaveAttribute('aria-sort', 'descending');
+  await page.getByRole('button', { name: 'Edit sources' }).click();
+  await page
+    .locator('.combine-sources label', { hasText: /Alice.*Owned/ })
+    .getByRole('checkbox')
+    .uncheck();
+  await page.getByRole('button', { name: 'Save sources' }).click();
+  expect(await playedHeaders(page)).toEqual(['Played (h) · Dave', 'Played (h) · Carol']);
+  await expect(page.locator('.dt-th[data-col-key="steamdbRating"]')).toHaveAttribute('aria-sort', 'descending');
+});
+
 test('C1 edge: Add player focuses the player box it adds', { tag: '@any-width' }, async ({ page }) => {
   await asPlayer(page, ALICE);
   await page.goto('/lists/compare');

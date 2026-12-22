@@ -49,9 +49,9 @@ test("remapPlayerKeys: a removed player's keys are dropped, the others shift; Bo
   assert.deepEqual(view.visibleCols, ['name', 'playtime:0', 'recentPlaytime:0', 'groupFit']);
   assert.deepEqual(view.rangeFilters, { 'playtime:0': NEVER_PLAYED });
   assert.deepEqual(view.filters, { genres: ['RPG'] });
-  assert.equal(view.excludeFilters && Object.keys(view.excludeFilters).length, 0);
+  assert.equal('excludeFilters' in view, false);
   // Grouped by Alice's Played: her groups are gone with her.
-  assert.deepEqual(view.groupBy, []);
+  assert.equal('groupBy' in view, false);
   assert.equal('collapsedGroups' in view, false);
 });
 
@@ -70,7 +70,20 @@ test('remapPlayerKeys: 2 players down to 1 drops every per-player key', () => {
   const view = remapPlayerKeys(VIEW, ['alice', 'bob'], []);
   assert.deepEqual(view.visibleCols, ['name', 'groupFit']);
   assert.deepEqual(view.sorts, [{ key: 'name', dir: 'asc' }]);
-  assert.deepEqual(view.rangeFilters, {});
+  assert.equal('rangeFilters' in view, false);
+});
+
+test("remapPlayerKeys: a field emptied by a removed player is dropped, so the table's default applies", () => {
+  const view = remapPlayerKeys(
+    {
+      sorts: [{ key: 'playtime:0', dir: 'desc' }],
+      visibleCols: ['playtime:0'],
+      rangeFilters: { 'playtime:0': NEVER_PLAYED },
+    },
+    ['alice', 'bob'],
+    ['bob'],
+  );
+  assert.deepEqual(view, {});
 });
 
 test('remapPlayerKeys: an unchanged order returns the same view', () => {
