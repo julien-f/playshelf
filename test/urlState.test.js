@@ -305,7 +305,10 @@ function withRouter(t, start = '/lists/owned') {
     back: (url) => (browserAt(url), listeners.forEach((f) => f())),
   };
 }
-const here = () => `${currentAddress().pathname}${currentAddress().search}`;
+const here = () => {
+  const { pathname, search } = currentAddress();
+  return `${pathname}${search}`;
+};
 
 test('currentAddress: the router target while the browser still shows the page left', (t) => {
   const r = withRouter(t);
@@ -332,17 +335,24 @@ test('currentAddress: leaving and coming back to the same address voids a rewrit
 
 test('currentAddress: mid-navigation, the target even after a rewrite', (t) => {
   const r = withRouter(t);
+  r.navigate('/lists/wishlist');
   r.setRouting(true);
   r.write('/lists/owned?game=10');
-  r.navigate('/lists/wishlist');
   assert.equal(here(), '/lists/wishlist');
 });
 
 test("currentAddress: a Back the router doesn't see as a move (an overlay's entry) reads the browser", (t) => {
   const r = withRouter(t);
+  const { createRoot, createEffect } = solid;
   r.write('/lists/owned?game=10');
+  const seen = [];
+  const dispose = createRoot((dispose) => {
+    createEffect(() => seen.push(here()));
+    return dispose;
+  });
+  t.after(dispose);
   r.back('/lists/owned');
-  assert.equal(here(), '/lists/owned');
+  assert.deepEqual(seen, ['/lists/owned?game=10', '/lists/owned']);
 });
 
 test('currentAddress: with no router bound, the browser address', (t) => {
