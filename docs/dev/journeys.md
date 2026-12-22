@@ -485,7 +485,7 @@ Tests map to journeys by title ([testing.md](testing.md#end-to-end-tests)).
   2. edit a list on one
   3. reload the other
 - **Done when**: first sign-in on a new device never overwrites the account's existing prefs; later edits merge per key, last-write-wins; a table layout syncs on **Save**, without its page or search.
-- **Edges**: a list deleted on one device while the other edits it; signing out; signing in as a Steam account other than my ★ one; the sign-in expiring (does the chip say so, do edits made since still sync?; without `PUBLIC_ORIGIN`, Sign in again hits U243).
+- **Edges**: a list deleted on one device while the other edits it; signing out; signing in as a Steam account other than my ★ one; the sign-in expiring (does the chip say so, do edits made since still sync?; without `PUBLIC_ORIGIN`, Sign in again hits U243); deleting the synced copy (asked first; this browser keeps its lists, no "sign-in expired" here; the other devices are signed out and read it as expired, and signing in again on one uploads its copy).
 
 ### Y2 Losing my browser data
 
