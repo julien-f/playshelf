@@ -136,9 +136,6 @@
       outline-offset: -4px;
     }
   }
-  .panel-hero-open--present {
-    cursor: pointer;
-  }
   /* Shown on hover, as ‹ ›; always while presenting, when it also says what's on the TV. */
   .panel-hero-present {
     position: absolute;

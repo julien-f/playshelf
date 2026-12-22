@@ -302,17 +302,56 @@
   .present-chip-stop {
     margin-left: var(--space-3);
   }
-  /* Along the chip's inside bottom edge, its corners rounded with it (the chip itself clips nothing: focus rings). */
-  .present-chip-progress {
-    position: absolute;
-    inset: auto 0 0;
-    height: 2px;
-    border-radius: 0 0 calc(var(--radius-3) - 1px) calc(var(--radius-3) - 1px);
-    background: linear-gradient(to right, var(--accent) var(--present-progress), transparent 0);
-    pointer-events: none;
-    forced-color-adjust: none; /* forced colours would repaint its fill away */
+  .present-chip-time {
+    color: var(--muted);
+    font-family: var(--font-mono);
+    font-size: var(--fs-meta);
+    font-variant-numeric: tabular-nums;
   }
-  /* Narrower, it never hides (it stops the TV): the item first, then the picture, then a shorter name. */
+  /* A thin line in a 24px hit area. */
+  .present-chip-seek {
+    -webkit-appearance: none;
+    appearance: none;
+    flex: none;
+    width: 100px;
+    height: 24px;
+    margin: 0 var(--space-2);
+    background: linear-gradient(to right, var(--accent) var(--present-progress), var(--line-control) 0) center / 100%
+      4px no-repeat;
+    cursor: pointer;
+  }
+  .present-chip-seek::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 12px;
+    height: 12px;
+    border-radius: var(--radius-round);
+    background: var(--text);
+  }
+  .present-chip-seek::-moz-range-thumb {
+    width: 12px;
+    height: 12px;
+    border: none;
+    border-radius: var(--radius-round);
+    background: var(--text);
+  }
+  @media (forced-colors: active) {
+    .present-chip-seek {
+      appearance: auto;
+    }
+  }
+  /* Narrower, it never hides (it stops the TV): the seek bar first, then the item, the picture, then a shorter name. */
+  @media (max-width: 1250px) {
+    .present-chip-time,
+    .present-chip-seek {
+      display: none;
+    }
+  }
+  /* The same nav width beside the open panel (--panel-w more): the bar would wrap the row, moving ‹ › away. */
+  @media (max-width: 1630px) {
+    .app-shell.panel-open :is(.present-chip-time, .present-chip-seek) {
+      display: none;
+    }
+  }
   @media (max-width: 1100px) {
     .present-chip-item {
       display: none;

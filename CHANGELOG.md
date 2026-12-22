@@ -14,11 +14,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Grouped price columns (Best Deal, Steam Full Price and the lows) show each group's total, e.g. what a bundle tier's or a friend's missing games cost
 - Step the second screen through a game's media from the nav bar's chip (‹ ›, or ←/→ once it has focus), without opening the lightbox
 - Present a game's picture or trailer on the second screen with the mouse: a Present button over the panel's picture, on hover, that doesn't open the lightbox
+- Seek the second screen's trailer from its remote, now also along the bottom of the lightbox, to pick what comes next while the TV plays
 
 ### Changed
 
 - Exploring a friend from your friends list is now a page Back leaves, returning to your own account
 - A saved list whose columns you changed by hand keeps them: turn the new Played, Group Fit and Best Deal columns on from Columns.
+- While presenting, the lightbox is a preview the room doesn't see: P or Present puts its picture or trailer on the TV; a click on the TV's picture in the remote opens the live lightbox, which the TV follows
 
 ### Fixed
 

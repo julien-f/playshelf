@@ -106,8 +106,8 @@ function PresentationView() {
   }
 
   let showAbort: AbortController | undefined;
-  // A lightbox handover (`startAt`, `paused`) is applied once, never kept in `onAir()`: a retry or reload starts afresh.
-  function show({ name, item, spoken }: OnAir, { startAt, paused }: Pick<OnAir, 'startAt' | 'paused'> = {}) {
+  // Where the host left it in the lightbox (`startAt`) is applied once, never kept in `onAir()`: a retry or reload starts afresh.
+  function show({ name, item, spoken }: OnAir, startAt?: number) {
     setFailed(false);
     fadeOut();
     document.title = `${name} — Playshelf presentation`;
@@ -126,14 +126,12 @@ function PresentationView() {
       // browser wants a click here first.
       video.muted = hostMuted;
       setSilenced(false);
-      // A lightbox handover: loading the stream resets the position, so it's set once loaded; listeners
-      // tied to this show only (a trailer that never starts mustn't pause the next one).
+      // Loading the stream resets the position, so it's set once loaded; the listener is tied to this show only.
       showAbort?.abort();
       showAbort = new AbortController();
       const signal = showAbort.signal;
       if (startAt)
         video.addEventListener('loadedmetadata', () => (video.currentTime = startAt), { once: true, signal });
-      if (paused) video.addEventListener('play', () => video.pause(), { once: true, signal });
       playHls(video, item.hls, fail, () => setSilenced(true));
     } else {
       stopHls(video);
@@ -209,20 +207,16 @@ function PresentationView() {
       const shown = onAir();
       const same = shown?.appid === msg.onAir.appid && shown.item.shotId === msg.onAir.item.shotId;
       // P again on what's up: the caption says what it is; only an ended trailer starts over.
-      const { startAt, paused, ...kept } = msg.onAir;
+      const { startAt, ...kept } = msg.onAir;
       if (same && failed()) {
         // P again on what failed: another try, on the item stored (`show` checks it's still current).
         setOnAir(kept);
-        show(kept, { startAt, paused });
-      } else if (same && !video.hidden && startAt != null) {
-        // A lightbox handover on the trailer already up: the room follows the host's playhead.
-        video.currentTime = startAt;
-        void (paused ? video.pause() : video.play().catch(() => {}));
+        show(kept);
       } else if (same && !video.hidden && video.ended) video.play().catch(() => {});
       else if (!same) {
         const gameChanged = shown?.appid !== msg.onAir.appid;
         setOnAir(kept);
-        show(kept, { startAt, paused });
+        show(kept, startAt);
         showCaption(gameChanged ? CAPTION_GAME_MS : CAPTION_MEDIA_MS);
       }
       if (same) showCaption(CAPTION_MEDIA_MS);
@@ -314,7 +308,7 @@ function PresentationView() {
       if (!activatedAt) return;
       if (RELAYED_KEYS.has(e.key)) {
         e.preventDefault(); // not the page's scroll
-        post({ type: 'key', key: e.key, up: false });
+        post({ type: 'key', key: e.key, up: false, repeat: e.repeat });
         return;
       }
       if (e.key === 'f' || e.key === 'F') toggleFullscreen();

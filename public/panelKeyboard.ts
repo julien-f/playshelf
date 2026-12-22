@@ -49,7 +49,7 @@ export function bindPanelKeyboardShortcuts(opts: PanelKeyboardOptions): void {
     if (!isPanelOpen()) return;
     if ((e.key === 'p' || e.key === 'P') && !e.ctrlKey && !e.metaKey && !e.altKey) {
       e.preventDefault();
-      presentHero();
+      if (!e.repeat) presentHero();
       return;
     }
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
