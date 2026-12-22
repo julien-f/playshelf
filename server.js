@@ -115,6 +115,7 @@ const {
   getSessionSteamid,
   getUserPrefs,
   setUserPref,
+  deleteUser,
   isSyncedPrefKey,
   prefFits,
   PREFS_MAX_BYTES,
@@ -333,7 +334,7 @@ app.use((req, _res, next) => {
   req.body ??= {};
   next();
 });
-// Ahead of the global parser: its routes parse their own body, past the 100 KB default and only once signed in.
+// Ahead of the global parser: its routes parse their own body, past the 100 KB default.
 const prefsRouter = express.Router();
 prefsRouter.use((req, _res, next) => {
   req.mountPath = req.baseUrl; // see routeKey
@@ -1756,6 +1757,14 @@ app.get('/api/me', meLimit, (req, res) => {
   res.json({ steamid, prefs: getUserPrefs(steamid) });
 });
 
+// The user's synced copy, every device's session and their row; arrival dates are kept per looked-up
+// account, not per user. A failed delete reaches the final error handler.
+app.delete('/api/me', rejectCrossSite, authLimit, requireAuth, (req, res) => {
+  deleteUser(req.steamid);
+  res.setHeader('Set-Cookie', serializeCookie(SESSION_COOKIE, '', {}));
+  res.json({ ok: true });
+});
+
 // One key per request, never a whole-blob PUT — matches prefs.ts's own per-key setPref, so
 // two keys changing around the same time (different tabs/devices) can't clobber each other.
 // `updatedAt` (the device's own clock) is stored with the value, never checked: the write always wins.
@@ -1763,7 +1772,8 @@ app.get('/api/me', meLimit, (req, res) => {
 const prefsBody = express.json({ limit: PREFS_MAX_BYTES + 1024 });
 // Apart from sign-in's: a first sign-in pushes every local key at once.
 const prefsLimit = namedRateLimit('prefs', { max: PREFS_RATE_LIMIT_MAX });
-prefsRouter.put('/:key', prefsLimit, requireAuth, prefsBody, (req, res) => {
+// The body before the session: checked after a slow upload, so a DELETE /api/me meanwhile can't be undone by it.
+prefsRouter.put('/:key', prefsLimit, prefsBody, requireAuth, (req, res) => {
   const { value, updatedAt } = req.body;
   if (!('value' in req.body) || typeof updatedAt !== 'number') {
     return res.status(400).json({ error: 'body must be { value, updatedAt }' });

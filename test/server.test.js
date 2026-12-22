@@ -4769,6 +4769,50 @@ test('POST /auth/logout: session stops working afterwards', async (t) => {
   assert.equal(after.body.steamid, null);
 });
 
+test("DELETE /api/me: deletes the user's synced prefs, sessions and row, and signs every device out", async (t) => {
+  const steamid = '76561198000000234';
+  const other = '76561198000000235';
+  const agent = await loginAs(t, steamid);
+  const otherDevice = await loginAs(t, steamid);
+  await agent.put('/api/me/prefs/region').send({ value: 'DE', updatedAt: 1000 }).expect(200);
+  await agent.put('/api/me/prefs/lists').send({ value: [], updatedAt: 1000 }).expect(200);
+  const otherAgent = await loginAs(t, other);
+  await otherAgent.put('/api/me/prefs/region').send({ value: 'FR', updatedAt: 1000 }).expect(200);
+  const count = (table, id) => db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE steamid = ?`).get(id).n;
+
+  const res = await agent.delete('/api/me').expect(200);
+
+  assert.deepEqual(res.body, { ok: true });
+  assert.match(String(res.headers['set-cookie']), /^sid=;.*Max-Age=0/);
+  for (const table of ['user_prefs', 'sessions', 'users']) assert.equal(count(table, steamid), 0, table);
+  assert.equal(count('user_prefs', other), 1);
+  assert.equal(count('sessions', other), 1);
+  assert.equal((await otherAgent.get('/api/me').expect(200)).body.prefs.region.value, 'FR');
+  // The other device's session went too, so its next push can't bring a row back.
+  await otherDevice.put('/api/me/prefs/region').send({ value: 'IT', updatedAt: 2000 }).expect(401);
+  assert.equal(count('user_prefs', steamid), 0);
+});
+
+test('DELETE /api/me: answers ok for a user with nothing synced', async (t) => {
+  const agent = await loginAs(t, '76561198000000236');
+  assert.deepEqual((await agent.delete('/api/me').expect(200)).body, { ok: true });
+});
+
+test('DELETE /api/me: 401 when not signed in', async () => {
+  await api.delete('/api/me').expect(401);
+});
+
+test('DELETE /api/me: 403 from another site, deleting nothing', async (t) => {
+  const steamid = '76561198000000237';
+  const agent = await loginAs(t, steamid);
+  await agent.put('/api/me/prefs/region').send({ value: 'DE', updatedAt: 1000 }).expect(200);
+  for (const headers of [{ 'Sec-Fetch-Site': 'cross-site' }, { Origin: 'http://evil.example' }]) {
+    const res = await agent.delete('/api/me').set(headers).expect(403);
+    assert.equal(res.headers['set-cookie'], undefined, JSON.stringify(headers));
+  }
+  assert.equal((await agent.get('/api/me').expect(200)).body.prefs.region.value, 'DE');
+});
+
 // Each a cross-site request's headers: Sec-Fetch-Site decides alone when sent, else Origin.
 const CROSS_SITE_HEADERS = [
   { 'Sec-Fetch-Site': 'cross-site' },
