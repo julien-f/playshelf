@@ -86,15 +86,11 @@ const [tagsFilterable, setTagsFilterable] = createSignal(false);
 // Likewise: the panel's Sort list by similarity shows only on a route with a list.
 const [hasList, setHasList] = createSignal(false);
 const [isOwnedList, setIsOwnedList] = createSignal(false);
-const noOwners = () => false;
-// The route's accessor itself, so the panel follows it as its list loads.
-const [hasOwners, setHasOwners] = createSignal<() => boolean>(noOwners);
 export function registerRouteHandlers(handlers: RouteHandlers): () => void {
   routeHandlers = handlers;
   setTagsFilterable(handlers.onTagClick != null);
   setHasList(handlers.setSimilarTo != null);
   setIsOwnedList(!!handlers.isOwnedList);
-  setHasOwners(() => handlers.hasOwners ?? noOwners);
   return () => {
     // A route mounting before the previous one's cleanup has already registered its own.
     if (routeHandlers !== handlers) return;
@@ -102,7 +98,6 @@ export function registerRouteHandlers(handlers: RouteHandlers): () => void {
     setTagsFilterable(false);
     setHasList(false);
     setIsOwnedList(false);
-    setHasOwners(() => noOwners);
   };
 }
 
@@ -275,7 +270,7 @@ export function AppShell(props: RouteSectionProps): JSX.Element {
       onTagClick: (dim, value) => routeHandlers.onTagClick?.(dim, value),
       tagsFilterable,
       getOwners: (appid) => routeHandlers.getOwners?.(appid) ?? null,
-      hasOwners: () => hasOwners()(),
+      hasOwners: () => routeHandlers.hasOwners?.() ?? false,
       hasList,
       isOwnedList,
       similarTo: () => (hasList() ? (routeHandlers.similarTo?.() ?? null) : null),
