@@ -1009,6 +1009,22 @@ test('A4: explore a friend from my friends list, who shows our mutual friends', 
   await expect(page.locator('.account-friends-list li').filter({ hasText: 'Carol' })).toContainText('Mutual');
 });
 
+test('A4 edge: Back from a friend explored from my friends list returns to my own account', async ({ page }) => {
+  await asPlayer(page, ALICE);
+  await openFriends(page);
+  await page
+    .locator('.account-friends-list li')
+    .filter({ hasText: 'Bob' })
+    .getByRole('link', { name: 'Explore' })
+    .click();
+  await expect(page.locator('.btn--avatar-account')).toHaveAccessibleName(/Bob/);
+  await page.goBack();
+  await expect(page.locator('.btn--avatar-account')).toHaveAccessibleName(/Alice/);
+  await expect(page).toHaveURL('/');
+  // Explored on purpose, so Home's Accounts (and Compare's player boxes) offer Bob next.
+  await expect(page.locator('.account-tiles li').filter({ hasText: 'Bob' })).toHaveCount(1);
+});
+
 test("A4 edge: a friend without an avatar shows their initial, as Compare's Players do", async ({ page }) => {
   await asPlayer(page, ALICE);
   await openFriends(page);

@@ -590,8 +590,7 @@ export default function HomeRoute() {
             <Show when={overrideAccount()}>
               {(account) => (
                 <p class="account-override-status">
-                  Exploring <strong>{accountDisplayLabel(account())}</strong> from this link — your own current account
-                  is unchanged.
+                  Exploring <strong>{accountDisplayLabel(account())}</strong> — your own current account is unchanged.
                   <button type="button" class="btn" onClick={() => pickAccount(account())}>
                     Set as my current account
                   </button>
@@ -826,7 +825,6 @@ export default function HomeRoute() {
                 .join(',')}
               accountLabel={accountDisplayLabel(account())}
               myAccountId={myAccount()?.id ?? null}
-              onExplore={pickAccount}
             />
           )}
         </Show>

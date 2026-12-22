@@ -90,7 +90,7 @@ Tests map to journeys by title ([testing.md](testing.md#end-to-end-tests)).
   2. friends list
   3. explore one
   4. back on Home, their friends list marks mutual friends
-- **Done when**: the friend becomes the current account and joins Home's Accounts, so Compare's player boxes offer them next.
+- **Done when**: Home shows the friend (my current account unchanged, Back returns to it; **Set as my current account** adopts them) and they join Home's Accounts, so Compare's player boxes offer them next.
 - **Or**:
 
   5. select up to 5 friends

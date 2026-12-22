@@ -76,6 +76,11 @@ export function setCurrentAccount(picked: AccountSlot | null): void {
   if (account) upsertRecentAccount(account);
 }
 
+// Explored on purpose, so offered next by Compare's player boxes, without becoming the current account.
+export function addRecentAccount(account: AccountSlot): void {
+  upsertRecentAccount(withStoredDisplay(account));
+}
+
 // An unresolved member's display fields are unknown, not cleared, so a re-pick keeps the stored ones.
 function withStoredDisplay({ unresolved, ...account }: AccountSlot): AccountSlot {
   const stored =

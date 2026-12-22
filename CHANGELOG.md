@@ -10,6 +10,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 - Delete your synced copy from the account menu once signed in with Steam; this browser keeps its own
 
+### Changed
+
+- Exploring a friend from your friends list is now a page Back leaves, returning to your own account
+
 ### Fixed
 
 - A view tab opened from another page's link now leads to this list, not back to the page left

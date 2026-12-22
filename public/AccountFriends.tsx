@@ -9,11 +9,11 @@ import Handshake from 'lucide-solid/icons/handshake';
 import RefreshCw from 'lucide-solid/icons/refresh-cw';
 import { SteamPrivacyLink } from './SteamPrivacyLink.tsx';
 import { accountSlotFrom, fetchAccountFriends, membersFromAccountId, type AccountFriend } from './accountData.ts';
-import { fmtAge, isPlainClick } from './utils.ts';
+import { fmtAge } from './utils.ts';
 import { accountSwitchHref } from './accountOverride.ts';
+import { addRecentAccount } from './accountsStore.ts';
 import { PlayerAvatar } from './PlayerProfile.tsx';
 import { compareUrl } from './urlState.ts';
-import type { AccountSlot } from './types.ts';
 
 // `info.refetching` is what the ↻ below sets — the same "a refetch means force" convention the
 // side panel's own resources use (see panelData.ts), bypassing both the server's cache and
@@ -34,7 +34,6 @@ export function AccountFriends(props: {
   accountIdentifiers: string;
   accountLabel: string;
   myAccountId: string | null;
-  onExplore: (account: AccountSlot) => void;
 }): JSX.Element {
   const [explored, { refetch: refetchExplored }] = createResource(() => props.accountId, loadFriends);
   // Only fetched when exploring somebody else's account — comparing an account's friends against
@@ -165,18 +164,15 @@ export function AccountFriends(props: {
                         <Handshake /> Mutual
                       </span>
                     </Show>
-                    <a
+                    {/* A `?u=` override pushed as a page, so Back returns to one's own account. */}
+                    <A
                       class="btn"
                       href={accountSwitchHref(accountSlotFrom([f], [f.steamid]))}
                       title={`Explore ${f.name}'s library`}
-                      onClick={(e) => {
-                        if (!isPlainClick(e)) return;
-                        e.preventDefault();
-                        props.onExplore(accountSlotFrom([f], [f.steamid]));
-                      }}
+                      onClick={() => addRecentAccount(accountSlotFrom([f], [f.steamid]))}
                     >
                       Explore <ArrowRight />
-                    </a>
+                    </A>
                   </li>
                 )}
               </For>
