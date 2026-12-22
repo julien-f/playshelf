@@ -3378,6 +3378,16 @@ test('C2 edge: a saved comparison prices only what a player lacks, again in a ne
   expect([...asked[1]].sort((a, b) => a - b)).toEqual(LACKED_BY_ALICE_OR_BOB);
 });
 
+test("C2 edge: Price Status says why a game everyone owns has no price, as Best Deal's does", async ({ page }) => {
+  const visibleCols = ['name', 'bestDealPrice', 'priceStatus'];
+  await asPlayer(page, ALICE, { lists: [{ ...savedOver('pair', 'union', ALICE, BOB), tableView: { visibleCols } }] });
+  await page.goto('/lists/pair');
+  await expect(row(page, 'Hades').locator('[data-col-key="bestDealPrice"]')).toContainText('€');
+  const status = row(page, 'Portal 2').locator('[data-col-key="priceStatus"]');
+  await expect(status).toHaveText('—');
+  await expect(status.getByTitle('Everyone here owns it')).toHaveCount(1);
+});
+
 test('C2 edge: what everyone owns sorts after the priced games both ways, and its panel finds its own price', async ({
   page,
 }) => {
