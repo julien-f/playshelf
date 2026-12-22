@@ -41,6 +41,7 @@ import {
   getAuthUser,
   signOut,
   deleteSyncedData,
+  isDeletingSyncedCopy,
   isSessionExpired,
   dismissSessionExpired,
   SESSION_EXPIRED_TITLE,
@@ -271,12 +272,18 @@ export function AccountChip(): JSX.Element {
                 <Match when={getAuthUser()}>
                   <p class="account-chip-note">
                     Signed in — your accounts/lists/settings sync to your Steam account.
-                    <button type="button" class="btn--text btn--text-account" onClick={() => signOut()}>
+                    <button
+                      type="button"
+                      class="btn--text btn--text-account"
+                      disabled={isDeletingSyncedCopy()}
+                      onClick={() => signOut()}
+                    >
                       Sign out
                     </button>
                     <button
                       type="button"
                       class="btn--text btn--text-account btn--text-quiet"
+                      disabled={isDeletingSyncedCopy()}
                       onClick={() => void confirmDeleteSyncedData()}
                     >
                       Delete synced copy…

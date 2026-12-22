@@ -223,9 +223,14 @@ export async function initAuth(): Promise<void> {
 export const SYNCED_COPY_DELETED = 'Synced copy deleted. This browser keeps its lists.';
 
 // Deletes the account's synced copy from the server and signs every device out; this browser keeps its own.
+const [deletingSyncedCopy, setDeletingSyncedCopy] = createSignal(false);
+export const isDeletingSyncedCopy = deletingSyncedCopy;
+
 // Resolves to null once deleted, else to what to tell the user.
 export async function deleteSyncedData(): Promise<string | null> {
   const steamid = currentUser()?.steamid ?? null;
+  if (!steamid || deletingSyncedCopy()) return null;
+  setDeletingSyncedCopy(true);
   // Before the request: a push answering 401 meanwhile then reads as signed out, not as an expired session,
   // here or in another tab; dropped edits keep their newer `updatedAt`, so the next sign-in pushes them.
   dropPendingPushes();
@@ -237,6 +242,8 @@ export async function deleteSyncedData(): Promise<string | null> {
     status = (await fetch('/api/me', { method: 'DELETE' })).status;
   } catch (err) {
     console.warn("[auth] couldn't delete the synced copy", err);
+  } finally {
+    setDeletingSyncedCopy(false);
   }
   if (status >= 200 && status < 300) {
     setCurrentUser(null);
@@ -244,10 +251,18 @@ export async function deleteSyncedData(): Promise<string | null> {
     announce(SYNCED_COPY_DELETED);
     return null;
   }
-  void setSignedInSteamid(steamid);
+  // No answer: the delete may have gone through, so restoring the sign-in could raise a false expired notice.
+  if (!status) {
+    setCurrentUser(null);
+    return "Couldn't reach the server, so your synced copy may still be there. Sign in again to check.";
+  }
   writeSignedInAs(steamid);
-  if (status === 401) return 'Sign in again to delete your synced copy.';
-  if (status) console.warn(`[auth] the server refused to delete the synced copy (${status})`);
+  if (status === 401) {
+    handleSessionLost();
+    return 'Sign in again to delete your synced copy.';
+  }
+  void setSignedInSteamid(steamid);
+  console.warn(`[auth] the server refused to delete the synced copy (${status})`);
   return "Couldn't delete your synced copy. Try again later.";
 }
 

@@ -742,7 +742,7 @@ test('deleteSyncedData: a failed delete restores the sign-in, so later edits syn
   );
 });
 
-test('deleteSyncedData: a 401 asks to sign in again, keeping the sign-in this browser had', async (t) => {
+test('deleteSyncedData: a 401 asks to sign in again and shows the sign-in as expired', async (t) => {
   withBrowser(t);
   await signIn(t);
   withFetch(t, async () => ({ ok: false, status: 401, json: async () => ({ error: 'Not signed in' }) }));
@@ -750,4 +750,39 @@ test('deleteSyncedData: a 401 asks to sign in again, keeping the sign-in this br
   assert.equal(await auth().deleteSyncedData(), 'Sign in again to delete your synced copy.');
 
   assert.equal(signedInAs(), STEAMID);
+  assert.equal(auth().getAuthUser(), null);
+  assert.equal(auth().isSessionExpired(), true);
+});
+
+test('deleteSyncedData: an unanswered delete may have gone through, so it signs out without restoring', async (t) => {
+  withBrowser(t);
+  await signIn(t);
+  t.mock.method(console, 'warn', () => {});
+  withFetch(t, async () => {
+    throw new TypeError('Failed to fetch');
+  });
+
+  assert.match(await auth().deleteSyncedData(), /may still be there/i);
+
+  assert.equal(signedInAs(), null);
+  assert.equal(auth().getAuthUser(), null);
+  assert.equal(auth().isSessionExpired(), false);
+});
+
+test('deleteSyncedData: a second call while one runs sends nothing', async (t) => {
+  withBrowser(t);
+  await signIn(t);
+  const answers = [];
+  withFetch(t, (url, opts = {}) => new Promise((resolve) => answers.push({ method: opts.method, resolve })));
+  const first = auth().deleteSyncedData();
+  assert.equal(auth().isDeletingSyncedCopy(), true);
+
+  assert.equal(await auth().deleteSyncedData(), null);
+  assert.deepEqual(
+    answers.map((a) => a.method),
+    ['DELETE'],
+  );
+  answers[0].resolve({ ok: true, status: 200, json: async () => ({ ok: true }) });
+  assert.equal(await first, null);
+  assert.equal(auth().isDeletingSyncedCopy(), false);
 });
