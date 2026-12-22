@@ -92,7 +92,7 @@ export function setLightboxParam(idx: number | string | null): void {
 
 // The current address. The router's location lags the raw rewrites here and overlayHistory.ts's,
 // which it can't see; `window.location` lags each router navigation, written only once it settles.
-type Address = { pathname: string; search: string };
+export type Address = { pathname: string; search: string };
 type RouterBinding = { location: Address; isRouting: () => boolean };
 let router: RouterBinding | null = null;
 // Bumped by each router move, so a write made before it (even back at the same address) is void.

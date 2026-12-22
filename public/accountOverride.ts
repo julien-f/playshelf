@@ -14,7 +14,14 @@
 // `location.search`), rather than each route doing it — the shell outlives every navigation, and
 // a `?u=` link is honored identically on all of them.
 import { createSignal } from 'solid-js';
-import { COMPARE_PATH, currentAddress, parseAccountParam, urlWithParams, urlWithoutAccountParam } from './urlState.ts';
+import {
+  COMPARE_PATH,
+  currentAddress,
+  type Address,
+  parseAccountParam,
+  urlWithParams,
+  urlWithoutAccountParam,
+} from './urlState.ts';
 import { resolveAccountSlot } from './accountData.ts';
 import { accountIdentifiers, setAccountOverride, setCurrentAccount } from './accountsStore.ts';
 import { createStaleGuard } from './staleGuard.ts';
@@ -112,7 +119,7 @@ export function adoptAccount(
 
 // A switch's href: a new tab explores `account` as a `?u=` override, a plain click adopts it.
 // The current page, but Home from a comparison, whose `u=` are its players.
-export function accountSwitchHref(account: AccountSlot, location: { pathname: string; search: string }): string {
+export function accountSwitchHref(account: AccountSlot, location: Address = currentAddress()): string {
   const onCompare = location.pathname === COMPARE_PATH;
   const params = new URLSearchParams(onCompare ? '' : location.search);
   params.set(

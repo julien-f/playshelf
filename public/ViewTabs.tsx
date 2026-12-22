@@ -15,12 +15,12 @@ import {
 } from './listViews.ts';
 import { Popover, type PopoverApi } from './Popover.tsx';
 import { focusFirst, focusVisible, type FocusCandidate } from './focusHandoff.ts';
-import { urlWithParams, currentAddress } from './urlState.ts';
+import { urlWithParams, currentAddress, type Address } from './urlState.ts';
 import { VIEW_PARAM } from './tableViewPrefs.ts';
 import type { SavedView } from './types.ts';
 
 // This page with `view` set (or cleared, for the whole list); a shared layout isn't carried over.
-export function viewHref(location: { pathname: string; search: string }, id: string | null): string {
+export function viewHref(location: Address, id: string | null): string {
   const params = new URLSearchParams(location.search);
   params.delete(VIEW_PARAM);
   if (id) params.set('view', id);
