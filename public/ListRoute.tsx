@@ -3030,6 +3030,7 @@ export default function ListRoute() {
     }
 
     const targets = priceTargets();
+    // Only a load changes the rows or the players' owners; Refresh, Retry and a region change re-price the same targets.
     if (targets && traits().pricedByPlayers) markUnasked(targets);
     if (targets) loadPrices(targets, gen); // runs concurrently, not awaited
     if (stampsOwnership) stampMyOwnership(); // a reload can keep the row count
