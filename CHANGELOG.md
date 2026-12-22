@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Delete your synced copy from the account menu once signed in with Steam; this browser keeps its own
 - Saved and shared comparisons show each player's Played and Group Fit columns, the Players section, and each player's hours in a game's Owned by.
 - Comparisons show prices for the games a player lacks; a game everyone owns shows "Everyone here owns it" instead.
+- Grouped price columns (Best Deal, Steam Full Price and the lows) show each group's total, e.g. what a bundle tier's or a friend's missing games cost
 
 ### Changed
 

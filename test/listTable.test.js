@@ -17,6 +17,7 @@ global.localStorage = makeMemoryLocalStorage();
 const { listTable, listTraits, rowsToPrice, PRICE_KEYS } = require('../public/listTable.ts');
 const { priceChunks } = require('../public/priceLoading.ts');
 const { inMemoryDynamicList } = require('../public/listShare.ts');
+const { setStoredRegion } = require('../public/region.ts');
 
 const none = () => null;
 const player = (label) => ({ label, owners: new Map() });
@@ -564,6 +565,51 @@ test('listTable: with players, Best Deal is the only default-visible price colum
     t.defaultVisible.filter((key) => PRICE_KEYS.has(key)),
     ['bestDealPrice'],
   );
+});
+
+// A price column's group total, as the table's group header shows it, for `rows`.
+function groupTotal(t, key, rows) {
+  const col = t.columns.find((c) => c.key === key);
+  if (!col.aggregate) return undefined;
+  const value = col.aggregate(rows);
+  return value == null ? null : col.aggregateFormat(value, rows);
+}
+
+test('listTable: grouped price columns total in the region currency, marking estimates and unpriced games', () => {
+  setStoredRegion('US');
+  const t = table({ kind: 'wishlist', itad: true });
+  const usd = (appid, price) => ({ appid, bestDealPrice: price, lowY1: price, priceCurrency: 'USD' });
+  assert.equal(groupTotal(t, 'bestDealPrice', [usd(1, 5), usd(2, 7.5)]), '$12.50');
+  // 10 EUR ≈ 11.70 USD at currency.ts' rates.
+  const eur = { appid: 3, bestDealPrice: 10, priceCurrency: 'EUR' };
+  assert.equal(groupTotal(t, 'bestDealPrice', [usd(1, 5), eur]), '≈ $16.70');
+  assert.equal(groupTotal(t, 'bestDealPrice', [usd(1, 5), usd(2, null)]), '≥ $5.00');
+  assert.equal(groupTotal(t, 'lowY1', [usd(1, 5), usd(2, undefined)]), '…');
+  // A game every player owns isn't priced, and isn't missing from the total either.
+  const notAsked = { appid: 4, bestDealPrice: null, pricesNotAsked: true };
+  assert.equal(groupTotal(t, 'bestDealPrice', [usd(1, 5), notAsked]), '$5.00');
+  assert.equal(groupTotal(t, 'bestDealPrice', [notAsked]), null);
+  for (const key of ['steamRegular', 'lowAll', 'lowM3']) assert.equal(typeof groupTotal(t, key, []), 'object');
+  assert.equal(groupTotal(t, 'bestDealCut', [usd(1, 5)]), undefined);
+});
+
+test("listTable: a bundle's price totals count a Steam package's rows once; a Pick & mix one has none", () => {
+  setStoredRegion('US');
+  const bundleGames = [
+    { appid: 1, gid: 'pkg' },
+    { appid: 2, gid: 'pkg' },
+    { appid: 3, gid: 'solo' },
+  ];
+  const rows = [1, 2, 3].map((appid) => ({ appid, bestDealPrice: 10, priceCurrency: 'USD' }));
+  const tiered = table({ kind: 'bundle', bundleMeta: { tiers: [], model: 'tiered' }, bundleGames });
+  assert.equal(groupTotal(tiered, 'bestDealPrice', rows), '$20.00');
+  const pick = table({
+    kind: 'bundle',
+    bundleMeta: { tiers: [], model: 'pick' },
+    bundleGames,
+    loaded: { pickBundle: true },
+  });
+  assert.equal(groupTotal(pick, 'bestDealPrice', rows), undefined);
 });
 
 // Owners by appid, as a player's Owned source reports them.

@@ -21,7 +21,7 @@ import {
 } from './gameColumns.ts';
 import { formatMoney, hoursFromMinutes } from './utils.ts';
 import { STATUS_LABELS, getStatus } from './gameStatuses.ts';
-import { formatWithEstimate } from './currency.ts';
+import { convert, formatWithEstimate } from './currency.ts';
 import { membershipColumn, MEMBERSHIP_KEY } from './membershipColumn.ts';
 import { showingMyAccount } from './accountsStore.ts';
 import { arrivedLabel } from './arrivals.ts';
@@ -29,6 +29,7 @@ import type { GameOwner } from './accountData.ts';
 import { fmtDateTime, renderDateTime } from './dateTime.ts';
 import { TIER_RANGE_TITLE, type ResolvedGame } from './bundleData.ts';
 import {
+  onePerGid,
   tierGroupKey,
   tierGroupLabel,
   tierKeyPrice,
@@ -476,6 +477,47 @@ const SHARED_TIERED_COLUMNS = insertColumnsAfter(
   ...PRICE_COLUMNS,
 );
 export const PRICE_KEYS = new Set(PRICE_COLUMNS.map((c) => c.key));
+
+// The price columns a group header totals: what its games cost at that price.
+const TOTALLED_PRICE_KEYS = new Set(['steamRegular', 'bestDealPrice', 'lowAll', 'lowY1', 'lowM3']);
+type PriceTotal = 'loading' | { amount: number; estimated: boolean; incomplete: boolean };
+
+// A group's total of `key` in the region currency, each game once (`keyOf`: a Steam package's rows
+// each carry the whole package's price); a game every player owns isn't priced, so not missing.
+function priceTotal(
+  key: string,
+  keyOf: (row: Record<string, any>) => string | number,
+): Pick<ColumnDef<Record<string, any>>, 'aggregate' | 'aggregateFormat'> {
+  return {
+    aggregate: (rows): PriceTotal | null => {
+      const target = regionCurrency();
+      let amount = 0;
+      let priced = 0;
+      let estimated = false;
+      let incomplete = false;
+      for (const row of onePerGid(rows, keyOf)) {
+        if (row.pricesNotAsked) continue;
+        const v = row[key];
+        if (v === undefined) return 'loading';
+        const currency = row.priceCurrency ?? target;
+        const converted = v == null ? null : convert(Number(v), currency, target);
+        if (converted == null) incomplete = true;
+        else {
+          amount += converted;
+          priced++;
+          estimated ||= currency !== target;
+        }
+      }
+      return priced ? { amount, estimated, incomplete } : null;
+    },
+    aggregateFormat: (value) => {
+      const total = value as PriceTotal;
+      if (total === 'loading') return '…';
+      const money = formatMoney(total.amount, regionCurrency());
+      return total.incomplete ? `≥ ${money}` : total.estimated ? `≈ ${money}` : money;
+    },
+  };
+}
 const WISHLIST_NOPRICE_COLUMNS = WISHLIST_COLUMNS.filter((c) => !PRICE_KEYS.has(c.key));
 const RANKED_DEFAULT_SORT: SortEntry[] = [{ key: 'rank', dir: 'asc' }];
 
@@ -623,9 +665,15 @@ export function listTable(traits: ListTraits, inputs: ListTableInputs): ListTabl
                 : pricesShown
                   ? pricedColumns
                   : RECENT_COLUMNS;
+  const gids = new Map(inputs.bundleGames.map((g) => [g.appid, g.gid]));
+  const keyOf = (row: Record<string, any>) => gids.get(row.appid) ?? row.appid;
+  // A Pick & mix bundle's picks are a choice, not a tier to cost.
+  const totalledColumns = pickBundle
+    ? listColumns
+    : listColumns.map((c) => (TOTALLED_PRICE_KEYS.has(c.key) ? { ...c, ...priceTotal(c.key, keyOf) } : c));
   const columns = insertColumnsAfter(
     insertColumnsAfter(
-      inputs.arrivals ? insertColumnsAfter(listColumns, 'releaseDate', ARRIVED_COLUMN) : listColumns,
+      inputs.arrivals ? insertColumnsAfter(totalledColumns, 'releaseDate', ARRIVED_COLUMN) : totalledColumns,
       'releaseDate',
       ...(inputs.newSource ? [newColumn(inputs.newGames)] : []),
       failedColumn(),
