@@ -615,8 +615,16 @@ export const PRICE_STATUS_TIERS: StatusTier[] = [
 const PRICE_STATUS_ORDER = PRICE_STATUS_TIERS.map((t) => t.label);
 const comparePriceStatus = compareMissingLast(compareByOrder(PRICE_STATUS_ORDER));
 const renderPriceTier = renderTierLabel(PRICE_STATUS_TIERS);
-function renderPriceStatus(v: unknown): Node {
+function renderPriceStatus(v: unknown, row: Row): Node {
+  if (v == null && row.pricesNotAsked) return notAskedMark();
   return v === undefined ? document.createTextNode('…') : renderPriceTier(v);
+}
+// A price column's "—" on a row no player lacks, so it was never priced.
+function notAskedMark(): Node {
+  const mark = document.createElement('span');
+  mark.textContent = '—';
+  mark.title = 'Everyone here owns it';
+  return mark;
 }
 const PRICE_STATUS_COLUMN: ColumnDef<Row> = {
   key: 'priceStatus',
@@ -851,6 +859,7 @@ function markFailedSources(columns: ColumnDef<Row>[]): ColumnDef<Row>[] {
       // Store-page lists are [] when missing, not null.
       const raw = (row as Record<string, unknown>)[col.key];
       const missing = raw == null || (Array.isArray(raw) && raw.length === 0);
+      if (missing && source === 'prices' && row.pricesNotAsked) return notAskedMark();
       // Its stream part hasn't arrived: "…", as for a row still loading, not "—" (no data).
       if (missing && row.pendingSources?.includes(source)) return document.createTextNode('…');
       if (missing && (source === 'prices' ? row.pricesRefused : row.refusedSources?.includes(source))) {

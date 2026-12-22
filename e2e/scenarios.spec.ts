@@ -17,6 +17,7 @@ import {
   SIGNED_IN,
   SYNCED_LIST,
   signedInPrefs,
+  type Player,
 } from './fixtures.ts';
 
 let pageErrors: string[];
@@ -241,7 +242,7 @@ test("B1 edge: /bundles' filter tiles look like toggles, unlike the plain figure
     });
   const toggle = page.locator('.list-stat-btn[aria-pressed="false"]').first();
   await expect(toggle).toBeVisible();
-  const plain = await chrome(page.locator('.list-stat', { hasText: 'Updated' }).locator('.list-stat-btn'));
+  const plain = await chrome(page.locator('.list-stat', { hasText: /^Updated/ }).locator('.list-stat-btn'));
   const off = await chrome(toggle);
   expect(plain.border).toBe('0px');
   expect(off.border).not.toBe('0px');
@@ -1186,7 +1187,7 @@ test(
       }).observe(document.body, { childList: true, subtree: true });
     });
     await page.getByRole('button', { name: /^Updated\b/ }).click();
-    await expect(page.locator('.list-stat', { hasText: 'Updated' })).not.toContainText('Refreshing');
+    await expect(page.locator('.list-stat', { hasText: /^Updated/ })).not.toContainText('Refreshing');
     await expect(page.locator('.profile').getByRole('heading')).toHaveText('Plays mostly');
     expect(await page.evaluate(() => (window as unknown as { profileGone: boolean }).profileGone)).toBe(false);
   },
@@ -3248,6 +3249,322 @@ test('C3 edge: Save as a list moves focus into the saved list, not to the page',
   await page.getByRole('button', { name: 'Save as a list' }).click();
   await expect(page).toHaveURL(/\/lists\/[0-9a-f-]{36}$/);
   await expect(page.getByRole('main')).toBeFocused();
+});
+
+// A saved list over these players' Owned, as asPlayer's `lists` seeds it.
+const savedOver = (id: string, op: string, ...players: Player[]) => ({
+  id,
+  parentId: null,
+  order: 0,
+  createdAt: 0,
+  updatedAt: 0,
+  kind: 'dynamic',
+  op,
+  sources: players.map((p) => ({ kind: 'account-owned', accountId: p.steamid })),
+});
+// The table's headers that are a Played column: the current account's has no "· <player>".
+const playedHeaders = async (page: Page) =>
+  (await page.locator('thead th').allInnerTexts())
+    .filter((h) => h.includes('Played (h)'))
+    .map((h) => h.split('\n')[0].trim());
+
+test(
+  "C3 edge: a saved comparison keeps each player's Played, Group Fit, Players and Owned by",
+  { tag: '@any-width' },
+  async ({ page }) => {
+    await asPlayer(page, ALICE);
+    await page.goto('/lists/compare?u=alice&u=bob');
+    await expect(groupRows(page)).toHaveCount(3);
+    await unfoldHeroActions(page);
+    await page.getByRole('button', { name: 'Save as a list' }).click();
+    await expect(page).toHaveURL(/\/lists\/[0-9a-f-]{36}$/);
+    await page.reload();
+    // Grouped by player, as the comparison was: "Only Bob", not "Only Bob — Owned".
+    await expect(groupRows(page).filter({ hasText: 'Only Bob' })).toHaveCount(1);
+    await expect(groupRows(page).filter({ hasText: '— Owned' })).toHaveCount(0);
+    expect(await playedHeaders(page)).toEqual(['Played (h) · Alice', 'Played (h) · Bob']);
+    await expect(page.getByRole('columnheader', { name: /Group Fit/ })).toBeVisible();
+    await expect(page.locator('.list-players summary')).toBeVisible();
+    await row(page, 'Portal 2').getByText('Portal 2').click();
+    const owners = (await openCard(page, 'Owned by')).locator('.panel-owner');
+    await expect(owners).toHaveCount(2);
+    await expect(owners.filter({ hasText: 'Alice' })).toContainText('10h played');
+    await expect(owners.filter({ hasText: 'Bob' })).toContainText('not played');
+  },
+);
+
+test('C3 edge: a saved Intersect of players has no Players, and says why with no link to switch', async ({ page }) => {
+  await asPlayer(page, DAVE, {
+    lists: [savedOver('all', 'union', DAVE, ERIN), savedOver('both', 'intersect', DAVE, ERIN)],
+  });
+  await page.goto('/lists/all');
+  await expect(page.locator('.list-players summary')).toHaveText('Players · Dave & Erin share 2 of their top 10 tags');
+  await page.goto('/lists/both');
+  await expect(rows(page)).toHaveCount(3);
+  const why = page.locator('.list-players-switch');
+  await expect(why).toHaveText("Comparing the players' tastes needs their whole libraries.");
+  await expect(why.getByRole('link')).toHaveCount(0);
+});
+
+test("C3 edge: a shared link to a comparison keeps each player's Played and Players", async ({ page }) => {
+  await page.goto(`/lists/shared?f=${encodeURIComponent(`union:(o:${DAVE.steamid};o:${ERIN.steamid})`)}`);
+  await expect(page.locator('.list-players summary')).toHaveText('Players · Dave & Erin share 2 of their top 10 tags');
+  expect(await playedHeaders(page)).toEqual(['Played (h) · Dave', 'Played (h) · Erin']);
+});
+
+test(
+  'C3 edge: a saved list over one player has no per-player columns, and the panel its owners after a comparison',
+  { tag: '@any-width' },
+  async ({ page }) => {
+    await asPlayer(page, ALICE, {
+      lists: [savedOver('pair', 'union', ALICE, BOB), savedOver('solo', 'union', ALICE)],
+    });
+    await page.goto('/lists/pair?game=620');
+    await expect(cardButton(page, 'Owned by')).toHaveAccessibleName(/^Owned by, 2 \/ 2/);
+    // In the same page, as Home's tree would open it.
+    await page.evaluate(() => {
+      history.pushState(null, '', '/lists/solo?game=620');
+      dispatchEvent(new PopStateEvent('popstate'));
+    });
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Alice — Owned');
+    await expect(rows(page)).toHaveCount(6);
+    await row(page, 'Portal 2').getByText('Portal 2').click();
+    await expect(cardButton(page, 'Owned by')).toHaveAccessibleName(/^Owned by, Alice, /);
+    expect(await playedHeaders(page)).toEqual([]); // the account's own Played is there, hidden by default
+    await expect(page.getByRole('columnheader', { name: /Group Fit/ })).toHaveCount(0);
+  },
+);
+
+test("C3 edge: a saved comparison names a player with no playtime in Group Fit's note", async ({ page }) => {
+  await asPlayer(page, DAVE, { lists: [savedOver('both', 'intersect', DAVE, CAROL)] });
+  await page.goto('/lists/both');
+  await expect(rows(page)).toHaveCount(2);
+  await expect(page.locator('.list-score-note')).toContainText(/Group Fit leaves out .*Carol/);
+  const headers = await page.locator('thead th').allInnerTexts();
+  await expect(
+    row(page, 'Portal 2')
+      .locator('td')
+      .nth(headers.findIndex((h) => h.includes('· Carol'))),
+  ).toHaveText('—');
+});
+
+// The appids each /api/prices request asks for, in order.
+function pricesAsked(page: Page): number[][] {
+  const asked: number[][] = [];
+  page.on('request', (req) => {
+    if (req.url().includes('/api/prices')) asked.push(req.postDataJSON().appids);
+  });
+  return asked;
+}
+const nameCells = (page: Page) => page.locator('.dt-td[data-col-key="name"]');
+// Alice and Bob both own Portal 2 and Terraria; each lacks the other's four.
+const LACKED_BY_ALICE_OR_BOB = [322330, 367520, 413150, 728880, 892970, 1145360];
+
+test('C2 edge: a saved comparison prices only what a player lacks, again in a new region', async ({ page }) => {
+  await asPlayer(page, ALICE, { lists: [savedOver('pair', 'union', ALICE, BOB)] });
+  const asked = pricesAsked(page);
+  await page.goto('/lists/pair');
+  await expect(rows(page)).toHaveCount(8);
+  await expect(row(page, 'Hades').locator('[data-col-key="bestDealPrice"]')).toContainText('€');
+  expect(asked.map((appids) => [...appids].sort((a, b) => a - b))).toEqual([LACKED_BY_ALICE_OR_BOB]);
+  const everyone = row(page, 'Portal 2').locator('[data-col-key="bestDealPrice"]');
+  await expect(everyone).toHaveText('—');
+  await expect(everyone.getByTitle('Everyone here owns it')).toHaveCount(1);
+  await expect(
+    page.getByTitle("Re-fetch current prices and historical lows for the games a player here doesn't own"),
+  ).toHaveCount(1);
+
+  await page.getByTitle('Preferences').click();
+  const repriced = page.waitForResponse(/\/api\/prices\?country=US/);
+  await page.locator('#nav-region-select').selectOption({ label: 'United States (USD)' });
+  await repriced;
+  expect([...asked[1]].sort((a, b) => a - b)).toEqual(LACKED_BY_ALICE_OR_BOB);
+});
+
+test("C2 edge: Price Status says why a game everyone owns has no price, as Best Deal's does", async ({ page }) => {
+  const visibleCols = ['name', 'bestDealPrice', 'priceStatus'];
+  await asPlayer(page, ALICE, { lists: [{ ...savedOver('pair', 'union', ALICE, BOB), tableView: { visibleCols } }] });
+  await page.goto('/lists/pair');
+  await expect(row(page, 'Hades').locator('[data-col-key="bestDealPrice"]')).toContainText('€');
+  const status = row(page, 'Portal 2').locator('[data-col-key="priceStatus"]');
+  await expect(status).toHaveText('—');
+  await expect(status.getByTitle('Everyone here owns it')).toHaveCount(1);
+});
+
+test('C2 edge: what everyone owns sorts after the priced games both ways, and its panel finds its own price', async ({
+  page,
+}) => {
+  await asPlayer(page, ALICE, { lists: [savedOver('pair', 'union', ALICE, BOB)] });
+  await page.goto('/lists/pair');
+  await expect(row(page, 'Hades').locator('[data-col-key="bestDealPrice"]')).toContainText('€');
+  const sortBy = page.locator('.dt-th[data-col-key="bestDealPrice"] .dt-th-sort');
+  const lastTwo = async () => (await nameCells(page).allInnerTexts()).slice(-2).join(' ');
+  await sortBy.click();
+  await expect(page.locator('.dt-th[data-col-key="bestDealPrice"]')).toHaveAttribute('aria-sort', 'ascending');
+  expect(await lastTwo()).toMatch(/(Portal 2.*Terraria|Terraria.*Portal 2)/s);
+  await sortBy.click();
+  await expect(page.locator('.dt-th[data-col-key="bestDealPrice"]')).toHaveAttribute('aria-sort', 'descending');
+  expect(await lastTwo()).toMatch(/(Portal 2.*Terraria|Terraria.*Portal 2)/s);
+
+  await row(page, 'Portal 2').getByText('Portal 2').click();
+  await expect(await openCard(page, 'Price')).toContainText('€');
+});
+
+test('C2 edge: a comparison grouped by player prices what Bob is missing, not what both own', async ({ page }) => {
+  await asPlayer(page, ALICE, { lists: [savedOver('groups', 'group-by-membership', ALICE, BOB)] });
+  await page.goto('/lists/groups');
+  await expect(groupRows(page)).toHaveCount(3);
+  await expect(row(page, 'Hades').locator('[data-col-key="bestDealPrice"]')).toContainText('€');
+  await expect(
+    row(page, 'Terraria').locator('[data-col-key="bestDealPrice"]').getByTitle('Everyone here owns it'),
+  ).toHaveCount(1);
+});
+
+test('C2 edge: an Intersect asks no price and has no price columns; a Subtract prices every row', async ({ page }) => {
+  await asPlayer(page, ALICE, {
+    lists: [savedOver('both', 'intersect', ALICE, BOB), savedOver('only', 'subtract', ALICE, BOB)],
+  });
+  const asked = pricesAsked(page);
+  await page.goto('/lists/both');
+  await expect(rows(page)).toHaveCount(2);
+  await expect(page.locator('.dt-th[data-col-key="bestDealPrice"]')).toHaveCount(0);
+  await expect(page.locator('.price-status')).toHaveCount(0);
+  await page.goto('/lists/only');
+  await expect(rows(page)).toHaveCount(4);
+  await expect(row(page, 'Valheim').locator('[data-col-key="bestDealPrice"]')).toContainText('€');
+  expect(asked.map((appids) => [...appids].sort((a, b) => a - b))).toEqual([[367520, 413150, 892970, 1145360]]);
+});
+
+for (const state of ['client-limited', 'upstream-down'])
+  test(`C2 edge: a saved comparison whose prices fail (${state}) says so and keeps its table`, async ({ page }) => {
+    await mockApi(page, { states: [state] });
+    await asPlayer(page, ALICE, { lists: [savedOver('pair', 'union', ALICE, BOB)] });
+    await page.goto('/lists/pair');
+    await expect(rows(page)).toHaveCount(8);
+    await expect(page.locator('.price-status')).toContainText(state === 'client-limited' ? LIMITED : "didn't answer");
+    await expect(row(page, 'Portal 2').getByTitle('Everyone here owns it')).toHaveCount(1);
+  });
+
+test('C2 edge: a refused price request asks no further one; Refresh prices asks them all', async ({ page }) => {
+  await mockApi(page, { states: ['big-library'] });
+  await asPlayer(page, ALICE);
+  const asked = pricesAsked(page);
+  let answered = 0;
+  await page.route('**/api/prices**', (route) =>
+    answered++ === 1 ? route.fulfill({ status: 429, json: { error: LIMITED } }) : route.fallback(),
+  );
+  // Alice's library and Wishlist: 1,210 games, 3 requests' worth.
+  await page.goto(`/lists/shared?f=${encodeURIComponent(`union:(o:${ALICE.steamid};w:${ALICE.steamid})`)}`);
+  const line = page.locator('.price-status');
+  await expect(line).toContainText(LIMITED);
+  expect(asked.map((appids) => appids.length)).toEqual([500, 500]);
+  await page.unroute('**/api/prices**');
+  await page.getByTitle(/^Re-fetch current prices/).click();
+  await expect(line).not.toContainText(LIMITED);
+  expect(asked.slice(2).map((appids) => appids.length)).toEqual([500, 500, 210]);
+});
+
+test("C2 edge: on a comparison, a refused price request asks no further one; Refresh prices asks what's lacked", async ({
+  page,
+}) => {
+  await mockApi(page, { states: ['big-library'] });
+  await asPlayer(page, ALICE, { lists: [savedOver('pair', 'union', ALICE, BOB)] });
+  // Only Alice owns the 1,200 synthetic games, so of 1,208 games 1,206 are lacked (both own 2): 3 requests' worth.
+  await page.route('**/api/common-games', async (route) => {
+    const req = route.request();
+    const reply = respond(req.method(), new URL(req.url()), req.postData(), new Set(['big-library']));
+    const body = JSON.parse(reply.body);
+    if (req.postDataJSON().members?.join() === BOB.steamid)
+      body.games = body.games.filter((g: { appid: number }) => BOB.owned.includes(g.appid));
+    await route.fulfill({ status: reply.status, contentType: reply.contentType, json: body });
+  });
+  const asked = pricesAsked(page);
+  let answered = 0;
+  await page.route('**/api/prices**', (route) =>
+    answered++ === 1 ? route.fulfill({ status: 429, json: { error: LIMITED } }) : route.fallback(),
+  );
+  await page.goto('/lists/pair');
+  const line = page.locator('.price-status');
+  await expect(line).toContainText(LIMITED);
+  expect(asked.map((appids) => appids.length)).toEqual([500, 500]);
+  await page.unroute('**/api/prices**');
+  await page.getByTitle(/^Re-fetch current prices/).click();
+  await expect(line).not.toContainText(LIMITED);
+  expect(asked.slice(2).map((appids) => appids.length)).toEqual([500, 500, 206]);
+});
+
+test('C2 edge: with no IsThereAnyDeal, a saved comparison has no price columns', async ({ page }) => {
+  await mockApi(page, { states: ['no-itad'] });
+  await asPlayer(page, ALICE, { lists: [savedOver('pair', 'union', ALICE, BOB)] });
+  await page.goto('/lists/pair');
+  await expect(rows(page)).toHaveCount(8);
+  await expect(page.getByRole('columnheader', { name: /Group Fit/ })).toBeVisible();
+  await expect(page.locator('.dt-th[data-col-key="bestDealPrice"]')).toHaveCount(0);
+});
+
+test('C2 edge: a saved comparison whose columns were changed by hand keeps them, its new ones in Columns', async ({
+  page,
+}) => {
+  const visibleCols = ['capsule', 'name', 'steamdbRating', 'releaseDate', 'genres'];
+  await asPlayer(page, ALICE, {
+    lists: [{ ...savedOver('pair', 'union', ALICE, BOB), tableView: { visibleCols } }],
+  });
+  await page.goto('/lists/pair');
+  await expect(rows(page)).toHaveCount(8);
+  for (const key of ['bestDealPrice', 'playtime:0', 'groupFit', 'hltbAll'])
+    await expect(page.locator(`.dt-th[data-col-key="${key}"]`)).toHaveCount(0);
+  await expect(page.locator('.price-status')).toHaveCount(1);
+  await expect(page.locator('.list-hero').getByText('Prices', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Columns', exact: true }).click();
+  const picker = page.locator('.dt-dd');
+  await picker.getByRole('button', { name: /^Pricing/ }).click();
+  await expect(picker.getByRole('button', { name: 'Best Deal', exact: true })).toBeVisible();
+  await picker.getByRole('button', { name: /^Classification/ }).click();
+  await expect(picker.getByRole('button', { name: 'Group Fit', exact: true })).toBeVisible();
+});
+
+for (const saved of [true, false])
+  test(`C3 edge: a saved comparison's ${saved ? 'saved' : 'unsaved'} filter on a player stays on them when another is removed`, async ({
+    page,
+  }) => {
+    await asPlayer(page, ALICE, { lists: [savedOver('trio', 'union', ALICE, DAVE, CAROL)] });
+    await page.goto('/lists/trio');
+    await expect(rows(page)).toHaveCount(26);
+    // The menu's column list runs past the fold under the Players: from the top, clicking in it scrolls it shut.
+    await page.locator('.dt-toolbar').evaluate((el) => el.scrollIntoView());
+    await filterColumn(page, 'Played (h) · Dave', 'playtime:1');
+    await page.getByRole('button', { name: 'never played' }).click();
+    await page.keyboard.press('Escape');
+    const chip = page.getByRole('button', { name: /Played \(h\) · Dave: never played/ });
+    await expect(chip).toBeVisible();
+    if (saved) await page.locator('.pref-unsaved-banner').getByRole('button', { name: 'Save' }).click();
+    await page.getByRole('button', { name: 'Edit sources' }).click();
+    await page
+      .locator('.combine-sources label', { hasText: /Alice.*Owned/ })
+      .getByRole('checkbox')
+      .uncheck();
+    await page.getByRole('button', { name: 'Save sources' }).click();
+    expect(await playedHeaders(page)).toEqual(['Played (h) · Dave', 'Played (h) · Carol']);
+    await expect(chip).toBeVisible();
+    // Dave's 4 unplayed games; on Carol, who never played any, it would be her 5.
+    await expect(rows(page)).toHaveCount(4);
+  });
+
+test("C3 edge: a saved comparison sorted by a removed player's Played falls back to its default sort", async ({
+  page,
+}) => {
+  const tableView = { sorts: [{ key: 'playtime:0', dir: 'desc' }] };
+  await asPlayer(page, ALICE, { lists: [{ ...savedOver('trio', 'union', ALICE, DAVE, CAROL), tableView }] });
+  await page.goto('/lists/trio');
+  await expect(page.locator('.dt-th[data-col-key="playtime:0"]')).toHaveAttribute('aria-sort', 'descending');
+  await page.getByRole('button', { name: 'Edit sources' }).click();
+  await page
+    .locator('.combine-sources label', { hasText: /Alice.*Owned/ })
+    .getByRole('checkbox')
+    .uncheck();
+  await page.getByRole('button', { name: 'Save sources' }).click();
+  expect(await playedHeaders(page)).toEqual(['Played (h) · Dave', 'Played (h) · Carol']);
+  await expect(page.locator('.dt-th[data-col-key="steamdbRating"]')).toHaveAttribute('aria-sort', 'descending');
 });
 
 test('C1 edge: Add player focuses the player box it adds', { tag: '@any-width' }, async ({ page }) => {
@@ -5984,11 +6301,11 @@ test(
     // Holds the library refresh, so the table can be checked mid-way.
     const held = await gate(page, /\/api\/common-games\?refresh=1$/);
     await page.getByRole('button', { name: /^Updated\b/ }).click();
-    await expect(page.locator('.list-stat', { hasText: 'Updated' })).toContainText('Refreshing');
+    await expect(page.locator('.list-stat', { hasText: /^Updated/ })).toContainText('Refreshing');
     await expect(rows(page)).toHaveCount(6);
     await expect(row(page, 'Hades')).toContainText('44.5'); // details still on screen
     held.release();
-    await expect(page.locator('.list-stat', { hasText: 'Updated' })).not.toContainText('Refreshing');
+    await expect(page.locator('.list-stat', { hasText: /^Updated/ })).not.toContainText('Refreshing');
     await expect(rows(page)).toHaveCount(6);
     await expect(row(page, 'Portal 2').getByRole('checkbox')).toBeChecked();
   },
@@ -6018,7 +6335,7 @@ test(
     await page.route(/\/api\/common-games\?refresh=1$/, (route) =>
       route.fulfill({ status: 502, json: { error: 'Steam request failed' } }),
     );
-    const updated = page.locator('.list-stat', { hasText: 'Updated' });
+    const updated = page.locator('.list-stat', { hasText: /^Updated/ });
     const updatedBtn = page.getByRole('button', { name: /^Updated\b/ });
     await updatedBtn.click();
     await expect(page.getByRole('main')).toContainText('Steam request failed');
@@ -6077,7 +6394,7 @@ test("D1 edge: an open panel's In library badge follows a ↻ of the account", a
     return route.fulfill({ json: body });
   });
   await page.getByRole('button', { name: /^Updated\b/ }).click();
-  await expect(page.locator('.list-stat', { hasText: 'Updated' })).not.toContainText('Refreshing');
+  await expect(page.locator('.list-stat', { hasText: /^Updated/ })).not.toContainText('Refreshing');
   await expect(badge).toBeVisible();
 });
 
@@ -10889,7 +11206,7 @@ test.describe('with motion on', () => {
       await expect.poll(arrivals).toEqual(['0', '1', '2', '3', '4', '5']);
       await expect(page.locator('.dt-tr--arrive')).toHaveCount(0);
       await page.getByRole('button', { name: /^Updated\b/ }).click();
-      await expect(page.locator('.list-stat', { hasText: 'Updated' })).not.toContainText('Refreshing');
+      await expect(page.locator('.list-stat', { hasText: /^Updated/ })).not.toContainText('Refreshing');
       await expect(rows(page)).toHaveCount(6);
       expect(await arrivals()).toHaveLength(6);
     },

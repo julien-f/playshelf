@@ -86,6 +86,7 @@ import { TIER_RANGE_TITLE } from './bundleData.ts';
 import { absoluteUrl, withAccountParam, urlWithoutPanel } from './urlState.ts';
 import { copyWithFeedback } from './clipboard.ts';
 import type { DetailsAges, GameMeta, PriceFields, ReadonlyGame } from './types.ts';
+import { listPriced } from './priceLoading.ts';
 
 import {
   createSignal,
@@ -158,7 +159,7 @@ interface PanelOptions {
   onClose: (opts?: { leavingRoute?: boolean }) => void;
   // The route's own owners for a game (a comparison's players), over the current account's.
   getOwners: (appid: number) => OwnerPlayer[] | null;
-  hasOwners: () => boolean; // static per route, so the Owned by tile never appears late
+  hasOwners: () => boolean; // known from the route's list before its owners load, so the Owned by tile never appears late
   hasList: () => boolean;
   isOwnedList: () => boolean;
   similarTo: () => number | null;
@@ -531,12 +532,12 @@ const panelData = createRoot(() => {
 
   // Only for a game whose price nothing else has already loaded: a wishlist/bundle list batches
   // every row's prices in one call, and those rows carry the result in their own price fields
-  // (which is what `bestDealPrice !== undefined` detects) for the table's price columns to render
+  // (which is what `listPriced` detects) for the table's price columns to render
   // — the panel reads those directly instead of duplicating the request. Checked as the resource
   // *source*, so a row that gets priced by its list later simply stops being a candidate.
   const priceSource = createMemo(() => {
     const g = panelGame();
-    if (!g || g.bestDealPrice !== undefined) return null;
+    if (!g || listPriced(g)) return null;
     return `${g.appid}:${currentRegion()}`;
   });
 
@@ -609,15 +610,15 @@ const panelData = createRoot(() => {
 // got. `undefined` means "no price data for this game at all" (nothing loaded it, and this panel
 // isn't looking it up either), which renders as no card.
 function panelPriceFields(game: ReadonlyGame): PriceFields | null | undefined {
-  return game.bestDealPrice !== undefined ? game : panelData.price();
+  return listPriced(game) ? game : panelData.price();
 }
 
 // A host route's row gets no Retry once that route's price lookup was refused for this client.
-const canRetryPrice = (game: ReadonlyGame): boolean => game.bestDealPrice === undefined || panelOptions.canRetryPrice();
+const canRetryPrice = (game: ReadonlyGame): boolean => !listPriced(game) || panelOptions.canRetryPrice();
 
 // The Price card's Retry, unforced: the host route re-prices its own row, else the panel's own lookup runs again.
 function retryPrice(game: ReadonlyGame): void {
-  if (game.bestDealPrice !== undefined) panelOptions.onRetryPrice(game);
+  if (listPriced(game)) panelOptions.onRetryPrice(game);
   else void panelData.refetchPrice(PRICE_RETRY); // a bare refetch() forces (isForced)
 }
 
@@ -1118,7 +1119,7 @@ function PriceCard(props: { game: ReadonlyGame }): JSX.Element {
       props.game.loading
         ? priceSummary(undefined, undefined, false)
         : priceSummary(
-            props.game.bestDealPrice !== undefined ? props.game : latest(panelData.price),
+            listPriced(props.game) ? props.game : latest(panelData.price),
             latest(panelData.offers),
             isItadOff(),
           ),
@@ -2388,7 +2389,7 @@ function refreshTitle(game: ReadonlyGame): string {
   // The price is deliberately conditional: a game whose list already priced it is not re-priced
   // from here (see panelData's priceSource), which is exactly the case a reader would otherwise
   // have to discover by clicking and watching nothing happen.
-  const pricedHere = game.bestDealPrice === undefined;
+  const pricedHere = !listPriced(game);
   return [
     ...lines,
     `${lines.length ? '\n' : ''}Click to re-fetch these, plus news, achievements${pricedHere ? ' and price' : ''}.`,

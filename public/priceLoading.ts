@@ -85,6 +85,18 @@ export function nullMissingPriceFields(row: PriceFields, { refused = false } = {
   return true;
 }
 
+// A row its list doesn't price (every player owns it) shows "—", not "…" forever; asked again, "…" until answered.
+export function setPricesNotAsked(row: PriceFields, notAsked: boolean): void {
+  for (const f of PRICE_FIELDS) row[f] = notAsked ? null : undefined;
+  row.priceCurrency = notAsked ? null : undefined;
+  row.pricesFailed = false;
+  row.pricesRefused = false;
+  row.pricesNotAsked = notAsked;
+}
+
+// Its list looked the price up (or is looking it up): the panel reads the row's instead of its own.
+export const listPriced = (row: PriceFields): boolean => row.bestDealPrice !== undefined && !row.pricesNotAsked;
+
 // `fetchedAt` is when the oldest price in this batch was written to the server's cache (epoch
 // ms), or null when it was fetched fresh — backs the "Updated <when>" beside a list's own
 // "↻ Refresh prices", the same shape /api/common-games' own fetchedAt has.

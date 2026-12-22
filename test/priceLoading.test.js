@@ -6,8 +6,10 @@ const {
   PRICE_FIELDS,
   applyPriceInfo,
   nullMissingPriceFields,
+  listPriced,
   postPrices,
   priceChunks,
+  setPricesNotAsked,
 } = require('../public/priceLoading.ts');
 const { discountPct } = require('../public/utils.ts');
 
@@ -128,4 +130,16 @@ test("nullMissingPriceFields: a row no lookup answered takes the latest outcome'
   nullMissingPriceFields(row);
   assert.equal(row.pricesFailed, true, 'failed after being refused');
   assert.equal(row.pricesRefused, false);
+});
+
+test("setPricesNotAsked: a row its list doesn't price reads as no data, and as loading once asked again", () => {
+  const row = { pricesFailed: true };
+  setPricesNotAsked(row, true);
+  assert.ok(PRICE_FIELDS.every((f) => row[f] === null));
+  assert.equal(row.pricesFailed, false);
+  assert.equal(listPriced(row), false, 'the panel looks it up itself');
+  setPricesNotAsked(row, false);
+  assert.ok(PRICE_FIELDS.every((f) => row[f] === undefined));
+  applyPriceInfo(row, {});
+  assert.equal(listPriced(row), true);
 });

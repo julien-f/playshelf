@@ -6,15 +6,15 @@ The game table every list renders through, and how each list kind uses it: colum
 
 ### Column set
 
-Every list of games renders through the same `@vates/data-table-solid` table over the shared column set (`public/gameColumns.ts`), with `ListRoute.tsx` layering per-kind columns on via `insertColumnsAfter`. The shared set's hidden **Availability** (Released / Coming soon, Steam's `comingSoon`) is what Play next and Short games exclude: a stamped template can't hold "released by today".
+Every list of games renders through the same `@vates/data-table-solid` table over the shared column set (`public/gameColumns.ts`), with `listTable.ts` layering each list's columns on via `insertColumnsAfter`. The shared set's hidden **Availability** (Released / Coming soon, Steam's `comingSoon`) is what Play next and Short games exclude: a stamped template can't hold "released by today".
 
 `ListRoute.tsx` renders the table, its `toolbarEnd` included, with its own `render()` call, outside the router: `useNavigate`, `useLocation` or `<A>` there throws `<A> and 'use' router primitives can be only used inside a Route.` Pass a callback from the route instead, or render the control in the route's own JSX (the hero).
 
 `gameColumns.ts`:
 
-- `CORE_COLUMNS` (identity, scores, HLTB, dates, classification, compatibility, extras — every kind shows them) and `PRICE_COLUMNS` (Steam Full Price, Best Deal, Discount, Price Status, Best Deal Shop, the three historical lows — wishlist, bundle, developer/publisher, PC Game Pass and priced user or shared lists only), plus `insertColumnsAfter` and helpers (`fmt`, `renderScoreNum`, `renderBestDeal`, `renderPrice`, `renderCut`, `computePriceStatus`, `PRICE_STATUS_TIERS`, `PRICE_TIERS`/`priceTierBucket`/`formatPriceTier`, `TYPE_LABELS`, `protonDbValue`, `renderProtonBadge`, date/log-bucket helpers).
+- `CORE_COLUMNS` (identity, scores, HLTB, dates, classification, compatibility, extras — every kind shows them) and `PRICE_COLUMNS` (Steam Full Price, Best Deal, Discount, Price Status, Best Deal Shop, the three historical lows — priced lists only, [above](#a-lists-traits-and-columns)), plus `insertColumnsAfter` and helpers (`fmt`, `renderScoreNum`, `renderBestDeal`, `renderPrice`, `renderCut`, `computePriceStatus`, `PRICE_STATUS_TIERS`, `PRICE_TIERS`/`priceTierBucket`/`formatPriceTier`, `TYPE_LABELS`, `protonDbValue`, `renderProtonBadge`, date/log-bucket helpers).
 - Its compare/bucket primitives (`compareMissingLast`, `bucketNumericRange`, …) come from `@vates/data-table-core`, imported through `@vates/data-table-solid`'s re-exports — no direct `@vates/data-table-core` dependency.
-- Per-kind column objects (Tier Price/Add-on's render code, the wishlist and owned columns) stay local to `ListRoute.tsx`.
+- Per-list column objects (Tier Price/Add-on's render code, the wishlist, owned and per-player columns) live in `listTable.ts`.
 - Every column is sortable, filterable and groupable unless there's a reason it can't be: an image has nothing to compare, a value unique per row (Name, a rank, a bundle's title) makes one group per row, `/search`'s results keep Steam's relevance order under its own search box, and Didn't answer is the load in progress, filtered from its status line only. Sorting and filtering are on by default, grouping isn't (`groupable: true`, with a `groupValue` bucket for a near-unique number). A filter a page control also sets (New's Arrival) stays out of saved and shared layouts (`TemporaryKeys`), and Share layout's Copied label names it. An Arrived filter is shared like any other: arrival dates are the server's, the same for everyone.
 - Most columns carry a `category` (`@vates/data-table-core`) — `Scores & Reviews`, `How Long To Beat`, `Play Time & Dates`, `Classification` (also Add-on), `Compatibility`, `Extras`, `Pricing` (`PRICE_COLUMNS` plus Tier Price) — so the Columns/Sort/Group/Filter menus collapse into per-category submenus. Identity (`capsule`/`name`) and Wishlist Rank stay uncategorized.
 - On a phone ([width](ui-guidelines.md#touch-and-phone)) the Name column stays in place while the table scrolls sideways: its `pinned: true` makes it sticky, which `styles/vendor-data-table.css` turns off above phone width.
@@ -23,16 +23,29 @@ Every list of games renders through the same `@vates/data-table-solid` table ove
 - HLTB's default column is `hltbAll` ("HLTB (h)"), HLTB's All PlayStyles ([integrations.md](integrations.md#hltb--no-npm-package)): being one representative number, it's also the ranking card's "10.5 h to beat".
 - Prev/next ordering (`getGameList`) reads the table's `processedData()` accessor; nothing imports the unsupported `@vates/data-table-core/internal`.
 
-### Columns per kind
+### A list's traits and columns
 
+`listTable.ts` decides a table from what the list is, never from the page that opened it: `listTraits(kind, list, get)` reads the kind's own source or the formula on screen (a saved list's, a shared link's, a comparison's built in memory), and `listTable(traits, inputs)` returns the columns, default-visible keys, sort and grouping. A comparison, the list it's saved as and its shared link render alike; the route kind keeps only loading, the URL, the layout key and the hero.
+
+- **source** — the one source a page is: Owned, Wishlist, Recently Looked Up, a bundle, a developer or publisher (`creator`), PC Game Pass; null for a formula.
+- **stored** — a saved list (`/lists/<id>`): the current account's own columns, below. The same formula shared doesn't get them.
+- **players** — one per top-level `account-owned` source, deduplicated (a Family once), only with 2+ (`playerKeys.ts`'s `listPlayers`, any op); a nested list's Owned and a Wishlist never count. Their labels and avatars come from the resolved sources (`onOwners`, `onPlayers`), named as a comparison's ("Alice + Bob").
+- **priced** — a priced source (Wishlist, developer/publisher, PC Game Pass, or a formula holding one: `listHasPriceSource`), or players under any op but Intersect (`pricedByPlayers`: only what a player lacks is priced, see [Prices](#prices)). Needs IsThereAnyDeal configured.
+- **tiered**, **pickBundle** — as loaded: a bundle source's Tier Price, a Pick & mix bundle. **gamePass**, **ranked** — from the formula.
+
+Columns, by the first trait that holds:
+
+- **ranked** — a saved formula's columns (below, no Tier Price) plus Rank, its default sort; its source's players don't carry over.
 - **owned** — Played (h), Last Played, after the HLTB cluster, and Status (the viewer's own Finished/Abandoned mark, `gameStatuses.ts`, on their own account's games only).
 - **wishlist** — Wishlist Rank, then `PRICE_COLUMNS`, plus Added.
 - **bundle** — ownership status, Tier Price, Add-on, then `PRICE_COLUMNS`.
 - **recent** — ownership status, plus Looked up (each entry's `lookedUpAt` as a date-time, an entry without one last), its default sort, newest first; grouped by day.
-- **compare** — ownership status, plus one Played (h) per player, shown by default and keyed by position (`playtime:<i>`) so a saved layout fits the next comparison, one hidden Last 2 weeks (h) per player (`recentPlaytime:<i>`), Group Fit shown by default, and the membership column when grouped by membership.
+- **players** — ownership status, one Played (h) per player and Group Fit shown by default, one hidden Last 2 weeks (h) per player (`recentPlaytime:<i>`), Status on a saved list, and `PRICE_COLUMNS` when priced, Best Deal the only one shown by default (the per-player columns fill the width). The current account's own Played and Last Played are left out, whether or not it's a player.
+  - Per-player keys are by position (`playtime:<i>`, `playerKeys.ts`), so the comparisons' shared layout, and a 🔗 Share layout link's, fit the next comparison. Edit sources on a saved list instead moves its stored layout's and this tab's draft's per-player keys with their player, a removed player's dropped (`remapPlayerKeys`).
 - **creator** and **game-pass** — ownership status, `PRICE_COLUMNS`, and Taste Fit shown by default.
-- **shared** — ownership status, plus the membership column when grouped by membership. A priced source adds `PRICE_COLUMNS`, and a bundle source its Tier Price too (`bundleTierFields`, fed by `createDefaultFetchers`' `onBundleGames`; the first bundle wins a game in two), shown once a remaining row has one; a Pick & mix rate reads "Varies", having no selection to count, and a region change re-fetches the bundle.
-- **user** — ownership status, plus Played (h)/Last Played for the **current account** (hidden by default) and Status, as on owned, stamped alongside the ✓/♥ markers from `myOwnership.ts`'s `peekMyOwnership` — the same library fetch, no extra request. A list with a priced source (`listHasPriceSource`: built from a wishlist or a bundle) adds `PRICE_COLUMNS`, and a non-ranked one a bundle source's Tier Price, as **shared** does. A **ranked** list adds Rank, its default sort.
+- **a formula without players** — ownership status; a saved one adds Played (h)/Last Played for the **current account** (hidden by default) and Status, as on owned, stamped alongside the ✓/♥ markers from `myOwnership.ts`'s `peekMyOwnership` — the same library fetch, no extra request. A priced source adds `PRICE_COLUMNS`, and a bundle source its Tier Price too (`bundleTierFields`, fed by `createDefaultFetchers`' `onBundleGames`; the first bundle wins a game in two), shown once a remaining row has one; a Pick & mix rate reads "Varies", having no selection to count, and a region change re-fetches the bundle.
+
+Any formula grouped by membership adds the membership column.
 
 ### Default sort and grouping
 
@@ -51,9 +64,11 @@ A grouped list is always grouped and sorted by membership first (`withMembership
 
 - **Chunks**: `loadPrices` chunks to the server's `MAX_PRICE_LOOKUP_GAMES` cap, sequentially — a wishlist can exceed it, a bundle never does.
 - **A bundle's prices load concurrently with its details stream**: pricing has nothing to do with ratings/HLTB/tags.
+- **A list with players prices only what a player lacks** (`rowsToPrice`, through `priceTargets()` for the load, Refresh prices, both Retries and a region change), every row when it also has a priced source; a player whose library isn't loaded yet is left out of the test rather than lacking everything. A row not asked gets `null` price fields and `pricesNotAsked` (`setPricesNotAsked`): every price column, Price Status included, shows "—" titled "Everyone here owns it", sorted after the priced rows both ways, and the panel's Price card fetches its own (`listPriced`).
+- **A refused chunk stops the loop** (429): the rows it didn't ask are marked refused (⊘) like the refused chunk's, since a refusal hides every price Retry; Refresh prices asks them all.
 - **A failed call** (rate limit, upstream error) sets every row's price fields to `null` ("—", not the loading "…") and says so in the list's price status line (`loadPrices`).
 - **Default columns**: Best Deal and Discount visible; Steam Full Price (named so it reads as the list price), All-Time Low, Best Deal Shop, 1yr Low and 3mo Low hidden — Best Deal + Discount already answer "is this a good deal".
-- **Two currency fields**, since a tier's currency and a game's can differ ([bundles-and-prices.md](bundles-and-prices.md#currency-is-passed-through-not-converted)): `tierCurrency` (from the bundle's tier data, Tier Price only) and `priceCurrency` (always set from the price response, the other five price columns). One shared field would label USD tier prices with the region's symbol, or the reverse, depending on which request answered first. `formatMoney(v, currency)` (`public/utils.ts`) is called by `renderPrice` (`gameColumns.ts`) and `renderTierPrice` (`ListRoute.tsx`) with their own field.
+- **Two currency fields**, since a tier's currency and a game's can differ ([bundles-and-prices.md](bundles-and-prices.md#currency-is-passed-through-not-converted)): `tierCurrency` (from the bundle's tier data, Tier Price only) and `priceCurrency` (always set from the price response, the other five price columns). One shared field would label USD tier prices with the region's symbol, or the reverse, depending on which request answered first. `formatMoney(v, currency)` (`public/utils.ts`) is called by `renderPrice` (`gameColumns.ts`) and `renderTierPrice` (`listTable.ts`) with their own field.
 
 **Price columns group by bucket, not exact value** (a raw price is near-unique per row):
 
@@ -61,7 +76,7 @@ A grouped list is always grouped and sorted by membership first (`withMembership
 - Discount uses a fixed 25-point step (`bucketNumericRange(25)`/`formatNumericRange(25, '%')`).
 - Bucket labels have no currency symbol (`formatPriceTier`: `"5–15"`) for an amount bucketed as is, since the region's currency varies (`tierCurrency`/`priceCurrency`, above).
 - A currency more than 2× off USD in `currency.ts`'s rates (yen, won, rupee…) is converted to USD before bucketing, or everything lands in "100+", and its labels say so ("$5–$15"); a near one (euro, pound…) is bucketed as is, since converting would push its .99 prices across the bounds.
-- Tier Price's missing bucket reads "Varies" (`formatMissingGroup(formatPriceTier, 'Varies')`), matching `renderTierPrice`'s "Varies ≠ no data". `ListRoute.tsx`'s `TIER_PRICE_COLUMN` reuses the bucket helpers.
+- Tier Price's missing bucket reads "Varies" (`formatMissingGroup(formatPriceTier, 'Varies')`), matching `renderTierPrice`'s "Varies ≠ no data". `listTable.ts`'s `TIER_PRICE_COLUMN` reuses the bucket helpers.
 
 **Price Status** (`priceStatus`, hidden by default; `PRICE_STATUS_COLUMN`, `computePriceStatus`) makes "which games are at a record low" a filter or group: `All-Time Low` / `1-Year Low` / `3-Month Low` (`DEAL_RECORD_TIERS`' `statusLabel`, via `dealRecordTier`) / `On Sale` (a real discount, not a record) / `Not Discounted` (`bestDealCut === 0`) / `—` (no data). A `value()` function, so no extra fetch or stored field.
 
@@ -79,7 +94,7 @@ A grouped list is always grouped and sorted by membership first (`withMembership
 
 ### Scores
 
-**Tag Match** (`tagMatch`, `tagMatchColumn`) scores each row against the Tags column's include filter: the mean of the filtered tags' `tagWeights` (absent: 0), or their minimum when the Tags filter is on All (`filter.modes().tags === 'and'`), in %. Its `value()` reads the filter through the `filterTable` signal, so the table's own `processData` memo re-sorts when the filter changes. A transition of that filter between empty and not (`syncLeadColumn`) shows the column and makes it the first sort, or removes both along with any Tag Match range (all its values turn `null`, so a leftover range would hide every row); it's armed only after the stored view is restored, so a saved view keeps its own sort.
+**Tag Match** (`tagMatch`, `tagMatchColumn`) scores each row against the Tags column's include filter: the mean of the filtered tags' `tagWeights` (absent: 0), or their minimum when the Tags filter is on All (`filter.modes().tags === 'and'`), in %. Its `value()` reads the filter through the `filterTable` signal, so the table's own data memo re-sorts when the filter changes. A transition of that filter between empty and not (`syncLeadColumn`) shows the column and makes it the first sort, or removes both along with any Tag Match range (all its values turn `null`, so a leftover range would hide every row); it's armed only after the stored view is restored, so a saved view keeps its own sort.
 
 **Owned's profile, Taste Fit, a comparison's Players and Group Fit**: [taste.md](taste.md).
 
@@ -123,7 +138,7 @@ Every route opens with a **hero** (`ListHero.tsx`, a `<header>`, a flat section 
 - **A tile can be a control**: given `onClick`, a `<button>` in its `<dd>`, named by the `<dt>` and its own text (`aria-labelledby`), `aria-disabled` while its action is in flight (not `disabled`, which would drop the focus of the click). A toggle also passes `active`, rendered as `aria-pressed` and read back from what the click applied.
 - **A tile that refreshes replaces the route's Refresh button** (`refreshTileValue` adds a refresh icon beside the value), so it's rendered unconditionally — during a load and after one that failed before fetching, when a retry is wanted.
   - `/bundles`: Updated re-fetches, Prices opens the Preferences popover (`openPrefsPopover`), New/Ending soon toggle filters.
-  - Owned/wishlist: Updated does the same. Prices shows only where the list is priced (`hasPrices()`: the wishlist, developer/publisher and PC Game Pass lists, a user or shared list with a priced source), never on owned. Any list built from an account fetch, at any depth (a comparison; a dynamic, ranked or shared list), gets Updated too: its age is the _oldest_ of the account fetches behind it, and clicking re-resolves them all past the server's cache (`createDefaultFetchers`'s `refresh`/`onFetchedAt`, `listResolve.ts`).
+  - Owned/wishlist: Updated does the same. Prices shows only where the list is priced (`hasPrices()`, traits' `priced`: the wishlist, developer/publisher and PC Game Pass lists, a formula with a priced source or with players under any op but Intersect), never on owned; with players its refresh says it re-fetches the games a player doesn't own. Any list built from an account fetch, at any depth (a comparison; a dynamic, ranked or shared list), gets Updated too: its age is the _oldest_ of the account fetches behind it, and clicking re-resolves them all past the server's cache (`createDefaultFetchers`'s `refresh`/`onFetchedAt`, `listResolve.ts`).
   - The tile is gated on there being an age, not on the kind: a manual list (stored appids) has none. Owned, wishlist and comparisons keep it without an age ("—") so a failed first load can be retried.
   - Exception: a bundle's own hero tile is a plain `<div>` — finding one bundle walks several cached list pages, so `GET /api/bundles/:id` has no force path. It still states the age of the page the bundle was found on (`findBundleById`'s `cacheKey`).
 - **Prices carries two actions**: its value (the region) opens the Preferences popover, its sub-line (the price age) re-fetches prices. With a `subOnClick` each half renders as its own button (HTML has no nested buttons); otherwise value and sub-line are one button.
@@ -165,6 +180,7 @@ A comparison is an unsaved dynamic list built from the URL: one `account-owned` 
 - It resolves each slot itself (`resolveAccountSlot`), never touching `recentAccounts` ([why](lists-and-accounts.md#combine)); the form's account chips write nothing back either.
 - It rewrites the address to the resolved steam64 ids in canonical order, and orders sources by the same rule, so one URL renders one way.
 - Sources are labeled by the player alone, not "⟨player⟩ — Owned", which would repeat in every group heading.
+- Its columns, Players, Group Fit and prices come from its formula's [traits](#a-lists-traits-and-columns), so the list it's saved as and its shared link keep them.
 
 ### Other kinds
 

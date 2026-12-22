@@ -61,12 +61,11 @@ import {
 import { createStore, produce, unwrap } from 'solid-js/store';
 import { render } from 'solid-js/web';
 import { A, useParams, useLocation, useNavigate, useCurrentMatches } from '@solidjs/router';
-import { createTableState, DataTableView, datePartGroup, numericRangeGroup } from '@vates/data-table-solid';
+import { createTableState, DataTableView } from '@vates/data-table-solid';
 import { cascadeFirstRows, slideRowsOnViewChange } from './motion.ts';
-import type { ColumnDef, SortEntry, TableState, TableViewState } from '@vates/data-table-solid';
+import type { TableState, TableViewState } from '@vates/data-table-solid';
 import {
   commonGround,
-  fitTo,
   suggestionsFor,
   type ComparedPlayer,
   playerFits,
@@ -74,9 +73,22 @@ import {
   tasteOf,
   topPlayedTags,
   TOP_TAGS,
-  type PlayerFits,
-  type Taste,
 } from './tagTaste.ts';
+import {
+  listTable,
+  listTraits,
+  playedMinutes,
+  recentMinutes,
+  FAILED_KEY,
+  GROUP_FIT_KEY,
+  NEW_KEY,
+  NEW_VALUE,
+  PRICE_KEYS,
+  TASTE_FIT_KEY,
+  rowsToPrice,
+  type ListTraits,
+  type TasteSource,
+} from './listTable.ts';
 import { loadTaste, saveTaste } from './tasteCache.ts';
 import {
   archetypeOf,
@@ -90,27 +102,7 @@ import { GameArt, OwnedProfile, PlayerAvatar, ProfileBadge } from './PlayerProfi
 import Gift from 'lucide-solid/icons/gift';
 import Heart from 'lucide-solid/icons/heart';
 import Users from 'lucide-solid/icons/users';
-import {
-  fmt,
-  insertColumnsAfter,
-  similarityColumn,
-  tagMatchColumn,
-  SIMILARITY_KEY,
-  TAG_MATCH_KEY,
-  CORE_COLUMNS,
-  PRICE_COLUMNS,
-  compareDateMissingLast,
-  halfDecadeBucket,
-  formatHalfDecadeBucket,
-  priceTierGroup,
-  compareNumMissingLast,
-  OWNERSHIP_STATUS_COLUMN,
-  PICK_OWNERSHIP_COLUMN,
-  SOURCE_NAMES,
-  failedGroups,
-  sourceColumns,
-  type FailedGroup,
-} from './gameColumns.ts';
+import { SIMILARITY_KEY, TAG_MATCH_KEY, SOURCE_NAMES, sourceColumns, type FailedGroup } from './gameColumns.ts';
 import {
   ApiError,
   detailsFields,
@@ -144,12 +136,14 @@ import {
   resetTableView,
   prefViewStore,
   layoutDraft,
+  updateDraft,
   type LayoutDraft,
   type TemporaryKeys,
   type ViewStore,
 } from './tableViewPrefs.ts';
 import { listPosition, renderPanelNav, stepGameList } from './panelNav.ts';
 import { KIND_LAYOUTS, PICK_BUNDLE_LAYOUT, type ListKind } from './tableViewKeys.ts';
+import { listPlayers, remapPlayerKeys } from './playerKeys.ts';
 import { createRowStore } from './rowStore.ts';
 import { createStaleGuard } from './staleGuard.ts';
 import { createStreamBatcher } from './streamBatcher.ts';
@@ -187,18 +181,12 @@ import {
   saveListViewTable,
   templateView,
 } from './listViews.ts';
-import { STATUS_LABELS, getStatus } from './gameStatuses.ts';
+import { getStatus } from './gameStatuses.ts';
 import { NewViewMenu, ViewTabs, viewHref } from './ViewTabs.tsx';
 import { etaSeconds, formatEta, type LoadSample } from './loadProgress.ts';
 import { measureLoadStep, startLoadTiming } from './loadTiming.ts';
 import { formatWithEstimate } from './currency.ts';
-import {
-  membershipColumn,
-  membershipKey,
-  withMembershipGrouping,
-  withoutMembershipGrouping,
-  MEMBERSHIP_KEY,
-} from './membershipColumn.ts';
+import { membershipKey, withMembershipGrouping, withoutMembershipGrouping } from './membershipColumn.ts';
 import {
   getEffectiveCurrentAccount,
   accountIdentifiers,
@@ -210,16 +198,7 @@ import {
   keepAccountForLists,
   refreshAccountInfo,
 } from './accountsStore.ts';
-import {
-  arrivedFieldsOf,
-  arrivedLabel,
-  getSeen,
-  getSeenAt,
-  markSeen,
-  newAppids,
-  seenOf,
-  type ArrivalDates,
-} from './arrivals.ts';
+import { arrivedFieldsOf, getSeen, getSeenAt, markSeen, newAppids, seenOf, type ArrivalDates } from './arrivals.ts';
 import { whenPrefsSynced } from './authStore.ts';
 import { getAccountOverrideState, accountOverrideStatusText } from './accountOverride.ts';
 import {
@@ -232,14 +211,13 @@ import {
   type AccountPlayer,
   type GameOwner,
 } from './accountData.ts';
-import { fmtDatePart, fmtDateTime, renderDateTime } from './dateTime.ts';
+import { fmtDatePart, fmtDateTime } from './dateTime.ts';
 import { loadRecentGames, addRecentGame, renameRecentGame, MAX_RECENT_GAMES, lookedUpValue } from './recentGames.ts';
 import {
   BundleNotFoundError,
   fetchBundleById,
   loadErrorText,
   resolveBundleGames,
-  TIER_RANGE_TITLE,
   type ResolvedGame,
   type FlatGame,
 } from './bundleData.ts';
@@ -260,21 +238,16 @@ import {
   savingsText,
   savingTier,
   sumBestDeals as sumBestDealsBy,
-  tierGroupKey,
-  tierGroupLabel,
-  tierKeyPrice,
   tierValues,
   wantedGids,
   wishlistLowsText,
   wishlistVsLows,
   wishlistLowsDetail,
-  type BundlePackage,
   type BundlePricingModel,
   type BundleTierSummary,
   type PickPlan,
   type PickTier,
   type WishlistLows,
-  type TierValue,
 } from './bundleRows.ts';
 import { getBrowsedBundles } from './bundleBrowseStore.ts';
 import { rememberBundle } from './bundleSnapshots.ts';
@@ -283,6 +256,7 @@ import {
   postPrices,
   applyPriceInfo,
   nullMissingPriceFields,
+  setPricesNotAsked,
   pricesFailedText,
   PRICES_KEPT,
   PRICES_UNAVAILABLE,
@@ -323,10 +297,8 @@ import {
   setListTableView,
   getRanking,
   setRanking,
-  listHasPriceSource,
   listHasRefreshableSource,
   listHasBundleSource,
-  listHasGamePassSource,
   rankingsOf,
   listDeps,
 } from './listsStore.ts';
@@ -357,80 +329,7 @@ import Plus from 'lucide-solid/icons/plus';
 import TriangleAlert from 'lucide-solid/icons/triangle-exclamation-point';
 import Trophy from 'lucide-solid/icons/trophy';
 
-// ── Columns — ported verbatim from library.tsx's own (see its comments for the full reasoning
-// behind each column's grouping/format/category choices) ──────────────────────────────────────
-
-const PLAYTIME_COLUMN: ColumnDef<Record<string, any>> = {
-  key: 'playtime',
-  label: 'Played (h)',
-  type: 'number',
-  groupable: true,
-  format: (v) => ((v as number) > 0 ? Number(v).toFixed(1) : '—'),
-  rangePresets: [{ label: 'never played', max: 0 }],
-  defaultSortDir: 'desc',
-  groupValue: halfDecadeBucket,
-  groupFormat: formatHalfDecadeBucket('h', 'Not played'),
-  keepVisibleWhenGrouped: true,
-  category: 'Play Time & Dates',
-};
-
-// A comparison's per-player Played columns. Keyed by position, not account, so a comparison's
-// saved layout fits the next one compared.
-const playedByKey = (i: number) => `playtime:${i}`;
-function playedByColumn(
-  player: { label: string; owners: Map<number, GameOwner[]> },
-  i: number,
-): ColumnDef<Record<string, any>> {
-  return {
-    ...PLAYTIME_COLUMN,
-    key: playedByKey(i),
-    label: `Played (h) · ${player.label}`,
-    // Summed over a Family's members, like myOwnership.ts's own Played; null: this player doesn't own it.
-    value: (row) => {
-      const minutes = playedMinutes(player.owners.get(row.appid));
-      return minutes == null ? null : hoursFromMinutes(minutes);
-    },
-  };
-}
-
-// A player's hours in Steam's last two weeks, as of their library's copy (none once that's older too).
-const recentPlayedByKey = (i: number) => `recentPlaytime:${i}`;
-const recentMinutes = (owners: GameOwner[] | undefined) => owners?.reduce((sum, o) => sum + o.recentMinutes, 0);
-const playedMinutes = (owners: GameOwner[] | undefined) => owners?.reduce((sum, o) => sum + o.minutes, 0);
-function recentPlayedByColumn(
-  player: { label: string; owners: Map<number, GameOwner[]> },
-  i: number,
-): ColumnDef<Record<string, any>> {
-  return {
-    key: recentPlayedByKey(i),
-    label: `Last 2 weeks (h) · ${player.label}`,
-    type: 'number',
-    value: (row) => {
-      const minutes = recentMinutes(player.owners.get(row.appid));
-      return minutes == null ? null : hoursFromMinutes(minutes);
-    },
-    format: (v) => ((v as number) > 0 ? Number(v).toFixed(1) : '—'),
-    compare: compareNumMissingLast,
-    defaultSortDir: 'desc',
-    groupable: true,
-    groupValue: halfDecadeBucket,
-    groupFormat: formatHalfDecadeBucket('h', 'Not played'),
-    keepVisibleWhenGrouped: true,
-    category: 'Play Time & Dates',
-  };
-}
-
-const fmtPercent = (v: unknown) => (v == null ? '—' : `${v}%`);
-
-const TASTE_FIT_KEY = 'tasteFit';
 const PLAY_NEXT = 'play-next'; // listViews.ts's template id
-// What Taste Fit is scored against; said in the list status (tasteFitNote), not only on hover.
-interface TasteSource {
-  label: string | null; // null: no current account
-  taste: Taste | null; // null: its Owned list not opened on this device yet
-  linked: boolean; // someone else's account from a `?u=` link, whose Owned the viewer has no reason to open
-}
-
 // `byFitThenRating`: with no profile, Taste Fit leaves the order to the rating sorted next (Play next's).
 function tasteFitNote({ label, taste, linked }: TasteSource, byFitThenRating: boolean): string | null {
   if (!label) return 'Taste Fit needs an account: pick one on Home';
@@ -440,268 +339,6 @@ function tasteFitNote({ label, taste, linked }: TasteSource, byFitThenRating: bo
   return `Taste Fit: ${label}'s taste as of ${fmtLocalDate(new Date(taste.at))}`;
 }
 
-// How close a game is to the current account's taste.
-function tasteFitColumn(source: () => TasteSource | null): ColumnDef<Record<string, any>> {
-  const taste = () => source()?.taste;
-  return {
-    key: TASTE_FIT_KEY,
-    label: 'Taste Fit',
-    type: 'number',
-    value: (row) => {
-      const t = taste();
-      return t ? fitTo(t, row) : null;
-    },
-    format: fmtPercent,
-    compare: compareNumMissingLast,
-    defaultSortDir: 'desc',
-    searchable: false,
-    groupable: true,
-    ...numericRangeGroup(10, '%', '—'),
-    keepVisibleWhenGrouped: true,
-    category: 'Classification',
-  };
-}
-
-const GROUP_FIT_KEY = 'groupFit';
-// How well a game suits the comparison's least suited player, by each one's play profile.
-function groupFitColumn(fits: () => PlayerFits | null, labels: string[]): ColumnDef<Record<string, any>> {
-  const scores = (appid: number) => fits()?.byGame.get(appid) ?? null;
-  const least = (appid: number) => {
-    let found: { score: number; label: string } | null = null;
-    for (const [i, score] of (scores(appid) ?? []).entries())
-      if (score != null && (!found || score < found.score)) found = { score, label: labels[i] };
-    return found;
-  };
-  return {
-    key: GROUP_FIT_KEY,
-    label: 'Group Fit',
-    type: 'number',
-    align: 'start', // its cells read as text
-    value: (row) => least(row.appid)?.score ?? null,
-    format: fmtPercent,
-    // Names the least suited player; the title has everyone's score.
-    render: (_v, row) => {
-      const cell = document.createElement('span');
-      const l = least(row.appid);
-      cell.textContent = l ? `${l.score}% · ${l.label}` : '—';
-      const s = scores(row.appid);
-      if (s)
-        cell.title = s
-          .map((x, i) => (x == null ? `${labels[i]}: too few games played to tell` : `${labels[i]} ${x}%`))
-          .join(' · ');
-      return cell;
-    },
-    compare: compareNumMissingLast,
-    defaultSortDir: 'desc',
-    searchable: false,
-    groupable: true,
-    ...numericRangeGroup(10, '%', '—'),
-    keepVisibleWhenGrouped: true,
-    category: 'Classification',
-  };
-}
-
-const LAST_PLAYED_COLUMN: ColumnDef<Record<string, any>> = {
-  key: 'lastPlayed',
-  label: 'Last Played',
-  type: 'date',
-  groupable: true,
-  format: fmt.str,
-  compare: compareDateMissingLast,
-  defaultSortDir: 'desc',
-  defaultValueSort: { by: 'alpha', dir: 'desc' },
-  ...datePartGroup('year', '—'),
-  keepVisibleWhenGrouped: true,
-  category: 'Play Time & Dates',
-};
-
-// The viewer's own status (gameStatuses.ts), on their own account's games only; its label is the
-// value, which Play next's exclusion filter matches.
-const STATUS_COLUMN: ColumnDef<Record<string, any>> = {
-  key: 'status',
-  label: 'Status',
-  groupable: true,
-  value: (row) => {
-    const status = showingMyAccount() ? getStatus(row.appid) : null;
-    return status && STATUS_LABELS[status];
-  },
-  format: fmt.str,
-  keepVisibleWhenGrouped: true,
-  category: 'Play Time & Dates',
-};
-
-const WISHLIST_RANK_COLUMN: ColumnDef<Record<string, any>> = {
-  key: 'priority',
-  label: 'Wishlist Rank',
-  type: 'number',
-  groupable: false, // unique per game
-
-  format: fmt.num,
-};
-
-const WISHLIST_DATE_ADDED_COLUMN: ColumnDef<Record<string, any>> = {
-  key: 'dateAdded',
-  label: 'Added',
-  type: 'date',
-  groupable: true,
-  format: fmt.str,
-  compare: compareDateMissingLast,
-  defaultSortDir: 'desc',
-  defaultValueSort: { by: 'alpha', dir: 'desc' },
-  ...datePartGroup('year', '—'),
-  keepVisibleWhenGrouped: true,
-  category: 'Play Time & Dates',
-};
-
-const OWNED_COLUMNS = insertColumnsAfter(
-  CORE_COLUMNS,
-  'hltbCompletionist',
-  PLAYTIME_COLUMN,
-  LAST_PLAYED_COLUMN,
-  STATUS_COLUMN,
-);
-const OWNED_DEFAULT_VISIBLE = ['capsule', 'name', 'steamdbRating', 'hltbAll', 'releaseDate', 'genres', 'playtime'];
-
-// 'recent' (the "Recently Looked Up" system list) is CORE_COLUMNS plus OWNERSHIP_STATUS_COLUMN
-// (gameColumns.ts) — a recent lookup isn't necessarily owned or wishlisted (that's exactly the
-// point of the column), so none of owned's Played/Last Played or wishlist's price cluster apply
-// here. Hidden by default (not in RECENT_DEFAULT_VISIBLE below) — CORE_COLUMNS' own Name column
-// already renders the same status inline (color + a ✓/♥ badge, see gameColumns.ts's
-// renderNameCell), so this dedicated column is there for sort/group/filter, not a default-visible
-// restatement of what the Name column right next to it already shows.
-const RECENT_COLUMNS = insertColumnsAfter(CORE_COLUMNS, 'name', OWNERSHIP_STATUS_COLUMN);
-const RECENT_DEFAULT_VISIBLE = ['capsule', 'name', 'steamdbRating', 'hltbAll', 'releaseDate', 'genres'];
-// When each game was last looked up (recentGames.ts); — for entries recorded before that was kept.
-const LOOKED_UP_COLUMN: ColumnDef<Record<string, any>> = {
-  key: 'lookedUp',
-  label: 'Looked up',
-  type: 'date',
-  groupable: true,
-  format: (v) => fmtDateTime(v as string | null),
-  render: (v) => renderDateTime(v),
-  compare: compareDateMissingLast,
-  defaultSortDir: 'desc',
-  ...datePartGroup('day', '—'),
-};
-const LOOKED_UP_COLUMNS = insertColumnsAfter(RECENT_COLUMNS, 'capsule', LOOKED_UP_COLUMN);
-// When each game appeared in Owned or PC Game Pass, as the server saw it (arrivals.ts): a day or a range; the
-// first fetch's games read "before" its date. The value is the arrival's UTC day, the same for every viewer.
-const ARRIVED_COLUMN: ColumnDef<Record<string, any>> = {
-  ...LOOKED_UP_COLUMN,
-  key: 'arrived',
-  label: 'Arrived',
-  format: (_, row) => arrivedLabel(row),
-  render: (_, row) => document.createTextNode(arrivedLabel(row)),
-  category: 'Play Time & Dates',
-};
-// The New tile's filter (newOnly), also set from the header; never part of a layout: New means nothing to a recipient.
-const NEW_KEY = 'arrivalNew';
-const NEW_VALUE = 'New';
-function newColumn(newGames: () => ReadonlySet<number> | null): ColumnDef<Record<string, any>> {
-  return {
-    key: NEW_KEY,
-    label: 'Arrival',
-    type: 'string',
-    value: (row) => (newGames()?.has(row.appid) ? NEW_VALUE : 'Seen'),
-    format: fmt.str,
-    searchable: false,
-    groupable: true,
-    category: 'Play Time & Dates',
-  };
-}
-// Show only these on a failure line: its group's rows, read in the table's own memo; never part of a layout.
-const FAILED_KEY = 'failedLookup';
-function failedColumn(): ColumnDef<Record<string, any>> {
-  return {
-    key: FAILED_KEY,
-    label: "Didn't answer",
-    value: (row) => failedGroups(row),
-    format: fmt.arr,
-    searchable: false,
-    sortable: false,
-    groupable: false,
-    filterable: false, // filtered from the status line only, which also shows the failing sources' columns
-    category: 'Extras',
-  };
-}
-const LOOKED_UP_DEFAULT_VISIBLE = ['lookedUp', ...RECENT_DEFAULT_VISIBLE];
-const LOOKED_UP_DEFAULT_SORT: SortEntry[] = [{ key: 'lookedUp', dir: 'desc' }];
-// A user list also gets the current account's Played/Last Played (stamped from myOwnership.ts,
-// the same fetch as the ✓/♥ markers) — hidden by default, there to filter/sort on.
-const USER_COLUMNS = insertColumnsAfter(
-  RECENT_COLUMNS,
-  'hltbCompletionist',
-  PLAYTIME_COLUMN,
-  LAST_PLAYED_COLUMN,
-  STATUS_COLUMN,
-);
-
-const WISHLIST_COLUMNS = insertColumnsAfter(
-  insertColumnsAfter(insertColumnsAfter(CORE_COLUMNS, 'name', WISHLIST_RANK_COLUMN), 'priority', ...PRICE_COLUMNS),
-  'releaseDate',
-  WISHLIST_DATE_ADDED_COLUMN,
-);
-const WISHLIST_DEFAULT_VISIBLE = [
-  'capsule',
-  'name',
-  'dateAdded',
-  'steamdbRating',
-  TASTE_FIT_KEY,
-  'hltbAll',
-  'releaseDate',
-  'genres',
-  'hasDemo',
-  'bestDealPrice',
-  'bestDealCut',
-];
-
-function renderAddonBadge(v: unknown): Node {
-  if (v === undefined) return document.createTextNode('…');
-  const span = document.createElement('span');
-  span.className = 'chip--label chip--label-neutral';
-  span.textContent = v ? 'Add-on' : 'Base';
-  return span;
-}
-
-// A `null` tier price means "no single fixed price" (in practice, a pick-and-mix "Build Your
-// Own" tier), not free — an actual free/pay-what-you-want tier is a real `{amount: 0}`.
-function renderTierPrice(v: unknown, row: Record<string, any>): Node {
-  const price =
-    v === undefined
-      ? '…'
-      : v == null
-        ? 'Varies'
-        : v === 0
-          ? 'Free'
-          : row.tierPriceMax != null
-            ? `${formatMoney(Number(v), row.tierCurrency)}–${formatWithEstimate(row.tierPriceMax, row.tierCurrency, regionCurrency())}`
-            : formatWithEstimate(Number(v), row.tierCurrency, regionCurrency(), row.tierPerGame ? '/game' : '');
-  const pkg: BundlePackage | null | undefined = row.bundlePackage;
-  // A package-mate's pick is its lead row's, so only the lead carries the per-game rate.
-  const included = pkg && row.tierPerGame && !pkg.lead;
-  const title = [included && `Included in the ${pkg.title} pick`, row.tierPriceMax != null && TIER_RANGE_TITLE].filter(
-    Boolean,
-  );
-  if (!title.length) return document.createTextNode(price);
-  const span = document.createElement('span');
-  span.title = title.join('. ');
-  span.textContent = included ? 'included' : price;
-  return span;
-}
-
-const TIER_PRICE_COLUMN: ColumnDef<Record<string, any>> = {
-  key: 'tierPrice',
-  label: 'Tier Price',
-  type: 'number',
-  groupable: true,
-  format: (v) => (v == null ? 'Varies' : v === 0 ? 'Free' : Number(v).toFixed(2)),
-  render: renderTierPrice,
-  compare: compareNumMissingLast,
-  defaultSortDir: 'asc',
-  ...priceTierGroup((row) => row.tierCurrency, 'Varies'),
-  keepVisibleWhenGrouped: true,
-  category: 'Pricing',
-};
 // The hero tile naming how a bundle prices its games.
 const BUNDLE_MODEL_LABELS: Record<BundlePricingModel, string> = {
   tiered: 'Tiers',
@@ -733,110 +370,6 @@ function bundleTierFields(
     ]),
   );
 }
-const ADDON_COLUMN: ColumnDef<Record<string, any>> = {
-  key: 'addon',
-  label: 'Add-on',
-  groupable: true,
-  format: (v) => (v ? 'Add-on' : 'Base'),
-  render: renderAddonBadge,
-  category: 'Classification',
-};
-
-// OWNERSHIP_STATUS_COLUMN hidden by default here too, same reasoning as RECENT_DEFAULT_VISIBLE
-// above — the Name column right next to it already shows the same status inline.
-const BUNDLE_COLUMNS = insertColumnsAfter(
-  insertColumnsAfter(CORE_COLUMNS, 'name', OWNERSHIP_STATUS_COLUMN, TIER_PRICE_COLUMN, ADDON_COLUMN),
-  'addon',
-  ...PRICE_COLUMNS,
-);
-const BUNDLE_DEFAULT_VISIBLE = [
-  'capsule',
-  'name',
-  'tierPrice',
-  'bestDealPrice',
-  'bestDealCut',
-  'steamdbRating',
-  TASTE_FIT_KEY,
-  'hltbAll',
-  'releaseDate',
-  'genres',
-];
-const BUNDLE_DEFAULT_SORT: SortEntry[] = [
-  { key: 'tierPrice', dir: 'asc' },
-  { key: 'steamdbRating', dir: 'desc' },
-];
-// A pick-and-mix bundle: one rate for every game (in the hero and the selection bar), so no Per pick
-// column; grouped by what to pick first.
-const PICK_BUNDLE_COLUMNS = BUNDLE_COLUMNS.map((c) =>
-  c.key === 'ownershipStatus' ? PICK_OWNERSHIP_COLUMN : c.key === 'tierPrice' ? { ...c, label: 'Per pick' } : c,
-);
-// A tiered or fixed-price bundle: grouped by its exact tiers, each header saying what the tier costs over
-// the one below (static, from the bundle), its price then left out of the rows.
-function bundleColumns(
-  meta: { tiers: BundleTierSummary[]; model: BundlePricingModel },
-  games: readonly ResolvedGame[],
-  values: () => ReadonlyMap<number, TierValue> | null,
-): ColumnDef<Record<string, any>>[] {
-  const rangeMax = new Map(
-    games.flatMap((g) =>
-      !g.addon && g.tierPrice != null && g.tierPriceMax != null ? [[g.tierPrice, g.tierPriceMax]] : [],
-    ),
-  );
-  const target = regionCurrency();
-  const currency = games.find((g) => g.tierCurrency)?.tierCurrency;
-  // Keyed so an add-on sorts after the base tiers and a pressed tier's `<= price` range leaves it out.
-  const column: ColumnDef<Record<string, any>> = {
-    ...TIER_PRICE_COLUMN,
-    value: (row) => (row.tierPrice == null ? null : tierGroupKey(row)),
-    // In the bundle's currency, so a filter chip reads "≤ €5.00", not "≤ 5.00".
-    format: (v) => {
-      const price = v == null ? null : tierKeyPrice(Number(v)).price;
-      return price ? formatMoney(price, currency) : TIER_PRICE_COLUMN.format!(price);
-    },
-    render: (_v, row) => renderTierPrice(row.tierPrice, row),
-    groupValue: (_v, row) => tierGroupKey(row),
-    groupFormat: (key) =>
-      tierGroupLabel(Number(key), meta.tiers, meta.model, rangeMax, target, values()?.get(Number(key))),
-    keepVisibleWhenGrouped: false,
-  };
-  return BUNDLE_COLUMNS.map((c) => (c.key === 'tierPrice' ? column : c));
-}
-const PICK_BUNDLE_DEFAULT_VISIBLE = BUNDLE_DEFAULT_VISIBLE.filter((key) => key !== 'tierPrice');
-const PICK_BUNDLE_DEFAULT_SORT: SortEntry[] = [
-  { key: 'ownershipStatus', dir: 'asc' },
-  { key: 'steamdbRating', dir: 'desc' },
-];
-
-// A ranked list's own order (ranking.ts) — unranked/excluded games have no rank and sort last.
-const RANK_COLUMN: ColumnDef<Record<string, any>> = {
-  key: 'rank',
-  label: 'Rank',
-  type: 'number',
-  groupable: false, // unique per game
-  format: fmt.num,
-  compare: compareNumMissingLast,
-  defaultSortDir: 'asc',
-};
-const RANKED_COLUMNS = insertColumnsAfter(USER_COLUMNS, 'capsule', RANK_COLUMN);
-const RANKED_DEFAULT_VISIBLE = ['rank', ...RECENT_DEFAULT_VISIBLE];
-// A user list built from a wishlist or a bundle keeps the price columns of its source.
-const USER_PRICED_COLUMNS = insertColumnsAfter(USER_COLUMNS, 'ownershipStatus', ...PRICE_COLUMNS);
-const USER_TIERED_COLUMNS = insertColumnsAfter(USER_COLUMNS, 'ownershipStatus', TIER_PRICE_COLUMN, ...PRICE_COLUMNS);
-const RANKED_PRICED_COLUMNS = insertColumnsAfter(RANKED_COLUMNS, 'ownershipStatus', ...PRICE_COLUMNS);
-const PRICED_DEFAULT_VISIBLE = ['bestDealPrice', 'bestDealCut'];
-// A shared formula with a bundle source ("What does this add?") keeps that bundle's Tier Price too.
-const SHARED_PRICED_COLUMNS = insertColumnsAfter(RECENT_COLUMNS, 'ownershipStatus', ...PRICE_COLUMNS);
-const SHARED_TIERED_COLUMNS = insertColumnsAfter(
-  RECENT_COLUMNS,
-  'ownershipStatus',
-  TIER_PRICE_COLUMN,
-  ...PRICE_COLUMNS,
-);
-const PRICE_KEYS = new Set(PRICE_COLUMNS.map((c) => c.key));
-const WISHLIST_NOPRICE_COLUMNS = WISHLIST_COLUMNS.filter((c) => !PRICE_KEYS.has(c.key));
-const RANKED_DEFAULT_SORT: SortEntry[] = [{ key: 'rank', dir: 'asc' }];
-
-const DEFAULT_SORT: SortEntry[] = [{ key: 'steamdbRating', dir: 'desc' }];
 
 const PLAYS_MOSTLY_SHOWN = 6;
 const PLAYER_TAGS_SHOWN = 3;
@@ -869,8 +402,9 @@ export default function ListRoute() {
   const kind = routeInfo.kind as ListKind;
 
   let tableContainer!: HTMLDivElement;
-  // Each compared player's label and owned games, in `compareAccounts` order (also the panel's Owned by, see getOwners).
-  let comparePlayers: {
+  // The list's players (listTable.ts' traits), each with its label and owned games, in the formula's order
+  // (also the panel's Owned by, see getOwners). Collected by load() as their Owned sources answer.
+  let players: {
     id: string;
     label: string;
     avatarUrl?: string; // a Family's: its first member's
@@ -956,9 +490,27 @@ export default function ListRoute() {
       retryingPrice.delete(target.appid);
     }
   }
-  // A bundle's games are priced by their resolved ITAD gid, a priced list's rows by appid.
+  // A bundle's games are priced by their resolved ITAD gid, a priced list's rows by appid; with players, what one lacks.
   function priceTargets(): readonly { appid: number; gid?: string }[] | null {
-    return resolvedBundleGames ?? (hasPrices() ? rowsStore : null);
+    if (resolvedBundleGames) return resolvedBundleGames;
+    const t = traits();
+    if (!t.priced) return null;
+    if (!t.pricedByPlayers) return rowsStore;
+    return rowsToPrice(
+      rowsStore,
+      t.players.map((id) => players.find((p) => p.id === id)?.owners),
+    );
+  }
+  // The rows priceTargets leaves out say so rather than wait for a price.
+  function markUnasked(targets: readonly { appid: number }[]): void {
+    const asked = new Set(targets.map((t) => t.appid));
+    batch(() => {
+      for (const row of rowsStore) {
+        const notAsked = !asked.has(row.appid);
+        if (notAsked !== !!row.pricesNotAsked)
+          rowStore.mutateRow(row.appid, (draft) => setPricesNotAsked(draft, notAsked));
+      }
+    });
   }
 
   async function handleRefreshList(): Promise<void> {
@@ -1517,10 +1069,14 @@ export default function ListRoute() {
   // kind === 'user', dynamic lists only — the hero's "Edit sources" action reopens the same
   // combine form used at creation, pre-filled from the list's own op/sources.
   const [editingSources, setEditingSources] = createSignal(false);
+  const listDraftId = (id: string) => `list:${id}`;
   function handleUpdateDynamicList(input: { op: CombineOp; sources: ListRef[] }): void {
     const list = userList();
     if (!list) return;
     updateDynamicList(list.id, input.op, input.sources);
+    // This tab's unsaved layout follows its players too, as updateDynamicList moves the stored one.
+    const players = listPlayers({ ...list, ...input });
+    updateDraft(listDraftId(list.id), (view) => remapPlayerKeys(view, listPlayers(list), players));
     void load();
   }
   // kind === 'user', dynamic lists only — "Share list" encodes this list's own formula (inlining
@@ -1584,6 +1140,33 @@ export default function ListRoute() {
     document.querySelector<HTMLElement>('main')?.focus();
   }
 
+  // A saved or shared list's players (traits().players), from what its Owned sources report and named as a
+  // comparison names them; set before the sources are described, so before any price is asked.
+  function playerCollector(naming: ListNaming) {
+    const owners = new Map<string, Map<number, GameOwner[]>>();
+    const members = new Map<string, AccountPlayer[]>();
+    return {
+      onOwners: (byAppid: Map<number, GameOwner[]>, accountId: string) => void owners.set(accountId, byAppid),
+      onPlayers: (accountId: string, named: AccountPlayer[]) => void members.set(accountId, named),
+      describing:
+        <T,>(toSources: (sources: ResolvedSource[]) => T) =>
+        (sources: ResolvedSource[]): T => {
+          players = traits().players.map((id) => {
+            const named = members.get(id);
+            const account = named && accountSlotFrom(named, membersFromAccountId(id));
+            return {
+              id,
+              label: account ? accountDisplayLabel(account) : (naming.account(id)?.label ?? id),
+              avatarUrl: account?.avatarUrl ?? account?.members.map((m) => account.memberAvatars?.[m]).find(Boolean),
+              family: membersFromAccountId(id).length > 1,
+              owners: owners.get(id) ?? new Map(),
+            };
+          });
+          if (players.length) notifyOwnersChanged();
+          return toSources(sources);
+        },
+    };
+  }
   // Names this comparison's own accounts in the formula/group headings: resolved from the URL, they're
   // typically in no store until the comparison is saved.
   function compareNaming(): ListNaming {
@@ -2312,7 +1895,8 @@ export default function ListRoute() {
     }
 
     const country = currentRegion();
-    for (const chunk of priceChunks(games)) {
+    const chunks = priceChunks(games);
+    for (const [i, chunk] of chunks.entries()) {
       if (loadGuard.isStale(gen)) return;
       const byGid = chunk[0].gid != null;
       try {
@@ -2340,8 +1924,10 @@ export default function ListRoute() {
         const refusal = refusalMessage(err);
         noteLimitMessage(refusal); // before the rows: a cell's tooltip reads it once, at render
         let kept = false;
+        // A refusal would refuse the next chunks too: they're not asked, and say so as refused.
+        const unasked = refusal ? chunks.slice(i).flat() : chunk;
         batch(() => {
-          for (const g of chunk)
+          for (const g of unasked)
             rowStore.mutateRow(g.appid, (draft) => {
               if (!nullMissingPriceFields(draft, { refused: !!refusal })) kept = true;
             });
@@ -2350,6 +1936,7 @@ export default function ListRoute() {
         if (refusal) {
           setPriceStatusText(refusal);
           setPricesLimited(true);
+          return;
         }
       }
     }
@@ -2381,9 +1968,10 @@ export default function ListRoute() {
     }
   }
 
-  // Stamps ✓/♥ (and a user list's playtime) onto every row in `rowsStore` from myOwnership.ts's cached sets; a still-loading peek is skipped.
+  // Stamps ✓/♥ (and a saved list's playtime) onto every row in `rowsStore` from myOwnership.ts's cached sets; a still-loading peek is skipped.
   function stampMyOwnership(): void {
     const peek = peekMyOwnership();
+    const { stored } = traits();
     batch(() => {
       for (const item of rowsStore) {
         const status = peek.status(item.appid);
@@ -2393,7 +1981,7 @@ export default function ListRoute() {
             draft.onWishlist = status.onWishlist;
           });
         }
-        if (kind !== 'user') continue;
+        if (!stored) continue;
         const played = peek.playtime(item.appid);
         if (played === undefined) continue;
         rowStore.mutateRow(item.appid, (draft) => {
@@ -2440,7 +2028,7 @@ export default function ListRoute() {
     const id = untrack(userList)?.id;
     if (id)
       return {
-        id: `list:${id}`,
+        id: listDraftId(id),
         store: { load: () => getList(id)?.tableView ?? {}, save: (view) => setListTableView(id, view) },
       };
     const key = untrack(kindLayout).prefKey;
@@ -2507,24 +2095,29 @@ export default function ListRoute() {
   // "🔗 Share layout"/"Reset layout" — see tableViewPrefs.ts for the share-on-demand-only reasoning
   // (a link written to the live URL goes stale the moment the table changes again).
 
-  // The saved or shared list on screen, with the lookup its sources resolve through.
+  // The saved, shared or compared list on screen, with the lookup its sources resolve through.
   function definedList(): { list: GameList; get: (id: string) => GameList | undefined } | null {
-    const list = kind === 'shared' ? compareList() : userList();
+    const list = combineList();
     return list ? { list, get: kind === 'shared' ? sharedGetList : getList } : null;
   }
-  // Wishlist prices, by appid: the Wishlist itself, and a saved or shared list built from one, a bundle or a developer/publisher.
-  function hasPrices(): boolean {
+  // What the list on screen is, from its formula alone (listTable.ts).
+  function traits(loaded?: Parameters<typeof listTraits>[3]): ListTraits {
     const defined = definedList();
-    return (
-      kind === 'wishlist' ||
-      kind === 'creator' ||
-      kind === 'game-pass' ||
-      (!!defined && listHasPriceSource(defined.list, defined.get))
-    );
+    return listTraits(kind, defined?.list ?? null, defined?.get ?? getList, loaded);
+  }
+  const hasPlayers = (): boolean => traits().players.length > 0;
+  // A player's Owned source is named as the player, as a comparison's are ("Alice + Bob").
+  function playerSourceLabel(i: number): string | undefined {
+    const ref = combineList()?.sources?.[i];
+    return ref?.kind === 'account-owned' ? players.find((p) => p.id === ref.accountId)?.label : undefined;
+  }
+  // Prices by appid: a priced source (Wishlist, bundle, developer/publisher, Game Pass) or players (listTraits).
+  function hasPrices(): boolean {
+    return traits().priced;
   }
   // Mid-load, from the definition alone: a region change then must still reload the Tier Price.
   function showsTierPrice(): boolean {
-    if (kind === 'bundle') return true;
+    if (traits().source === 'bundle') return true;
     const defined = definedList();
     return (
       tieredLoaded !== false &&
@@ -2535,8 +2128,7 @@ export default function ListRoute() {
   }
   // The PC Game Pass catalog differs per region, so a list built from it reloads on a region change.
   function showsGamePass(): boolean {
-    const defined = definedList();
-    return kind === 'game-pass' || (!!defined && listHasGamePassSource(defined.list, defined.get));
+    return traits().gamePass;
   }
   // A /lists/<id> link only opens here; a dynamic list's 🔗 Share list replaces Share layout outright.
   function isDynamicList(): boolean {
@@ -2726,6 +2318,11 @@ export default function ListRoute() {
       clearTable();
       // A refresh keeps the previous load's until its own, so the profile doesn't blink.
       setLoadedRows(null);
+      // The panel's Owned by falls back to the account's until this list's players are in; a refresh keeps them with its rows.
+      if (players.length) {
+        players = [];
+        notifyOwnersChanged();
+      }
     }
     setEmptyText('');
     setDeadLink(null);
@@ -2823,7 +2420,7 @@ export default function ListRoute() {
       }
     };
     // A saved or shared formula's sources report what they left out, and a bundle's its Tier Price.
-    const formulaFetchers = (extra: Pick<DefaultFetchersOptions, 'onBundleGames' | 'onPlayers'>) =>
+    const formulaFetchers = (extra: Pick<DefaultFetchersOptions, 'onBundleGames' | 'onOwners' | 'onPlayers'>) =>
       createDefaultFetchers({
         refresh,
         onFetchedAt,
@@ -2924,7 +2521,7 @@ export default function ListRoute() {
         onOwners: (byAppid, accountId) => ownersByAccount.set(accountId, byAppid),
       });
       const resolved = await resolveRows(list, fetchers, (sources) => {
-        comparePlayers = shown.map((account) => ({
+        players = shown.map((account) => ({
           id: account.id,
           label: accountDisplayLabel(account),
           avatarUrl: account.avatarUrl ?? account.members.map((id) => account.memberAvatars?.[id]).find(Boolean),
@@ -2959,15 +2556,20 @@ export default function ListRoute() {
       setUserList(list);
       setListTitle(listDisplayName(list, createDefaultNaming()));
       setStatusText('Resolving list…');
+      const collect = playerCollector(createDefaultNaming());
       const resolved = await resolveRows(
         list,
         formulaFetchers({
           onBundleGames: (_bundleId, _bundle, games) => {
             if (!loadGuard.isStale(gen)) collectTiers(games);
           },
-          onPlayers: nameListAccount,
+          onOwners: collect.onOwners,
+          onPlayers: (accountId, members) => {
+            nameListAccount(accountId, members);
+            collect.onPlayers(accountId, members);
+          },
         }),
-        describeWithLeftOut(list, createDefaultNaming()),
+        collect.describing(describeWithLeftOut(list, createDefaultNaming())),
       );
       if (!resolved) return;
       // An unnamed list is titled by its formula, which onPlayers may just have named.
@@ -2998,6 +2600,7 @@ export default function ListRoute() {
       setCompareList(list);
       setListTitle(listDisplayName(list, sharedNaming()));
       setStatusText('Resolving shared list…');
+      const collect = playerCollector(sharedNaming());
       const resolved = await resolveRows(
         list,
         {
@@ -3009,10 +2612,12 @@ export default function ListRoute() {
               );
               collectTiers(games);
             },
+            onOwners: collect.onOwners,
+            onPlayers: collect.onPlayers,
           }),
           getList: sharedGetList,
         },
-        describeWithLeftOut(list, sharedNaming()),
+        collect.describing(describeWithLeftOut(list, sharedNaming())),
       );
       if (!resolved) return;
       tiered = resolved.rows.some((row) => tiers.has(row.appid));
@@ -3236,11 +2841,10 @@ export default function ListRoute() {
     total = initialRows.length;
 
     // Without IsThereAnyDeal, no price columns at all rather than a column of "—" (the status line says why).
-    const pricesShown = hasPrices() && (await itadConfiguredPromise);
+    const itad = hasPrices() && (await itadConfiguredPromise);
     if (loadGuard.isStale(gen)) return;
     tieredLoaded = tiered;
     {
-      const isRanked = userList()?.kind === 'ranked';
       const tasteAccount = getEffectiveCurrentAccount();
       const tasteSource: TasteSource = {
         label: tasteAccount && accountDisplayLabel(tasteAccount),
@@ -3251,99 +2855,30 @@ export default function ListRoute() {
           tasteAccount?.id !== getMyAccount()?.id,
       };
       setTasteFitSource(tasteSource);
-      const priced = kind === 'user' && pricesShown;
-      const sharedPriced = (kind === 'shared' || kind === 'creator' || kind === 'game-pass') && pricesShown;
-      const pickBundle = kind === 'bundle' && untrack(bundleMeta)?.model === 'pick';
-      const kindColumns = isRanked
-        ? priced
-          ? RANKED_PRICED_COLUMNS
-          : RANKED_COLUMNS
-        : kind === 'wishlist'
-          ? pricesShown
-            ? WISHLIST_COLUMNS
-            : WISHLIST_NOPRICE_COLUMNS
-          : kind === 'bundle'
-            ? pickBundle
-              ? PICK_BUNDLE_COLUMNS
-              : bundleColumns(untrack(bundleMeta)!, resolvedBundleGames ?? [], tierValueMap)
-            : kind === 'user'
-              ? priced
-                ? tiered
-                  ? USER_TIERED_COLUMNS
-                  : USER_PRICED_COLUMNS
-                : USER_COLUMNS
-              : kind === 'recent'
-                ? LOOKED_UP_COLUMNS
-                : kind === 'compare'
-                  ? insertColumnsAfter(
-                      RECENT_COLUMNS,
-                      'hltbCompletionist',
-                      ...comparePlayers.map(playedByColumn),
-                      ...comparePlayers.map(recentPlayedByColumn),
-                      groupFitColumn(
-                        groupFits,
-                        comparePlayers.map((p) => p.label),
-                      ),
-                    )
-                  : kind === 'shared' || kind === 'creator' || kind === 'game-pass'
-                    ? sharedPriced
-                      ? tiered
-                        ? SHARED_TIERED_COLUMNS
-                        : SHARED_PRICED_COLUMNS
-                      : RECENT_COLUMNS
-                    : OWNED_COLUMNS;
-      const columns = insertColumnsAfter(
-        insertColumnsAfter(
-          untrack(arrivalDates) ? insertColumnsAfter(kindColumns, 'releaseDate', ARRIVED_COLUMN) : kindColumns,
-          'releaseDate',
-          ...(untrack(newSource) ? [newColumn(newGames)] : []),
-          failedColumn(),
-        ),
-        'tags',
-        tagMatchColumn(
-          // eslint-disable-next-line solid/reactivity -- read inside the table's own processData memo
-          () => filterTable()?.filter.include().tags,
-          // eslint-disable-next-line solid/reactivity -- same
-          () => filterTable()?.filter.modes().tags === 'and',
-        ),
-        similarityColumn(similarityScores),
-        tasteFitColumn(tasteFitSource),
-      ) as unknown as ColumnDef<Game>[];
-      const kindDefaultVisible = isRanked
-        ? [...RANKED_DEFAULT_VISIBLE, ...(priced ? PRICED_DEFAULT_VISIBLE : [])]
-        : kind === 'wishlist'
-          ? WISHLIST_DEFAULT_VISIBLE.filter((key) => pricesShown || !PRICE_KEYS.has(key))
-          : kind === 'bundle'
-            ? pickBundle
-              ? PICK_BUNDLE_DEFAULT_VISIBLE
-              : BUNDLE_DEFAULT_VISIBLE
-            : (kind === 'user' && priced) || sharedPriced
-              ? [...RECENT_DEFAULT_VISIBLE, ...(tiered ? ['tierPrice'] : []), ...PRICED_DEFAULT_VISIBLE]
-              : kind === 'recent'
-                ? LOOKED_UP_DEFAULT_VISIBLE
-                : kind === 'compare'
-                  ? [...RECENT_DEFAULT_VISIBLE, ...comparePlayers.map((_, i) => playedByKey(i)), GROUP_FIT_KEY]
-                  : kind === 'user' || kind === 'shared'
-                    ? RECENT_DEFAULT_VISIBLE
-                    : kind === 'creator' || kind === 'game-pass'
-                      ? [...RECENT_DEFAULT_VISIBLE, TASTE_FIT_KEY]
-                      : OWNED_DEFAULT_VISIBLE;
-      // A Taste Fit with no taste on this device would be a column of "—": hidden until there is one.
-      const defaultVisible = kindDefaultVisible.filter((key) => key !== TASTE_FIT_KEY || !!tasteSource.taste);
-      const sort = isRanked
-        ? RANKED_DEFAULT_SORT
-        : kind === 'bundle'
-          ? pickBundle
-            ? PICK_BUNDLE_DEFAULT_SORT
-            : BUNDLE_DEFAULT_SORT
-          : kind === 'recent'
-            ? LOOKED_UP_DEFAULT_SORT
-            : DEFAULT_SORT;
       const groups = pendingGroups;
-      const names = new Map(listSources().map((source) => [source.key, source.desc.label]));
-      const allColumns = groups
-        ? [...columns, membershipColumn(groups, [...names.keys()], names, kind === 'compare')]
-        : columns;
+      const {
+        columns: allColumns,
+        defaultVisible,
+        sort,
+        groupBy,
+      } = listTable(traits({ tiered, pickBundle: untrack(bundleMeta)?.model === 'pick' }), {
+        itad,
+        bundleMeta: untrack(bundleMeta) ?? null,
+        bundleGames: resolvedBundleGames ?? [],
+        arrivals: !!untrack(arrivalDates),
+        newSource: !!untrack(newSource),
+        tastePresent: !!tasteSource.taste,
+        groups,
+        sourceNames: new Map(listSources().map((source, i) => [source.key, playerSourceLabel(i) ?? source.desc.label])),
+        players: players,
+        tierValues: tierValueMap,
+        groupFits,
+        newGames,
+        selectedTags: () => filterTable()?.filter.include().tags,
+        allTags: () => filterTable()?.filter.modes().tags === 'and',
+        similarityScores,
+        tasteFitSource,
+      });
       // Set once the stored view is restored, so restoring a tag filter keeps its saved sort.
       let leadSortArmed = false;
 
@@ -3354,11 +2889,7 @@ export default function ListRoute() {
           pageSize: 50,
           visibleCols: defaultVisible,
           sorts: sort,
-          ...(groups
-            ? { groupBy: [MEMBERSHIP_KEY] }
-            : kind === 'bundle'
-              ? { groupBy: [pickBundle ? 'ownershipStatus' : 'tierPrice'] }
-              : {}),
+          ...(groupBy ? { groupBy } : {}),
         };
         const state = createTableState<Game>(tableData, allColumns, {
           initialViewState: tableDefaults,
@@ -3428,7 +2959,7 @@ export default function ListRoute() {
       // A tier filter (a max alone) restored from another bundle's draft or view, matching none of this one's tiers, goes.
       const tierRange = table.filter.ranges().tierPrice;
       if (
-        kind === 'bundle' &&
+        traits().source === 'bundle' &&
         tierRange?.min === '' &&
         tierRange.max !== '' &&
         activeTierPrice(tierRange, untrack(bundleMeta)?.tiers ?? []) == null
@@ -3499,6 +3030,8 @@ export default function ListRoute() {
     }
 
     const targets = priceTargets();
+    // Only a load changes the rows or the players' owners; Refresh, Retry and a region change re-price the same targets.
+    if (targets && traits().pricedByPlayers) markUnasked(targets);
     if (targets) loadPrices(targets, gen); // runs concurrently, not awaited
     if (stampsOwnership) stampMyOwnership(); // a reload can keep the row count
     const toStream = kept ? initialRows.filter((row) => !kept.has(row.appid)) : initialRows;
@@ -3549,7 +3082,7 @@ export default function ListRoute() {
         : priceFetchedAt() === undefined
           ? refreshTileValue('Refresh prices')
           : refreshTileValue(`Updated ${fmtAge(priceFetchedAt())}`),
-      subTitle: 'Re-fetch current prices and historical lows for every game in this list',
+      subTitle: `Re-fetch current prices and historical lows for ${traits().pricedByPlayers ? "the games a player here doesn't own" : 'every game in this list'}`,
       subOnClick: handleRefreshPrices,
       subDisabled: refreshingPrices(),
     };
@@ -4165,21 +3698,21 @@ export default function ListRoute() {
   }
 
   // A comparison player's hours on a game, summed over a Family's members.
-  const playerHours = (player: (typeof comparePlayers)[number]) => (appid: number) => {
+  const playerHours = (player: (typeof players)[number]) => (appid: number) => {
     const minutes = playedMinutes(player.owners.get(appid));
     return minutes ? minutes / 60 : 0;
   };
   // Once every row's details are in, like Plays mostly.
   const groupFits = createMemo(() => {
-    const rows = kind === 'compare' && loadedRows();
-    return rows ? playerFits(rows, comparePlayers.map(playerHours)) : null;
+    const rows = hasPlayers() && loadedRows();
+    return rows ? playerFits(rows, players.map(playerHours)) : null;
   });
   // Profiles need every player's whole library among the rows: Intersect and Subtract drop some.
-  const profilesShown = () => compareOp() === 'group-by-membership' || compareOp() === 'union';
+  const profilesShown = () => combineList()?.op === 'group-by-membership' || combineList()?.op === 'union';
   const playerProfiles = createMemo(() => {
-    const rows = kind === 'compare' && profilesShown() && loadedRows();
+    const rows = hasPlayers() && profilesShown() && loadedRows();
     if (!rows) return null;
-    const players = comparePlayers.map((player) => {
+    const cards = players.map((player) => {
       const hours = playerHours(player);
       const ofRow = (g: { appid: number }) => hours(g.appid);
       const style = playStyle(rows, ofRow);
@@ -4196,11 +3729,11 @@ export default function ListRoute() {
           .slice(0, LATELY_SHOWN),
       };
     });
-    const compared = comparePlayers.map((player): ComparedPlayer => ({
+    const compared = players.map((player): ComparedPlayer => ({
       owns: (appid) => player.owners.has(appid),
       hours: playerHours(player),
     }));
-    return { players, ground: commonGround(rows, compared), compared, rows };
+    return { players: cards, ground: commonGround(rows, compared), compared, rows };
   });
   // Defaults to the first player with a profile who isn't me (my ★ or current account): suggesting
   // to myself is what Taste Fit does.
@@ -4210,7 +3743,7 @@ export default function ListRoute() {
     if (chosen != null) return chosen;
     const me = [getMyAccount()?.id, getCurrentAccount()?.id];
     const profiled = (i: number) => !!playerProfiles()?.players[i].tags.length;
-    const first = (ok: (i: number) => boolean) => comparePlayers.findIndex((p, i) => ok(i) && !me.includes(p.id));
+    const first = (ok: (i: number) => boolean) => players.findIndex((p, i) => ok(i) && !me.includes(p.id));
     return [first(profiled), first(() => true)].find((i) => i >= 0) ?? 0;
   };
   const suggestions = createMemo(() => {
@@ -4269,18 +3802,21 @@ export default function ListRoute() {
     </Chip>
   );
   const [playersOpen, setPlayersOpen] = createSignal(window.matchMedia('(min-width: 769px)').matches); // the CSS's desktop breakpoint
-  function playersSection(): JSX.Element | undefined {
-    if (kind !== 'compare') return undefined;
+  function playersSection(): JSX.Element {
     return (
-      <Show when={compareList()}>
+      <Show when={hasPlayers()}>
         <Show
           when={profilesShown()}
           fallback={
             <p class="list-players-switch">
-              Comparing the players' tastes needs their whole libraries.{' '}
-              <A class="btn" href={compareUrl(compareSlots(), DEFAULT_COMPARE_OP)}>
-                Switch to {OP_LABELS[DEFAULT_COMPARE_OP]}
-              </A>
+              Comparing the players' tastes needs their whole libraries.
+              {/* A saved or shared list's mode is changed from Edit sources, not by a link. */}
+              <Show when={kind === 'compare'}>
+                {' '}
+                <A class="btn" href={compareUrl(compareSlots(), DEFAULT_COMPARE_OP)}>
+                  Switch to {OP_LABELS[DEFAULT_COMPARE_OP]}
+                </A>
+              </Show>
             </p>
           }
         >
@@ -4435,9 +3971,9 @@ export default function ListRoute() {
     const tasteNote = source && visible?.has(TASTE_FIT_KEY) && tasteFitNote(source, byFitThenRating);
     if (tasteNote) notes.push(tasteNote);
     // An open Players says who has no profile; folded (a phone's default), nothing would.
-    if (kind === 'compare' && visible?.has(GROUP_FIT_KEY) && loadedRows() && !(playerProfiles() && playersOpen())) {
+    if (hasPlayers() && visible?.has(GROUP_FIT_KEY) && loadedRows() && !(playerProfiles() && playersOpen())) {
       const fits = groupFits();
-      const left = comparePlayers.filter((_, i) => !fits?.profiled[i]).map((p) => p.label);
+      const left = players.filter((_, i) => !fits?.profiled[i]).map((p) => p.label);
       if (left.length) notes.push(`Group Fit leaves out ${left.join(', ')}: too few games played here`);
     }
     return notes;
@@ -4819,17 +4355,18 @@ export default function ListRoute() {
       onTagClick,
       isTagActive,
       getOwners: (appid) =>
-        comparePlayers.length
-          ? comparePlayers.map((player) => ({ label: player.label, owners: player.owners.get(appid) ?? [] }))
+        players.length
+          ? players.map((player) => ({ label: player.label, owners: player.owners.get(appid) ?? [] }))
           : null,
       isOwnedList: kind === 'owned',
-      hasOwners: kind === 'compare',
+      // A comparison has players before its accounts resolve; a saved or shared list from its formula.
+      hasOwners: () => kind === 'compare' || hasPlayers(),
       similarTo,
       setSimilarTo,
     });
     onCleanup(() => {
       unregister();
-      if (comparePlayers.length) notifyOwnersChanged();
+      if (players.length) notifyOwnersChanged();
     });
   });
 
@@ -4840,7 +4377,10 @@ export default function ListRoute() {
       () => {
         setPriceFetchedAt(undefined);
         if (showsTierPrice() || showsGamePass()) void load();
-        else if (hasPrices()) void loadPrices(rowsStore, loadGuard.current());
+        else {
+          const targets = priceTargets();
+          if (targets) void loadPrices(targets, loadGuard.current());
+        }
       },
       { defer: true },
     ),
@@ -5111,7 +4651,7 @@ export default function ListRoute() {
           )}
         </Show>
       </div>
-      <Show when={hasPrices() || kind === 'bundle'}>
+      <Show when={hasPrices() || traits().source === 'bundle'}>
         <div
           class="price-status"
           classList={{

@@ -9,10 +9,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ### Added
 
 - Delete your synced copy from the account menu once signed in with Steam; this browser keeps its own
+- Saved and shared comparisons show each player's Played and Group Fit columns, the Players section, and each player's hours in a game's Owned by.
+- Comparisons show prices for the games a player lacks; a game everyone owns shows "Everyone here owns it" instead.
 
 ### Changed
 
 - Exploring a friend from your friends list is now a page Back leaves, returning to your own account
+- A saved list whose columns you changed by hand keeps them: turn the new Played, Group Fit and Best Deal columns on from Columns.
 
 ### Fixed
 

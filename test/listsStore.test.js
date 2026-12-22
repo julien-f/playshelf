@@ -230,6 +230,20 @@ test('updateDynamicList: rejects a direct cycle (A depends on B, B depends on A)
   assert.throws(() => updateDynamicList(a.id, 'union', [{ kind: 'user', listId: b.id }]), /cycle/i);
 });
 
+test("updateDynamicList: the stored layout's per-player keys follow their player", () => {
+  const { createList, updateDynamicList, setListTableView, getList } = store();
+  const owned = (accountId) => ({ kind: 'account-owned', accountId });
+  const list = createList({
+    name: 'Group',
+    kind: 'dynamic',
+    op: 'union',
+    sources: [owned('alice'), owned('bob'), owned('carol')],
+  });
+  setListTableView(list.id, { rangeFilters: { 'playtime:1': { min: '', max: '0' } } });
+  updateDynamicList(list.id, 'union', [owned('bob'), owned('carol')]);
+  assert.deepEqual(getList(list.id).tableView, { rangeFilters: { 'playtime:0': { min: '', max: '0' } } });
+});
+
 test('updateDynamicList: rejects a multi-hop cycle (A -> B -> C -> A)', () => {
   const { createList, updateDynamicList } = store();
   const a = createList({ name: 'A', kind: 'dynamic', op: 'union', sources: [] });

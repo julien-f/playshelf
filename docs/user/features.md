@@ -99,7 +99,7 @@ A bundle joins a combine from its own page: **What does this add?** shows that b
 - It follows its source: games added later are queued for comparison; a removed game drops out, and gets its rank back if it returns. **Change source** keeps every answer already given.
 - A list can have several rankings, each by its own criterion. Once it has one, **Rank this list** opens a menu: continue a ranking (with its progress), or start a new one named by what you're ranking by, e.g. "best JRPG".
 - A ranked list can't be shared via a link.
-- A ranked or combined list built from a Wishlist, a bundle, a developer's or publisher's games or PC Game Pass keeps its price columns and Prices tile.
+- A ranked or combined list built from a Wishlist, a bundle, a developer's or publisher's games or PC Game Pass keeps its price columns and Prices tile; a combined list of two or more players' Owned prices what a player doesn't own, as a [comparison](#comparing-libraries) does.
 
 ### Comparing libraries
 
@@ -113,14 +113,16 @@ The result is a link. Copy the address and whoever opens it sees the same compar
 
 - Each player gets a **Played (h)** column; its "never played" filter preset (on every Played column) finds what a player owns but never launched.
 - **Group Fit** scores each game for the player it suits least, by each player's taste (the Steam tags of what they play, weighted by playtime); the cell names that player, and hovering it shows everyone's score. A player with fewer than 5 played games here has no taste profile and is left out, as **Players** says while it's open (otherwise the line under the list header). Profiles come from the games in the comparison, so on **Intersect** only from the shared ones.
-- **Players**, under the header (folded on a phone). It needs every player's whole library, so on **Intersect** or **Subtract** it offers to switch back to Grouped instead.
+- **Players**, under the header (folded on a phone). It needs every player's whole library, so on **Intersect** or **Subtract** it offers to switch back to Grouped instead (a saved one just says why: change its mode from **Edit sources**).
   - A card per player: their Steam avatar (or initial), their archetype as on [Owned](#lists) (or their play style without one), and their top 3 Steam tags (each filters the list). Once two players have enough games played, a card shows the tags that player plays more than the others instead (or says they have none), the shared ones moving to **In common**.
   - **In common**: how many of their top 10 tags the two players share (with three or more, how many are in everyone's top 10, then the closest pair and the odd one out when one stands apart), as a row of dots beside the shared tags.
   - **Both loved** (**All loved** with three or more): games every player has at least their usual hours in (and 5 h), shown with their store art and each player's hours, each opening its panel.
   - **Playing lately**, on a player's card: their 3 most played games over Steam's last two weeks, each opening its panel, as of their library's **Updated** date; left out once that's over 14 days old (refresh it to see now). A hidden **Last 2 weeks (h)** column per player sorts by the same hours.
   - **Suggest to** a player: up to 5 games, with their store art, another played a lot that this player never launched, owned or not, closest to their taste first. It starts on the first player with enough games played who isn't your ★ or current account.
+- **Prices** for what a player doesn't own: sort the group missing one player by **Best Deal** to see what they'd buy. A game every player owns isn't priced: its price columns show "—" ("Everyone here owns it") and sort last. **Intersect**, all games everyone owns, has no price columns.
 - The mode menu switches between the four [combine operations](#combining-lists) — e.g. **Intersect** for a single flat table of what everyone owns.
-- **Save as a list** keeps it in your own list tree, where it re-resolves every time you open it.
+- **Save as a list** keeps it in your own list tree, where it re-resolves every time you open it, with each player's Played, Group Fit, Players and prices, as does any combined list of two or more players' Owned, and its shared link. **Edit sources** keeps a filter or column of one player's on that player when another is removed.
+- A comparison or saved list whose columns you'd changed keeps them: turn Played, Group Fit and Best Deal on from **Columns**.
 
 ## Bundles
 
@@ -150,7 +152,7 @@ To buy them, drag **Add to Fanatical** from the selection toolbar to your bookma
 
 ## Prices
 
-Wishlist and bundle lists carry price columns: the best deal across every shop IsThereAnyDeal tracks, the discount against Steam's full price, and historical lows. A price at or below a record low is badged — 🔥 all-time, ★ one-year, ☆ three-month; a ♥ after a game's name means it's on the wishlist. Prices are region-specific; pick your region in the nav bar's Preferences (the gear icon; it defaults to auto-detecting from your system timezone). Some shops only ever price in USD regardless of region — that's their behaviour, passed through unchanged, with an approximate conversion beside it ("$6.00 (≈ €5.13)") that the bundle browser also sorts by.
+Wishlist and bundle lists, and comparisons for what a player doesn't own, carry price columns: the best deal across every shop IsThereAnyDeal tracks, the discount against Steam's full price, and historical lows. A price at or below a record low is badged — 🔥 all-time, ★ one-year, ☆ three-month; a ♥ after a game's name means it's on the wishlist. Prices are region-specific; pick your region in the nav bar's Preferences (the gear icon; it defaults to auto-detecting from your system timezone). Some shops only ever price in USD regardless of region — that's their behaviour, passed through unchanged, with an approximate conversion beside it ("$6.00 (≈ €5.13)") that the bundle browser also sorts by.
 
 ## The game panel
 

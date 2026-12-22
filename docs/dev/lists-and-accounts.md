@@ -85,6 +85,7 @@ Unsaved combined lists, viewed live with "Save as a list", come from `/lists/com
 
 **Comparing libraries — `/lists/compare?u=alice&u=bob`.** A dynamic list that was never saved: the URL's player slots are its formula (one `account-owned` source each), built in memory and resolved through the same path as a stored one. "Save as a list" is one `createList` call with that formula, named as the page was ("Alice vs. Bob"); renaming an account later doesn't rename it. Saving keeps each player as a hidden account (`keepAccountForLists`, see [Soft-delete](#soft-delete)) so the formula and group headings name them; Edit sources doesn't offer such a player's other lists. Machinery (canonical URL rewrite, player form, ordering) is in [game-table.md](game-table.md#comparison).
 
+- **A saved comparison keeps its players**, as does any saved or shared list over 2+ accounts' Owned (top-level, a Family as one): per-player Played, Group Fit, Players, the panel's per-player Owned by and prices for what a player lacks come from the formula, not the page ([traits](game-table.md#a-lists-traits-and-columns)). Edit sources keeps a saved list's layout on the right player (`remapPlayerKeys`).
 - Slots are resolved by the route and **never land in `recentAccounts`** — comparing someone isn't picking them, the same rule as a `?u=` override.
 - The players form (`ComparePlayersForm.tsx`) offers `getRecentAccounts()` (which already includes `myAccount`/`currentAccount`, both upserted into recents) plus a `?u=` link's account, listed first, when one is being explored.
 

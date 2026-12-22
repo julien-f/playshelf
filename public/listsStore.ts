@@ -19,6 +19,8 @@ import { EMPTY_RANKING, type RankingState } from './ranking.ts';
 import { getBundleSnapshot, pruneBundleSnapshots } from './bundleSnapshots.ts';
 import { sweepRemovedAccounts } from './accountsStore.ts';
 import { stripTransientViewFields } from './tableViewSync.ts';
+import { listPlayers, remapPlayerKeys } from './playerKeys.ts';
+import type { TableViewState } from '@vates/data-table-solid';
 import type { Folder, GameList, ListRef, CombineOp } from './types.ts';
 
 const LISTS_KEY = 'lists';
@@ -364,7 +366,12 @@ export function updateDynamicList(id: string, op: CombineOp, sources: ListRef[])
   const idx = lists.findIndex((l) => l.id === id);
   if (idx === -1 || lists[idx].kind !== 'dynamic') throw new Error('Dynamic list not found');
   if (wouldCreateCycle(id, sources, lists)) throw new CycleError();
-  lists[idx] = { ...lists[idx], op, sources, updatedAt: Date.now() };
+  const old = lists[idx];
+  const next = { ...old, op, sources, updatedAt: Date.now() };
+  // Its layout's per-player columns follow their player to a new position.
+  if (old.tableView)
+    next.tableView = remapPlayerKeys(old.tableView as TableViewState, listPlayers(old), listPlayers(next));
+  lists[idx] = next;
   writeLists(lists);
   sweepDeletedLists();
 }
