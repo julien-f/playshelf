@@ -14,7 +14,8 @@ registerHooks({
 const { makeMemoryLocalStorage } = require('./memoryStorage.js');
 
 global.localStorage = makeMemoryLocalStorage();
-const { listTable, listTraits, PRICE_KEYS } = require('../public/listTable.ts');
+const { listTable, listTraits, rowsToPrice, PRICE_KEYS } = require('../public/listTable.ts');
+const { priceChunks } = require('../public/priceLoading.ts');
 const { inMemoryDynamicList } = require('../public/listShare.ts');
 
 const none = () => null;
@@ -467,6 +468,35 @@ const TRAIT_CASES = [
     list: formula('union', owned('a'), owned('b'), wishlist('a')),
     players: ['a', 'b'],
     priced: true,
+    pricedByPlayers: false,
+  },
+  {
+    name: 'a Union of players: priced for what one lacks',
+    list: formula('union', owned('a'), owned('b')),
+    players: ['a', 'b'],
+    priced: true,
+    pricedByPlayers: true,
+  },
+  {
+    name: 'a Subtract of players',
+    list: formula('subtract', owned('a'), owned('b')),
+    players: ['a', 'b'],
+    priced: true,
+    pricedByPlayers: true,
+  },
+  {
+    name: 'grouped by membership',
+    list: formula('group-by-membership', owned('a'), owned('b')),
+    players: ['a', 'b'],
+    priced: true,
+    pricedByPlayers: true,
+  },
+  {
+    name: 'an Intersect of players: every row owned by all, no prices',
+    list: formula('intersect', owned('a'), owned('b')),
+    players: ['a', 'b'],
+    priced: false,
+    pricedByPlayers: false,
   },
   {
     name: 'a ranked list over a comparison',
@@ -481,6 +511,7 @@ for (const c of TRAIT_CASES)
     const t = traitsOf({ kind: 'shared', list: c.list, lists: c.lists });
     assert.deepEqual(t.players, c.players);
     if ('priced' in c) assert.equal(t.priced, c.priced);
+    if ('pricedByPlayers' in c) assert.equal(t.pricedByPlayers, c.pricedByPlayers);
     assert.equal(t.ranked, !!c.ranked);
   });
 
@@ -490,6 +521,7 @@ test('listTraits: a route kind without a formula is its one source', () => {
     stored: false,
     players: [],
     priced: true,
+    pricedByPlayers: false,
     tiered: false,
     gamePass: true,
     ranked: false,
@@ -533,5 +565,47 @@ test('listTable: with players, Best Deal is the only default-visible price colum
   assert.deepEqual(
     t.defaultVisible.filter((key) => PRICE_KEYS.has(key)),
     ['bestDealPrice'],
+  );
+});
+
+// Owners by appid, as a player's Owned source reports them.
+const lib = (...appids) => new Map(appids.map((appid) => [appid, []]));
+const rowsOf = (...appids) => appids.map((appid) => ({ appid }));
+const priced = (rows, owners) => rowsToPrice(rows, owners).map((r) => r.appid);
+
+test('rowsToPrice: a Subtract prices every row, an Intersect none', () => {
+  // a − b: every row is one b lacks; a ∩ b: both own each.
+  assert.deepEqual(priced(rowsOf(1, 2), [lib(1, 2, 3), lib(3)]), [1, 2]);
+  assert.deepEqual(priced(rowsOf(3), [lib(1, 2, 3), lib(3)]), []);
+});
+
+test('rowsToPrice: grouped by membership, the group everyone owns is left out', () => {
+  assert.deepEqual(priced(rowsOf(1, 2, 3), [lib(1, 2), lib(2, 3)]), [1, 3]);
+});
+
+test('rowsToPrice: a Family is one owner, owning what any member does', () => {
+  // The Family's owners are already merged by its source: one map.
+  assert.deepEqual(priced(rowsOf(1, 2), [lib(1, 2), lib(1)]), [2]);
+});
+
+test("rowsToPrice: a player whose owners aren't loaded yet is left out; an empty library is kept", () => {
+  assert.deepEqual(priced(rowsOf(1, 2), [lib(1, 2), undefined]), []);
+  assert.deepEqual(priced(rowsOf(1, 2), [lib(1, 2), new Map()]), [1, 2]);
+});
+
+test("rowsToPrice: 5 players' Union leaves out only what all own", () => {
+  const all = [1, 2, 3, 4, 5, 6];
+  const owners = [lib(1, 6), lib(2, 6), lib(3, 6), lib(4, 6), lib(5, 6)];
+  assert.deepEqual(priced(rowsOf(...all), owners), [1, 2, 3, 4, 5]);
+});
+
+test('rowsToPrice: 501 lacked rows take 2 price requests', () => {
+  const rows = rowsOf(...Array.from({ length: 600 }, (_, i) => i + 1));
+  const owners = [lib(...rows.map((r) => r.appid)), lib(...rows.slice(501).map((r) => r.appid))];
+  const lacked = rowsToPrice(rows, owners);
+  assert.equal(lacked.length, 501);
+  assert.deepEqual(
+    priceChunks(lacked).map((c) => c.length),
+    [500, 1],
   );
 });

@@ -3348,6 +3348,139 @@ test("C3 edge: a saved comparison names a player with no playtime in Group Fit's
   ).toHaveText('—');
 });
 
+// The appids each /api/prices request asks for, in order.
+function pricesAsked(page: Page): number[][] {
+  const asked: number[][] = [];
+  page.on('request', (req) => {
+    if (req.url().includes('/api/prices')) asked.push(req.postDataJSON().appids);
+  });
+  return asked;
+}
+const nameCells = (page: Page) => page.locator('.dt-td[data-col-key="name"]');
+// Alice and Bob both own Portal 2 and Terraria; each lacks the other's four.
+const LACKED_BY_ALICE_OR_BOB = [322330, 367520, 413150, 728880, 892970, 1145360];
+
+test('C2 edge: a saved comparison prices only what a player lacks, again in a new region', async ({ page }) => {
+  await asPlayer(page, ALICE, { lists: [savedOver('pair', 'union', ALICE, BOB)] });
+  const asked = pricesAsked(page);
+  await page.goto('/lists/pair');
+  await expect(rows(page)).toHaveCount(8);
+  await expect(row(page, 'Hades').locator('[data-col-key="bestDealPrice"]')).toContainText('€');
+  expect(asked.map((appids) => [...appids].sort((a, b) => a - b))).toEqual([LACKED_BY_ALICE_OR_BOB]);
+  const everyone = row(page, 'Portal 2').locator('[data-col-key="bestDealPrice"]');
+  await expect(everyone).toHaveText('—');
+  await expect(everyone.getByTitle('Everyone here owns it')).toHaveCount(1);
+
+  await page.getByTitle('Preferences').click();
+  const repriced = page.waitForResponse(/\/api\/prices\?country=US/);
+  await page.locator('#nav-region-select').selectOption({ label: 'United States (USD)' });
+  await repriced;
+  expect([...asked[1]].sort((a, b) => a - b)).toEqual(LACKED_BY_ALICE_OR_BOB);
+});
+
+test('C2 edge: what everyone owns sorts after the priced games both ways, and its panel finds its own price', async ({
+  page,
+}) => {
+  await asPlayer(page, ALICE, { lists: [savedOver('pair', 'union', ALICE, BOB)] });
+  await page.goto('/lists/pair');
+  await expect(row(page, 'Hades').locator('[data-col-key="bestDealPrice"]')).toContainText('€');
+  const sortBy = page.locator('.dt-th[data-col-key="bestDealPrice"] .dt-th-sort');
+  const lastTwo = async () => (await nameCells(page).allInnerTexts()).slice(-2).join(' ');
+  await sortBy.click();
+  await expect(page.locator('.dt-th[data-col-key="bestDealPrice"]')).toHaveAttribute('aria-sort', 'ascending');
+  expect(await lastTwo()).toMatch(/(Portal 2.*Terraria|Terraria.*Portal 2)/s);
+  await sortBy.click();
+  await expect(page.locator('.dt-th[data-col-key="bestDealPrice"]')).toHaveAttribute('aria-sort', 'descending');
+  expect(await lastTwo()).toMatch(/(Portal 2.*Terraria|Terraria.*Portal 2)/s);
+
+  await row(page, 'Portal 2').getByText('Portal 2').click();
+  await expect(await openCard(page, 'Price')).toContainText('€');
+});
+
+test('C2 edge: a comparison grouped by player prices what Bob is missing, not what both own', async ({ page }) => {
+  await asPlayer(page, ALICE, { lists: [savedOver('groups', 'group-by-membership', ALICE, BOB)] });
+  await page.goto('/lists/groups');
+  await expect(groupRows(page)).toHaveCount(3);
+  await expect(row(page, 'Hades').locator('[data-col-key="bestDealPrice"]')).toContainText('€');
+  await expect(
+    row(page, 'Terraria').locator('[data-col-key="bestDealPrice"]').getByTitle('Everyone here owns it'),
+  ).toHaveCount(1);
+});
+
+test('C2 edge: an Intersect asks no price and has no price columns; a Subtract prices every row', async ({ page }) => {
+  await asPlayer(page, ALICE, {
+    lists: [savedOver('both', 'intersect', ALICE, BOB), savedOver('only', 'subtract', ALICE, BOB)],
+  });
+  const asked = pricesAsked(page);
+  await page.goto('/lists/both');
+  await expect(rows(page)).toHaveCount(2);
+  await expect(page.locator('.dt-th[data-col-key="bestDealPrice"]')).toHaveCount(0);
+  await expect(page.locator('.price-status')).toHaveCount(0);
+  await page.goto('/lists/only');
+  await expect(rows(page)).toHaveCount(4);
+  await expect(row(page, 'Valheim').locator('[data-col-key="bestDealPrice"]')).toContainText('€');
+  expect(asked.map((appids) => [...appids].sort((a, b) => a - b))).toEqual([[367520, 413150, 892970, 1145360]]);
+});
+
+for (const state of ['client-limited', 'upstream-down'])
+  test(`C2 edge: a saved comparison whose prices fail (${state}) says so and keeps its table`, async ({ page }) => {
+    await mockApi(page, { states: [state] });
+    await asPlayer(page, ALICE, { lists: [savedOver('pair', 'union', ALICE, BOB)] });
+    await page.goto('/lists/pair');
+    await expect(rows(page)).toHaveCount(8);
+    await expect(page.locator('.price-status')).toContainText(state === 'client-limited' ? LIMITED : "didn't answer");
+    await expect(row(page, 'Portal 2').getByTitle('Everyone here owns it')).toHaveCount(1);
+  });
+
+test('C2 edge: a refused price request asks no further one; Refresh prices asks them all', async ({ page }) => {
+  await mockApi(page, { states: ['big-library'] });
+  await asPlayer(page, ALICE);
+  const asked = pricesAsked(page);
+  let answered = 0;
+  await page.route('**/api/prices**', (route) =>
+    answered++ === 1 ? route.fulfill({ status: 429, json: { error: LIMITED } }) : route.fallback(),
+  );
+  // Alice's library and Wishlist: 1,210 games, 3 requests' worth.
+  await page.goto(`/lists/shared?f=${encodeURIComponent(`union:(o:${ALICE.steamid};w:${ALICE.steamid})`)}`);
+  const line = page.locator('.price-status');
+  await expect(line).toContainText(LIMITED);
+  expect(asked.map((appids) => appids.length)).toEqual([500, 500]);
+  await page.unroute('**/api/prices**');
+  await page.getByTitle(/^Re-fetch current prices/).click();
+  await expect(line).not.toContainText(LIMITED);
+  expect(asked.slice(2).map((appids) => appids.length)).toEqual([500, 500, 210]);
+});
+
+test('C2 edge: with no IsThereAnyDeal, a saved comparison has no price columns', async ({ page }) => {
+  await mockApi(page, { states: ['no-itad'] });
+  await asPlayer(page, ALICE, { lists: [savedOver('pair', 'union', ALICE, BOB)] });
+  await page.goto('/lists/pair');
+  await expect(rows(page)).toHaveCount(8);
+  await expect(page.getByRole('columnheader', { name: /Group Fit/ })).toBeVisible();
+  await expect(page.locator('.dt-th[data-col-key="bestDealPrice"]')).toHaveCount(0);
+});
+
+test('C2 edge: a saved comparison whose columns were changed by hand keeps them, its new ones in Columns', async ({
+  page,
+}) => {
+  const visibleCols = ['capsule', 'name', 'steamdbRating', 'releaseDate', 'genres'];
+  await asPlayer(page, ALICE, {
+    lists: [{ ...savedOver('pair', 'union', ALICE, BOB), tableView: { visibleCols } }],
+  });
+  await page.goto('/lists/pair');
+  await expect(rows(page)).toHaveCount(8);
+  for (const key of ['bestDealPrice', 'playtime:0', 'groupFit', 'hltbAll'])
+    await expect(page.locator(`.dt-th[data-col-key="${key}"]`)).toHaveCount(0);
+  await expect(page.locator('.price-status')).toHaveCount(1);
+  await expect(page.locator('.list-hero').getByText('Prices', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Columns', exact: true }).click();
+  const picker = page.locator('.dt-dd');
+  await picker.getByRole('button', { name: /^Pricing/ }).click();
+  await expect(picker.getByRole('button', { name: 'Best Deal', exact: true })).toBeVisible();
+  await picker.getByRole('button', { name: /^Classification/ }).click();
+  await expect(picker.getByRole('button', { name: 'Group Fit', exact: true })).toBeVisible();
+});
+
 test('C1 edge: Add player focuses the player box it adds', { tag: '@any-width' }, async ({ page }) => {
   await asPlayer(page, ALICE);
   await page.goto('/lists/compare');

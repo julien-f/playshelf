@@ -267,6 +267,7 @@ export interface PriceFields {
   priceCurrency?: string | null;
   pricesFailed?: boolean; // the last lookup errored: a missing price is "didn't answer", not "no data"
   pricesRefused?: boolean; // the last lookup was refused for this client's spent share: not looked up
+  pricesNotAsked?: boolean; // every player of the list owns it: not looked up, so "—"
 }
 
 // ── List-centric redesign (see docs/dev/lists-and-accounts.md) ──────────────────────────────

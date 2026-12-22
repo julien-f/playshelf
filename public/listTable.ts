@@ -501,6 +501,7 @@ export interface ListTraits {
   stored: boolean; // a saved list: the current account's Played, Last Played and Status columns
   players: string[]; // account ids, one per top-level Owned source when there are 2+, a Family once
   priced: boolean; // its rows are priced by appid
+  pricedByPlayers: boolean; // priced only for what a player lacks: no priced source
   tiered: boolean; // rows carry a bundle source's Tier Price, as loaded
   gamePass: boolean;
   ranked: boolean;
@@ -527,22 +528,36 @@ export function listTraits(
   loaded: { tiered?: boolean; pickBundle?: boolean } = {},
 ): ListTraits {
   const source = KIND_SOURCES[kind] ?? null;
+  const players = listPlayers(list);
+  // A bundle page prices its games by their own ITAD ids, not by appid.
+  const pricedSource =
+    source === 'wishlist' ||
+    source === 'creator' ||
+    source === 'game-pass' ||
+    (!!list && listHasPriceSource(list, get));
+  // What a player would buy; an Intersect's rows every player owns.
+  const playersBuy = players.length > 0 && list?.op !== 'intersect';
   return {
     source,
     stored: !!list?.id,
-    players: listPlayers(list),
-    // A bundle page prices its games by their own ITAD ids, not by appid.
-    priced:
-      source === 'wishlist' ||
-      source === 'creator' ||
-      source === 'game-pass' ||
-      (!!list && listHasPriceSource(list, get)),
+    players,
+    priced: pricedSource || playersBuy,
+    pricedByPlayers: !pricedSource && playersBuy,
     tiered: !!loaded.tiered,
     gamePass: source === 'game-pass' || (!!list && listHasGamePassSource(list, get)),
     ranked: list?.kind === 'ranked',
     pickBundle: !!loaded.pickBundle,
     groupedByMembership: list?.kind === 'dynamic' && list.op === 'group-by-membership',
   };
+}
+
+// The rows a list with players prices: those a player lacks. A player whose owners aren't loaded yet is left out.
+export function rowsToPrice<T extends { appid: number }>(
+  rows: readonly T[],
+  owners: readonly (ReadonlyMap<number, unknown> | undefined)[],
+): T[] {
+  const loaded = owners.filter((o) => o !== undefined);
+  return rows.filter((row) => loaded.some((o) => !o.has(row.appid)));
 }
 
 // ── A list's table ────────────────────────────────────────────────────────────────────────────

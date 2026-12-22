@@ -85,6 +85,7 @@ import {
   NEW_VALUE,
   PRICE_KEYS,
   TASTE_FIT_KEY,
+  rowsToPrice,
   type ListTraits,
   type TasteSource,
 } from './listTable.ts';
@@ -253,6 +254,7 @@ import {
   postPrices,
   applyPriceInfo,
   nullMissingPriceFields,
+  setPricesNotAsked,
   pricesFailedText,
   PRICES_KEPT,
   PRICES_UNAVAILABLE,
@@ -486,9 +488,27 @@ export default function ListRoute() {
       retryingPrice.delete(target.appid);
     }
   }
-  // A bundle's games are priced by their resolved ITAD gid, a priced list's rows by appid.
+  // A bundle's games are priced by their resolved ITAD gid, a priced list's rows by appid; with players, what one lacks.
   function priceTargets(): readonly { appid: number; gid?: string }[] | null {
-    return resolvedBundleGames ?? (hasPrices() ? rowsStore : null);
+    if (resolvedBundleGames) return resolvedBundleGames;
+    const t = traits();
+    if (!t.priced) return null;
+    if (!t.pricedByPlayers) return rowsStore;
+    return rowsToPrice(
+      rowsStore,
+      t.players.map((id) => players.find((p) => p.id === id)?.owners),
+    );
+  }
+  // The rows priceTargets leaves out say so rather than wait for a price.
+  function markUnasked(targets: readonly { appid: number }[]): void {
+    const asked = new Set(targets.map((t) => t.appid));
+    batch(() => {
+      for (const row of rowsStore) {
+        const notAsked = !asked.has(row.appid);
+        if (notAsked !== !!row.pricesNotAsked)
+          rowStore.mutateRow(row.appid, (draft) => setPricesNotAsked(draft, notAsked));
+      }
+    });
   }
 
   async function handleRefreshList(): Promise<void> {
@@ -1869,7 +1889,8 @@ export default function ListRoute() {
     }
 
     const country = currentRegion();
-    for (const chunk of priceChunks(games)) {
+    const chunks = priceChunks(games);
+    for (const [i, chunk] of chunks.entries()) {
       if (loadGuard.isStale(gen)) return;
       const byGid = chunk[0].gid != null;
       try {
@@ -1897,8 +1918,10 @@ export default function ListRoute() {
         const refusal = refusalMessage(err);
         noteLimitMessage(refusal); // before the rows: a cell's tooltip reads it once, at render
         let kept = false;
+        // A refusal would refuse the next chunks too: they're not asked, and say so as refused.
+        const unasked = refusal ? chunks.slice(i).flat() : chunk;
         batch(() => {
-          for (const g of chunk)
+          for (const g of unasked)
             rowStore.mutateRow(g.appid, (draft) => {
               if (!nullMissingPriceFields(draft, { refused: !!refusal })) kept = true;
             });
@@ -1907,6 +1930,7 @@ export default function ListRoute() {
         if (refusal) {
           setPriceStatusText(refusal);
           setPricesLimited(true);
+          return;
         }
       }
     }
@@ -2999,6 +3023,7 @@ export default function ListRoute() {
     }
 
     const targets = priceTargets();
+    if (targets && traits().pricedByPlayers) markUnasked(targets);
     if (targets) loadPrices(targets, gen); // runs concurrently, not awaited
     if (stampsOwnership) stampMyOwnership(); // a reload can keep the row count
     const toStream = kept ? initialRows.filter((row) => !kept.has(row.appid)) : initialRows;
@@ -4344,7 +4369,10 @@ export default function ListRoute() {
       () => {
         setPriceFetchedAt(undefined);
         if (showsTierPrice() || showsGamePass()) void load();
-        else if (hasPrices()) void loadPrices(rowsStore, loadGuard.current());
+        else {
+          const targets = priceTargets();
+          if (targets) void loadPrices(targets, loadGuard.current());
+        }
       },
       { defer: true },
     ),

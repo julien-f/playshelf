@@ -841,6 +841,8 @@ export const failedGroups = (row: { failedSources?: readonly string[]; pricesFai
 const sourceFailed = (row: Row, source: string) =>
   source === 'prices' ? !!row.pricesFailed : !!row.failedSources?.includes(source);
 
+const NOT_ASKED_TITLE = 'Everyone here owns it';
+
 // A source that errored shows ⚠ rather than "—", which means it has no data for the game; one still coming, "…".
 function markFailedSources(columns: ColumnDef<Row>[]): ColumnDef<Row>[] {
   return columns.map((col) => {
@@ -851,6 +853,12 @@ function markFailedSources(columns: ColumnDef<Row>[]): ColumnDef<Row>[] {
       // Store-page lists are [] when missing, not null.
       const raw = (row as Record<string, unknown>)[col.key];
       const missing = raw == null || (Array.isArray(raw) && raw.length === 0);
+      if (missing && source === 'prices' && row.pricesNotAsked) {
+        const mark = document.createElement('span');
+        mark.textContent = '—';
+        mark.title = NOT_ASKED_TITLE;
+        return mark;
+      }
       // Its stream part hasn't arrived: "…", as for a row still loading, not "—" (no data).
       if (missing && row.pendingSources?.includes(source)) return document.createTextNode('…');
       if (missing && (source === 'prices' ? row.pricesRefused : row.refusedSources?.includes(source))) {
