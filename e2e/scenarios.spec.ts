@@ -5027,6 +5027,16 @@ test("B1 edge: a pressed tier is this bundle's view, not the layout every bundle
   await expect(page.locator('.list-hero button.chip--filter-tier[aria-pressed="true"]')).toHaveCount(0);
 });
 
+test("B1 edge: a pressed tier's filter chip names its price in the bundle's currency", async ({ page }) => {
+  await asPlayer(page, ALICE);
+  await page.goto(`/lists/bundle/${BUNDLE.id}`);
+  await page
+    .locator('.list-hero')
+    .getByRole('button', { name: /5\.00.* tier$/ })
+    .click();
+  await expect(page.locator('.dt-chip--filter .dt-chip-body')).toHaveText(/^Tier Price: ≤ €5\.00$/);
+});
+
 test(
   'B1 edge: a dead bundle link says so under its own heading, without an error, and leads to All bundles',
   {

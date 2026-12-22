@@ -783,11 +783,16 @@ function bundleColumns(
     ),
   );
   const target = regionCurrency();
+  const currency = games.find((g) => g.tierCurrency)?.tierCurrency;
   // Keyed so an add-on sorts after the base tiers and a pressed tier's `<= price` range leaves it out.
   const column: ColumnDef<Record<string, any>> = {
     ...TIER_PRICE_COLUMN,
     value: (row) => (row.tierPrice == null ? null : tierGroupKey(row)),
-    format: (v) => TIER_PRICE_COLUMN.format!(v == null ? v : tierKeyPrice(Number(v)).price),
+    // In the bundle's currency, so a filter chip reads "≤ €5.00", not "≤ 5.00".
+    format: (v) => {
+      const price = v == null ? null : tierKeyPrice(Number(v)).price;
+      return price ? formatMoney(price, currency) : TIER_PRICE_COLUMN.format!(price);
+    },
     render: (_v, row) => renderTierPrice(row.tierPrice, row),
     groupValue: (_v, row) => tierGroupKey(row),
     groupFormat: (key) =>
