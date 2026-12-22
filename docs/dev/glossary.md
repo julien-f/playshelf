@@ -71,7 +71,9 @@ The words the UI uses, so a new label, doc line or backlog item says the same th
 
 ## Presenting
 
-| On screen | Means                                                                                                                | In code        | Avoid        |
-| --------- | -------------------------------------------------------------------------------------------------------------------- | -------------- | ------------ |
-| Present   | show the game's media on the second-screen window ([features.md](../user/features.md#presenting-on-a-second-screen)) | presentation   | cast, stream |
-| On TV     | the panel's and nav chip's mark of what the presentation window shows                                                | presented item | casting      |
+| On screen  | Means                                                                                                                | In code              | Avoid           |
+| ---------- | -------------------------------------------------------------------------------------------------------------------- | -------------------- | --------------- |
+| Present    | show the game's media on the second-screen window ([features.md](../user/features.md#presenting-on-a-second-screen)) | presentation         | cast, stream    |
+| On TV      | the panel's and nav chip's mark of what the presentation window shows                                                | presented item       | casting         |
+| Preview    | the lightbox while presenting: the room doesn't see it                                                               | `live()` false       | private         |
+| Live on TV | the lightbox opened from the remote's picture: the TV follows each step                                              | `live()`, `linked()` | linked, private |
