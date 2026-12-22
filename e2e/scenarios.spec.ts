@@ -242,7 +242,7 @@ test("B1 edge: /bundles' filter tiles look like toggles, unlike the plain figure
     });
   const toggle = page.locator('.list-stat-btn[aria-pressed="false"]').first();
   await expect(toggle).toBeVisible();
-  const plain = await chrome(page.locator('.list-stat', { hasText: 'Updated' }).locator('.list-stat-btn'));
+  const plain = await chrome(page.locator('.list-stat', { hasText: /^Updated/ }).locator('.list-stat-btn'));
   const off = await chrome(toggle);
   expect(plain.border).toBe('0px');
   expect(off.border).not.toBe('0px');
@@ -1187,7 +1187,7 @@ test(
       }).observe(document.body, { childList: true, subtree: true });
     });
     await page.getByRole('button', { name: /^Updated\b/ }).click();
-    await expect(page.locator('.list-stat', { hasText: 'Updated' })).not.toContainText('Refreshing');
+    await expect(page.locator('.list-stat', { hasText: /^Updated/ })).not.toContainText('Refreshing');
     await expect(page.locator('.profile').getByRole('heading')).toHaveText('Plays mostly');
     expect(await page.evaluate(() => (window as unknown as { profileGone: boolean }).profileGone)).toBe(false);
   },
@@ -6301,11 +6301,11 @@ test(
     // Holds the library refresh, so the table can be checked mid-way.
     const held = await gate(page, /\/api\/common-games\?refresh=1$/);
     await page.getByRole('button', { name: /^Updated\b/ }).click();
-    await expect(page.locator('.list-stat', { hasText: 'Updated' })).toContainText('Refreshing');
+    await expect(page.locator('.list-stat', { hasText: /^Updated/ })).toContainText('Refreshing');
     await expect(rows(page)).toHaveCount(6);
     await expect(row(page, 'Hades')).toContainText('44.5'); // details still on screen
     held.release();
-    await expect(page.locator('.list-stat', { hasText: 'Updated' })).not.toContainText('Refreshing');
+    await expect(page.locator('.list-stat', { hasText: /^Updated/ })).not.toContainText('Refreshing');
     await expect(rows(page)).toHaveCount(6);
     await expect(row(page, 'Portal 2').getByRole('checkbox')).toBeChecked();
   },
@@ -6335,7 +6335,7 @@ test(
     await page.route(/\/api\/common-games\?refresh=1$/, (route) =>
       route.fulfill({ status: 502, json: { error: 'Steam request failed' } }),
     );
-    const updated = page.locator('.list-stat', { hasText: 'Updated' });
+    const updated = page.locator('.list-stat', { hasText: /^Updated/ });
     const updatedBtn = page.getByRole('button', { name: /^Updated\b/ });
     await updatedBtn.click();
     await expect(page.getByRole('main')).toContainText('Steam request failed');
@@ -6394,7 +6394,7 @@ test("D1 edge: an open panel's In library badge follows a ↻ of the account", a
     return route.fulfill({ json: body });
   });
   await page.getByRole('button', { name: /^Updated\b/ }).click();
-  await expect(page.locator('.list-stat', { hasText: 'Updated' })).not.toContainText('Refreshing');
+  await expect(page.locator('.list-stat', { hasText: /^Updated/ })).not.toContainText('Refreshing');
   await expect(badge).toBeVisible();
 });
 
@@ -11206,7 +11206,7 @@ test.describe('with motion on', () => {
       await expect.poll(arrivals).toEqual(['0', '1', '2', '3', '4', '5']);
       await expect(page.locator('.dt-tr--arrive')).toHaveCount(0);
       await page.getByRole('button', { name: /^Updated\b/ }).click();
-      await expect(page.locator('.list-stat', { hasText: 'Updated' })).not.toContainText('Refreshing');
+      await expect(page.locator('.list-stat', { hasText: /^Updated/ })).not.toContainText('Refreshing');
       await expect(rows(page)).toHaveCount(6);
       expect(await arrivals()).toHaveLength(6);
     },
