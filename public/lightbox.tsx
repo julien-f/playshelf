@@ -89,8 +89,10 @@ let lbHeldAt = 0;
 let lbWaits = false;
 // Whether the viewer chose the trailer's moment (sought, played, paused or unmuted it): P then starts the TV there.
 let lbChosen = false;
-// Sent to the TV, it's muted here until unmuted.
+// Sent to the TV, or presenting ended over it: it's muted here until unmuted.
 let lbSilenced = false;
+// Whether a preview has sound, the TV having the room's: unmuted, until the lightbox closes.
+let lbPreviewSound = false;
 // Its start, once the stream's metadata is in; dropped by the next render (a step before it loads).
 let lbHeldStart: (() => void) | null = null;
 // A live trailer on screen: its controls drive the TV and mirror its `playback`.
@@ -326,8 +328,8 @@ function holdSentTrailer() {
     lbHeld = true;
   } else lbVideoEl.pause();
   lbWaits = lbHeld;
-  lbSilenced = lbVideoEl.muted = true;
-  syncLbMuteBtn(lb);
+  lbSilenced = true;
+  startLbMuted(lb);
   syncLbPaused();
 }
 
@@ -890,9 +892,8 @@ function resetLbVcLabels(lb: HTMLElement) {
 
 // Starts a trailer at the viewer's own mute, falling back to muted (and saying so) where the browser refuses sound.
 function playLbTrailer(lb: HTMLElement, shot: MediaItem) {
-  lbVideoEl.muted = lbStartsMuted();
-  syncLbMuteBtn(lb);
-  lb.classList.remove('lb--automuted', 'lb--ended');
+  startLbMuted(lb);
+  lb.classList.remove('lb--ended');
   playHls(lbVideoEl, shot.hls, showLbVideoError, () => lb.classList.add('lb--automuted'));
 }
 
@@ -901,13 +902,14 @@ function syncLbTime(vc: HTMLElement, at: number, duration: number) {
   vc.querySelector('.lb-vc-scrub')!.setAttribute('aria-valuetext', `${fmtTime(at)} of ${fmtTime(duration)}`);
 }
 
-// The viewer's mute (the button, M, the Unmute pill): kept for the next trailers, unlike the browser's.
+// The viewer's mute (the button, M, the Unmute pill): kept for the next trailers, unlike the browser's or a preview's.
 function setLbMuted(muted: boolean) {
   lbVideoEl.muted = muted;
   lbSilenced = false;
   if (!muted) lbChosen = true;
   document.getElementById('screenshot-lightbox')?.classList.remove('lb--automuted');
-  storageSet('localStorage', LB_MUTED_KEY, muted ? '1' : '0'); // refused: the choice lasts this trailer
+  if (presented()) lbPreviewSound = !muted;
+  else storageSet('localStorage', LB_MUTED_KEY, muted ? '1' : '0'); // refused: the choice lasts this trailer
 }
 
 // Also called right after a render sets `muted`: a just-attached <video> may not report it in `volumechange`.
@@ -917,8 +919,14 @@ function syncLbMuteBtn(lb: HTMLElement) {
   btn.setAttribute('aria-label', lbVideoEl.muted ? 'Unmute' : 'Mute');
 }
 
-function lbStartsMuted(): boolean {
-  return lbSilenced || storageGet('localStorage', LB_MUTED_KEY) === '1';
+// A trailer's mute as it's drawn, the Unmute pill saying one the viewer didn't choose. Untracked: a step of the TV mustn't
+// draw the preview again.
+function startLbMuted(lb: HTMLElement) {
+  const presenting = !!untrack(presented);
+  const imposed = lbSilenced || (presenting && !lbPreviewSound);
+  lbVideoEl.muted = imposed || (!presenting && storageGet('localStorage', LB_MUTED_KEY) === '1');
+  lb.classList.toggle('lb--automuted', imposed);
+  syncLbMuteBtn(lb);
 }
 
 // ── Chrome (toolbar/nav/video-controls) idle-hide ──────────────────────────
@@ -1073,7 +1081,8 @@ function LightboxDom() {
             <span class="lb-bigplay-replay">Replay</span>
           </button>
           <button class="btn--glass btn--glass-unmute lb-unmute lb-glass">
-            <VolumeX /> {lbTvTrailer() ? 'Click the TV for sound' : 'Unmute'}
+            <VolumeX />{' '}
+            {lbTvTrailer() ? 'Click the TV for sound' : presented() ? 'Muted while presenting · Unmute' : 'Unmute'}
           </button>
           {/* A live trailer plays on the TV only: said over its poster, so it never looks stuck. */}
           <p class="chip--status chip--status-tv lb-tvplaying lb-glass" aria-hidden="true">
@@ -2072,7 +2081,7 @@ function closeLightboxNow() {
     'lb--tv-failed',
   );
   lbRenderedAppid = lbRenderedShotId = undefined;
-  lbRenderedOnTv = lbHeld = lbWaits = false;
+  lbRenderedOnTv = lbHeld = lbWaits = lbPreviewSound = false;
   setLbTvTrailer(false);
   clearInterval(lbTvTick);
   clearTimeout(lbScrubTimer);
@@ -2340,10 +2349,9 @@ function renderLightbox() {
     resetLbVcLabels(lb);
     if (lbHeld) {
       stopHls(vid); // the trailer played here before this step, if any
-      lbVideoEl.muted = lbStartsMuted();
       lbVideoEl.currentTime = lbHeldAt; // shown there until played (set again once loaded)
-      syncLbMuteBtn(lb);
-      lb.classList.remove('lb--automuted', 'lb--ended');
+      startLbMuted(lb);
+      lb.classList.remove('lb--ended');
       if (!held) lbSettleTimer = setTimeout(() => lbHeld && flipLbPlay(), LB_SETTLE_MEDIA_MS);
     } else playLbTrailer(lb, shot);
     syncLbPaused();
@@ -2539,6 +2547,7 @@ createRoot(() => {
     if (now === 'preview') noteLb(lb, 'Preview');
     if (now === 'off' && lastTvState !== 'closed')
       noteLb(lb, lbStopped ? 'Stopped presenting' : 'Presentation window closed');
+    if (now === 'off' && lastTvState === 'preview' && lbShowingVideo()) lbSilenced = lbVideoEl.muted;
     // The app's status line is inert under it: it says what the TV does. Live, it does in its own words.
     announceThrough(now === 'closed' || now === 'live' ? null : (message) => noteLb(lb, message));
     // Gone with the focus in it (the remote, the live strip, Present), the lightbox has that back.

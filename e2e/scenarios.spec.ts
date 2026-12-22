@@ -2887,6 +2887,85 @@ test.describe(() => {
     await expect(lightbox.getByRole('button', { name: 'Play trailer' })).toBeVisible();
   });
 
+  // The lightbox previewing Hades' trailer, playing, over one of its screenshots on the TV.
+  async function previewTrailer(page: Page) {
+    await fakePlayback(page);
+    await hookPresentation(page, { fakePlayback: true });
+    await mockApi(page, { states: ['playable-trailers'] });
+    await page.goto('/game/1145360?shot=s1');
+    const lightbox = page.locator('#screenshot-lightbox');
+    await stillShown(page, 'Screenshot 1 of 3');
+    const shown = await startPresenting(page);
+    await expect.poll(() => sentShots(shown)).toEqual(['s1']);
+    await page.keyboard.press('ArrowLeft');
+    await expect(lightbox.locator('video')).toHaveJSProperty('paused', false); // no press to wait for: it's silent
+    return { lightbox, shown };
+  }
+
+  test("C8 edge: a preview's trailer plays muted while presenting, its unmute lasting until it closes and leaving the saved choice", async ({
+    page,
+  }) => {
+    const { lightbox, shown } = await previewTrailer(page);
+    const muted = async () => (await localTrailer(page)).muted;
+    const saved = () => page.evaluate(() => localStorage.getItem('steam.isonoe.net:lightbox-muted'));
+    const pill = lightbox.locator('.lb-unmute');
+    expect(await muted()).toBe(true);
+    await expect(pill).toHaveText('Muted while presenting · Unmute');
+    await pill.click();
+    await expect(pill).toBeHidden();
+    expect(await muted()).toBe(false);
+    expect(await saved()).toBeNull();
+    // Still unmuted on the next one, until the lightbox closes.
+    await page.keyboard.press('ArrowRight');
+    await expect(lightbox.locator('video')).toHaveCount(0);
+    await page.keyboard.press('ArrowLeft');
+    await expect(lightbox.locator('video')).toHaveJSProperty('paused', false);
+    expect(await muted()).toBe(false);
+    // Sent, it's silent again.
+    await page.keyboard.press('p');
+    await expect(shown.locator('video.pres-media')).toHaveJSProperty('paused', false);
+    expect(await localTrailer(page)).toMatchObject({ paused: true, muted: true });
+    await page.keyboard.press('Escape');
+    await expect(lightbox).not.toHaveAttribute('open');
+    await page.getByRole('link', { name: 'Open in lightbox' }).click();
+    await expect(lightbox.locator('video')).toHaveJSProperty('paused', false);
+    expect(await muted()).toBe(true);
+    expect(await saved()).toBeNull();
+  });
+
+  test("C8 edge: stepping the TV leaves the preview's trailer running", async ({ page }) => {
+    const { lightbox, shown } = await previewTrailer(page);
+    await lightbox.locator('video').evaluate((v: HTMLVideoElement) => {
+      const w = window as unknown as { restarts: number };
+      w.restarts = 0;
+      for (const type of ['play', 'pause']) v.addEventListener(type, () => w.restarts++);
+      v.currentTime = 20;
+    });
+    await lightbox.getByRole('button', { name: 'Next media on the TV' }).click();
+    await expect.poll(() => sentShots(shown)).toEqual(['s1', 's2']);
+    await expect(lightbox.locator('.present-chip')).toContainText('Screenshot 2 / 3');
+    expect(await localTrailer(page)).toEqual({ t: 20, paused: false, muted: true });
+    expect(await page.evaluate(() => (window as unknown as { restarts: number }).restarts)).toBe(0);
+  });
+
+  test('C8 edge: presenting stopped under a preview starts no sound', async ({ page }) => {
+    const { lightbox } = await previewTrailer(page);
+    await lightbox.getByRole('button', { name: 'Stop presenting' }).click();
+    await expect(lightbox.locator('.present-chip')).toHaveCount(0);
+    expect(await localTrailer(page)).toMatchObject({ paused: false, muted: true });
+    await expect(lightbox.locator('.lb-unmute')).toHaveText('Unmute');
+    // Drawn again by a refresh, still silent; the next one is a plain lightbox's.
+    await lightbox.locator('video').evaluate((v: HTMLVideoElement) => (v.poster = 'about:blank'));
+    await page.evaluate(() => document.querySelector<HTMLElement>('[aria-label="Refresh details"]')!.click());
+    await expect(lightbox.locator('video')).not.toHaveJSProperty('poster', 'about:blank');
+    expect(await localTrailer(page)).toMatchObject({ paused: false, muted: true });
+    await page.keyboard.press('ArrowRight');
+    await expect(lightbox.locator('video')).toHaveCount(0);
+    await page.keyboard.press('ArrowLeft');
+    await expect(lightbox.locator('video')).toHaveJSProperty('paused', false);
+    expect((await localTrailer(page)).muted).toBe(false);
+  });
+
   test('C8 edge: two P before the TV answers keep the playhead', async ({ page }) => {
     await fakePlayback(page);
     await hookPresentation(page, { fakePlayback: true });
