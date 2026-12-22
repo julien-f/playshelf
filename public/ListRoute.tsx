@@ -1962,9 +1962,10 @@ export default function ListRoute() {
     }
   }
 
-  // Stamps ✓/♥ (and a user list's playtime) onto every row in `rowsStore` from myOwnership.ts's cached sets; a still-loading peek is skipped.
+  // Stamps ✓/♥ (and a saved list's playtime) onto every row in `rowsStore` from myOwnership.ts's cached sets; a still-loading peek is skipped.
   function stampMyOwnership(): void {
     const peek = peekMyOwnership();
+    const { stored } = traits();
     batch(() => {
       for (const item of rowsStore) {
         const status = peek.status(item.appid);
@@ -1974,7 +1975,7 @@ export default function ListRoute() {
             draft.onWishlist = status.onWishlist;
           });
         }
-        if (kind !== 'user') continue;
+        if (!stored) continue;
         const played = peek.playtime(item.appid);
         if (played === undefined) continue;
         rowStore.mutateRow(item.appid, (draft) => {
@@ -2110,7 +2111,7 @@ export default function ListRoute() {
   }
   // Mid-load, from the definition alone: a region change then must still reload the Tier Price.
   function showsTierPrice(): boolean {
-    if (kind === 'bundle') return true;
+    if (traits().source === 'bundle') return true;
     const defined = definedList();
     return (
       tieredLoaded !== false &&
@@ -2952,7 +2953,7 @@ export default function ListRoute() {
       // A tier filter (a max alone) restored from another bundle's draft or view, matching none of this one's tiers, goes.
       const tierRange = table.filter.ranges().tierPrice;
       if (
-        kind === 'bundle' &&
+        traits().source === 'bundle' &&
         tierRange?.min === '' &&
         tierRange.max !== '' &&
         activeTierPrice(tierRange, untrack(bundleMeta)?.tiers ?? []) == null
@@ -4643,7 +4644,7 @@ export default function ListRoute() {
           )}
         </Show>
       </div>
-      <Show when={hasPrices() || kind === 'bundle'}>
+      <Show when={hasPrices() || traits().source === 'bundle'}>
         <div
           class="price-status"
           classList={{

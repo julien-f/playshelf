@@ -526,11 +526,9 @@ test('listTraits: a route kind without a formula is its one source', () => {
     gamePass: true,
     ranked: false,
     pickBundle: false,
-    groupedByMembership: false,
   });
   assert.equal(traitsOf({ kind: 'bundle' }).priced, false);
   assert.equal(traitsOf({ kind: 'user', list: MANUAL }).stored, true);
-  assert.equal(traitsOf({ kind: 'shared', list: formula('group-by-membership', RECENT) }).groupedByMembership, true);
 });
 
 // listTable never reads the current account: whether it's one of the players or not, players replace its columns.

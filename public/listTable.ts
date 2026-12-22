@@ -506,7 +506,6 @@ export interface ListTraits {
   gamePass: boolean;
   ranked: boolean;
   pickBundle: boolean; // a pick-and-mix bundle, as loaded
-  groupedByMembership: boolean;
 }
 
 // The players a formula compares: its top-level Owned sources, deduplicated; a nested list's never count.
@@ -547,7 +546,6 @@ export function listTraits(
     gamePass: source === 'game-pass' || (!!list && listHasGamePassSource(list, get)),
     ranked: list?.kind === 'ranked',
     pickBundle: !!loaded.pickBundle,
-    groupedByMembership: list?.kind === 'dynamic' && list.op === 'group-by-membership',
   };
 }
 
