@@ -2111,7 +2111,7 @@ export default function ListRoute() {
     const ref = combineList()?.sources?.[i];
     return ref?.kind === 'account-owned' ? players.find((p) => p.id === ref.accountId)?.label : undefined;
   }
-  // Wishlist prices, by appid: the Wishlist itself, and a saved or shared list built from one, a bundle or a developer/publisher.
+  // Prices by appid: a priced source (Wishlist, bundle, developer/publisher, Game Pass) or players (listTraits).
   function hasPrices(): boolean {
     return traits().priced;
   }

@@ -131,8 +131,8 @@ Tests map to journeys by title ([testing.md](testing.md#end-to-end-tests)).
 - **Steps**:
   1. C1
   2. read the group missing exactly one player
-  3. sort it by price ◇ U271
-- **Done when**: group labels say clearly who is _in_ and who is _missing_; a group missing players carries price columns ◇ U271, so no panel needs opening.
+  3. sort it by price
+- **Done when**: group labels say clearly who is _in_ and who is _missing_; a group missing players carries price columns, so no panel needs opening.
 
 ### C3 Keep a comparison
 
