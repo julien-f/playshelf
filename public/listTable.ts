@@ -1,0 +1,617 @@
+// A list's table — its columns, default-visible columns, sort and grouping — as a pure function of what
+// the list is (docs/dev/game-table.md). No Solid here: reactive values come in as thunks.
+import { datePartGroup, numericRangeGroup } from '@vates/data-table-solid';
+import type { ColumnDef, SortEntry } from '@vates/data-table-solid';
+import { fitTo, type PlayerFits, type Taste } from './tagTaste.ts';
+import {
+  fmt,
+  insertColumnsAfter,
+  similarityColumn,
+  tagMatchColumn,
+  CORE_COLUMNS,
+  PRICE_COLUMNS,
+  compareDateMissingLast,
+  halfDecadeBucket,
+  formatHalfDecadeBucket,
+  priceTierGroup,
+  compareNumMissingLast,
+  OWNERSHIP_STATUS_COLUMN,
+  PICK_OWNERSHIP_COLUMN,
+  failedGroups,
+} from './gameColumns.ts';
+import { formatMoney, hoursFromMinutes } from './utils.ts';
+import { STATUS_LABELS, getStatus } from './gameStatuses.ts';
+import { formatWithEstimate } from './currency.ts';
+import { membershipColumn, MEMBERSHIP_KEY } from './membershipColumn.ts';
+import { showingMyAccount } from './accountsStore.ts';
+import { arrivedLabel } from './arrivals.ts';
+import type { GameOwner } from './accountData.ts';
+import { fmtDateTime, renderDateTime } from './dateTime.ts';
+import { TIER_RANGE_TITLE, type ResolvedGame } from './bundleData.ts';
+import {
+  tierGroupKey,
+  tierGroupLabel,
+  tierKeyPrice,
+  type BundlePackage,
+  type BundlePricingModel,
+  type BundleTierSummary,
+  type TierValue,
+} from './bundleRows.ts';
+import { regionCurrency } from './region.ts';
+import type { MembershipGroup } from './combine.ts';
+import type { ListKind } from './tableViewKeys.ts';
+import type { Game } from './types.ts';
+
+// ── Columns — ported verbatim from library.tsx's own (see its comments for the full reasoning
+// behind each column's grouping/format/category choices) ──────────────────────────────────────
+
+const PLAYTIME_COLUMN: ColumnDef<Record<string, any>> = {
+  key: 'playtime',
+  label: 'Played (h)',
+  type: 'number',
+  groupable: true,
+  format: (v) => ((v as number) > 0 ? Number(v).toFixed(1) : '—'),
+  rangePresets: [{ label: 'never played', max: 0 }],
+  defaultSortDir: 'desc',
+  groupValue: halfDecadeBucket,
+  groupFormat: formatHalfDecadeBucket('h', 'Not played'),
+  keepVisibleWhenGrouped: true,
+  category: 'Play Time & Dates',
+};
+
+// A comparison's per-player Played columns. Keyed by position, not account, so a comparison's
+// saved layout fits the next one compared.
+const playedByKey = (i: number) => `playtime:${i}`;
+function playedByColumn(
+  player: { label: string; owners: Map<number, GameOwner[]> },
+  i: number,
+): ColumnDef<Record<string, any>> {
+  return {
+    ...PLAYTIME_COLUMN,
+    key: playedByKey(i),
+    label: `Played (h) · ${player.label}`,
+    // Summed over a Family's members, like myOwnership.ts's own Played; null: this player doesn't own it.
+    value: (row) => {
+      const minutes = playedMinutes(player.owners.get(row.appid));
+      return minutes == null ? null : hoursFromMinutes(minutes);
+    },
+  };
+}
+
+// A player's hours in Steam's last two weeks, as of their library's copy (none once that's older too).
+const recentPlayedByKey = (i: number) => `recentPlaytime:${i}`;
+export const recentMinutes = (owners: GameOwner[] | undefined) => owners?.reduce((sum, o) => sum + o.recentMinutes, 0);
+export const playedMinutes = (owners: GameOwner[] | undefined) => owners?.reduce((sum, o) => sum + o.minutes, 0);
+function recentPlayedByColumn(
+  player: { label: string; owners: Map<number, GameOwner[]> },
+  i: number,
+): ColumnDef<Record<string, any>> {
+  return {
+    key: recentPlayedByKey(i),
+    label: `Last 2 weeks (h) · ${player.label}`,
+    type: 'number',
+    value: (row) => {
+      const minutes = recentMinutes(player.owners.get(row.appid));
+      return minutes == null ? null : hoursFromMinutes(minutes);
+    },
+    format: (v) => ((v as number) > 0 ? Number(v).toFixed(1) : '—'),
+    compare: compareNumMissingLast,
+    defaultSortDir: 'desc',
+    groupable: true,
+    groupValue: halfDecadeBucket,
+    groupFormat: formatHalfDecadeBucket('h', 'Not played'),
+    keepVisibleWhenGrouped: true,
+    category: 'Play Time & Dates',
+  };
+}
+
+const fmtPercent = (v: unknown) => (v == null ? '—' : `${v}%`);
+
+export const TASTE_FIT_KEY = 'tasteFit';
+// What Taste Fit is scored against; said in the list status (tasteFitNote), not only on hover.
+export interface TasteSource {
+  label: string | null; // null: no current account
+  taste: Taste | null; // null: its Owned list not opened on this device yet
+  linked: boolean; // someone else's account from a `?u=` link, whose Owned the viewer has no reason to open
+}
+
+// How close a game is to the current account's taste.
+function tasteFitColumn(source: () => TasteSource | null): ColumnDef<Record<string, any>> {
+  const taste = () => source()?.taste;
+  return {
+    key: TASTE_FIT_KEY,
+    label: 'Taste Fit',
+    type: 'number',
+    value: (row) => {
+      const t = taste();
+      return t ? fitTo(t, row) : null;
+    },
+    format: fmtPercent,
+    compare: compareNumMissingLast,
+    defaultSortDir: 'desc',
+    searchable: false,
+    groupable: true,
+    ...numericRangeGroup(10, '%', '—'),
+    keepVisibleWhenGrouped: true,
+    category: 'Classification',
+  };
+}
+
+export const GROUP_FIT_KEY = 'groupFit';
+// How well a game suits the comparison's least suited player, by each one's play profile.
+function groupFitColumn(fits: () => PlayerFits | null, labels: string[]): ColumnDef<Record<string, any>> {
+  const scores = (appid: number) => fits()?.byGame.get(appid) ?? null;
+  const least = (appid: number) => {
+    let found: { score: number; label: string } | null = null;
+    for (const [i, score] of (scores(appid) ?? []).entries())
+      if (score != null && (!found || score < found.score)) found = { score, label: labels[i] };
+    return found;
+  };
+  return {
+    key: GROUP_FIT_KEY,
+    label: 'Group Fit',
+    type: 'number',
+    align: 'start', // its cells read as text
+    value: (row) => least(row.appid)?.score ?? null,
+    format: fmtPercent,
+    // Names the least suited player; the title has everyone's score.
+    render: (_v, row) => {
+      const cell = document.createElement('span');
+      const l = least(row.appid);
+      cell.textContent = l ? `${l.score}% · ${l.label}` : '—';
+      const s = scores(row.appid);
+      if (s)
+        cell.title = s
+          .map((x, i) => (x == null ? `${labels[i]}: too few games played to tell` : `${labels[i]} ${x}%`))
+          .join(' · ');
+      return cell;
+    },
+    compare: compareNumMissingLast,
+    defaultSortDir: 'desc',
+    searchable: false,
+    groupable: true,
+    ...numericRangeGroup(10, '%', '—'),
+    keepVisibleWhenGrouped: true,
+    category: 'Classification',
+  };
+}
+
+const LAST_PLAYED_COLUMN: ColumnDef<Record<string, any>> = {
+  key: 'lastPlayed',
+  label: 'Last Played',
+  type: 'date',
+  groupable: true,
+  format: fmt.str,
+  compare: compareDateMissingLast,
+  defaultSortDir: 'desc',
+  defaultValueSort: { by: 'alpha', dir: 'desc' },
+  ...datePartGroup('year', '—'),
+  keepVisibleWhenGrouped: true,
+  category: 'Play Time & Dates',
+};
+
+// The viewer's own status (gameStatuses.ts), on their own account's games only; its label is the
+// value, which Play next's exclusion filter matches.
+const STATUS_COLUMN: ColumnDef<Record<string, any>> = {
+  key: 'status',
+  label: 'Status',
+  groupable: true,
+  value: (row) => {
+    const status = showingMyAccount() ? getStatus(row.appid) : null;
+    return status && STATUS_LABELS[status];
+  },
+  format: fmt.str,
+  keepVisibleWhenGrouped: true,
+  category: 'Play Time & Dates',
+};
+
+const WISHLIST_RANK_COLUMN: ColumnDef<Record<string, any>> = {
+  key: 'priority',
+  label: 'Wishlist Rank',
+  type: 'number',
+  groupable: false, // unique per game
+
+  format: fmt.num,
+};
+
+const WISHLIST_DATE_ADDED_COLUMN: ColumnDef<Record<string, any>> = {
+  key: 'dateAdded',
+  label: 'Added',
+  type: 'date',
+  groupable: true,
+  format: fmt.str,
+  compare: compareDateMissingLast,
+  defaultSortDir: 'desc',
+  defaultValueSort: { by: 'alpha', dir: 'desc' },
+  ...datePartGroup('year', '—'),
+  keepVisibleWhenGrouped: true,
+  category: 'Play Time & Dates',
+};
+
+const OWNED_COLUMNS = insertColumnsAfter(
+  CORE_COLUMNS,
+  'hltbCompletionist',
+  PLAYTIME_COLUMN,
+  LAST_PLAYED_COLUMN,
+  STATUS_COLUMN,
+);
+const OWNED_DEFAULT_VISIBLE = ['capsule', 'name', 'steamdbRating', 'hltbAll', 'releaseDate', 'genres', 'playtime'];
+
+// 'recent' (the "Recently Looked Up" system list) is CORE_COLUMNS plus OWNERSHIP_STATUS_COLUMN
+// (gameColumns.ts) — a recent lookup isn't necessarily owned or wishlisted (that's exactly the
+// point of the column), so none of owned's Played/Last Played or wishlist's price cluster apply
+// here. Hidden by default (not in RECENT_DEFAULT_VISIBLE below) — CORE_COLUMNS' own Name column
+// already renders the same status inline (color + a ✓/♥ badge, see gameColumns.ts's
+// renderNameCell), so this dedicated column is there for sort/group/filter, not a default-visible
+// restatement of what the Name column right next to it already shows.
+const RECENT_COLUMNS = insertColumnsAfter(CORE_COLUMNS, 'name', OWNERSHIP_STATUS_COLUMN);
+const RECENT_DEFAULT_VISIBLE = ['capsule', 'name', 'steamdbRating', 'hltbAll', 'releaseDate', 'genres'];
+// When each game was last looked up (recentGames.ts); — for entries recorded before that was kept.
+const LOOKED_UP_COLUMN: ColumnDef<Record<string, any>> = {
+  key: 'lookedUp',
+  label: 'Looked up',
+  type: 'date',
+  groupable: true,
+  format: (v) => fmtDateTime(v as string | null),
+  render: (v) => renderDateTime(v),
+  compare: compareDateMissingLast,
+  defaultSortDir: 'desc',
+  ...datePartGroup('day', '—'),
+};
+const LOOKED_UP_COLUMNS = insertColumnsAfter(RECENT_COLUMNS, 'capsule', LOOKED_UP_COLUMN);
+// When each game appeared in Owned or PC Game Pass, as the server saw it (arrivals.ts): a day or a range; the
+// first fetch's games read "before" its date. The value is the arrival's UTC day, the same for every viewer.
+const ARRIVED_COLUMN: ColumnDef<Record<string, any>> = {
+  ...LOOKED_UP_COLUMN,
+  key: 'arrived',
+  label: 'Arrived',
+  format: (_, row) => arrivedLabel(row),
+  render: (_, row) => document.createTextNode(arrivedLabel(row)),
+  category: 'Play Time & Dates',
+};
+// The New tile's filter (newOnly), also set from the header; never part of a layout: New means nothing to a recipient.
+export const NEW_KEY = 'arrivalNew';
+export const NEW_VALUE = 'New';
+function newColumn(newGames: () => ReadonlySet<number> | null): ColumnDef<Record<string, any>> {
+  return {
+    key: NEW_KEY,
+    label: 'Arrival',
+    type: 'string',
+    value: (row) => (newGames()?.has(row.appid) ? NEW_VALUE : 'Seen'),
+    format: fmt.str,
+    searchable: false,
+    groupable: true,
+    category: 'Play Time & Dates',
+  };
+}
+// Show only these on a failure line: its group's rows, read in the table's own memo; never part of a layout.
+export const FAILED_KEY = 'failedLookup';
+function failedColumn(): ColumnDef<Record<string, any>> {
+  return {
+    key: FAILED_KEY,
+    label: "Didn't answer",
+    value: (row) => failedGroups(row),
+    format: fmt.arr,
+    searchable: false,
+    sortable: false,
+    groupable: false,
+    filterable: false, // filtered from the status line only, which also shows the failing sources' columns
+    category: 'Extras',
+  };
+}
+const LOOKED_UP_DEFAULT_VISIBLE = ['lookedUp', ...RECENT_DEFAULT_VISIBLE];
+const LOOKED_UP_DEFAULT_SORT: SortEntry[] = [{ key: 'lookedUp', dir: 'desc' }];
+// A user list also gets the current account's Played/Last Played (stamped from myOwnership.ts,
+// the same fetch as the ✓/♥ markers) — hidden by default, there to filter/sort on.
+const USER_COLUMNS = insertColumnsAfter(
+  RECENT_COLUMNS,
+  'hltbCompletionist',
+  PLAYTIME_COLUMN,
+  LAST_PLAYED_COLUMN,
+  STATUS_COLUMN,
+);
+
+const WISHLIST_COLUMNS = insertColumnsAfter(
+  insertColumnsAfter(insertColumnsAfter(CORE_COLUMNS, 'name', WISHLIST_RANK_COLUMN), 'priority', ...PRICE_COLUMNS),
+  'releaseDate',
+  WISHLIST_DATE_ADDED_COLUMN,
+);
+const WISHLIST_DEFAULT_VISIBLE = [
+  'capsule',
+  'name',
+  'dateAdded',
+  'steamdbRating',
+  TASTE_FIT_KEY,
+  'hltbAll',
+  'releaseDate',
+  'genres',
+  'hasDemo',
+  'bestDealPrice',
+  'bestDealCut',
+];
+
+function renderAddonBadge(v: unknown): Node {
+  if (v === undefined) return document.createTextNode('…');
+  const span = document.createElement('span');
+  span.className = 'chip--label chip--label-neutral';
+  span.textContent = v ? 'Add-on' : 'Base';
+  return span;
+}
+
+// A `null` tier price means "no single fixed price" (in practice, a pick-and-mix "Build Your
+// Own" tier), not free — an actual free/pay-what-you-want tier is a real `{amount: 0}`.
+function renderTierPrice(v: unknown, row: Record<string, any>): Node {
+  const price =
+    v === undefined
+      ? '…'
+      : v == null
+        ? 'Varies'
+        : v === 0
+          ? 'Free'
+          : row.tierPriceMax != null
+            ? `${formatMoney(Number(v), row.tierCurrency)}–${formatWithEstimate(row.tierPriceMax, row.tierCurrency, regionCurrency())}`
+            : formatWithEstimate(Number(v), row.tierCurrency, regionCurrency(), row.tierPerGame ? '/game' : '');
+  const pkg: BundlePackage | null | undefined = row.bundlePackage;
+  // A package-mate's pick is its lead row's, so only the lead carries the per-game rate.
+  const included = pkg && row.tierPerGame && !pkg.lead;
+  const title = [included && `Included in the ${pkg.title} pick`, row.tierPriceMax != null && TIER_RANGE_TITLE].filter(
+    Boolean,
+  );
+  if (!title.length) return document.createTextNode(price);
+  const span = document.createElement('span');
+  span.title = title.join('. ');
+  span.textContent = included ? 'included' : price;
+  return span;
+}
+
+const TIER_PRICE_COLUMN: ColumnDef<Record<string, any>> = {
+  key: 'tierPrice',
+  label: 'Tier Price',
+  type: 'number',
+  groupable: true,
+  format: (v) => (v == null ? 'Varies' : v === 0 ? 'Free' : Number(v).toFixed(2)),
+  render: renderTierPrice,
+  compare: compareNumMissingLast,
+  defaultSortDir: 'asc',
+  ...priceTierGroup((row) => row.tierCurrency, 'Varies'),
+  keepVisibleWhenGrouped: true,
+  category: 'Pricing',
+};
+const ADDON_COLUMN: ColumnDef<Record<string, any>> = {
+  key: 'addon',
+  label: 'Add-on',
+  groupable: true,
+  format: (v) => (v ? 'Add-on' : 'Base'),
+  render: renderAddonBadge,
+  category: 'Classification',
+};
+
+// OWNERSHIP_STATUS_COLUMN hidden by default here too, same reasoning as RECENT_DEFAULT_VISIBLE
+// above — the Name column right next to it already shows the same status inline.
+const BUNDLE_COLUMNS = insertColumnsAfter(
+  insertColumnsAfter(CORE_COLUMNS, 'name', OWNERSHIP_STATUS_COLUMN, TIER_PRICE_COLUMN, ADDON_COLUMN),
+  'addon',
+  ...PRICE_COLUMNS,
+);
+const BUNDLE_DEFAULT_VISIBLE = [
+  'capsule',
+  'name',
+  'tierPrice',
+  'bestDealPrice',
+  'bestDealCut',
+  'steamdbRating',
+  TASTE_FIT_KEY,
+  'hltbAll',
+  'releaseDate',
+  'genres',
+];
+const BUNDLE_DEFAULT_SORT: SortEntry[] = [
+  { key: 'tierPrice', dir: 'asc' },
+  { key: 'steamdbRating', dir: 'desc' },
+];
+// A pick-and-mix bundle: one rate for every game (in the hero and the selection bar), so no Per pick
+// column; grouped by what to pick first.
+const PICK_BUNDLE_COLUMNS = BUNDLE_COLUMNS.map((c) =>
+  c.key === 'ownershipStatus' ? PICK_OWNERSHIP_COLUMN : c.key === 'tierPrice' ? { ...c, label: 'Per pick' } : c,
+);
+// A tiered or fixed-price bundle: grouped by its exact tiers, each header saying what the tier costs over
+// the one below (static, from the bundle), its price then left out of the rows.
+function bundleColumns(
+  meta: { tiers: BundleTierSummary[]; model: BundlePricingModel },
+  games: readonly ResolvedGame[],
+  values: () => ReadonlyMap<number, TierValue> | null,
+): ColumnDef<Record<string, any>>[] {
+  const rangeMax = new Map(
+    games.flatMap((g) =>
+      !g.addon && g.tierPrice != null && g.tierPriceMax != null ? [[g.tierPrice, g.tierPriceMax]] : [],
+    ),
+  );
+  const target = regionCurrency();
+  const currency = games.find((g) => g.tierCurrency)?.tierCurrency;
+  // Keyed so an add-on sorts after the base tiers and a pressed tier's `<= price` range leaves it out.
+  const column: ColumnDef<Record<string, any>> = {
+    ...TIER_PRICE_COLUMN,
+    value: (row) => (row.tierPrice == null ? null : tierGroupKey(row)),
+    // In the bundle's currency, so a filter chip reads "≤ €5.00", not "≤ 5.00".
+    format: (v) => {
+      const price = v == null ? null : tierKeyPrice(Number(v)).price;
+      return price ? formatMoney(price, currency) : TIER_PRICE_COLUMN.format!(price);
+    },
+    render: (_v, row) => renderTierPrice(row.tierPrice, row),
+    groupValue: (_v, row) => tierGroupKey(row),
+    groupFormat: (key) =>
+      tierGroupLabel(Number(key), meta.tiers, meta.model, rangeMax, target, values()?.get(Number(key))),
+    keepVisibleWhenGrouped: false,
+  };
+  return BUNDLE_COLUMNS.map((c) => (c.key === 'tierPrice' ? column : c));
+}
+const PICK_BUNDLE_DEFAULT_VISIBLE = BUNDLE_DEFAULT_VISIBLE.filter((key) => key !== 'tierPrice');
+const PICK_BUNDLE_DEFAULT_SORT: SortEntry[] = [
+  { key: 'ownershipStatus', dir: 'asc' },
+  { key: 'steamdbRating', dir: 'desc' },
+];
+
+// A ranked list's own order (ranking.ts) — unranked/excluded games have no rank and sort last.
+const RANK_COLUMN: ColumnDef<Record<string, any>> = {
+  key: 'rank',
+  label: 'Rank',
+  type: 'number',
+  groupable: false, // unique per game
+  format: fmt.num,
+  compare: compareNumMissingLast,
+  defaultSortDir: 'asc',
+};
+const RANKED_COLUMNS = insertColumnsAfter(USER_COLUMNS, 'capsule', RANK_COLUMN);
+const RANKED_DEFAULT_VISIBLE = ['rank', ...RECENT_DEFAULT_VISIBLE];
+// A user list built from a wishlist or a bundle keeps the price columns of its source.
+const USER_PRICED_COLUMNS = insertColumnsAfter(USER_COLUMNS, 'ownershipStatus', ...PRICE_COLUMNS);
+const USER_TIERED_COLUMNS = insertColumnsAfter(USER_COLUMNS, 'ownershipStatus', TIER_PRICE_COLUMN, ...PRICE_COLUMNS);
+const RANKED_PRICED_COLUMNS = insertColumnsAfter(RANKED_COLUMNS, 'ownershipStatus', ...PRICE_COLUMNS);
+const PRICED_DEFAULT_VISIBLE = ['bestDealPrice', 'bestDealCut'];
+// A shared formula with a bundle source ("What does this add?") keeps that bundle's Tier Price too.
+const SHARED_PRICED_COLUMNS = insertColumnsAfter(RECENT_COLUMNS, 'ownershipStatus', ...PRICE_COLUMNS);
+const SHARED_TIERED_COLUMNS = insertColumnsAfter(
+  RECENT_COLUMNS,
+  'ownershipStatus',
+  TIER_PRICE_COLUMN,
+  ...PRICE_COLUMNS,
+);
+export const PRICE_KEYS = new Set(PRICE_COLUMNS.map((c) => c.key));
+const WISHLIST_NOPRICE_COLUMNS = WISHLIST_COLUMNS.filter((c) => !PRICE_KEYS.has(c.key));
+const RANKED_DEFAULT_SORT: SortEntry[] = [{ key: 'rank', dir: 'asc' }];
+
+const DEFAULT_SORT: SortEntry[] = [{ key: 'steamdbRating', dir: 'desc' }];
+
+// ── A list's table ────────────────────────────────────────────────────────────────────────────
+
+// A compared player, as their per-player columns read them.
+export interface TablePlayer {
+  label: string;
+  owners: Map<number, GameOwner[]>;
+}
+
+export interface ListTableInputs {
+  kind: ListKind;
+  pricesShown: boolean; // a priced list, with IsThereAnyDeal configured
+  tiered: boolean; // rows carry a bundle source's Tier Price
+  ranked: boolean;
+  bundleMeta: { tiers: BundleTierSummary[]; model: BundlePricingModel } | null;
+  bundleGames: readonly ResolvedGame[];
+  arrivals: boolean;
+  newSource: boolean;
+  tastePresent: boolean; // a stored taste for Taste Fit to score against
+  groups: MembershipGroup[] | null;
+  sourceNames: Map<string, string>; // each source's key and label, in source order
+  players: readonly TablePlayer[];
+  // Read inside the table's own memos.
+  tierValues: () => ReadonlyMap<number, TierValue> | null;
+  groupFits: () => PlayerFits | null;
+  newGames: () => ReadonlySet<number> | null;
+  selectedTags: () => ReadonlySet<string> | undefined;
+  allTags: () => boolean;
+  similarityScores: () => ReadonlyMap<number, number> | null;
+  tasteFitSource: () => TasteSource | null;
+}
+
+export interface ListTable {
+  columns: ColumnDef<Game>[];
+  defaultVisible: string[];
+  sort: SortEntry[];
+  groupBy: string[] | null;
+}
+
+export function listTable(inputs: ListTableInputs): ListTable {
+  const { kind, pricesShown, tiered, ranked: isRanked, players } = inputs;
+  const priced = kind === 'user' && pricesShown;
+  const sharedPriced = (kind === 'shared' || kind === 'creator' || kind === 'game-pass') && pricesShown;
+  const pickBundle = kind === 'bundle' && inputs.bundleMeta?.model === 'pick';
+  const kindColumns = isRanked
+    ? priced
+      ? RANKED_PRICED_COLUMNS
+      : RANKED_COLUMNS
+    : kind === 'wishlist'
+      ? pricesShown
+        ? WISHLIST_COLUMNS
+        : WISHLIST_NOPRICE_COLUMNS
+      : kind === 'bundle'
+        ? pickBundle
+          ? PICK_BUNDLE_COLUMNS
+          : bundleColumns(inputs.bundleMeta!, inputs.bundleGames, inputs.tierValues)
+        : kind === 'user'
+          ? priced
+            ? tiered
+              ? USER_TIERED_COLUMNS
+              : USER_PRICED_COLUMNS
+            : USER_COLUMNS
+          : kind === 'recent'
+            ? LOOKED_UP_COLUMNS
+            : kind === 'compare'
+              ? insertColumnsAfter(
+                  RECENT_COLUMNS,
+                  'hltbCompletionist',
+                  ...players.map(playedByColumn),
+                  ...players.map(recentPlayedByColumn),
+                  groupFitColumn(
+                    inputs.groupFits,
+                    players.map((p) => p.label),
+                  ),
+                )
+              : kind === 'shared' || kind === 'creator' || kind === 'game-pass'
+                ? sharedPriced
+                  ? tiered
+                    ? SHARED_TIERED_COLUMNS
+                    : SHARED_PRICED_COLUMNS
+                  : RECENT_COLUMNS
+                : OWNED_COLUMNS;
+  const columns = insertColumnsAfter(
+    insertColumnsAfter(
+      inputs.arrivals ? insertColumnsAfter(kindColumns, 'releaseDate', ARRIVED_COLUMN) : kindColumns,
+      'releaseDate',
+      ...(inputs.newSource ? [newColumn(inputs.newGames)] : []),
+      failedColumn(),
+    ),
+    'tags',
+    tagMatchColumn(inputs.selectedTags, inputs.allTags),
+    similarityColumn(inputs.similarityScores),
+    tasteFitColumn(inputs.tasteFitSource),
+  ) as unknown as ColumnDef<Game>[];
+  const kindDefaultVisible = isRanked
+    ? [...RANKED_DEFAULT_VISIBLE, ...(priced ? PRICED_DEFAULT_VISIBLE : [])]
+    : kind === 'wishlist'
+      ? WISHLIST_DEFAULT_VISIBLE.filter((key) => pricesShown || !PRICE_KEYS.has(key))
+      : kind === 'bundle'
+        ? pickBundle
+          ? PICK_BUNDLE_DEFAULT_VISIBLE
+          : BUNDLE_DEFAULT_VISIBLE
+        : (kind === 'user' && priced) || sharedPriced
+          ? [...RECENT_DEFAULT_VISIBLE, ...(tiered ? ['tierPrice'] : []), ...PRICED_DEFAULT_VISIBLE]
+          : kind === 'recent'
+            ? LOOKED_UP_DEFAULT_VISIBLE
+            : kind === 'compare'
+              ? [...RECENT_DEFAULT_VISIBLE, ...players.map((_, i) => playedByKey(i)), GROUP_FIT_KEY]
+              : kind === 'user' || kind === 'shared'
+                ? RECENT_DEFAULT_VISIBLE
+                : kind === 'creator' || kind === 'game-pass'
+                  ? [...RECENT_DEFAULT_VISIBLE, TASTE_FIT_KEY]
+                  : OWNED_DEFAULT_VISIBLE;
+  // A Taste Fit with no taste on this device would be a column of "—": hidden until there is one.
+  const defaultVisible = kindDefaultVisible.filter((key) => key !== TASTE_FIT_KEY || inputs.tastePresent);
+  const sort = isRanked
+    ? RANKED_DEFAULT_SORT
+    : kind === 'bundle'
+      ? pickBundle
+        ? PICK_BUNDLE_DEFAULT_SORT
+        : BUNDLE_DEFAULT_SORT
+      : kind === 'recent'
+        ? LOOKED_UP_DEFAULT_SORT
+        : DEFAULT_SORT;
+  const { groups, sourceNames } = inputs;
+  return {
+    columns: groups
+      ? [...columns, membershipColumn(groups, [...sourceNames.keys()], sourceNames, kind === 'compare')]
+      : columns,
+    defaultVisible,
+    sort,
+    groupBy: groups ? [MEMBERSHIP_KEY] : kind === 'bundle' ? [pickBundle ? 'ownershipStatus' : 'tierPrice'] : null,
+  };
+}

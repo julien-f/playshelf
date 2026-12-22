@@ -79,7 +79,7 @@ A grouped list is always grouped and sorted by membership first (`withMembership
 
 ### Scores
 
-**Tag Match** (`tagMatch`, `tagMatchColumn`) scores each row against the Tags column's include filter: the mean of the filtered tags' `tagWeights` (absent: 0), or their minimum when the Tags filter is on All (`filter.modes().tags === 'and'`), in %. Its `value()` reads the filter through the `filterTable` signal, so the table's own `processData` memo re-sorts when the filter changes. A transition of that filter between empty and not (`syncLeadColumn`) shows the column and makes it the first sort, or removes both along with any Tag Match range (all its values turn `null`, so a leftover range would hide every row); it's armed only after the stored view is restored, so a saved view keeps its own sort.
+**Tag Match** (`tagMatch`, `tagMatchColumn`) scores each row against the Tags column's include filter: the mean of the filtered tags' `tagWeights` (absent: 0), or their minimum when the Tags filter is on All (`filter.modes().tags === 'and'`), in %. Its `value()` reads the filter through the `filterTable` signal, so the table's own data memo re-sorts when the filter changes. A transition of that filter between empty and not (`syncLeadColumn`) shows the column and makes it the first sort, or removes both along with any Tag Match range (all its values turn `null`, so a leftover range would hide every row); it's armed only after the stored view is restored, so a saved view keeps its own sort.
 
 **Owned's profile, Taste Fit, a comparison's Players and Group Fit**: [taste.md](taste.md).
 
