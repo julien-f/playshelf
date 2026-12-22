@@ -8,6 +8,7 @@ import {
   pushPrefToServer,
   setSignedInSteamid,
   setOnSessionLost,
+  dropPendingPushes,
   type PrefEntry,
 } from './prefs.ts';
 import { isSyncedPrefKey } from './syncedPrefKeys.ts';
@@ -217,6 +218,37 @@ export async function initAuth(): Promise<void> {
   } finally {
     prefsSynced.resolve();
   }
+}
+
+export const SYNCED_COPY_DELETED = 'Synced copy deleted. This browser keeps its lists.';
+
+// Deletes the account's synced copy from the server and signs every device out; this browser keeps its own.
+// Resolves to null once deleted, else to what to tell the user.
+export async function deleteSyncedData(): Promise<string | null> {
+  const steamid = currentUser()?.steamid ?? null;
+  // Before the request: a push answering 401 meanwhile then reads as signed out, not as an expired session,
+  // here or in another tab; dropped edits keep their newer `updatedAt`, so the next sign-in pushes them.
+  dropPendingPushes();
+  void setSignedInSteamid(null);
+  writeSignedInAs(null);
+  sessionEpoch++;
+  let status = 0;
+  try {
+    status = (await fetch('/api/me', { method: 'DELETE' })).status;
+  } catch (err) {
+    console.warn("[auth] couldn't delete the synced copy", err);
+  }
+  if (status >= 200 && status < 300) {
+    setCurrentUser(null);
+    setSessionExpired(false);
+    announce(SYNCED_COPY_DELETED);
+    return null;
+  }
+  void setSignedInSteamid(steamid);
+  writeSignedInAs(steamid);
+  if (status === 401) return 'Sign in again to delete your synced copy.';
+  if (status) console.warn(`[auth] the server refused to delete the synced copy (${status})`);
+  return "Couldn't delete your synced copy. Try again later.";
 }
 
 export async function signOut(): Promise<void> {

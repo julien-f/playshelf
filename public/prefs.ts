@@ -211,10 +211,15 @@ export function setOnSessionLost(callback: () => void): void {
 // A push answered 401: the session ended. Pending pushes are dropped, not sent into more 401s: their
 // local `updatedAt` stays newer than the server's, so the next sign-in's merge pushes them.
 function sessionLost(): void {
-  for (const timer of pendingPushes.values()) clearTimeout(timer);
-  pendingPushes.clear();
+  dropPendingPushes();
   signedInSteamid = null;
   onSessionLost();
+}
+
+// Cancels the debounced pushes without sending them; their keys keep their newer local `updatedAt`.
+export function dropPendingPushes(): void {
+  for (const timer of pendingPushes.values()) clearTimeout(timer);
+  pendingPushes.clear();
 }
 
 // Test-only (see test/prefs.test.js) — a test can't reload a TS-stripped ESM file to reset its

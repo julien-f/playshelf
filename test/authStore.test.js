@@ -385,6 +385,8 @@ function mockMeFetch(t, me) {
   const resolve = mockResolveFetch(STEAMID);
   withFetch(t, async (url, opts = {}) => {
     calls.push({ url, method: opts.method ?? 'GET' });
+    if (url === '/api/me' && opts.method === 'DELETE')
+      return { ok: true, status: 200, json: async () => ({ ok: true }) };
     if (url === '/api/me') return { ok: true, json: async () => me };
     if (url.startsWith('/api/me/prefs/') || url === '/auth/logout')
       return { ok: true, json: async () => ({ ok: true }) };
@@ -676,4 +678,76 @@ test('whenPrefsSynced: settles when signed out or /api/me fails, with nothing to
   });
   await auth().initAuth();
   await auth().whenPrefsSynced();
+});
+
+// ── deleteSyncedData ─────────────────────────────────────────────────────────
+
+const signedInAs = () => global.localStorage.getItem('steam.isonoe.net:signed-in-as');
+
+test('deleteSyncedData: drops pending pushes, so nothing reaches the server after the delete', async (t) => {
+  withBrowser(t);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const calls = mockMeFetch(t, { steamid: STEAMID, prefs: {} });
+  await auth().initAuth();
+  prefs().setPref('lists', [{ id: 'a' }]);
+  calls.length = 0;
+
+  assert.equal(await auth().deleteSyncedData(), null);
+  t.mock.timers.tick(10_000);
+
+  assert.deepEqual(calls, [{ url: '/api/me', method: 'DELETE' }]);
+  assert.equal(auth().getAuthUser(), null);
+  assert.equal(signedInAs(), null);
+  prefs().setPref('region', 'DE');
+  assert.deepEqual(pushes(calls), []);
+});
+
+test('deleteSyncedData: a push answering 401 during the delete raises no expired notice', async (t) => {
+  withBrowser(t);
+  await signIn(t);
+  const answers = {};
+  withFetch(t, (url, opts = {}) => new Promise((resolve) => (answers[opts.method] = resolve)));
+  prefs().setPref('region', 'DE');
+  const deleted = auth().deleteSyncedData();
+  await until(() => answers.DELETE, 'DELETE sent');
+
+  answers.PUT({ ok: false, status: 401, json: async () => ({ error: 'Not signed in' }) });
+  await new Promise((r) => setImmediate(r));
+  answers.DELETE({ ok: true, status: 200, json: async () => ({ ok: true }) });
+
+  assert.equal(await deleted, null);
+  assert.equal(auth().isSessionExpired(), false);
+  assert.equal(auth().getAuthUser(), null);
+});
+
+test('deleteSyncedData: a failed delete restores the sign-in, so later edits sync again', async (t) => {
+  withBrowser(t);
+  await signIn(t);
+  t.mock.method(console, 'warn', () => {});
+  const calls = [];
+  withFetch(t, async (url, opts = {}) => {
+    calls.push({ url, method: opts.method ?? 'GET' });
+    if (opts.method === 'DELETE') return { ok: false, status: 500, json: async () => ({ error: 'Internal error' }) };
+    return { ok: true, status: 200, json: async () => ({ ok: true }) };
+  });
+
+  assert.match(await auth().deleteSyncedData(), /couldn't delete/i);
+
+  assert.deepEqual(auth().getAuthUser(), { steamid: STEAMID });
+  assert.equal(signedInAs(), STEAMID);
+  prefs().setPref('region', 'DE');
+  assert.deepEqual(
+    pushes(calls).map((c) => c.url),
+    ['/api/me/prefs/region'],
+  );
+});
+
+test('deleteSyncedData: a 401 asks to sign in again, keeping the sign-in this browser had', async (t) => {
+  withBrowser(t);
+  await signIn(t);
+  withFetch(t, async () => ({ ok: false, status: 401, json: async () => ({ error: 'Not signed in' }) }));
+
+  assert.equal(await auth().deleteSyncedData(), 'Sign in again to delete your synced copy.');
+
+  assert.equal(signedInAs(), STEAMID);
 });

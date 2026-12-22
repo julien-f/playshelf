@@ -78,8 +78,6 @@ Baseline for these items (2026-10-28, a 1196-game account, warm cache, real dev 
 
 ## Compliance
 
-- **C360 · minor · M** — a signed-in user can't delete their synced copy themselves: `/auth/logout` only ends the session, so the only removal channel is a public GitHub issue (About's Privacy section, `AboutRoute.tsx`). Valve's API terms ask for a privacy policy on non-public end-user data ([steamcommunity.com/dev/apiterms](https://steamcommunity.com/dev/apiterms)). Add a confirmed **Delete my synced data** in the account popover: a route deleting the user's row, synced prefs and sessions, then signing out; About's Privacy section says so.
-
 ## Tests
 
 - **C359 · minor · M** — `@playwright/test` 1.66.1 (headless shell build 1260) fails 9 lightbox e2e tests that pass on 1.66.0 (1259), every run: the F1 edges where a decoded or preloaded picture should show at once (`a step onto a preloaded neighbour's thumbnail slides in with it from the first frame` gets `{ src: null, opacity: '0' }` on the entering frame), plus `a burst of lightbox steps fetches the full image only where it stops`. The lockfile holds 1.66.0 until then. Find whether the newer Chromium changed image decode timing (then real Chrome users get the fade too: fix the app) or only what the test samples, then `npm update @playwright/test`.
