@@ -173,6 +173,7 @@ import {
   normalizeSlots,
   compareUrl,
   DEFAULT_COMPARE_OP,
+  absoluteUrl,
   currentAddress,
 } from './urlState.ts';
 import { SharedViewBanner } from './SharedViewBanner.tsx';
@@ -1538,7 +1539,7 @@ export default function ListRoute() {
     if (!list) return;
     const result = encodeListFormula(list, getList);
     if (!result.ok) return; // heroActions disables the button in this case — see shareFailure
-    copyWithFeedback(btn, `${window.location.origin}${shareListUrl(result.formula)}`);
+    copyWithFeedback(btn, absoluteUrl(shareListUrl(result.formula)));
   }
   // Whichever of the two is on screen — everything that reads a *formula* (the op chip, the
   // sources/groups tiles, the hero's formula line) applies identically to both.
@@ -1883,6 +1884,7 @@ export default function ListRoute() {
       // lightbox open over the panel — deferred past this step, which re-points it at this game.
       // Not `routerLocation`: it lags behind that lightbox's replaceState.
       queueMicrotask(() => {
+        // eslint-disable-next-line no-restricted-properties -- the lightbox's own write, maybe made mid-navigation, when currentAddress() gives the target
         const shot = isLightboxOpen() && new URLSearchParams(window.location.search).get('shot');
         navigate(withAccountParam(`/game/${resolved.appid}${shot ? `?shot=${shot}` : ''}`), { replace: true });
       });

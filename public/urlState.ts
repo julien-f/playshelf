@@ -130,6 +130,11 @@ export function bindRouter(routerLocation: Address, isRouting: () => boolean): (
   };
 }
 
+// `path` on this site, as a link to copy.
+export function absoluteUrl(path: string): string {
+  return `${location.origin}${path}`;
+}
+
 export function replaceAddress(url: string): void {
   history.replaceState(history.state, '', url);
   noteAddressWrite();

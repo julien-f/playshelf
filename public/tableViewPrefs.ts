@@ -7,7 +7,7 @@ import { createEffect, createRoot, createSignal, untrack } from 'solid-js';
 import type { TableViewState, ViewStateApi } from '@vates/data-table-solid';
 import { getPref, setPref } from './prefs.ts';
 import { diffViewLabels, stripTransientViewFields } from './tableViewSync.ts';
-import { currentAddress, replaceAddress, urlWithParams } from './urlState.ts';
+import { absoluteUrl, currentAddress, replaceAddress, urlWithParams } from './urlState.ts';
 import { copyWithFeedback, type CopyFeedback } from './clipboard.ts';
 import { storageSet } from './safeStorage.ts';
 
@@ -69,7 +69,7 @@ export function shareTableView(
   // An unchanged view is the defaults: sending `{}` would only show the recipient a "shared layout" banner.
   if (Object.keys(view).length) params.set(VIEW_PARAM, JSON.stringify(view));
   else params.delete(VIEW_PARAM);
-  const url = `${location.origin}${urlWithParams(params)}`;
+  const url = absoluteUrl(urlWithParams(params));
   copyWithFeedback(btn, url, feedback);
 }
 

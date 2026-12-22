@@ -83,7 +83,7 @@ import { pointGameLink } from './gameLink.ts';
 import type { PanelHistoryEntry } from './panelHistory.ts';
 import { setGameTitle } from './pageTitle.ts';
 import { TIER_RANGE_TITLE } from './bundleData.ts';
-import { withAccountParam, urlWithoutPanel } from './urlState.ts';
+import { absoluteUrl, withAccountParam, urlWithoutPanel } from './urlState.ts';
 import { copyWithFeedback } from './clipboard.ts';
 import type { DetailsAges, GameMeta, PriceFields, ReadonlyGame } from './types.ts';
 
@@ -401,7 +401,7 @@ async function handlePanelRefresh() {
 function copyPanelLink(e: MouseEvent, copied: Node) {
   const game = panelGame();
   if (!game) return;
-  copyWithFeedback(e.currentTarget as HTMLElement, `${location.origin}/game/${game.appid}`, { copied });
+  copyWithFeedback(e.currentTarget as HTMLElement, absoluteUrl(`/game/${game.appid}`), { copied });
 }
 
 // Which hidden achievements have been click-revealed (keyed `${appid}:${apiname}`), for the session.
