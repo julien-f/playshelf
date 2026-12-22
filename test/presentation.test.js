@@ -364,16 +364,18 @@ test('P after the user closed the window opens a new one, even before its bye is
 test("the window's relayed keys reach the one subscriber, down and up", async () => {
   const remote = await started();
   const keys = [];
-  const off = p.onRelayedKey((key, up) => keys.push([key, up]));
+  const off = p.onRelayedKey((key, up, repeat) => keys.push([key, up, !!repeat]));
   remote.say({ type: 'key', key: 'ArrowRight', up: false });
+  remote.say({ type: 'key', key: 'ArrowRight', up: false, repeat: true });
   remote.say({ type: 'key', key: 'ArrowRight', up: true });
   await tick();
   off();
   remote.say({ type: 'key', key: 'ArrowLeft', up: false });
   await tick();
   assert.deepEqual(keys, [
-    ['ArrowRight', false],
-    ['ArrowRight', true],
+    ['ArrowRight', false, false],
+    ['ArrowRight', false, true],
+    ['ArrowRight', true, false],
   ]);
 });
 

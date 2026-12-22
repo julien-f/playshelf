@@ -1,6 +1,16 @@
 import { pushOverlayEntry, popOverlayEntry } from './overlayHistory.ts';
 import { loadHlsModule, playHls, stopHls, trailerStill } from './hlsPlayer.ts';
-import { control, flashCaption, onRelayedKey, present, presented, playback, stopPresenting } from './presentation.ts';
+import {
+  control,
+  flashCaption,
+  onAirMedia,
+  onRelayedKey,
+  present,
+  presented,
+  playback,
+  stepOnAir,
+  stopPresenting,
+} from './presentation.ts';
 import type { HlsVideo } from './hlsPlayer.ts';
 import IconButton from './IconButton.tsx';
 import { PresentationChip } from './PresentationChip.tsx';
@@ -492,15 +502,22 @@ async function rejoin(): Promise<Rejoined> {
   return how;
 }
 
-// A key pressed on the TV: steps the live lightbox, opening it on what's on the TV first; over a preview, the TV
-// only says again what it shows. Hidden (under a fullscreen TV), timers are throttled: a step goes on release.
-function onTvKey(key: string, up: boolean) {
+// A key pressed on the TV: steps the live lightbox, opening it on what's on the TV first; over a preview, which stays
+// put, the TV (`previewTvKey`). Hidden (under a fullscreen TV), timers are throttled: a step goes on release.
+function onTvKey(key: string, up: boolean, repeat = false) {
   if (!presented() || lbRejoining) return;
   if ([...document.querySelectorAll('dialog[open]')].some((d) => d.id !== 'screenshot-lightbox')) return;
-  if (isLightboxOpen() && !linked()) return void (up || flashCaption());
+  if (isLightboxOpen() && !linked()) return void (up || repeat || previewTvKey(key));
   if (up) return void (document.visibilityState === 'hidden' && flushLbTv());
   if (isLightboxOpen()) return void lightboxCommand(key, true);
   void rejoin().then((how) => how === 'live' && lightboxCommand(key, true));
+}
+
+// ←/→ step the TV through its game's media, as the remote does; the others have it say what it shows.
+function previewTvKey(key: string) {
+  const dir = key === 'ArrowRight' ? 1 : key === 'ArrowLeft' ? -1 : 0;
+  if (dir && onAirMedia().length > 1) stepOnAir(dir);
+  else flashCaption();
 }
 
 // ── Fullscreen button sync ─────────────────────────────────────────────────

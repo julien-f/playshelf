@@ -308,7 +308,7 @@ function PresentationView() {
       if (!activatedAt) return;
       if (RELAYED_KEYS.has(e.key)) {
         e.preventDefault(); // not the page's scroll
-        post({ type: 'key', key: e.key, up: false });
+        post({ type: 'key', key: e.key, up: false, repeat: e.repeat });
         return;
       }
       if (e.key === 'f' || e.key === 'F') toggleFullscreen();

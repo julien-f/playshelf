@@ -3431,6 +3431,38 @@ test.describe(() => {
     await expect.poll(() => sentShots(shown)).toEqual(['s1', 's2', 's3']);
   });
 
+  test('C8 edge: arrows pressed on the TV during a preview step the TV, not the preview', async ({ page }) => {
+    await hookPresentation(page, {});
+    await page.goto('/game/1145360?shot=s1');
+    const lightbox = page.locator('#screenshot-lightbox');
+    await stillShown(page, 'Screenshot 1 of 3');
+    const shown = await startPresenting(page);
+    await expect.poll(() => sentShots(shown)).toEqual(['s1']);
+    await page.keyboard.press('End');
+    const counter = lightbox.locator('.lb-counter-n');
+    await expect(counter).toHaveText('5 / 5');
+    await shown.locator('.pres').click(); // its first click; then keys go on to the main window
+    await shown.keyboard.press('ArrowRight');
+    await expect.poll(() => sentShots(shown)).toEqual(['s1', 's2']);
+    // Held, it steps once: the TV would flash through them.
+    await shown.keyboard.down('ArrowLeft');
+    await shown.keyboard.down('ArrowLeft');
+    await shown.keyboard.up('ArrowLeft');
+    await expect.poll(() => sentShots(shown)).toEqual(['s1', 's2', 's1']);
+    // The others only have it say what it shows.
+    const captions = () =>
+      shown.evaluate(
+        () => (window as unknown as { presTest: PresTest }).presTest.heard.filter((m) => m.type === 'caption').length,
+      );
+    expect(await captions()).toBe(0);
+    await shown.keyboard.press('ArrowDown');
+    await expect.poll(captions).toBe(1);
+    await expect(shown.locator('.pres-caption')).toHaveClass(/pres-caption--on/);
+    expect(await sentShots(shown)).toEqual(['s1', 's2', 's1']);
+    await expect(counter).toHaveText('5 / 5');
+    await expect(lightbox.locator('.lb-live')).toHaveCount(0);
+  });
+
   test('C8 edge: hidden behind a fullscreen TV, the main window sends a key held there once, on its release', async ({
     page,
   }) => {

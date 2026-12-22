@@ -38,7 +38,8 @@ let helloed = false;
 // What a bye-loss forgot, for a hello within `RELOAD_GRACE_MS` (a reload slower than the bye grace).
 let recentlyLost: { onAir: OnAir; at: number } | null = null;
 let heartbeatTimer: ReturnType<typeof setInterval> | undefined;
-let relayedKey: ((key: string, up: boolean) => void) | undefined;
+type RelayedKey = (key: string, up: boolean, repeat?: boolean) => void;
+let relayedKey: RelayedKey | undefined;
 let byeTimer: ReturnType<typeof setTimeout> | undefined;
 
 function storedId(): string | null {
@@ -108,7 +109,7 @@ function onMessage(e: MessageEvent<FromPresentation>) {
     if (msg.playback.failed && !playback()?.failed && on) announce(`Couldn't load ${on.name}, ${on.spoken} on the TV`);
     setPlayback({ ...msg.playback, at: performance.now() });
   }
-  if (msg.type === 'key') relayedKey?.(msg.key, msg.up);
+  if (msg.type === 'key') relayedKey?.(msg.key, msg.up, msg.repeat);
   const current = presented();
   // A reloaded window asks again; a reloaded main window learns what's shown from the window's state.
   if (msg.type === 'hello') setPlayback(null); // a reloaded window: its report follows
@@ -219,7 +220,7 @@ function openWindow(): boolean {
 }
 
 // The stepping keys pressed in the window (one subscriber: the lightbox); returns the unsubscribe.
-export function onRelayedKey(fn: (key: string, up: boolean) => void): () => void {
+export function onRelayedKey(fn: RelayedKey): () => void {
   relayedKey = fn;
   return () => {
     if (relayedKey === fn) relayedKey = undefined;
