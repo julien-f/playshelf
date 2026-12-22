@@ -198,6 +198,8 @@ const LB_DOUBLE_TAP_DIST = 30;
 let lbByKey = false;
 let lbChromeTapTimer: ReturnType<typeof setTimeout> | undefined;
 const LB_HINT_KEY = 'steam.isonoe.net:lightbox-hint-seen';
+const LB_PREVIEW_HINT_KEY = 'steam.isonoe.net:lightbox-preview-hint-seen';
+let endLbHint: (() => void) | null = null;
 // The viewer's own mute choice, kept across trailers and visits (a browser's refused sound isn't one).
 const LB_MUTED_KEY = 'steam.isonoe.net:lightbox-muted';
 let lbBufferTimer: ReturnType<typeof setTimeout> | undefined;
@@ -1009,24 +1011,33 @@ function flashLbCounter(lb: HTMLElement, gameChanged: boolean) {
   lbCounterTimer = setTimeout(() => lb.classList.remove('lb--stepped', 'lb--stepped-game'), 1500);
 }
 
-// ── First-open hint ────────────────────────────────────────────────────────
+// ── Hints ──────────────────────────────────────────────────────────────────
 
-// The one hint at what the hidden controls do, on this device's first open; any action, or 4 s, ends it.
-function showLbHint(lb: HTMLElement) {
+// Shown once on this device, over any other; any action, or 4 s, ends it.
+function showLbHint(lb: HTMLElement, key: string, text: () => string) {
   // Refused storage: better no hint than one on every open.
-  if (storageGet('localStorage', LB_HINT_KEY) || !storageSet('localStorage', LB_HINT_KEY, '1')) return;
+  if (storageGet('localStorage', key) || !storageSet('localStorage', key, '1')) return;
+  endLbHint?.();
   const hint = lb.querySelector<HTMLElement>('.lb-hint')!;
-  const touch = matchMedia('(pointer: coarse)').matches;
-  const games = untrack(() => _getGamePosition()) ? (touch ? 'swipe ↕ games · ' : '↑↓ games · ') : '';
-  hint.textContent = games + (touch ? 'swipe ↔ media' : '←→ media');
+  hint.textContent = text();
   hint.classList.add('lb-hint--show');
+  const abort = new AbortController();
   const end = () => {
     hint.classList.remove('lb-hint--show');
     abort.abort();
+    clearTimeout(timer);
+    endLbHint = null;
   };
-  const abort = new AbortController();
+  endLbHint = end;
   for (const type of ['keydown', 'pointerdown']) lb.addEventListener(type, end, { signal: abort.signal });
-  setTimeout(end, 4000);
+  const timer = setTimeout(end, 4000);
+}
+
+// What the hidden controls do.
+function controlsHint() {
+  const touch = matchMedia('(pointer: coarse)').matches;
+  const games = untrack(() => _getGamePosition()) ? (touch ? 'swipe ↕ games · ' : '↑↓ games · ') : '';
+  return games + (touch ? 'swipe ↔ media' : '←→ media');
 }
 
 // ── Focus helpers ──────────────────────────────────────────────────────────
@@ -1969,7 +1980,7 @@ export function openLightbox(game: Game, idxOrShotId: number | string, { live = 
     if (lbByKey)
       hideLbChrome(); // opened from the keyboard: nothing on the media
     else revealLbChrome();
-    showLbHint(lb);
+    if (!endLbHint) showLbHint(lb, LB_HINT_KEY, controlsHint); // the preview's first
   }
   document.body.classList.add('lb-open'); // a modal dialog doesn't stop the page scrolling
   _onLightboxParamChange(newShots[idx()].shotId);
@@ -2097,6 +2108,7 @@ function closeLightboxNow() {
     'lb--tv-playing',
     'lb--tv-failed',
   );
+  endLbHint?.();
   lbRenderedAppid = lbRenderedShotId = undefined;
   lbRenderedOnTv = lbHeld = lbWaits = lbPreviewSound = false;
   setLbTvTrailer(false);
@@ -2561,7 +2573,10 @@ createRoot(() => {
     const lb = document.getElementById('screenshot-lightbox');
     if (!lb) return;
     if (now === 'live') noteLb(lb, 'Live on TV');
-    if (now === 'preview') noteLb(lb, 'Preview');
+    if (now === 'preview') {
+      noteLb(lb, 'Preview');
+      showLbHint(lb, LB_PREVIEW_HINT_KEY, () => "The room doesn't see this preview · P presents it");
+    }
     if (now === 'off' && lastTvState !== 'closed')
       noteLb(lb, lbStopped ? 'Stopped presenting' : 'Presentation window closed');
     if (now === 'off' && lastTvState === 'preview' && lbShowingVideo()) lbSilenced = lbVideoEl.muted;

@@ -3104,6 +3104,61 @@ test.describe(() => {
     expect(await sentShots(shown)).toEqual(['s1']);
   });
 
+  test('C8 edge: a live lightbox says so with its controls hidden', async ({ page }) => {
+    await hookPresentation(page, {});
+    await page.goto('/game/1145360?shot=s1');
+    const lightbox = page.locator('#screenshot-lightbox');
+    await stillShown(page, 'Screenshot 1 of 3');
+    await startPresenting(page);
+    const frame = () =>
+      lightbox.locator('.lb-surface').evaluate((el) => {
+        const { content, borderTopWidth, borderLeftWidth } = getComputedStyle(el, '::after');
+        return content === 'none' ? null : [borderTopWidth, borderLeftWidth];
+      });
+    await expect(lightbox.locator('.present-chip')).toBeVisible();
+    expect(await frame()).toBeNull();
+    const strip = () => lightbox.locator('.lb-stage').evaluate((el) => innerHeight - el.getBoundingClientRect().bottom);
+    const docked = await strip();
+    await goLive(page);
+    await page.clock.install();
+    await reachForControls(page);
+    await page.mouse.move(720, 300); // over the picture, no control
+    await page.clock.runFor(3500);
+    await expect(lightbox).toHaveClass(/lb-idle/);
+    await expect(lightbox.locator('.lb-toolbar-right')).toHaveCSS('opacity', '0');
+    await expect(lightbox.getByRole('group', { name: 'Live on TV' })).toBeVisible();
+    await expect(lightbox.getByRole('button', { name: 'Back to preview' })).toBeVisible();
+    expect(await frame()).toEqual(['3px', '3px']);
+    expect(await strip()).toBe(docked); // the same height: the media doesn't move
+    await lightbox.getByRole('button', { name: 'Back to preview' }).click();
+    await expect(lightbox.locator('.lb-live')).toHaveCount(0);
+    expect(await frame()).toBeNull();
+  });
+
+  test("C8 edge: the first preview while presenting says the room doesn't see it, once", async ({ page }) => {
+    await hookPresentation(page, {});
+    await page.addInitScript(() => localStorage.setItem('steam.isonoe.net:lightbox-hint-seen', '1')); // an old hand
+    await page.goto('/game/1145360');
+    await expect(page.locator('#panel-title')).toHaveText('Hades');
+    await startPresenting(page);
+    const lightbox = page.locator('#screenshot-lightbox');
+    const hint = lightbox.locator('.lb-hint');
+    await goLive(page);
+    await expect(hint).not.toHaveClass(/lb-hint--show/); // the room does see that one
+    await page.keyboard.press('Escape');
+    await expect(lightbox).not.toHaveAttribute('open');
+    await page.getByRole('link', { name: 'Open in lightbox' }).click();
+    await expect(hint).toHaveClass(/lb-hint--show/);
+    await expect(hint).toHaveText("The room doesn't see this preview · P presents it");
+    await page.keyboard.press('ArrowRight');
+    await expect(hint).not.toHaveClass(/lb-hint--show/);
+    await page.keyboard.press('Escape');
+    await expect(lightbox).not.toHaveAttribute('open');
+    await page.getByRole('link', { name: 'Open in lightbox' }).click();
+    await expect(lightbox.locator('.lb-status')).toContainText('Preview');
+    await expect(hint).not.toHaveClass(/lb-hint--show/);
+  });
+
   test('C8 edge: a main window reloaded on a live lightbox comes back as a preview', async ({ page }) => {
     await hookPresentation(page, {});
     await page.goto('/game/1145360?shot=s1');

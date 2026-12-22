@@ -303,7 +303,7 @@
     fill: currentColor;
   }
 
-  /* The first open's one hint at the hidden controls (lightbox.tsx's showLbHint). */
+  /* A first open's hint (lightbox.tsx's showLbHint). */
   .lb-hint {
     position: absolute;
     bottom: 80px; /* off-scale: clear of the video controls */
@@ -660,6 +660,15 @@
     color: var(--text);
     cursor: default;
   }
+  /* A frame round it all, so a glance from anywhere tells it from a preview. */
+  .lb-surface:has(.lb-live)::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 4;
+    border: 3px solid var(--accent);
+    pointer-events: none;
+  }
   .lb-live-label {
     flex: none;
     display: flex;
@@ -919,6 +928,9 @@
     }
     .lb-live-label {
       border: 2px solid Highlight;
+    }
+    .lb-surface:has(.lb-live)::after {
+      border-color: Highlight;
     }
   }
 
