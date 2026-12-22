@@ -173,7 +173,8 @@ import {
   normalizeSlots,
   compareUrl,
   DEFAULT_COMPARE_OP,
-  liveLocation,
+  absoluteUrl,
+  currentAddress,
 } from './urlState.ts';
 import { SharedViewBanner } from './SharedViewBanner.tsx';
 import { SteamPrivacyLink } from './SteamPrivacyLink.tsx';
@@ -1538,7 +1539,7 @@ export default function ListRoute() {
     if (!list) return;
     const result = encodeListFormula(list, getList);
     if (!result.ok) return; // heroActions disables the button in this case — see shareFailure
-    copyWithFeedback(btn, `${window.location.origin}${shareListUrl(result.formula)}`);
+    copyWithFeedback(btn, absoluteUrl(shareListUrl(result.formula)));
   }
   // Whichever of the two is on screen — everything that reads a *formula* (the op chip, the
   // sources/groups tiles, the hero's formula line) applies identically to both.
@@ -1883,6 +1884,7 @@ export default function ListRoute() {
       // lightbox open over the panel — deferred past this step, which re-points it at this game.
       // Not `routerLocation`: it lags behind that lightbox's replaceState.
       queueMicrotask(() => {
+        // eslint-disable-next-line no-restricted-properties -- the lightbox's own write, maybe made mid-navigation, when currentAddress() gives the target
         const shot = isLightboxOpen() && new URLSearchParams(window.location.search).get('shot');
         navigate(withAccountParam(`/game/${resolved.appid}${shot ? `?shot=${shot}` : ''}`), { replace: true });
       });
@@ -2899,10 +2901,10 @@ export default function ListRoute() {
       // in `recentAccounts` — comparing someone isn't picking them as your account, the same rule
       // a `?u=` override follows (see docs/dev/lists-and-accounts.md).
       const canonicalSlots = normalizeSlots(accounts.map((a) => a.members));
-      // Live `location`, not `routerLocation`: that lags the panel's and a shared view's replaceState.
-      const canonical = compareUrl(canonicalSlots, compareOp(), location.search);
+      const here = untrack(currentAddress);
+      const canonical = compareUrl(canonicalSlots, compareOp(), here.search);
       loadedCompareKeys.add(compareKey(compareOp(), canonicalSlots));
-      if (canonical !== location.pathname + location.search) navigate(canonical, { replace: true });
+      if (canonical !== here.pathname + here.search) navigate(canonical, { replace: true });
 
       const list = inMemoryDynamicList(
         compareOp(),
@@ -4478,14 +4480,14 @@ export default function ListRoute() {
   const backlogShown = () => activeView()?.template === PLAY_NEXT;
   // The Play next view, or back to All games when it's open; null until the view exists.
   function backlogHref(): string | null {
-    if (backlogShown()) return viewHref(liveLocation(routerLocation), null);
+    if (backlogShown()) return viewHref(currentAddress(), null);
     const view = templateView('owned', PLAY_NEXT);
-    return view ? viewHref(liveLocation(routerLocation), view.id) : null;
+    return view ? viewHref(currentAddress(), view.id) : null;
   }
   function createBacklog(): void {
     const view = createFromTemplate(VIEW_TEMPLATES.find((t) => t.kind === 'owned' && t.id === PLAY_NEXT)!);
     showSelectionStatus(`Saved view ${view.name}`);
-    navigate(viewHref(liveLocation(routerLocation), view.id));
+    navigate(viewHref(currentAddress(), view.id));
   }
   // Out here: the hero note re-renders, which would close the breakdown.
   const [playsMostlyWhy, setPlaysMostlyWhy] = createSignal(false);
@@ -4645,7 +4647,7 @@ export default function ListRoute() {
               pricesShown={!itadOff()}
               currentView={viewTable.getViewState}
               onCreated={(view) => {
-                navigate(viewHref(liveLocation(routerLocation), view.id));
+                navigate(viewHref(currentAddress(), view.id));
                 showSelectionStatus(`Saved view ${view.name}`);
               }}
             />

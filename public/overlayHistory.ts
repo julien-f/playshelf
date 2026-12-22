@@ -7,6 +7,8 @@
 // of ours beside it does not, so it only serves to reuse an entry.
 // The entry an overlay closes back onto holds the address from when it opened, so a close rewrites
 // it to the current one with the overlay stripped: a game stepped to in the lightbox stays open.
+import { noteAddressWrite } from './urlState.ts';
+
 type Overlay = 'panel' | 'lightbox' | 'shortcuts';
 
 // `toBase`: the given address with this overlay closed.
@@ -58,6 +60,7 @@ export function pushOverlayEntry(name: Overlay, close: () => void, toBase: ToBas
     // and the entry below alone may have lost its stamp (tableViewPrefs.ts replaces its state).
     const depth = Math.max(history.length - 1, currentDepth() + 1);
     history.replaceState({ ...history.state, _depth: depth, overlay: name }, '');
+    noteAddressWrite();
   }
   opened.push({ name, depth: currentDepth(), close, toBase, ownPage });
 }
@@ -103,7 +106,10 @@ window.addEventListener('popstate', () => {
     // The page below is another route: unmounting closes it, and a close now would run the host's on the new entry.
     if (!o.ownPage) o.close();
   }
-  if (url) history.replaceState(history.state, '', url);
+  if (url) {
+    history.replaceState(history.state, '', url);
+    noteAddressWrite();
+  }
   const push = pendingPush?.push;
   pendingPush = null;
   push?.();

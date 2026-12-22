@@ -23,6 +23,8 @@
 import solid from 'eslint-plugin-solid';
 import babelParser from '@babel/eslint-parser';
 
+const ADDRESS = 'Read currentAddress() and write through urlState.ts (replaceAddress, setPanelParam…).';
+
 export default [
   {
     // Frontend only. The backend (server.js, lib/*) is plain JS with no JSX and no Solid —
@@ -59,6 +61,19 @@ export default [
           })),
         },
       ],
+      // The router's location and the browser's each lag the other: urlState.ts picks (frontend.md's URL state).
+      'no-restricted-globals': ['error', ...['location', 'history'].map((name) => ({ name, message: ADDRESS }))],
+      'no-restricted-properties': [
+        'error',
+        ...['window', 'globalThis', 'document'].flatMap((object) =>
+          ['location', 'history'].map((property) => ({ object, property, message: ADDRESS })),
+        ),
+      ],
     },
+  },
+  {
+    // The address's owners: urlState.ts, overlayHistory.ts's own history entries, and the presentation window, routerless.
+    files: ['public/urlState.ts', 'public/overlayHistory.ts', 'public/PresentationView.tsx'],
+    rules: { 'no-restricted-globals': 'off', 'no-restricted-properties': 'off' },
   },
 ];

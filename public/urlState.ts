@@ -13,7 +13,7 @@
 // (VIEW_PARAM). Unlike most other params here, it's not
 // written automatically on every table interaction — only by the table's own "🔗 Share layout" button.
 
-import { createEffect, createSignal, on } from 'solid-js';
+import { createComputed, createSignal, on, untrack } from 'solid-js';
 
 // The params naming the list (`f`, `name`) and its saved table layout (`view`) come before the overlays opened on it.
 const PARAM_ORDER = ['u', 'op', 'f', 'name', 'view', 'q', 'game', 'shot', 'tv'];
@@ -38,7 +38,7 @@ export function reorderUrlParams(params: URLSearchParams): URLSearchParams {
 // — cosmetic in isolation, but it sticks around in whatever the user copies or bookmarks next,
 // and it makes two visits to an identical state serialize differently, exactly what
 // reorderUrlParams above exists to prevent.
-export function urlWithParams(params: URLSearchParams, pathname: string = location.pathname): string {
+export function urlWithParams(params: URLSearchParams, pathname: string = untrack(currentAddress).pathname): string {
   const qs = queryString(params);
   return qs ? `${pathname}?${qs}` : pathname;
 }
@@ -63,56 +63,94 @@ function queryString(params: URLSearchParams): string {
 // Each rewrite below keeps `history.state` — the router's own navigation state (RankRoute.tsx's
 // `rankFocus`) would otherwise be dropped by opening a game or a screenshot.
 export function setPanelParam(appid: number | string | null): void {
-  const params = new URLSearchParams(location.search);
-  // A close (appid == null) with neither param already present is a genuine no-op — bail out
-  // before touching history at all, rather than always calling replaceState regardless. This
-  // matters beyond just avoiding a pointless history entry: AppShell.tsx's shell-level
-  // `initPanel({ onClose })` calls this unconditionally on every panel close, including on
-  // ListRoute.tsx's 'recent' kind (/game/:appid), which never writes `game` as a query param at
-  // all (its own reactive effect strips the appid from the *path* instead, see that file's own
-  // comment) — without this check, this would still unconditionally rewrite the URL to
-  // whatever `pathname` it read *before* that navigation had actually taken effect, racing that
-  // effect's own `navigate()` call and putting the appid straight back (confirmed live: closing
-  // the panel on /game/620 briefly produced /game/620 again instead of the intended bare /game;
-  // back when this wrote a bare `?${...}` template rather than going through urlWithParams
-  // above, it showed up as a pointless `/game/620?` too).
-  if (appid == null && !params.has('game') && !params.has('shot')) return;
-  params.delete('shot');
-  if (appid == null) params.delete('game');
-  else params.set('game', String(appid));
-  replaceAddress(urlWithParams(params));
+  rewriteShownEntry((params) => {
+    // A close (appid == null) with neither param already present is a genuine no-op — bail out
+    // before touching history at all, rather than always calling replaceState regardless. This
+    // matters beyond just avoiding a pointless history entry: AppShell.tsx's shell-level
+    // `initPanel({ onClose })` calls this unconditionally on every panel close, including on
+    // ListRoute.tsx's 'recent' kind (/game/:appid), which never writes `game` as a query param at
+    // all (its own reactive effect strips the appid from the *path* instead, see that file's own
+    // comment) — without this check, this would still unconditionally rewrite the URL to
+    // whatever `pathname` it read *before* that navigation had actually taken effect, racing that
+    // effect's own `navigate()` call and putting the appid straight back (confirmed live: closing
+    // the panel on /game/620 briefly produced /game/620 again instead of the intended bare /game;
+    // back when this wrote a bare `?${...}` template rather than going through urlWithParams
+    // above, it showed up as a pointless `/game/620?` too).
+    if (appid == null && !params.has('game') && !params.has('shot')) return false;
+    params.delete('shot');
+    if (appid == null) params.delete('game');
+    else params.set('game', String(appid));
+  });
 }
 
 export function setLightboxParam(idx: number | string | null): void {
-  const params = new URLSearchParams(location.search);
-  if (idx == null) params.delete('shot');
-  else params.set('shot', String(idx));
-  replaceAddress(urlWithParams(params));
+  rewriteShownEntry((params) => {
+    if (idx == null) params.delete('shot');
+    else params.set('shot', String(idx));
+  });
 }
 
-// The router can't see these rewrites, so links built from its location would keep the old address.
-const [addressRewrites, setAddressRewrites] = createSignal(0);
+// The current address. The router's location lags the raw rewrites here and overlayHistory.ts's,
+// which it can't see; `window.location` lags each router navigation, written only once it settles.
+export type Address = { pathname: string; search: string };
+type RouterBinding = { location: Address; isRouting: () => boolean };
+let router: RouterBinding | null = null;
+// Bumped by each router move, so a write made before it (even back at the same address) is void.
+const [routerGeneration, setRouterGeneration] = createSignal(0);
+const [lastWrite, setLastWrite] = createSignal<{ generation: number } | null>(null, { equals: false });
+
+// The router's location, unless the address was written since it last moved; mid-navigation, its target.
+export function currentAddress(): Address {
+  const write = lastWrite();
+  if (!router) return { pathname: location.pathname, search: location.search };
+  const target = { pathname: router.location.pathname, search: router.location.search };
+  if (router.isRouting() || write?.generation !== routerGeneration()) return target;
+  return { pathname: location.pathname, search: location.search };
+}
+
+// Every raw write of the address (and a Back, which moves the browser before the router) records itself here.
+export function noteAddressWrite(): void {
+  setLastWrite({ generation: untrack(routerGeneration) });
+}
+
+export function bindRouter(routerLocation: Address, isRouting: () => boolean): () => void {
+  router = { location: routerLocation, isRouting };
+  createComputed(
+    on(
+      () => routerLocation.pathname + routerLocation.search,
+      () => setRouterGeneration((g) => g + 1),
+      { defer: true },
+    ),
+  );
+  window.addEventListener('popstate', noteAddressWrite);
+  return () => {
+    window.removeEventListener('popstate', noteAddressWrite);
+    router = null;
+    setLastWrite(null);
+  };
+}
+
+// `path` on this site, as a link to copy.
+export function absoluteUrl(path: string): string {
+  return `${location.origin}${path}`;
+}
+
+// Edits the params of the entry the browser shows, which is what replaceState rewrites: mid-navigation,
+// still the page being left, whose own writes (a debounced search, an Esc) belong there. `false`: no write.
+function rewriteShownEntry(edit: (params: URLSearchParams) => boolean | void): void {
+  const params = new URLSearchParams(location.search);
+  if (edit(params) !== false) replaceAddress(urlWithParams(params, location.pathname));
+}
+
 function replaceAddress(url: string): void {
   history.replaceState(history.state, '', url);
-  setAddressRewrites((n) => n + 1);
-}
-// The router moves its location before it writes the address bar, once the navigation settles:
-// a page mounted in between (its code already loaded) would otherwise keep the page it left.
-export function trackRouterAddress(isRouting: () => boolean): void {
-  createEffect(on(isRouting, (routing) => routing || setAddressRewrites((n) => n + 1), { defer: true }));
-}
-// The address as the address bar shows it, tracking the router's navigations and the rewrites above.
-export function liveLocation(router: { pathname: string; search: string }): { pathname: string; search: string } {
-  void router.pathname;
-  void router.search;
-  addressRewrites();
-  return { pathname: location.pathname, search: location.search };
+  noteAddressWrite();
 }
 
 // The addresses Back returns to from the panel's and the lightbox's own history entries
 // (overlayHistory.ts): the page with that overlay closed. Recently Looked Up names its game in the
 // path (`/game/:appid`) rather than in `?game=`.
-export function urlWithoutPanel(url: Location | URL = location): string {
+export function urlWithoutPanel(url: Address = untrack(currentAddress)): string {
   const params = new URLSearchParams(url.search);
   params.delete('game');
   params.delete('shot');
@@ -121,7 +159,7 @@ export function urlWithoutPanel(url: Location | URL = location): string {
 
 // The page at `url` with `appid` open in its panel, and `shot` in the lightbox over it: what a link to a
 // game or one of its media points to. Recently Looked Up names its game in the path.
-export function gameUrl(appid: number, shot?: string, url: Location | URL = location): string {
+export function gameUrl(appid: number, shot?: string, url: Address = untrack(currentAddress)): string {
   const params = new URLSearchParams(url.search);
   const recent = /^\/game(\/\d+)?$/.test(url.pathname);
   if (recent) params.delete('game');
@@ -131,7 +169,7 @@ export function gameUrl(appid: number, shot?: string, url: Location | URL = loca
   return urlWithParams(params, recent ? `/game/${appid}` : url.pathname);
 }
 
-export function urlWithoutShot(url: Location | URL = location): string {
+export function urlWithoutShot(url: Address = untrack(currentAddress)): string {
   const params = new URLSearchParams(url.search);
   params.delete('shot');
   return urlWithParams(params, url.pathname);
@@ -141,10 +179,21 @@ export function urlWithoutShot(url: Location | URL = location): string {
 // caller), so the address stays in sync with what's on screen — same shape as setLightboxParam,
 // no equivalent to setPanelParam's no-op guard since there's no racing navigation to worry about.
 export function setSearchQueryParam(term: string): void {
-  const params = new URLSearchParams(location.search);
-  if (term) params.set('q', term);
-  else params.delete('q');
-  replaceAddress(urlWithParams(params));
+  rewriteShownEntry((params) => {
+    if (term) params.set('q', term);
+    else params.delete('q');
+  });
+}
+
+// `name`'s value on the shown entry, stripped from it: a param read once on arrival.
+export function takeParam(name: string): string | null {
+  let value: string | null = null;
+  rewriteShownEntry((params) => {
+    value = params.get(name);
+    if (value === null) return false;
+    params.delete(name);
+  });
+  return value;
 }
 
 export interface UrlState {
@@ -240,7 +289,7 @@ export function parseAccountParam(search: string): AccountParam {
 // carried over, and the result goes through reorderUrlParams like every other URL this app
 // writes. Returns `path` untouched when there's no `u=` to carry, so every call site can use
 // this unconditionally rather than branching on whether an override happens to be active.
-export function withAccountParam(path: string, search: string = location.search): string {
+export function withAccountParam(path: string, search: string = untrack(currentAddress).search): string {
   const values = accountParamValues(search);
   // Nothing to forward, or a comparison's several slots — which is not an account override at
   // all (see parseAccountParam), so carrying it onto an unrelated route would be noise.

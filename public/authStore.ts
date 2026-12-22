@@ -191,6 +191,7 @@ export async function initAuth(): Promise<void> {
     writeSignedInAs(steamid);
     setSessionExpired(false);
     if (adopted) {
+      // eslint-disable-next-line no-restricted-globals -- a reload, not a read of the address
       location.reload();
       return;
     }

@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ### Fixed
 
 - A view tab opened from another page's link now leads to this list, not back to the page left
+- Closing a game with Back no longer leaves it in the view tabs' links
 
 ## [0.13.0] - 2026-12-19
 

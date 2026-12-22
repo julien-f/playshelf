@@ -71,6 +71,7 @@ const SHORTCUT_SECTIONS: Section[] = [
 export function ShortcutsModal(props: { open: boolean; onOpen: () => void; onClose: () => void }): JSX.Element {
   // Its own history entry, so Back closes it and Forward reopens it; it has no address of its own to strip.
   const reopen = () => {
+    // eslint-disable-next-line no-restricted-globals -- the entry's state, not its address
     if (!props.open && (history.state as { overlay?: string } | null)?.overlay === 'shortcuts') props.onOpen();
   };
   window.addEventListener('popstate', reopen);

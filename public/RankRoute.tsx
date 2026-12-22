@@ -2,7 +2,7 @@
 // Ranked lists section): asks one "which do you prefer?" pair at a time and feeds each answer to
 // ranking.ts's binary insertion. Every answer is stored right away (listsStore.ts's setRanking),
 // so leaving at any point loses nothing; undo is an in-memory stack of previous states.
-import { createSignal, createEffect, createMemo, on, onCleanup, onMount, Show, For, type JSX } from 'solid-js';
+import { createSignal, createEffect, createMemo, on, onCleanup, onMount, untrack, Show, For, type JSX } from 'solid-js';
 import ArrowLeft from 'lucide-solid/icons/arrow-left';
 import Info from 'lucide-solid/icons/info';
 import { createStore } from 'solid-js/store';
@@ -25,7 +25,7 @@ import {
 import { setBaseTitle } from './pageTitle.ts';
 import { panelOpen, panelClose, isPanelOpen, getPanelGame } from './panel.tsx';
 import { isLightboxOpen } from './lightbox.tsx';
-import { parseUrlState, setPanelParam, withAccountParam } from './urlState.ts';
+import { currentAddress, parseUrlState, setPanelParam, withAccountParam } from './urlState.ts';
 import {
   computeSteamdbRating,
   detailsFields,
@@ -68,8 +68,8 @@ export default function RankRoute() {
   function compareAll(): void {
     const current = state();
     const src = source();
-    // window's search: the router's misses an open panel's `game=` (setPanelParam's replaceState).
-    navigate(location.pathname + window.location.search, {
+    const here = currentAddress();
+    navigate(here.pathname + here.search, {
       replace: true,
       state: { rankOrder: location.state?.rankOrder },
     });
@@ -195,7 +195,7 @@ export default function RankRoute() {
   }
   // A reload or a copied address reopens its game, while it's still one of the pair.
   function restorePanel(): void {
-    const appid = parseUrlState(window.location.search).game;
+    const appid = parseUrlState(untrack(currentAddress).search).game;
     if (!appid || isPanelOpen()) return;
     const p = pair();
     if (p && (appid === p.candidate || appid === p.opponent)) openPanel(appid);

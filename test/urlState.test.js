@@ -253,3 +253,148 @@ test('compareUrl: an old comparison link round-trips through parse and rebuild',
   const { slots } = parseUrlState('?u=bob&u=alice');
   assert.equal(compareUrl(slots), `${COMPARE_PATH}?u=alice&u=bob`);
 });
+
+// ── currentAddress ────────────────────────────────────────────────────────────
+
+const { currentAddress, noteAddressWrite, bindRouter, setSearchQueryParam } = require('../public/urlState.ts');
+// The ESM build, as urlState.ts imports it: the CommonJS one is another instance, whose signals it can't track.
+let solid;
+test.before(async () => {
+  solid = await import('solid-js');
+});
+
+// A bound router (its location's getters read signals, as the router's do) over a fake browser address.
+function withRouter(t, start = '/lists/owned') {
+  const { createRoot, createSignal } = solid;
+  const listeners = new Set();
+  globalThis.location = { pathname: start, search: '' };
+  globalThis.window = {
+    addEventListener: (_, f) => listeners.add(f),
+    removeEventListener: (_, f) => listeners.delete(f),
+  };
+  const [path, setPath] = createSignal(start);
+  const [routing, setRouting] = createSignal(false);
+  const routerLocation = {
+    get pathname() {
+      return path().split('?')[0];
+    },
+    get search() {
+      const q = path().split('?')[1];
+      return q ? `?${q}` : '';
+    },
+  };
+  const dispose = createRoot((dispose) => {
+    const unbind = bindRouter(routerLocation, routing);
+    return () => (unbind(), dispose());
+  });
+  globalThis.history = { state: null, replaceState: (_s, _t, url) => browserAt(url) };
+  t.after(() => {
+    dispose();
+    delete globalThis.location;
+    delete globalThis.window;
+    delete globalThis.history;
+  });
+  const browserAt = (url) =>
+    Object.assign(globalThis.location, {
+      pathname: url.split('?')[0],
+      search: url.includes('?') ? `?${url.split('?')[1]}` : '',
+    });
+  return {
+    navigate: (url) => setPath(url),
+    setRouting,
+    write: (url) => (browserAt(url), noteAddressWrite()),
+    browserAt,
+    back: (url) => (browserAt(url), listeners.forEach((f) => f())),
+  };
+}
+const here = () => {
+  const { pathname, search } = currentAddress();
+  return `${pathname}${search}`;
+};
+
+test('currentAddress: the router target while the browser still shows the page left', (t) => {
+  const r = withRouter(t);
+  r.navigate('/lists/wishlist');
+  assert.equal(here(), '/lists/wishlist');
+});
+
+test('currentAddress: a rewrite since the router moved wins, until the next move', (t) => {
+  const r = withRouter(t);
+  r.write('/lists/owned?game=10');
+  assert.equal(here(), '/lists/owned?game=10');
+  r.navigate('/lists/wishlist');
+  assert.equal(here(), '/lists/wishlist');
+});
+
+test('currentAddress: leaving and coming back to the same address voids a rewrite made before', (t) => {
+  const r = withRouter(t);
+  r.write('/lists/owned?game=10');
+  r.navigate('/lists/wishlist');
+  r.browserAt('/lists/wishlist');
+  r.navigate('/lists/owned');
+  assert.equal(here(), '/lists/owned');
+});
+
+test('currentAddress: mid-navigation, the target even after a rewrite', (t) => {
+  const r = withRouter(t);
+  r.navigate('/lists/wishlist');
+  r.setRouting(true);
+  r.write('/lists/owned?game=10');
+  assert.equal(here(), '/lists/wishlist');
+});
+
+test("currentAddress: a Back the router doesn't see as a move (an overlay's entry) reads the browser", (t) => {
+  const r = withRouter(t);
+  const { createRoot, createEffect } = solid;
+  r.write('/lists/owned?game=10');
+  const seen = [];
+  const dispose = createRoot((dispose) => {
+    createEffect(() => seen.push(here()));
+    return dispose;
+  });
+  t.after(dispose);
+  r.back('/lists/owned');
+  assert.deepEqual(seen, ['/lists/owned?game=10', '/lists/owned']);
+});
+
+test('currentAddress: with no router bound, the browser address', (t) => {
+  globalThis.location = { pathname: '/present', search: '?main=1' };
+  t.after(() => delete globalThis.location);
+  assert.equal(here(), '/present?main=1');
+});
+
+test('currentAddress: an effect reading it re-runs on a rewrite', (t) => {
+  const r = withRouter(t);
+  const { createRoot, createEffect } = solid;
+  const seen = [];
+  const dispose = createRoot((dispose) => {
+    createEffect(() => seen.push(here()));
+    return dispose;
+  });
+  t.after(dispose);
+  r.write('/lists/owned?game=10');
+  assert.deepEqual(seen, ['/lists/owned', '/lists/owned?game=10']);
+});
+
+test("a rewrite edits the entry the browser shows, even mid-navigation: that's the entry replaceState changes", (t) => {
+  const r = withRouter(t, '/search?q=glim');
+  r.write('/search?q=glim&game=1');
+  r.navigate('/lists/owned');
+  r.setRouting(true);
+  setSearchQueryParam('new');
+  assert.equal(`${globalThis.location.pathname}${globalThis.location.search}`, '/search?q=new&game=1');
+});
+
+test("a game link built in an effect doesn't rebuild on each rewrite", (t) => {
+  const r = withRouter(t);
+  const { createRoot, createEffect } = solid;
+  let runs = 0;
+  const dispose = createRoot((dispose) => {
+    createEffect(() => (gameUrl(10), runs++));
+    return dispose;
+  });
+  t.after(dispose);
+  r.write('/lists/owned?game=10');
+  r.write('/lists/owned?game=10&shot=2');
+  assert.equal(runs, 1);
+});

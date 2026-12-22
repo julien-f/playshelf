@@ -34,7 +34,7 @@ import {
   accountOverrideStatusText,
   accountSwitchHref,
 } from './accountOverride.ts';
-import { liveLocation, withAccountParam } from './urlState.ts';
+import { withAccountParam } from './urlState.ts';
 import { Popover, type PopoverApi } from './Popover.tsx';
 import { CopyButton } from './CopyButton.tsx';
 import {
@@ -67,7 +67,7 @@ export function AccountChip(): JSX.Element {
   }
 
   function pick(popover: PopoverApi, acc: AccountSlot): void {
-    void popover.close({ change: () => adoptAccount(acc, navigate, location) });
+    void popover.close({ change: () => adoptAccount(acc, navigate) });
   }
 
   const otherRecents = () => recents().filter((a) => a.id !== account()?.id);
@@ -189,7 +189,7 @@ export function AccountChip(): JSX.Element {
                       <li>
                         <a
                           class="menu-item menu-item--account"
-                          href={accountSwitchHref(acc, liveLocation(location))}
+                          href={accountSwitchHref(acc)}
                           onClick={(e) => {
                             if (!isPlainClick(e)) return;
                             e.preventDefault();
