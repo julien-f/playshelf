@@ -36,6 +36,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - When your network has used its share of Steam requests, a game's achievements now say so instead of only missing their rarity
 - A list whose folder was deleted on another device shows at the top level instead of disappearing
 - Changing the computer's clock while presenting no longer announces the presentation window as closed
+- The ✓ and ♥ marks appear once a ↻ succeeds after the account's library or wishlist first failed to load, without reloading the page
 
 ## [0.13.0] - 2026-12-19
 

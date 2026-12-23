@@ -643,6 +643,21 @@ test('account cache: a refresh replaces an in-flight fetch rather than joining i
   assert.deepEqual(urls, ['/api/common-games', '/api/common-games?refresh=1']);
 });
 
+test('account cache: a fetch landing after the refresh that overtook it is ignored', async (t) => {
+  let release;
+  const state = { games: [440], hold: new Promise((resolve) => (release = resolve)) };
+  countingFetch(t, state);
+  const overtaken = fetchAccountOverview(['1']);
+  Object.assign(state, { games: [440, 620], hold: undefined });
+  const refresh = fetchAccountOverview(['1'], { refresh: true });
+  assert.equal(await fetchAccountOverview(['1']), await refresh, 'a later caller joins the refresh');
+  const version = accountDataVersion('owned', ['1']);
+  release();
+  await overtaken;
+  assert.equal((await fetchAccountOverview(['1'])).games.length, 2);
+  assert.equal(accountDataVersion('owned', ['1']), version);
+});
+
 test('account cache: a failed fetch is not kept', async (t) => {
   const state = { games: [440], fail: true };
   const urls = countingFetch(t, state);

@@ -24,15 +24,18 @@
 // /lists/wishlist links carry the param along (panel.tsx) so clicking one stays on that account.
 // Returns `null` throughout when no account is loaded at all — same as the legacy page's
 // own "no badge at all" behavior.
-import { createSignal } from 'solid-js';
+import { createMemo, getListener, untrack } from 'solid-js';
 import { getEffectiveCurrentAccount } from './accountsStore.ts';
 import {
+  accountData,
+  accountDataSettled,
   accountDataVersion,
-  fetchAccountOwnedData,
-  fetchAccountWishlistData,
+  fetchAccountOverview,
+  fetchAccountWishlist,
+  isSettled,
   membersFromAccountId,
+  type GameOwner,
 } from './accountData.ts';
-import type { AccountLibraryGame, GameOwner } from './accountData.ts';
 import { fmtLastPlayed, hoursFromMinutes } from './utils.ts';
 
 // `null` for a half whose fetch failed: unknown, never "not owned".
@@ -55,113 +58,48 @@ export interface MyOwnershipPeek {
   playtime(appid: number): MyPlaytime | null | undefined;
 }
 
-// A factory, not a bare module-level singleton — same "testable cache" shape as
-// `staleGuard.ts`'s `createStaleGuard`/`streamBatcher.ts`'s `createStreamBatcher`/
-// `lib/dedup.js`'s `createDedup`, for the same reason: this file's real state (the cached
-// owned/wishlist appid sets, keyed by whichever `currentAccount` they were fetched for) needs a
-// clean instance per test, and a test can't reload the module (Node caches a CJS-required ESM file's namespace
-// outside `require.cache`). The app itself uses exactly one instance (exported as the bare functions below);
-// tests create their own via `createMyOwnershipCache()` instead.
+// Holds no account data: every answer is read from accountData.ts's cache. A factory so each test gets a clean instance.
 export function createMyOwnershipCache() {
-  let cachedAccountId: string | null = null;
-  let cachedVersions: string | null = null; // dataVersions() the sets were fetched at
-  let ownedPromise: Promise<unknown> | null = null;
-  let wishlistPromise: Promise<Set<number>> | null = null;
-  let ownedGames: Map<number, AccountLibraryGame> | null = null;
-  // appid → per-member playtime for the current account, from the very same response ownedGames
-  // comes out of (see fetchAccountOwnedData) — so the panel's "Owned by" card costs no request
-  // of its own. Empty map rather than null once the fetch has failed, same as ownedGames.
-  let ownersMap: Map<number, GameOwner[]> = new Map();
-  let memberNames: string[] = [];
-  let wishlistSet: Set<number> | null = null;
-  let ownedFailed = false;
-  let wishlistFailed = false;
-  // Bumped once both halves land, so a peek read in JSX, a memo or a table cell re-runs then.
-  const [loaded, notifyLoaded] = createSignal(undefined, { equals: false });
+  let askedAccountId: string | null = null;
 
-  function notifyReady(): void {
-    if (ownedGames && wishlistSet) notifyLoaded();
+  // The effective account's members, asking for its library and wishlist only when the account changes: a failing
+  // source isn't asked again by each peek. Untracked, as peeks subscribe through trackMyOwnership.
+  function loadMembers(): string[] | null {
+    return untrack(() => {
+      const account = getEffectiveCurrentAccount();
+      const id = account?.id ?? null;
+      const members = id === null ? null : membersFromAccountId(id);
+      if (id !== askedAccountId) {
+        askedAccountId = id;
+        if (members) {
+          fetchAccountOverview(members).catch(() => {});
+          fetchAccountWishlist(members).catch(() => {});
+        }
+      }
+      return members;
+    });
   }
 
-  // Tracked: the account data's versions, which a ↻ anywhere moves (accountData.ts).
-  function dataVersions(accountId: string): string {
-    const members = membersFromAccountId(accountId);
-    return `${accountDataVersion('owned', members)}:${accountDataVersion('wishlist', members)}`;
-  }
+  const bothSettled = (members: string[]): boolean =>
+    isSettled(accountData('owned', members)) && isSettled(accountData('wishlist', members));
 
-  // Starts (or reuses) the two fetches for whatever `currentAccount` currently is. Returns false
-  // with no fetch at all when nothing is loaded — the "no badge" case throughout this module.
-  function ensureLoading(): boolean {
-    const account = getEffectiveCurrentAccount();
-    if (!account) {
-      cachedAccountId = cachedVersions = null;
-      ownedPromise = wishlistPromise = null;
-      ownedGames = wishlistSet = null;
-      return false;
-    }
-    const versions = dataVersions(account.id);
-    if (account.id === cachedAccountId && versions === cachedVersions) return true;
-    // A refreshed account keeps its sets until the new ones land, so its markers don't blink.
-    if (account.id !== cachedAccountId) {
-      ownedGames = null;
-      wishlistSet = null;
-      ownedFailed = wishlistFailed = false;
-      ownersMap = new Map();
-      memberNames = [];
-    }
-    cachedAccountId = account.id;
-    cachedVersions = versions;
-    // Each response writes only while it's still the current fetch: a slower one for an account
-    // switched away from must not overwrite the new account's sets.
-    const owned: Promise<void> = fetchAccountOwnedData(account.id)
-      .then(
-        (data) => ({ ...data, failed: false }),
-        () => ({
-          games: new Map<number, AccountLibraryGame>(),
-          owners: new Map<number, GameOwner[]>(),
-          players: [] as { name: string }[],
-          failed: true,
-        }),
-      )
-      .then(({ games, owners, players, failed }) => {
-        if (ownedPromise !== owned) return;
-        ownedGames = games;
-        ownedFailed = failed;
-        ownersMap = owners;
-        memberNames = players.map((p) => p.name);
-        notifyReady();
-      });
-    const wishlist: Promise<Set<number>> = fetchAccountWishlistData(account.id)
-      .then(
-        ({ appids: s }) => ({ s, failed: false }),
-        () => ({ s: new Set<number>(), failed: true }),
-      )
-      .then(({ s, failed }) => {
-        if (wishlistPromise !== wishlist) return s;
-        wishlistSet = s;
-        wishlistFailed = failed;
-        notifyReady();
-        return s;
-      });
-    ownedPromise = owned;
-    wishlistPromise = wishlist;
-    return true;
-  }
+  const versions = (members: string[]): string =>
+    `${accountDataVersion('owned', members)}:${accountDataVersion('wishlist', members)}`;
 
-  // Async — waits for both sets to resolve (a fresh session's first check). `null` = no
-  // `currentAccount` loaded; otherwise always resolves, even if one/both fetches failed
-  // (that half unknown rather than blocking the whole status on e.g. a private wishlist).
-  async function getMyOwnershipStatus(appid: number): Promise<OwnershipStatus | null> {
-    if (!ensureLoading()) return null;
-    await Promise.all([ownedPromise!, wishlistPromise!]);
-    return statusOf(appid);
-  }
-
-  function statusOf(appid: number): OwnershipStatus {
+  function statusOf(members: string[], appid: number): OwnershipStatus | null {
+    if (!bothSettled(members)) return null;
     return {
-      inLibrary: ownedFailed ? null : ownedGames!.has(appid),
-      onWishlist: wishlistFailed ? null : wishlistSet!.has(appid),
+      inLibrary: accountData('owned', members).value?.gamesById.has(appid) ?? null,
+      onWishlist: accountData('wishlist', members).value?.appids.has(appid) ?? null,
     };
+  }
+
+  // Waits for both halves; `null` with no account loaded. One failing leaves its half unknown.
+  async function getMyOwnershipStatus(appid: number): Promise<OwnershipStatus | null> {
+    const members = loadMembers();
+    if (!members) return null;
+    await Promise.all([accountDataSettled('owned', members), accountDataSettled('wishlist', members)]);
+    return statusOf(members, appid);
   }
 
   // Sync and tracked; a lookup starts loading. One peek per list of rows: reading the account parses the whole prefs blob.
@@ -169,12 +107,12 @@ export function createMyOwnershipCache() {
   function peekMyOwnership(): MyOwnershipPeek {
     trackMyOwnership();
     // On the first lookup, so an empty list or search starts no fetch.
-    let ready: boolean | undefined;
-    const isReady = (): boolean => (ready ??= ensureLoading());
+    let members: string[] | null | undefined;
+    const loaded = () => (members === undefined ? (members = loadMembers()) : members);
     return {
-      status: (appid) => (isReady() && ownedGames && wishlistSet ? statusOf(appid) : null),
+      status: (appid) => untrack(() => (loaded() ? statusOf(members!, appid) : null)),
       playtime: (appid) => {
-        const games = isReady() && !ownedFailed ? ownedGames : null;
+        const games = untrack(() => (loaded() ? accountData('owned', members!).value?.gamesById : undefined));
         if (!games) return undefined;
         const game = games.get(appid);
         if (!game) return null;
@@ -188,33 +126,41 @@ export function createMyOwnershipCache() {
     return peekMyOwnership().status(appid);
   }
 
-  // Who — among the current account's members — owns this game, and how much each has played it.
-  // Same account source and same fetch as the ✓/♥ markers above, so the panel's "Owned by" card
-  // stays consistent with its ownership badges by construction. `[]` for a game nobody in the
-  // account owns, or with no account loaded at all; `null` once the owned fetch failed: unknown, as statusOf.
+  // Who among the current account's members owns this game, and how much each played it. `[]` for a game nobody in
+  // the account owns, or with no account loaded; `null` once the owned fetch failed: unknown, as statusOf.
   async function getOwnersFor(appid: number): Promise<GameOwner[] | null> {
-    if (!ensureLoading()) return [];
-    await ownedPromise!;
-    return ownedFailed ? null : (ownersMap.get(appid) ?? []);
+    const members = loadMembers();
+    if (!members) return [];
+    await accountDataSettled('owned', members);
+    const { value } = accountData('owned', members);
+    return value ? (value.owners.get(appid) ?? []) : null;
   }
 
   // Each member's display name, once the owned games landed (the panel's Owned by names who lacks a game).
   function peekMemberNames(): string[] {
     trackMyOwnership();
-    ensureLoading();
-    return memberNames;
+    const members = loadMembers();
+    return (members && untrack(() => accountData('owned', members).value?.players.map((p) => p.name))) ?? [];
   }
 
-  // Subscribes an imperative consumer's effect to what the peeks depend on, before it has anything to peek.
+  // Subscribes a reader to what the peeks depend on, before it has anything to peek; starts no fetch.
+  // In a memo so the reader re-runs once both halves settled or one was replaced, not at each landing.
   function trackMyOwnership(): void {
-    loaded();
-    myOwnershipVersion();
+    if (!getListener()) return;
+    const shown = createMemo(() => {
+      const account = getEffectiveCurrentAccount();
+      if (!account) return '';
+      const members = membersFromAccountId(account.id);
+      return `${account.id}:${versions(members)}:${bothSettled(members)}`;
+    });
+    // eslint-disable-next-line solid/reactivity -- read only to subscribe the caller's own tracked scope
+    shown();
   }
 
   // Tracked; changes with the account or when a ↻ replaces its data, for a resource source to key on.
   function myOwnershipVersion(): string {
     const account = getEffectiveCurrentAccount();
-    return account ? `${account.id}:${dataVersions(account.id)}` : '';
+    return account ? `${account.id}:${versions(membersFromAccountId(account.id))}` : '';
   }
 
   return {
