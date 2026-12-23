@@ -19,10 +19,10 @@ async function startPresenting(page: Page) {
 // Hades on the TV, from the panel (its Cover, or the media `pick`ed there) or from the lightbox open on `shot`.
 async function present(
   page: Page,
-  { pick, shot, ...hooks }: { pick?: string; shot?: string } & PresentationHooks = {},
+  { pick, shot, states, ...hooks }: { pick?: string; shot?: string; states?: string[] } & PresentationHooks = {},
 ) {
   await hookPresentation(page, hooks);
-  if (hooks.fakePlayback) await mockApi(page, { states: ['playable-trailers'] });
+  if (states ?? hooks.fakePlayback) await mockApi(page, { states: states ?? ['playable-trailers'] });
   await page.goto(`/game/1145360${shot ? `?shot=${shot}` : ''}`);
   const lightbox = page.locator('#screenshot-lightbox');
   if (shot)
@@ -931,7 +931,6 @@ test.describe(() => {
   });
 
   test('C8 edge: game steps in the live lightbox put each game on the TV once its media is in', async ({ page }) => {
-    await hookPresentation(page, {});
     await asPlayer(page, ALICE, { recentGames: [620, 1145360, 105600] });
     const terrariaMedia = await gate(page, '**/api/game-meta/105600');
     const { lightbox, shown } = await present(page, { shot: 's1' });
@@ -1405,7 +1404,6 @@ test.describe(() => {
   });
 
   test("C8 edge: the first preview while presenting says the room doesn't see it, once", async ({ page }) => {
-    await hookPresentation(page, {});
     await page.addInitScript(() => localStorage.setItem('steam.isonoe.net:lightbox-hint-seen', '1')); // an old hand
     const { lightbox } = await present(page);
     const hint = lightbox.locator('.lb-hint');
@@ -1483,9 +1481,11 @@ test.describe(() => {
     page,
   }) => {
     await fakePlayback(page);
-    await hookPresentation(page, { fakePlayback: true });
-    await mockApi(page, { states: ['playable-trailers', 'slow-media'] }); // a screenshot's thumbnail apart
-    const { lightbox, shown } = await present(page, { shot: 's1' });
+    const { lightbox, shown } = await present(page, {
+      shot: 's1',
+      fakePlayback: true,
+      states: ['playable-trailers', 'slow-media'], // a screenshot's thumbnail apart
+    });
     await page.clock.install();
     await goLive(page);
     await page.keyboard.press('ArrowLeft'); // the trailer
@@ -1660,7 +1660,6 @@ test.describe(() => {
   });
 
   test("C8 edge: a game step onto media that don't load puts its Cover on the TV", async ({ page }) => {
-    await hookPresentation(page, {});
     await asPlayer(page, ALICE, { recentGames: [620, 1145360, 105600] });
     await page.route('**/api/game-meta/105600', (route) =>
       route.fulfill({ status: 502, json: { error: "Steam store didn't answer" } }),
