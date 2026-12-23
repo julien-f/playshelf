@@ -2,7 +2,7 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from './test.ts';
 import { HLTB_DOWN_APPIDS, LIMITED, mockApi, respond } from './mockApi.ts';
-import { asPlayer, cardButton, gate, openCard, gameMetaRequests } from './state.ts';
+import { asPlayer, cardButton, gate, openCard, gameMetaRequests, picksList } from './state.ts';
 import { row, rows, groupRows, rankChosen } from './rows.ts';
 import { ALICE, BUNDLE, PICK_BUNDLE } from './fixtures.ts';
 
@@ -129,6 +129,87 @@ test(
     await expect(rows(page)).toHaveCount(6);
   },
 );
+
+test('D1 edge: a refresh keeps the title and the scroll position', { tag: '@any-width' }, async ({ page }) => {
+  await page.setViewportSize({ width: page.viewportSize()!.width, height: 400 });
+  await asPlayer(page, ALICE);
+  await page.goto('/lists/owned');
+  await expect(rows(page)).toHaveCount(6);
+  await expect(page.locator('.list-status')).not.toContainText('games');
+  const held = await gate(page, /\/api\/common-games\?refresh=1$/);
+  await page.getByRole('button', { name: /^Updated\b/ }).click();
+  await held.requested;
+  // `.app-scroll` scrolls on a wide screen, the document on a phone.
+  const scrollers = () => [document.querySelector('.app-scroll')!, document.scrollingElement!];
+  await page.evaluate(`(${scrollers})().forEach((el) => (el.scrollTop = 300))`);
+  const scrollTop = () => page.evaluate<number>(`(${scrollers})().reduce((top, el) => Math.max(top, el.scrollTop), 0)`);
+  await expect.poll(scrollTop).toBe(300);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText("Alice's Library");
+  held.release();
+  await expect(page.locator('.list-stat', { hasText: /^Updated/ })).not.toContainText('Refreshing');
+  await expect(rows(page)).toHaveCount(6);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText("Alice's Library");
+  // The progress line above the rows goes, which the browser may scroll by.
+  expect(Math.abs((await scrollTop()) - 300)).toBeLessThan(50);
+});
+
+test('D1 edge: a failed refresh keeps the title, the rows and the selection', async ({ page }) => {
+  await asPlayer(page, ALICE);
+  await page.goto('/lists/owned');
+  await expect(rows(page)).toHaveCount(6);
+  await row(page, 'Portal 2').getByRole('checkbox').check();
+  await page.route(/\/api\/common-games\?refresh=1$/, (route) =>
+    route.fulfill({ status: 502, json: { error: 'Steam request failed' } }),
+  );
+  await page.getByRole('button', { name: /^Updated\b/ }).click();
+  await expect(page.locator('.list-status')).toContainText('Steam request failed');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText("Alice's Library");
+  await expect(rows(page)).toHaveCount(6);
+  await expect(row(page, 'Portal 2').getByRole('checkbox')).toBeChecked();
+});
+
+test('D1 edge: a slow, then failed, first load keeps the title', async ({ page }) => {
+  await asPlayer(page, ALICE);
+  await page.route('**/api/common-games', (route) =>
+    route.fulfill({ status: 502, json: { error: 'Steam request failed' } }),
+  );
+  const held = await gate(page, '**/api/common-games'); // registered last: runs first
+  await page.goto('/lists/owned');
+  await held.requested;
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText("Alice's Library");
+  await expect(page.locator('.list-status')).toContainText('Fetching library…');
+  held.release();
+  await expect(page.locator('.list-status')).toContainText('Steam request failed');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText("Alice's Library");
+});
+
+test('D1 edge: a list landing after its page was left is ignored', async ({ page }) => {
+  await asPlayer(page, ALICE);
+  await page.goto('/bundles');
+  await page.getByRole('cell', { name: BUNDLE.title }).click();
+  const games = rows(page).filter({ hasText: 'Hades' });
+  await expect(games).toHaveCount(1);
+  const count = await rows(page).count();
+  const held = await gate(page, new RegExp(`/api/bundles/${PICK_BUNDLE.id}\\b`));
+  await page.getByRole('link', { name: 'Next bundle' }).click();
+  await held.requested;
+  await page.goBack();
+  await expect(games).toHaveCount(1);
+  const late = page.waitForResponse(new RegExp(`/api/bundles/${PICK_BUNDLE.id}\\b`));
+  held.release();
+  await late;
+  await page.evaluate(() => new Promise(requestAnimationFrame));
+  await expect(page.getByRole('heading', { level: 1, name: BUNDLE.title })).toBeVisible();
+  await expect(rows(page)).toHaveCount(count);
+});
+
+test('D1 edge: a manual list with no games says so', { tag: '@any-width' }, async ({ page }) => {
+  await asPlayer(page, ALICE, { lists: [picksList([])] });
+  await page.goto('/lists/picks');
+  await expect(page.getByText('No games in this list.')).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Picks');
+  await expect(page.locator('.dt-toolbar')).toBeHidden();
+});
 
 test('D2.1-2: with upstreams down, every game is still listed', async ({ page }) => {
   await mockApi(page, { states: ['upstream-down'] });

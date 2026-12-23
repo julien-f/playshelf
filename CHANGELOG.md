@@ -40,6 +40,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - A list whose folder was deleted on another device shows at the top level instead of disappearing
 - Changing the computer's clock while presenting no longer announces the presentation window as closed
 - The ✓ and ♥ marks appear once a ↻ succeeds after the account's library or wishlist first failed to load, without reloading the page
+- A failed refresh of the PC Game Pass, developer or publisher list keeps its note, its New count and its games not on Steam
 
 ## [0.13.0] - 2026-12-19
 
