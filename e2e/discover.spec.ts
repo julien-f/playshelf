@@ -1,7 +1,7 @@
 // What to play next and a studio's games (journeys F3, F4).
 import type { Page } from '@playwright/test';
 import { test, expect } from './test.ts';
-import { mockApi, respond } from './mockApi.ts';
+import { mockApi, patchJson, playTenHoursEach, svgImage } from './mockApi.ts';
 import { asPlayer, visibleBox, unfoldHeroActions, sharedUrl } from './state.ts';
 import { row, rows, filterColumn } from './rows.ts';
 import { ALICE, DAVE } from './fixtures.ts';
@@ -22,12 +22,7 @@ test("F3 edge: a game's thumbnail falls back to its smaller capsule, then to its
 }, testInfo) => {
   await page.route('**/capsule_231x87.jpg', (route) => route.fulfill({ status: 404 }));
   await page.route('**/capsule_184x69.jpg', (route) =>
-    route.request().url().includes('/620/')
-      ? route.fulfill({ status: 404 })
-      : route.fulfill({
-          contentType: 'image/svg+xml',
-          body: '<svg xmlns="http://www.w3.org/2000/svg" width="184" height="69"/>',
-        }),
+    route.request().url().includes('/620/') ? route.fulfill({ status: 404 }) : route.fulfill(svgImage(184, 69)),
   );
   await asPlayer(page, ALICE);
   await page.goto('/lists/owned');
@@ -105,13 +100,7 @@ test(
   async ({ page }) => {
     await asPlayer(page, ALICE);
     // 10 h on every game: Alice's own fixture has too few played games for a profile.
-    await page.route('**/api/common-games', (route) => {
-      const req = route.request();
-      const body = JSON.parse(respond(req.method(), new URL(req.url()), req.postData()).body);
-      for (const perPlayer of Object.values(body.playtime) as Record<string, number>[])
-        for (const id of Object.keys(perPlayer)) perPlayer[id] = 600;
-      return route.fulfill({ json: body });
-    });
+    await patchJson(page, '**/api/common-games', playTenHoursEach);
     await page.goto('/lists/owned');
     await expect(rows(page)).toHaveCount(6);
     const note = page.locator('.profile');

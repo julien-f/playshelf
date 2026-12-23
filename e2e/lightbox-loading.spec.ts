@@ -1,45 +1,19 @@
 // What the lightbox shows while media load (F1, M1): frames, thumbnails, preloads, bursts of steps.
 import type { Locator, Page } from '@playwright/test';
 import { test, expect } from './test.ts';
-import { mockApi, respond } from './mockApi.ts';
+import { mockApi, patchJson, svgImage } from './mockApi.ts';
 import { asPlayer, gate, visibleBox } from './state.ts';
 import { row } from './rows.ts';
-import { fakePlayback, holdTerrariaMedia, refreshMedia, stillShown } from './lightbox.ts';
+import { fakePlayback, holdTerrariaMedia, refreshMedia, stillShown, finger } from './lightbox.ts';
 import { ALICE } from './fixtures.ts';
 
 // Steam's CDN under the `cdn-media` state: each image an SVG of the size its URL names (a 600×338 thumbnail, a
-// 1920×1080 screenshot), as Steam's are; `hold(pattern)` keeps the matching ones back until released.
-async function steamCdn(page: Page) {
-  const held: { pattern: RegExp; released: Promise<void> }[] = [];
-  await page.context().route(/^https:\/\/(cdn|shared)\.akamai\.steamstatic\.com\//, async (route) => {
-    const url = route.request().url();
-    await held.find((h) => h.pattern.test(url))?.released;
-    const [, w, h] = /\.(\d+)x(\d+)\.jpg/.exec(url) ?? [, '460', '215'];
-    const body = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect width="100%" height="100%" fill="#456"/></svg>`;
-    await route.fulfill({ contentType: 'image/svg+xml', body }).catch(() => {}); // the page may be gone by then
+// 1920×1080 screenshot), as Steam's are. A `gate()` registered after it keeps some back.
+const steamCdn = (page: Page) =>
+  page.context().route(/^https:\/\/(cdn|shared)\.akamai\.steamstatic\.com\//, (route) => {
+    const [, w, h] = /\.(\d+)x(\d+)\.jpg/.exec(route.request().url()) ?? [, 460, 215];
+    return route.fulfill(svgImage(Number(w), Number(h))).catch(() => {}); // the page may be gone by then
   });
-  return {
-    hold(pattern: RegExp) {
-      let release!: () => void;
-      held.push({ pattern, released: new Promise<void>((resolve) => (release = resolve)) });
-      page.once('close', release);
-      return release;
-    },
-  };
-}
-
-// Serves the Steam images matching `pattern` as a w×h picture, whatever their URL says, once released.
-async function steamImageAs(page: Page, pattern: RegExp, w: number, h: number) {
-  let release!: () => void;
-  const released = new Promise<void>((resolve) => (release = resolve));
-  page.once('close', release);
-  await page.route(pattern, async (route) => {
-    await released;
-    const body = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect width="100%" height="100%" fill="#456"/></svg>`;
-    await route.fulfill({ contentType: 'image/svg+xml', body }).catch(() => {}); // the page may be gone by then
-  });
-  return release;
-}
 
 // Every `src` the lightbox's picture is given from now on.
 async function recordLbSrcs(page: Page) {
@@ -78,8 +52,8 @@ const lbSize = (el: Locator) =>
 
 test("F1 edge: the banner's frame takes a banner's shape while it loads", async ({ page }) => {
   await mockApi(page, { states: ['cdn-media'] });
-  const cdn = await steamCdn(page);
-  cdn.hold(/\/1145360\/header\.jpg/);
+  await steamCdn(page);
+  await gate(page, /\/1145360\/header\.jpg/);
   await page.clock.install();
   await page.goto('/game/1145360?shot=s1');
   const img = page.locator('#screenshot-lightbox .lb-img');
@@ -96,8 +70,8 @@ test("F1 edge: the banner's frame takes a banner's shape while it loads", async 
 
 test('F1 edge: opening on a picture still loading shows its frame', async ({ page }) => {
   await mockApi(page, { states: ['cdn-media'] });
-  const cdn = await steamCdn(page);
-  cdn.hold(/\/1145360\/ss_1\./);
+  await steamCdn(page);
+  await gate(page, /\/1145360\/ss_1\./);
   await page.goto('/game/1145360?shot=s1');
   await expect(page.locator('.lb-counter-n')).toHaveText('2 / 7');
   await expect(page.locator('#screenshot-lightbox .lb-frame')).toBeVisible();
@@ -108,13 +82,8 @@ test('F1 edge: a picture that fails leaves its frame for the error, not an empty
   await mockApi(page, { states: ['cdn-media'] });
   await steamCdn(page);
   await page.route(/\/1145360\/ss_2\.600x338/, (route) => route.abort());
-  let failFull!: () => void;
-  const fullFails = new Promise<void>((resolve) => (failFull = resolve));
-  page.once('close', failFull);
-  await page.route(/\/1145360\/ss_2\.1920x1080/, async (route) => {
-    await fullFails;
-    await route.abort().catch(() => {}); // the page may be gone by then
-  });
+  await page.route(/\/1145360\/ss_2\.1920x1080/, (route) => route.abort());
+  const full = await gate(page, /\/1145360\/ss_2\.1920x1080/);
   await page.goto('/game/1145360?shot=s1');
   const img = page.locator('#screenshot-lightbox .lb-img');
   await expect(img).toHaveAttribute('src', /ss_1\.1920x1080/);
@@ -125,15 +94,15 @@ test('F1 edge: a picture that fails leaves its frame for the error, not an empty
   await thumbFailed;
   const frame = page.locator('#screenshot-lightbox .lb-frame');
   await expect(frame).toBeVisible(); // the thumbnail's failure leaves it
-  failFull();
+  full.release();
   await expect(page.locator('.lb-error')).toBeVisible();
   await expect(frame).toBeHidden();
 });
 
 test('F1 edge: a lightbox closed on a frame leaves no frame behind', async ({ page }) => {
   await mockApi(page, { states: ['cdn-media'] });
-  const cdn = await steamCdn(page);
-  cdn.hold(/\/1145360\/ss_1\./);
+  await steamCdn(page);
+  await gate(page, /\/1145360\/ss_1\./);
   await page.goto('/game/1145360?shot=s1');
   const frame = page.locator('#screenshot-lightbox .lb-frame');
   await expect(frame).toBeVisible();
@@ -144,8 +113,8 @@ test('F1 edge: a lightbox closed on a frame leaves no frame behind', async ({ pa
 
 test("F1 edge: the neighbours' thumbnails wait for the shown full image, not competing with it", async ({ page }) => {
   await mockApi(page, { states: ['cdn-media'] });
-  const cdn = await steamCdn(page);
-  const releaseFull = cdn.hold(/\/1145360\/ss_1\.1920x1080/);
+  await steamCdn(page);
+  const full = await gate(page, /\/1145360\/ss_1\.1920x1080/);
   await page.clock.install();
   await page.goto('/game/1145360?shot=s1');
   const img = page.locator('#screenshot-lightbox .lb-img');
@@ -154,7 +123,7 @@ test("F1 edge: the neighbours' thumbnails wait for the shown full image, not com
   await page.clock.runFor(300);
   const thumbs = page.locator('#screenshot-lightbox .lb-preload[data-src*=".600x338"]');
   await expect(thumbs).toHaveCount(0);
-  releaseFull();
+  full.release();
   await expect(img).toHaveAttribute('src', /ss_1\.1920x1080/);
   await page.clock.runFor(100);
   await expect(thumbs).toHaveCount(1); // shot 2's: the banner has none of its own
@@ -163,7 +132,8 @@ test("F1 edge: the neighbours' thumbnails wait for the shown full image, not com
 test("F1 edge: the banner's frame is the box a 920×430 banner takes", async ({ page }) => {
   await mockApi(page, { states: ['cdn-media'] });
   await steamCdn(page);
-  const releaseBanner = await steamImageAs(page, /\/1145360\/header\.jpg/, 920, 430);
+  await page.route(/\/1145360\/header\.jpg/, (route) => route.fulfill(svgImage(920, 430)));
+  const banner = await gate(page, /\/1145360\/header\.jpg/);
   await page.goto('/game/1145360?shot=s1');
   const img = page.locator('#screenshot-lightbox .lb-img');
   await expect(img).toHaveAttribute('src', /ss_1\.1920x1080/);
@@ -173,7 +143,7 @@ test("F1 edge: the banner's frame is the box a 920×430 banner takes", async ({ 
   const frame = page.locator('#screenshot-lightbox .lb-frame');
   await expect(frame).toBeVisible();
   const box = await lbSize(frame);
-  releaseBanner();
+  banner.release();
   await expect
     .poll(() => img.evaluate((el: HTMLImageElement) => /header/.test(el.src) && el.complete && el.naturalWidth > 0))
     .toBe(true);
@@ -184,8 +154,8 @@ test("F1 edge: a step onto a preloaded neighbour's thumbnail slides in with it f
   page,
 }) => {
   await mockApi(page, { states: ['cdn-media'] });
-  const cdn = await steamCdn(page);
-  cdn.hold(/\/1145360\/ss_2\.1920x1080/); // its preload too, so the step lands on its thumbnail
+  await steamCdn(page);
+  await gate(page, /\/1145360\/ss_2\.1920x1080/); // its preload too, so the step lands on its thumbnail
   await page.clock.install();
   await page.goto('/game/1145360?shot=s1');
   const img = page.locator('#screenshot-lightbox .lb-img');
@@ -300,17 +270,10 @@ test('F1 edge: stepping onto a preloaded screenshot shows it at once, not its th
   await expect
     .poll(() => next.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0), { timeout: 15_000 })
     .toBe(true);
-  await page.locator('#screenshot-lightbox .lb-img').evaluate((img: HTMLImageElement) => {
-    const w = window as Window & { srcs?: string[] };
-    w.srcs = [];
-    const src = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src')!;
-    Object.defineProperty(img, 'src', { get: src.get, set: (v: string) => (w.srcs!.push(v), src.set!.call(img, v)) });
-  });
+  const srcs = await recordLbSrcs(page);
   await page.keyboard.press('ArrowRight');
   await expect(page.locator('#screenshot-lightbox .lb-img')).toHaveAttribute('src', /Screenshot%202\.svg\?full/);
-  expect(await page.evaluate(() => (window as Window & { srcs?: string[] }).srcs)).toEqual([
-    expect.stringMatching(/Screenshot%202\.svg\?full/),
-  ]);
+  expect(await srcs()).toEqual([expect.stringMatching(/Screenshot%202\.svg\?full/)]);
 });
 
 test("F1 edge: a screenshot that loads but won't decode ahead still shows", async ({ page }) => {
@@ -420,8 +383,8 @@ test("F1 edge: a game's media landing under its banner keeps the banner until th
 }) => {
   await asPlayer(page, ALICE);
   await mockApi(page, { states: ['cdn-media'] });
-  const cdn = await steamCdn(page);
-  cdn.hold(/\/105600\/ss_1\./);
+  await steamCdn(page);
+  await gate(page, /\/105600\/ss_1\./);
   const terrariaMedia = await holdTerrariaMedia(page);
   await page.clock.install();
   await page.goto('/lists/owned?game=1145360&shot=s1');
@@ -473,10 +436,8 @@ test(
     let media = true;
     await asPlayer(page, ALICE);
     const terrariaMedia = await holdTerrariaMedia(page);
-    await page.route('**/api/game-details/105600?refresh=1', (route) => {
-      const req = route.request();
-      const full = respond(req.method(), new URL(req.url()), req.postData());
-      return route.fulfill(media ? full : { ...full, body: JSON.stringify({ ...JSON.parse(full.body), meta: null }) });
+    await patchJson(page, '**/api/game-details/105600?refresh=1', (body) => {
+      if (!media) body.meta = null;
     });
     await page.goto('/lists/owned?game=1145360&shot=s1');
     const counter = page.locator('.lb-status');
@@ -529,12 +490,8 @@ test(
   { tag: '@any-width' },
   async ({ page }) => {
     let shrunk = false;
-    await page.route('**/api/game-details/1145360?refresh=1', (route) => {
-      const req = route.request();
-      const full = respond(req.method(), new URL(req.url()), req.postData());
-      const body = JSON.parse(full.body);
-      if (shrunk) body.meta.screenshots = body.meta.screenshots.slice(0, 2);
-      return route.fulfill({ ...full, body: JSON.stringify(body) });
+    await patchJson(page, '**/api/game-details/1145360?refresh=1', ({ meta }) => {
+      if (shrunk) meta.screenshots = meta.screenshots.slice(0, 2);
     });
     await asPlayer(page, ALICE);
     await page.goto('/lists/owned?game=1145360&shot=s3');
@@ -636,6 +593,8 @@ test('F1 edge: a refresh tries a picture that failed again', { tag: '@any-width'
   await expect(page.locator('#screenshot-lightbox .lb-img')).toHaveAttribute('src', /ss_1\.1920x1080/);
 });
 
+const MEDIA_FAILED = /Screenshots and trailers: the Steam store didn't answer/;
+
 test("M1 edge: a link's screenshot opens once its game's media are in", { tag: '@any-width' }, async ({ page }) => {
   await asPlayer(page, ALICE);
   const hadesMedia = await gate(page, '**/api/game-meta/1145360');
@@ -648,9 +607,13 @@ test("M1 edge: a link's screenshot opens once its game's media are in", { tag: '
   await expect(lightbox.locator('.lb-status')).toContainText('Screenshot 2 of 3');
   await expect(page).toHaveURL(/[?&]shot=s2\b/);
   expect(hadesMedia.count).toBe(1);
+  // Loaded, nothing says they didn't.
+  await expect(lightbox.locator('.lb-status')).not.toContainText(MEDIA_FAILED);
+  await page.keyboard.press('Home');
+  await expect(lightbox.locator('.lb-status')).toContainText('Cover');
+  await expect(lightbox.locator('.lb-status')).not.toContainText(MEDIA_FAILED);
+  await expect(page.locator('#panel-hero').getByText(MEDIA_FAILED)).toHaveCount(0);
 });
-
-const MEDIA_FAILED = /Screenshots and trailers: the Steam store didn't answer/;
 
 test("M1 edge: media that don't load leave the Cover, say so, and opening the game again retries", async ({ page }) => {
   await asPlayer(page, ALICE);
@@ -673,18 +636,6 @@ test("M1 edge: media that don't load leave the Cover, say so, and opening the ga
   await row(page, 'Hades').getByText('Hades').click();
   await expect(page.getByRole('button', { name: 'Screenshot 1 of 3' })).toBeVisible();
   await expect(panelLine).toHaveCount(0);
-});
-
-test("M1 edge: a game whose media load doesn't say they didn't", { tag: '@any-width' }, async ({ page }) => {
-  await asPlayer(page, ALICE);
-  await page.goto('/lists/owned?game=1145360&shot=s2');
-  const lightbox = page.locator('#screenshot-lightbox');
-  await expect(lightbox.locator('.lb-status')).toContainText('Screenshot 2 of 3');
-  await expect(lightbox.locator('.lb-status')).not.toContainText(MEDIA_FAILED);
-  await page.keyboard.press('Home');
-  await expect(lightbox.locator('.lb-status')).toContainText('Cover');
-  await expect(lightbox.locator('.lb-status')).not.toContainText(MEDIA_FAILED);
-  await expect(page.locator('#panel-hero').getByText(MEDIA_FAILED)).toHaveCount(0);
 });
 
 test('F1 edge: a lightbox closed mid-burst fetches nothing more', async ({ page }) => {
@@ -715,18 +666,15 @@ test("F1 edge: on a phone, a swipe onto a picture still loading doesn't snap the
 }, testInfo) => {
   test.skip(testInfo.project.name !== 'phone', 'touch only');
   await mockApi(page, { states: ['cdn-media'] });
-  const cdn = await steamCdn(page);
-  cdn.hold(/\/1145360\/ss_2\./); // thumbnail and full image
+  await steamCdn(page);
+  await gate(page, /\/1145360\/ss_2\./); // thumbnail and full image
   await page.goto('/game/1145360?shot=s1');
   const img = page.locator('#screenshot-lightbox .lb-img');
   await expect(img).toHaveAttribute('src', /ss_1\.1920x1080/);
   const box = await visibleBox(img);
   const [cx, cy] = [box.x + box.width / 2, box.y + box.height / 2];
-  const cdp = await page.context().newCDPSession(page);
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: cx + 80, y: cy }] });
-  for (const x of [cx + 40, cx - 20, cx - 100])
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: cy }] });
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  const { swipe } = await finger(page);
+  await swipe([cx + 80, cy], [cx + 40, cy], [cx - 20, cy], [cx - 100, cy]);
   await expect(page.locator('.lb-counter-n')).toHaveText('3 / 7');
   // Gone with the finger, not back in the middle while the next one loads: its frame comes in from where the finger left it.
   await expect(img).not.toHaveAttribute('src');
@@ -742,22 +690,20 @@ test("F1 edge: on a phone, a swipe whose peek drew the neighbour's thumbnail ent
 }, testInfo) => {
   test.skip(testInfo.project.name !== 'phone', 'touch only');
   await mockApi(page, { states: ['cdn-media'] });
-  const cdn = await steamCdn(page);
-  cdn.hold(/\/1145360\/ss_2\.1920x1080/);
+  await steamCdn(page);
+  await gate(page, /\/1145360\/ss_2\.1920x1080/);
   await page.goto('/game/1145360?shot=s1');
   const img = page.locator('#screenshot-lightbox .lb-img');
   await expect(img).toHaveAttribute('src', /ss_1\.1920x1080/);
   const enters = await recordLbEnters(page);
   const box = await visibleBox(img);
   const [cx, cy] = [box.x + box.width / 2, box.y + box.height / 2];
-  const cdp = await page.context().newCDPSession(page);
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: cx + 80, y: cy }] });
-  for (const x of [cx + 40, cx - 20, cx - 100])
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: cy }] });
+  const { drag, lift } = await finger(page);
+  await drag([cx + 80, cy], [cx + 40, cy], [cx - 20, cy], [cx - 100, cy]);
   const peek = page.locator('.lb-peek');
   await expect(peek).toHaveAttribute('src', /ss_2\.600x338/);
   await expect.poll(() => peek.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0)).toBe(true);
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await lift();
   await expect(page.locator('.lb-counter-n')).toHaveText('3 / 7');
   expect((await enters())![0]).toEqual({ src: expect.stringMatching(/ss_2\.600x338/), opacity: '1' });
 });
@@ -770,9 +716,9 @@ test.describe('with motion on', () => {
   }) => {
     await page.setViewportSize({ width: 1440, height: 600 }); // height-bound: the box follows the URL's aspect
     await mockApi(page, { states: ['cdn-media'] });
-    const cdn = await steamCdn(page);
-    const releaseThumb = cdn.hold(/\/1145360\/ss_2\.600x338/);
-    const releaseFull = cdn.hold(/\/1145360\/ss_2\.1920x1080/); // its preload too
+    await steamCdn(page);
+    const thumb = await gate(page, /\/1145360\/ss_2\.600x338/);
+    const full = await gate(page, /\/1145360\/ss_2\.1920x1080/); // its preload too
     await page.clock.install();
     await page.goto('/game/1145360?shot=s1');
     const img = page.locator('#screenshot-lightbox .lb-img');
@@ -794,13 +740,13 @@ test.describe('with motion on', () => {
     await expect(frame).toHaveClass(/lb-anim-right/);
 
     const box = await lbSize(frame);
-    releaseThumb();
+    thumb.release();
     await expect(img).toHaveAttribute('src', /ss_2\.600x338/);
     // Lands on its frame, which goes once the picture has faded in over it.
     expect(await lbSize(img)).toEqual(box);
     await expect(img).toHaveCSS('opacity', '1');
     await expect(frame).toBeHidden();
-    releaseFull();
+    full.release();
     await expect(img).toHaveAttribute('src', /ss_2\.1920x1080/);
     // The frame's box from the start: no jump as it sharpens.
     expect(await lbSize(img)).toEqual(box);
@@ -809,8 +755,8 @@ test.describe('with motion on', () => {
 
   test('F1 edge: stepping on from a frame pushes the frame out', async ({ page }) => {
     await mockApi(page, { states: ['cdn-media'] });
-    const cdn = await steamCdn(page);
-    cdn.hold(/\/1145360\/ss_[23]\./);
+    await steamCdn(page);
+    await gate(page, /\/1145360\/ss_[23]\./);
     await page.clock.install();
     await page.goto('/game/1145360?shot=s1');
     const img = page.locator('#screenshot-lightbox .lb-img');
@@ -834,9 +780,10 @@ test.describe('with motion on', () => {
   }) => {
     await page.setViewportSize({ width: 1440, height: 600 });
     await mockApi(page, { states: ['cdn-media'] });
-    const cdn = await steamCdn(page);
-    cdn.hold(/\/1145360\/ss_2\.600x338/);
-    const releaseFull = await steamImageAs(page, /\/1145360\/ss_2\.1920x1080/, 1440, 1080); // a 4:3 shot
+    await steamCdn(page);
+    await gate(page, /\/1145360\/ss_2\.600x338/);
+    await page.route(/\/1145360\/ss_2\.1920x1080/, (route) => route.fulfill(svgImage(1440, 1080))); // a 4:3 shot
+    const full = await gate(page, /\/1145360\/ss_2\.1920x1080/);
     await page.goto('/game/1145360?shot=s1');
     const img = page.locator('#screenshot-lightbox .lb-img');
     const frame = page.locator('#screenshot-lightbox .lb-frame');
@@ -846,7 +793,7 @@ test.describe('with motion on', () => {
     await expect(frame).toBeVisible();
     await expect(img).toHaveCSS('opacity', '0');
     await page.addStyleTag({ content: '.lb-img { transition-duration: 60s !important; }' });
-    releaseFull();
+    full.release();
     await expect(img).toHaveAttribute('src', /ss_2\.1920x1080/);
     // Under it while it fades in, so the fade never dips to black; gone once it's in.
     await expect(frame).toBeVisible();
@@ -857,9 +804,9 @@ test.describe('with motion on', () => {
   test('F1 edge: a thumbnail pushed out keeps the box it had on screen', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 600 }); // height-bound: the box follows the URL's aspect
     await mockApi(page, { states: ['cdn-media'] });
-    const cdn = await steamCdn(page);
-    cdn.hold(/\/1145360\/ss_(2\.1920x1080|3\.)/);
-    (await steamImageAs(page, /\/1145360\/ss_2\.600x338/, 600, 450))(); // a 4:3 shot, at once
+    await steamCdn(page);
+    await gate(page, /\/1145360\/ss_(2\.1920x1080|3\.)/);
+    await page.route(/\/1145360\/ss_2\.600x338/, (route) => route.fulfill(svgImage(600, 450))); // a 4:3 shot
     await page.clock.install();
     await page.goto('/game/1145360?shot=s1');
     const img = page.locator('#screenshot-lightbox .lb-img');
@@ -880,9 +827,9 @@ test.describe('with motion on', () => {
 
   test('F1 edge: a step back onto a decoded picture while the last one fades in shows it at once', async ({ page }) => {
     await mockApi(page, { states: ['cdn-media'] });
-    const cdn = await steamCdn(page);
-    const releaseThumb = cdn.hold(/\/1145360\/ss_2\.600x338/);
-    cdn.hold(/\/1145360\/ss_2\.1920x1080/);
+    await steamCdn(page);
+    const thumb = await gate(page, /\/1145360\/ss_2\.600x338/);
+    await gate(page, /\/1145360\/ss_2\.1920x1080/);
     await page.clock.install();
     await page.goto('/game/1145360?shot=s1');
     const img = page.locator('#screenshot-lightbox .lb-img');
@@ -894,7 +841,7 @@ test.describe('with motion on', () => {
     await page.clock.runFor(300); // past the burst: the next step slides
     await expect(img).toHaveCSS('opacity', '0');
     await page.addStyleTag({ content: '.lb-img { transition-duration: 60s !important; }' });
-    releaseThumb();
+    thumb.release();
     await expect(img).toHaveAttribute('src', /ss_2\.600x338/); // fading in, for a minute
     const enters = await recordLbEnters(page);
     await page.keyboard.press('ArrowLeft');
@@ -904,8 +851,8 @@ test.describe('with motion on', () => {
 
   test('F1 edge: a step from a frame onto a decoded picture shows it at once, not faded in', async ({ page }) => {
     await mockApi(page, { states: ['cdn-media'] });
-    const cdn = await steamCdn(page);
-    cdn.hold(/\/1145360\/ss_2\./);
+    await steamCdn(page);
+    await gate(page, /\/1145360\/ss_2\./);
     await page.clock.install();
     await page.goto('/game/1145360?shot=s1');
     const img = page.locator('#screenshot-lightbox .lb-img');
@@ -928,9 +875,9 @@ test.describe('with motion on', () => {
   }, testInfo) => {
     test.skip(testInfo.project.name !== 'phone', 'touch only');
     await mockApi(page, { states: ['cdn-media'] });
-    const cdn = await steamCdn(page);
-    const releaseThumb = cdn.hold(/\/1145360\/ss_2\.600x338/);
-    cdn.hold(/\/1145360\/ss_(2\.1920x1080|3\.)/);
+    await steamCdn(page);
+    const thumb = await gate(page, /\/1145360\/ss_2\.600x338/);
+    await gate(page, /\/1145360\/ss_(2\.1920x1080|3\.)/);
     await page.goto('/game/1145360?shot=s1');
     const img = page.locator('#screenshot-lightbox .lb-img');
     const frame = page.locator('#screenshot-lightbox .lb-frame');
@@ -943,17 +890,15 @@ test.describe('with motion on', () => {
 
     const box = await visibleBox(frame);
     const [cx, cy] = [box.x + box.width / 2, box.y + box.height / 2];
-    const cdp = await page.context().newCDPSession(page);
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: cx + 80, y: cy }] });
-    for (const x of [cx + 40, cx - 20, cx - 100])
-      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: cy }] });
-    releaseThumb();
+    const { drag, lift } = await finger(page);
+    await drag([cx + 80, cy], [cx + 40, cy], [cx - 20, cy], [cx - 100, cy]);
+    thumb.release();
     await expect(img).toHaveAttribute('src', /ss_2\.600x338/);
     // Under the finger with its frame, not back in the middle.
     expect(await img.evaluate((el) => el.style.transform)).toBe('translate(-180px, 0px)');
     expect(await frame.evaluate((el) => el.style.transform)).toBe('translate(-180px, 0px)');
     const left = await img.evaluate((el) => el.getBoundingClientRect().left);
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await lift();
     await expect(page.locator('.lb-counter-n')).toHaveText('4 / 7');
     // Pushed out from where the finger left it.
     const ghostLeft = await page.locator('.lb-ghost').evaluate((el) => parseFloat(el.style.left));

@@ -1,7 +1,7 @@
 // Bundles, prices and running an instance (journeys B1-B5, O1).
-import type { Page } from '@playwright/test';
+import type { Page, Request } from '@playwright/test';
 import { test, expect } from './test.ts';
-import { LIMITED, mockApi, respond } from './mockApi.ts';
+import { LIMITED, mockApi, patchReply, patchJson, playTenHoursEach } from './mockApi.ts';
 import { asPlayer, cardButton, gate, shot, visibleBox, unfoldHeroActions, sharedUrl } from './state.ts';
 import { row, rows, groupRows } from './rows.ts';
 import { ALICE, BOB, BUNDLE, CAROL, PICK_BUNDLE } from './fixtures.ts';
@@ -41,13 +41,7 @@ test(
   async ({ page }) => {
     await asPlayer(page, ALICE);
     // 10 h on every game, so Owned has enough played games to learn a taste from.
-    await page.route('**/api/common-games', (route) => {
-      const req = route.request();
-      const body = JSON.parse(respond(req.method(), new URL(req.url()), req.postData()).body);
-      for (const perPlayer of Object.values(body.playtime) as Record<string, number>[])
-        for (const id of Object.keys(perPlayer)) perPlayer[id] = 600;
-      return route.fulfill({ json: body });
-    });
+    await patchJson(page, '**/api/common-games', playTenHoursEach);
     const note = page.locator('.list-score-note');
     await page.goto('/lists/wishlist');
     await expect(rows(page).first()).toBeVisible();
@@ -268,16 +262,13 @@ test(
   { tag: '@any-width' },
   async ({ page }) => {
     await asPlayer(page, ALICE);
-    await page.route(`**/api/bundles/${BUNDLE.id}*`, (route) => {
-      const req = route.request();
-      const body = JSON.parse(respond(req.method(), new URL(req.url()), req.postData()).body);
+    await patchJson(page, `**/api/bundles/${BUNDLE.id}*`, (body) => {
       // Terraria (a game the mock resolves) as a €2 add-on, cheaper than every tier.
       body.bundle.tiers.push({
         price: { amount: 2, amountInt: 200, currency: 'EUR' },
         addon: true,
         games: [{ id: 'pnm-terraria', slug: 'pnm-terraria', title: 'Terraria', type: 'game', assets: {} }],
       });
-      return route.fulfill({ json: body });
     });
     await page.goto(`/lists/bundle/${BUNDLE.id}`);
     await expect(rows(page)).toHaveCount(5);
@@ -295,25 +286,17 @@ test(
 // It Takes Two, so as their Family it isn't wanted. Their 1-year lows (€9, €4) differ from their best deals.
 async function wishlistLowsBundle(page: Page, lows: Record<string, number | null> = {}): Promise<void> {
   const low = { 'gid-overcooked-2': 9, 'gid-apex': 4, ...lows };
-  await page.route(`**/api/bundles/${BUNDLE.id}*`, (route) => {
-    const req = route.request();
-    const body = JSON.parse(respond(req.method(), new URL(req.url()), req.postData()).body);
+  await patchJson(page, `**/api/bundles/${BUNDLE.id}*`, (body) => {
     const [five, twelve] = body.bundle.tiers;
     const overcooked = twelve.games.find((g: { id: string }) => g.id === 'gid-overcooked-2');
     five.games.push(overcooked);
     twelve.games = twelve.games.filter((g: { id: string }) => g !== overcooked);
     twelve.games.push({ id: 'gid-apex', slug: 'gid-apex', title: 'Apex Legends', type: 'game', assets: {} });
-    return route.fulfill({ json: body });
   });
-  await page.route('**/api/bundles/resolve', (route) => {
-    const req = route.request();
-    const body = JSON.parse(respond(req.method(), new URL(req.url()), req.postData()).body);
+  await patchJson(page, '**/api/bundles/resolve', (body) => {
     body.appids['gid-apex'] = 1172470;
-    return route.fulfill({ json: body });
   });
-  await page.route('**/api/prices*', (route) => {
-    const req = route.request();
-    const body = JSON.parse(respond(req.method(), new URL(req.url()), req.postData()).body);
+  await patchJson(page, '**/api/prices*', (body, req) => {
     for (const gid of JSON.parse(req.postData() ?? '{}').gids ?? []) {
       if (!(gid in low)) continue;
       const amount = low[gid as keyof typeof low];
@@ -322,7 +305,6 @@ async function wishlistLowsBundle(page: Page, lows: Record<string, number | null
         lowY1: amount == null ? null : { amount, amountInt: amount * 100, currency: 'EUR' },
       };
     }
-    return route.fulfill({ json: body });
   });
 }
 
@@ -482,16 +464,14 @@ test("B3 edge: what a bundle adds keeps the bundle's prices and links back to it
   await expect(page.getByRole('heading', { name: BUNDLE.title })).toBeVisible();
 });
 
+const inUs = (req: Request) => new URL(req.url()).searchParams.get('country') === 'US';
+
+// The mock only prices in EUR; answers a US request in USD, as ITAD does.
+const priceBundlesByCountry = (page: Page) =>
+  patchReply(page, /\/api\/bundles\/\d+\?/, (body, req) => (inUs(req) ? body.replaceAll('"EUR"', '"USD"') : body));
+
 const saveWhatBundleAdds = async (page: Page) => {
-  // The mock only prices in EUR; answer a US request in USD, as ITAD does.
-  await page.route(/\/api\/bundles\/\d+\?/, (route) => {
-    const req = route.request();
-    const url = new URL(req.url());
-    const { body } = respond(req.method(), url, req.postData());
-    return route.fulfill({
-      json: JSON.parse(url.searchParams.get('country') === 'US' ? body.replaceAll('"EUR"', '"USD"') : body),
-    });
-  });
+  await priceBundlesByCountry(page);
   await page.goto(sharedUrl(`subtract:(b:${BUNDLE.id};o:${ALICE.steamid})`));
   await expect(rows(page)).toHaveCount(2);
   await unfoldHeroActions(page);
@@ -578,15 +558,7 @@ test(
   { tag: '@any-width' },
   async ({ page }) => {
     await asPlayer(page, ALICE);
-    // The mock only prices in EUR; answer a US request in USD, as ITAD does.
-    await page.route(/\/api\/bundles\/\d+\?/, (route) => {
-      const req = route.request();
-      const url = new URL(req.url());
-      const { body } = respond(req.method(), url, req.postData());
-      return route.fulfill({
-        json: JSON.parse(url.searchParams.get('country') === 'US' ? body.replaceAll('"EUR"', '"USD"') : body),
-      });
-    });
+    await priceBundlesByCountry(page);
     await page.goto(sharedUrl(`subtract:(b:${BUNDLE.id};o:${ALICE.steamid})`));
     await expect(row(page, 'Overcooked! 2')).toContainText('€12.00');
     await page.getByTitle('Preferences').click();
@@ -723,11 +695,8 @@ test('B1 edge: on /bundles, a bundle with a wishlisted game without a 1-year low
   page,
 }) => {
   await asPlayer(page, BOB);
-  await page.route('**/api/prices*', async (route) => {
-    const req = route.request();
-    const body = JSON.parse(respond(req.method(), new URL(req.url()), req.postData()).body);
+  await patchJson(page, '**/api/prices*', (body) => {
     if (body.prices['gid-hades']) body.prices['gid-hades'].lowY1 = null;
-    await route.fulfill({ json: body });
   });
   await page.goto('/bundles');
   await expect(lowsCell(page, BUNDLE.title)).toHaveText('1 without a 1-year low');
@@ -769,12 +738,9 @@ test('B1 edge: /bundles waits for the wishlist before asking for 1-year lows', a
 test("B1 edge: an expired bundle's Wishlist vs Lows reads —", async ({ page }) => {
   // Bob wishlists Hades, so an active Co-op Pack would have a verdict.
   await asPlayer(page, BOB);
-  await page.route('**/api/bundles?*', (route) => {
-    const req = route.request();
-    const body = JSON.parse(respond(req.method(), new URL(req.url()), req.postData()).body);
+  await patchJson(page, '**/api/bundles?*', (body) => {
     const bundle = body.bundles.find((b: { id: number }) => b.id === BUNDLE.id);
     bundle.expiry = new Date(Date.now() - 86400_000).toISOString();
-    return route.fulfill({ json: body });
   });
   await page.goto('/bundles');
   await page.getByLabel('Include expired').check();
@@ -799,16 +765,11 @@ test("B1 edge: /bundles says when IsThereAnyDeal didn't answer for 1-year lows, 
 
 test("B1 edge: a region picked while /bundles' 1-year lows load drops the old region's answer", async ({ page }) => {
   await asPlayer(page, BOB);
-  let release!: () => void;
-  const released = new Promise<void>((resolve) => (release = resolve));
-  await page.route('**/api/prices*', async (route) => {
-    const req = route.request();
-    if (new URL(req.url()).searchParams.get('country') === 'US') return route.fallback();
-    await released;
-    const body = JSON.parse(respond(req.method(), new URL(req.url()), req.postData()).body);
-    for (const info of Object.values(body.prices) as { lowY1: { amount: number } }[]) info.lowY1.amount = 99;
-    await route.fulfill({ json: body }).catch(() => {});
+  await patchJson(page, '**/api/prices*', (body, req) => {
+    if (!inUs(req))
+      for (const info of Object.values<{ lowY1: { amount: number } }>(body.prices)) info.lowY1.amount = 99;
   });
+  const euros = await gate(page, '**/api/prices*', (req) => !inUs(req));
   await page.goto('/bundles');
   await expect(lowsCell(page, BUNDLE.title)).toHaveText('…');
   await page.getByLabel('Preferences').click();
@@ -816,7 +777,7 @@ test("B1 edge: a region picked while /bundles' 1-year lows load drops the old re
   // €6 under, in dollars.
   await expect(lowsCell(page, BUNDLE.title)).toHaveText('≈ $7.02 under 1-year lows');
   const stale = page.waitForEvent('requestfinished', (req) => /\/api\/prices\?country=(?!US)/.test(req.url()));
-  release();
+  euros.release();
   await stale;
   // A page-side round trip after the old answer arrived, so it has been handled.
   await page.evaluate(() => new Promise((resolve) => setTimeout(resolve)));
@@ -1110,11 +1071,7 @@ test(
   async ({ page }) => {
     await asPlayer(page, ALICE);
     const threeDaysAgo = Date.now() - 3 * 86400_000;
-    await page.route(/\/api\/prices\?/, (route) => {
-      const req = route.request();
-      const { body } = respond(req.method(), new URL(req.url()), req.postData());
-      return route.fulfill({ json: { ...JSON.parse(body), fetchedAt: threeDaysAgo } });
-    });
+    await patchJson(page, /\/api\/prices\?/, (body) => (body.fetchedAt = threeDaysAgo));
     await page.goto('/lists/wishlist');
     const prices = page.locator('.list-stat', { hasText: 'Prices' });
     await expect(prices).toContainText('3 days ago');
@@ -1192,11 +1149,8 @@ test(
 );
 
 test("B1 edge: the Add-on column tells a bundle's add-ons from its base games", async ({ page }) => {
-  await page.route(new RegExp(`/api/bundles/${BUNDLE.id}(\\?|$)`), (route) => {
-    const req = route.request();
-    const body = JSON.parse(respond(req.method(), new URL(req.url()), req.postData()).body);
+  await patchJson(page, new RegExp(`/api/bundles/${BUNDLE.id}(\\?|$)`), (body) => {
     body.bundle.tiers.at(-1).addon = true;
-    return route.fulfill({ json: body });
   });
   await asPlayer(page, ALICE);
   await page.goto(`/lists/bundle/${BUNDLE.id}`);

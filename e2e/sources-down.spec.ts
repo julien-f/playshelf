@@ -1,7 +1,16 @@
 // Freshness and failing upstreams (journeys D1-D2).
 import type { Page } from '@playwright/test';
 import { test, expect } from './test.ts';
-import { HLTB_DOWN_APPIDS, LIMITED, mockApi, respond } from './mockApi.ts';
+import {
+  HLTB_DOWN_APPIDS,
+  LIMITED,
+  mockApi,
+  respond,
+  patchReply,
+  patchJson,
+  patchStreamEvent,
+  svgImage,
+} from './mockApi.ts';
 import { asPlayer, cardButton, gate, openCard, gameMetaRequests, picksList } from './state.ts';
 import { row, rows, groupRows, rankChosen } from './rows.ts';
 import { ALICE, BUNDLE, PICK_BUNDLE } from './fixtures.ts';
@@ -145,12 +154,9 @@ test("D1 edge: Home's ↻ updates the ✓ marks shown elsewhere", { tag: '@any-w
   await page.keyboard.press('Escape');
 
   // Bought since: the refreshed library has it.
-  await page.route(/\/api\/common-games\?refresh=1$/, (route) => {
-    const req = route.request();
-    const body = JSON.parse(respond(req.method(), new URL(req.url()), req.postData()).body);
+  await patchJson(page, /\/api\/common-games\?refresh=1$/, (body) => {
     body.games.push({ appid: 728880, name: 'Overcooked! 2' });
     body.playtime[728880] = { [ALICE.steamid]: 0 };
-    return route.fulfill({ json: body });
   });
   await page.locator('.btn--text-updated').click();
   await expect(page.locator('.account-counts')).toContainText('Owned: 7');
@@ -169,14 +175,11 @@ test("D1 edge: an open panel's In library badge follows a ↻ of the account", a
   await expect(badge).toHaveCount(0);
 
   // Bought since: Alice's refreshed library has it.
-  await page.route(/\/api\/common-games\?refresh=1$/, (route) => {
-    const req = route.request();
-    const body = JSON.parse(respond(req.method(), new URL(req.url()), req.postData()).body);
+  await patchJson(page, /\/api\/common-games\?refresh=1$/, (body, req) => {
     if (req.postData()?.includes(ALICE.steamid)) {
       body.games.push({ appid: 728880, name: 'Overcooked! 2' });
       body.playtime[728880] = { [ALICE.steamid]: 0 };
     }
-    return route.fulfill({ json: body });
   });
   await page.getByRole('button', { name: /^Updated\b/ }).click();
   await expect(page.locator('.list-stat', { hasText: /^Updated/ })).not.toContainText('Refreshing');
@@ -537,11 +540,8 @@ test('D2: Retry on the status line refetches only the failed games and clears th
 test("D2 edge: no Retry while the list's own details stream runs", async ({ page }) => {
   const { line, retry } = await twoGamesFailed(page);
   // The refresh lists one more game: only its details stream, the others' rows kept.
-  await page.route('**/api/common-games*', (route) => {
-    const req = route.request();
-    const body = JSON.parse(respond(req.method(), new URL(req.url()), req.postData()).body);
+  await patchJson(page, '**/api/common-games*', (body) => {
     body.games.push({ appid: 1426210, name: 'It Takes Two' });
-    return route.fulfill({ json: body });
   });
   const held = await gate(page, '**/api/game-details/stream');
   await page.getByRole('button', { name: /^Updated\b/ }).click();
@@ -591,11 +591,12 @@ test('D2 edge: reloading the list mid-Retry leaves no Retry stuck running', asyn
 
 test('D2 edge: a Retry answered past its share drops the Retry and says so', async ({ page }) => {
   const { line, retry } = await twoGamesFailed(page);
-  await page.route('**/api/game-details/stream', (route) => {
-    const req = route.request();
-    const reply = respond(req.method(), new URL(req.url()), req.postData(), new Set(['hltb-two-down']));
-    return route.fulfill({ ...reply, body: `data: ${JSON.stringify({ limited: LIMITED })}\n\n${reply.body}` });
-  });
+  await patchReply(
+    page,
+    '**/api/game-details/stream',
+    (body) => `data: ${JSON.stringify({ limited: LIMITED })}\n\n${body}`,
+    ['hltb-two-down'],
+  );
   await retry.click();
   await expect(line).toContainText(LIMITED);
   await expect(retry).toHaveCount(0);
@@ -832,20 +833,8 @@ test(
 );
 
 test("D2 edge: a link's screenshot of a game with no store page isn't opened on the next game", async ({ page }) => {
-  await page.route('**/api/game-details/stream', (route) => {
-    const req = route.request();
-    const full = respond(req.method(), new URL(req.url()), req.postData());
-    // Hades' store page answers with nothing: no metadata, and no failure to retry.
-    const body = full.body
-      .split('\n\n')
-      .map((line: string) => {
-        if (!line.startsWith('data: ')) return line;
-        const event = JSON.parse(line.slice(6));
-        return event.appid === 1145360 ? `data: ${JSON.stringify({ ...event, meta: null })}` : line;
-      })
-      .join('\n\n');
-    return route.fulfill({ ...full, body });
-  });
+  // Hades' store page answers with nothing: no metadata, and no failure to retry.
+  await patchStreamEvent(page, 1145360, { meta: null });
   await asPlayer(page, ALICE);
   const metaAsked = gameMetaRequests(page);
   await page.clock.install();
@@ -869,26 +858,9 @@ test("D2 edge: a link's screenshot of a game with no store page isn't opened on 
 test('D2 edge: a game with no store page keeps its CDN thumbnail and the panel says why it is empty', async ({
   page,
 }) => {
-  await page.route('**/api/game-details/stream', (route) => {
-    const req = route.request();
-    const full = respond(req.method(), new URL(req.url()), req.postData());
-    const body = full.body
-      .split('\n\n')
-      .map((line: string) => {
-        if (!line.startsWith('data: ')) return line;
-        const event = JSON.parse(line.slice(6));
-        return event.appid === 1145360 ? `data: ${JSON.stringify({ ...event, meta: null })}` : line;
-      })
-      .join('\n\n');
-    return route.fulfill({ ...full, body });
-  });
+  await patchStreamEvent(page, 1145360, { meta: null });
   // Served, else its load error swaps in the smaller capsule before the check.
-  await page.route('**/1145360/capsule_231x87.jpg', (route) =>
-    route.fulfill({
-      contentType: 'image/svg+xml',
-      body: '<svg xmlns="http://www.w3.org/2000/svg" width="231" height="87"/>',
-    }),
-  );
+  await page.route('**/1145360/capsule_231x87.jpg', (route) => route.fulfill(svgImage(231, 87)));
   await asPlayer(page, ALICE);
   await page.goto('/lists/owned?game=1145360');
   await expect(row(page, 'Hades').locator('.game-thumb')).toHaveAttribute(
@@ -902,21 +874,7 @@ test(
   'D2 edge: a looked-up game with no store page is named from its achievement schema',
   { tag: '@any-width' },
   async ({ page }) => {
-    await page.route('**/api/game-details/stream', (route) => {
-      const req = route.request();
-      const full = respond(req.method(), new URL(req.url()), req.postData());
-      const body = full.body
-        .split('\n\n')
-        .map((line: string) => {
-          if (!line.startsWith('data: ')) return line;
-          const event = JSON.parse(line.slice(6));
-          return event.appid === 1145360
-            ? `data: ${JSON.stringify({ ...event, meta: null, name: 'Hades Schema Name' })}`
-            : line;
-        })
-        .join('\n\n');
-      return route.fulfill({ ...full, body });
-    });
+    await patchStreamEvent(page, 1145360, { meta: null, name: 'Hades Schema Name' });
     await page.goto('/game/1145360');
     await expect(page.locator('#panel-title')).toHaveText('Hades Schema Name');
     await expect(cardButton(page, 'About')).toHaveAccessibleName('About, Delisted: no description');
@@ -940,15 +898,10 @@ test(
     const lightbox = page.locator('#screenshot-lightbox');
     await expect(lightbox).not.toHaveAttribute('open');
     // With no age to show, ↻ still says it's working.
-    let land = () => {};
-    const landed = new Promise<void>((resolve) => (land = resolve));
-    await page.route(/\/api\/game-details\/1145360\?refresh=1$/, async (route) => {
-      await landed;
-      await route.fallback();
-    });
+    const refresh = await gate(page, /\/api\/game-details\/1145360\?refresh=1$/);
     await page.getByRole('button', { name: 'Refresh details' }).click();
     await expect(page.locator('.panel-refresh-age')).toHaveText('Refreshing…');
-    land();
+    refresh.release();
     await expect(lightbox).toHaveAttribute('open');
     await expect(page).toHaveURL(/[?&]shot=s1\b/);
     expect(metaAsked).not.toContain('/api/game-meta/1145360'); // ↻'s details carry the media
@@ -959,12 +912,12 @@ test(
   'D2 edge: a details stream cut short marks the games it never sent failed',
   { tag: '@any-width' },
   async ({ page }) => {
-    await page.route('**/api/game-details/stream', (route) => {
-      const req = route.request();
-      const full = respond(req.method(), new URL(req.url()), req.postData());
-      // The first two games' events only, and no `done`: the connection dropped.
-      return route.fulfill({ ...full, body: full.body.split('\n\n').slice(0, 2).join('\n\n') + '\n\n' });
-    });
+    // The first two games' events only, and no `done`: the connection dropped.
+    await patchReply(
+      page,
+      '**/api/game-details/stream',
+      (body) => body.split('\n\n').slice(0, 2).join('\n\n') + '\n\n',
+    );
     await asPlayer(page, ALICE);
     await page.goto('/lists/owned');
     await expect(rows(page)).toHaveCount(6);
@@ -979,10 +932,8 @@ test(
   { tag: '@any-width' },
   async ({ page }) => {
     const BASICS = ['name', 'type', 'capsule', 'thumb', 'banner', 'description', 'releaseDate', 'comingSoon'] as const;
-    await page.route('**/api/game-details/stream', (route) => {
-      const req = route.request();
-      const full = respond(req.method(), new URL(req.url()), req.postData());
-      const lines = full.body.split('\n\n').flatMap((line: string) => {
+    await patchReply(page, '**/api/game-details/stream', (body) => {
+      const lines = body.split('\n\n').flatMap((line: string) => {
         if (!line.startsWith('data: ')) return [line];
         const { meta, fetchedAts, failed, ...event } = JSON.parse(line.slice(6));
         if (!event.appid) return [line];
@@ -993,10 +944,7 @@ test(
         const parts = event.appid === 1145360 ? [fast] : event.appid === 620 ? [store, fast] : [fast, store];
         return parts.map((part) => `data: ${JSON.stringify(part)}`);
       });
-      return route.fulfill({
-        ...full,
-        body: lines.filter((line: string) => !line.includes('"done"')).join('\n\n') + '\n\n',
-      });
+      return lines.filter((line: string) => !line.includes('"done"')).join('\n\n') + '\n\n';
     });
     await asPlayer(page, ALICE);
     await page.goto('/lists/owned');

@@ -1,7 +1,7 @@
 // Accounts (journeys A1-A5): Home, friends, families, the profile.
 import type { Locator, Page } from '@playwright/test';
 import { test, expect } from './test.ts';
-import { mockApi, respond } from './mockApi.ts';
+import { mockApi, patchJson, playTenHoursEach } from './mockApi.ts';
 import { asPlayer, gate, visibleBox, PRIVATE_LIBRARY } from './state.ts';
 import { row, rows, groupRows } from './rows.ts';
 import { ALICE, BOB, DAVE } from './fixtures.ts';
@@ -407,13 +407,9 @@ test(
     await page.goto('/');
     await expect(page.locator('.account-counts')).toContainText('Owned: 6');
     // Holds Alice's refresh and Bob's wishlist (his library comes with his resolve), so both are in flight.
-    let release!: () => void;
-    const held = new Promise<void>((resolve) => (release = resolve));
-    await page.route(/\/api\/(common-games\?refresh=1|wishlist)$/, async (route) => {
-      const body = route.request().postData() ?? '';
-      if (body.includes(ALICE.steamid) || body.includes(BOB.steamid)) await held;
-      await route.fallback();
-    });
+    const held = await gate(page, /\/api\/(common-games\?refresh=1|wishlist)$/, (req) =>
+      [ALICE, BOB].some((p) => req.postData()?.includes(p.steamid)),
+    );
     const updated = page.locator('.btn--text-updated');
     await updated.click();
     await expect(updated).toContainText('Refreshing');
@@ -422,7 +418,7 @@ test(
     await page.getByRole('button', { name: 'Look up', exact: true }).click();
     await expect(page.getByRole('banner')).toContainText('Bob');
     await expect(updated).not.toContainText('Refreshing');
-    release();
+    held.release();
     await expect(page.locator('.account-counts')).toContainText('Owned: 4');
   },
 );
@@ -575,13 +571,7 @@ test('A5: Favourite studios names the studios behind 2+ played games, each filte
   page,
 }, testInfo) => {
   await asPlayer(page, ALICE);
-  await page.route('**/api/common-games', (route) => {
-    const req = route.request();
-    const body = JSON.parse(respond(req.method(), new URL(req.url()), req.postData()).body);
-    for (const perPlayer of Object.values(body.playtime) as Record<string, number>[])
-      for (const id of Object.keys(perPlayer)) perPlayer[id] = 600;
-    return route.fulfill({ json: body });
-  });
+  await patchJson(page, '**/api/common-games', playTenHoursEach);
   await page.goto('/lists/owned?u=alice');
   await expect(rows(page)).toHaveCount(6);
   const tile = page.locator('.profile-creators');
@@ -623,13 +613,7 @@ test(
   async ({ page }) => {
     await asPlayer(page, ALICE);
     // 10 h on all 6 of Alice's games: enough for Plays mostly and studios, not for a play style or story games.
-    await page.route('**/api/common-games', (route) => {
-      const req = route.request();
-      const body = JSON.parse(respond(req.method(), new URL(req.url()), req.postData()).body);
-      for (const perPlayer of Object.values(body.playtime) as Record<string, number>[])
-        for (const id of Object.keys(perPlayer)) perPlayer[id] = 600;
-      return route.fulfill({ json: body });
-    });
+    await patchJson(page, '**/api/common-games', playTenHoursEach);
     await page.goto('/lists/owned');
     const profile = page.locator('.profile');
     await expect(profile.getByRole('heading')).toHaveText('Plays mostly');
@@ -645,13 +629,7 @@ test(
   async ({ page }) => {
     await asPlayer(page, ALICE);
     // 10 h on each game: enough for Plays mostly.
-    await page.route(/\/api\/common-games(\?refresh=1)?$/, (route) => {
-      const req = route.request();
-      const body = JSON.parse(respond(req.method(), new URL(req.url()), req.postData()).body);
-      for (const perPlayer of Object.values(body.playtime) as Record<string, number>[])
-        for (const id of Object.keys(perPlayer)) perPlayer[id] = 600;
-      return route.fulfill({ json: body });
-    });
+    await patchJson(page, /\/api\/common-games(\?refresh=1)?$/, playTenHoursEach);
     await page.goto('/lists/owned');
     await expect(page.locator('.profile').getByRole('heading')).toHaveText('Plays mostly');
     await page.evaluate(() => {
@@ -675,16 +653,12 @@ test(
     await asPlayer(page, ALICE);
     let refreshed = false;
     // 10 h on each game: enough for Plays mostly; the refresh adds Don't Starve Together (322330).
-    await page.route(/\/api\/common-games(\?refresh=1)?$/, (route) => {
-      const req = route.request();
-      const body = JSON.parse(respond(req.method(), new URL(req.url()), req.postData()).body);
+    await patchJson(page, /\/api\/common-games(\?refresh=1)?$/, (body) => {
       if (refreshed) {
         body.games.push({ appid: 322330, name: "Don't Starve Together" });
         body.playtime[322330] = { [ALICE.steamid]: 0 };
       }
-      for (const perPlayer of Object.values(body.playtime) as Record<string, number>[])
-        for (const id of Object.keys(perPlayer)) perPlayer[id] = 600;
-      return route.fulfill({ json: body });
+      playTenHoursEach(body);
     });
     await page.goto('/lists/owned');
     await expect(page.locator('.profile').getByRole('heading')).toHaveText('Plays mostly');

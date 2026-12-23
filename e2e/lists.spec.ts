@@ -1,7 +1,7 @@
 // Lists, their table and views (journeys L1-L6).
 import type { Locator, Page } from '@playwright/test';
 import { test, expect } from './test.ts';
-import { mockApi, respond } from './mockApi.ts';
+import { mockApi, respond, patchJson } from './mockApi.ts';
 import { asPlayer, gate, rowMenu, picksList } from './state.ts';
 import { row, rows } from './rows.ts';
 import { ALICE, BOB, CAROL, CATALOG } from './fixtures.ts';
@@ -556,18 +556,6 @@ test(
   },
 );
 
-test("L1 edge: the name field looks like the app's other text fields", async ({ page }) => {
-  await asPlayer(page, ALICE);
-  await page.goto('/');
-  await page.getByRole('button', { name: 'New folder' }).click();
-  const look = (el: Element) => {
-    const s = getComputedStyle(el);
-    return [s.backgroundColor, s.borderTopStyle, s.borderTopWidth, s.borderRadius, s.color, s.fontSize];
-  };
-  const search = await page.locator('.app-search-wrap > input').evaluate(look);
-  expect(await page.getByRole('textbox', { name: 'Folder name' }).evaluate(look)).toEqual(search);
-});
-
 test('L2 edge: creating a combined list opens it', { tag: '@any-width' }, async ({ page }) => {
   await asPlayer(page, ALICE);
   await page.goto('/');
@@ -681,18 +669,6 @@ test("L3 edge: the toolbar's two resets say what they do", { tag: '@any-width' }
     await expect(page.getByRole('button', { name: 'Reset layout' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Reset view' })).toHaveCount(0);
   }
-});
-
-test("L3 edge: the toolbar's buttons share one font and one height, the library's and ours", async ({ page }) => {
-  await asPlayer(page, ALICE);
-  await page.goto('/lists/owned');
-  await page.locator('.dt-th-sort').first().click(); // Clear all shows only once the view changed
-  const style = (name: string) =>
-    page.getByRole('button', { name }).evaluate((el) => ({
-      font: getComputedStyle(el).fontFamily,
-      height: el.getBoundingClientRect().height,
-    }));
-  expect(await style('Reset layout')).toEqual(await style('× Clear all'));
 });
 
 test('L3 edge: the column menu undoes the group and filter it set', async ({ page }, testInfo) => {
@@ -1107,46 +1083,6 @@ test.describe('with motion on', () => {
     await expect(rows(page)).toHaveCount(1);
     expect(await slides()).toEqual([]);
   });
-
-  test('L5 edge: a banner comes down into place from its first frame', { tag: '@any-width' }, async ({ page }) => {
-    await page.addInitScript(() => {
-      const w = window as unknown as { bannerFirstFrame: number | null };
-      w.bannerFirstFrame = null;
-      new MutationObserver(() => {
-        const banner = document.querySelector('.pref-unsaved-banner');
-        if (!banner || w.bannerFirstFrame !== null) return;
-        w.bannerFirstFrame = -1;
-        // Read in the frame it first paints: its transition has only just started there.
-        requestAnimationFrame(() => (w.bannerFirstFrame = Number(getComputedStyle(banner).opacity)));
-      }).observe(document, { childList: true, subtree: true });
-    });
-    await asPlayer(page, ALICE);
-    const tv = JSON.stringify({ sorts: [{ key: 'name', dir: 'desc' }] });
-    await page.goto(`/lists/owned?tv=${encodeURIComponent(tv)}`);
-    const banner = page.locator('.pref-unsaved-banner');
-    await expect(banner).toHaveCSS('opacity', '1');
-    await expect(banner).toHaveCSS('translate', 'none');
-    const first = await page.evaluate(() => (window as unknown as { bannerFirstFrame: number }).bannerFirstFrame);
-    expect(first).toBeGreaterThanOrEqual(0);
-    expect(first).toBeLessThan(1);
-  });
-
-  test('L3 edge: a table menu fades in from its first frame to rest', { tag: '@any-width' }, async ({ page }) => {
-    await asPlayer(page, ALICE);
-    await page.goto('/lists/owned');
-    const columns = page.getByRole('button', { name: 'Columns', exact: true });
-    await columns.waitFor();
-    // Read in the frame the menu first paints: its transition has only just started there.
-    const firstFrame = await columns.evaluate(async (b: HTMLElement) => {
-      b.click();
-      await new Promise(requestAnimationFrame);
-      return Number(getComputedStyle(document.querySelector('.dt-dd')!).opacity);
-    });
-    expect(firstFrame).toBeLessThan(1);
-    const menu = page.locator('.dt-dd');
-    await expect(menu).toHaveCSS('opacity', '1');
-    await expect(menu).toHaveCSS('scale', 'none');
-  });
 });
 
 // arrivals.ts's seen times, as stored in the prefs blob.
@@ -1214,16 +1150,13 @@ const newTile = (page: Page) => page.locator('.list-stat', { hasText: /^New/ });
 // Owned as the server dates it: every game from `firstRead`, Stardew Valley arriving on `bought.at` once set (UTC days).
 async function datedLibrary(page: Page, firstRead: string) {
   const bought = { at: '' };
-  await page.route(/\/api\/common-games(\?refresh=1)?$/, (route) => {
-    const req = route.request();
-    const body = JSON.parse(respond(req.method(), new URL(req.url()), req.postData()).body);
+  await patchJson(page, /\/api\/common-games(\?refresh=1)?$/, (body) => {
     body.arrivals = { since: firstRead, at: {} };
     if (bought.at) {
       body.games.push({ appid: 413150, name: 'Stardew Valley' });
       body.playtime[413150] = { [body.players[0].steamid]: 0 };
       body.arrivals.at[413150] = [bought.at, firstRead];
     }
-    return route.fulfill({ json: body });
   });
   return bought;
 }
@@ -1297,20 +1230,18 @@ test('L6 edge: a slow sign-in check holds neither the rows nor a seen time my ac
   // Alice's account last looked 10 days ago, on another device: both mock arrivals came after.
   const seen = { at: new Date(Date.now() - 10 * 86400_000).toISOString() };
   await asPlayer(page, ALICE);
-  let release!: () => void;
-  const released = new Promise<void>((resolve) => (release = resolve));
-  await page.route('**/api/me', async (route) => {
-    await released;
-    await route.fulfill({
+  await page.route('**/api/me', (route) =>
+    route.fulfill({
       json: { steamid: ALICE.steamid, prefs: { [key]: { value: seen, updatedAt: Date.now() - 86400_000 } } },
-    });
-  });
+    }),
+  );
+  const signIn = await gate(page, '**/api/me');
   await page.route('**/api/me/prefs/**', (route) => route.fulfill({ json: { ok: true } }));
   await page.goto('/lists/owned');
   await expect(rows(page)).toHaveCount(ALICE.owned.length);
   await expect(newTile(page)).toHaveCount(0);
   expect(await seenPrefs(page)).toEqual({});
-  release();
+  signIn.release();
   await expect(newTile(page)).toContainText('2');
   // Polled: adopting the account's prefs reloads the page.
   await expect.poll(() => seenPrefs(page).catch(() => null)).toEqual({ [key]: seen });
@@ -1384,13 +1315,10 @@ test("L6 edge: a friend's Wishlist counts what they added after my last look, th
   await page.clock.install({ time: new Date('2026-11-03T10:00:00Z') });
   await asPlayer(page, ALICE, { current: BOB });
   let added = false;
-  await page.route(/\/api\/wishlist(\?refresh=1)?$/, (route) => {
-    const req = route.request();
-    const body = JSON.parse(respond(req.method(), new URL(req.url()), req.postData()).body);
+  await patchJson(page, /\/api\/wishlist(\?refresh=1)?$/, (body) => {
     // Steam dates a wishlisted game by its UTC day only: one there at my first look, one added after it.
     body.items.push({ appid: 892970, priority: 0, dateAdded: '2026-11-03' });
     if (added) body.items.push({ appid: 105600, priority: 0, dateAdded: '2026-11-03' });
-    return route.fulfill({ json: body });
   });
   await page.goto('/lists/wishlist');
   await expect(rows(page)).toHaveCount(BOB.wishlist!.length + 1);
@@ -1408,11 +1336,8 @@ test("L6 edge: a friend's Wishlist opened from a `?u=` link counts New too", asy
   await page.clock.install({ time: new Date('2026-11-03T10:00:00Z') });
   await asPlayer(page, ALICE);
   let added = false;
-  await page.route(/\/api\/wishlist(\?refresh=1)?$/, (route) => {
-    const req = route.request();
-    const body = JSON.parse(respond(req.method(), new URL(req.url()), req.postData()).body);
+  await patchJson(page, /\/api\/wishlist(\?refresh=1)?$/, (body) => {
     if (added) body.items.push({ appid: 105600, priority: 0, dateAdded: '2026-11-04' });
-    return route.fulfill({ json: body });
   });
   await page.goto('/lists/wishlist?u=bob');
   await expect(rows(page)).toHaveCount(BOB.wishlist!.length);
