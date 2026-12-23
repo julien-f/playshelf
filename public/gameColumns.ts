@@ -652,8 +652,8 @@ const PRICE_STATUS_COLUMN: ColumnDef<Row> = {
 // MyOwnershipPeek.status already accepts, for the same reason: a synchronous cell render can't
 // await, and stampMyOwnership re-stamps every row once the real sets land. Not part of
 // CORE_COLUMNS — an Owned/Wishlist list's own rows are always trivially 'Owned'/'Wishlisted', so
-// this only earns a place on ListRoute.tsx's BUNDLE_COLUMNS/RECENT_COLUMNS (which 'user' also
-// uses), where it's a genuine question — and even there it's hidden by default (not part of
+// this only earns a place on the other lists' tables (listTable.ts's listColumns), where
+// it's a genuine question — and even there it's hidden by default (not part of
 // either kind's own *_DEFAULT_VISIBLE list): renderNameCell below already surfaces the same
 // information (color + a ✓/♥ badge) right on the Name column everyone already looks at, so this
 // dedicated column is a secondary, sort/group/filter-only view onto the same fact rather than

@@ -10,7 +10,7 @@ process.env.RATE_LIMIT_ENABLED = 'true';
 process.env.SEARCH_RATE_LIMIT_MAX = '2';
 process.env.FRIENDS_RATE_LIMIT_MAX = '2';
 process.env.DETAILS_RATE_LIMIT_MAX = '2';
-process.env.ACHIEVEMENTS_RATE_LIMIT_MAX = '2';
+process.env.ACHIEVEMENTS_RATE_LIMIT_MAX = '4';
 process.env.BUNDLES_RATE_LIMIT_MAX = '2';
 process.env.PREFS_RATE_LIMIT_MAX = '2';
 process.env.ITAD_API_KEY = 'test-itad-key';
@@ -149,7 +149,6 @@ test('achievements limiter: counts cache misses but never counts cache hits', as
   _reset();
   const calls = mockUpstreams(t);
   const PLAYER = '76561198000000099';
-  // Not part of the skip: a cached positive count just keeps the route off the store API.
   for (const appid of [500, 501, 502, 510]) setCache(`appdetails:${appid}`, { name: 'Game', achievementCount: 1 });
   setCache('gameschema:510', { name: 'A', achievements: [{ apiname: 'A', name: 'A', hidden: false }] });
   setCache('achrarity:510', { A: 50 });
@@ -157,7 +156,15 @@ test('achievements limiter: counts cache misses but never counts cache hits', as
   setCache('achrarity:500', { A: 50 });
   setCache(`playerach:${PLAYER}:500`, []);
   setCache('resolve:cachedvanity', PLAYER);
+  for (const appid of [520, 521, 522, 523]) {
+    setCache(`gameschema:${appid}`, { name: 'A', achievements: [] });
+    setCache(`achrarity:${appid}`, null);
+  }
+  setCache('appdetails:522', { name: 'Game', achievements: { total: 1 } });
   ageCache();
+  setCache('appdetails:520', { name: 'Game', achievements: { total: 1 } });
+  setCache('appdetails:521', { name: 'Game' });
+  setCache('gameschema:522', { name: 'A', achievements: [] });
   setCache('gameschema:511', { name: 'A', achievements: [{ apiname: 'A', name: 'A', hidden: false }] });
   setCache('achrarity:511', { A: 50 });
   setCache('appdetails:511', { name: 'Game', achievementCount: 1 });
@@ -170,6 +177,8 @@ test('achievements limiter: counts cache misses but never counts cache hits', as
     misses: {
       'uncached schema': achievements(500, PLAYER),
       'cached schema, uncached player': achievements(510, '76561198000000001'),
+      'schema cached empty before the store page listed achievements': achievements(520),
+      'uncached store page': achievements(523),
     },
     over: achievements(502),
     refresh: achievements('510', `${PLAYER}&refresh=1`),
@@ -177,6 +186,8 @@ test('achievements limiter: counts cache misses but never counts cache hits', as
       'schema, rarity and player cached': achievements(510, PLAYER),
       'cached vanity': achievements(510, 'cachedvanity'),
       'no steamids': achievements(510),
+      'schema cached empty, no achievements on the store page': achievements(521),
+      'schema cached empty after the store page listed achievements': achievements(522),
       'forced, no steamids, under FORCE_MIN_AGE_MINUTES old': achievements('511', '&refresh=1'),
     },
   });
