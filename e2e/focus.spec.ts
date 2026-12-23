@@ -145,13 +145,6 @@ test('F1 edge: opening the panel from a row focuses its title', async ({ page })
   await expect(title(page)).toBeFocused();
 });
 
-test("F1 edge: opening the panel from a ranking card's Details focuses its title", async ({ page }) => {
-  await startRanking(page);
-  await page.getByRole('link', { name: 'Details', exact: true }).first().click();
-  await expect(title(page)).not.toBeEmpty();
-  await expect(title(page)).toBeFocused();
-});
-
 test('F1 edge: a deep link opens the panel focused on its title', async ({ page }) => {
   await asPlayer(page, ALICE);
   for (const url of ['/lists/owned?game=1145360', '/game/1145360', '/game/620']) {

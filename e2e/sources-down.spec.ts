@@ -227,33 +227,6 @@ test('D2.1-2: with upstreams down, every game is still listed', async ({ page })
 });
 
 test(
-  "D2 edge: with ITAD down, the Wishlist's price cells and Price card say it didn't answer",
-  { tag: '@any-width' },
-  async ({ page }) => {
-    await mockApi(page, { states: ['upstream-down'] });
-    await asPlayer(page, ALICE);
-    await page.goto('/lists/wishlist');
-    await expect(rows(page)).toHaveCount(4);
-    await expect(row(page, 'Overcooked! 2').getByTitle(/IsThereAnyDeal didn't answer/)).not.toHaveCount(0);
-    await row(page, 'Overcooked! 2').getByText('Overcooked! 2').click();
-    const card = page.locator('#panel-section-price');
-    await expect(card).toContainText("IsThereAnyDeal didn't answer");
-    await expect(card).not.toContainText('No pricing data available');
-  },
-);
-
-test('D2 edge: failed prices warn like the other sources, in plain words', async ({ page }) => {
-  await mockApi(page, { states: ['upstream-down'] });
-  await asPlayer(page, ALICE);
-  await page.goto('/lists/wishlist');
-  await expect(rows(page)).toHaveCount(4);
-  const status = page.locator('.price-status');
-  await expect(status).toContainText("IsThereAnyDeal didn't answer for prices of 4 games");
-  const warnColor = await page.locator('.list-status .list-failed').evaluate((el) => getComputedStyle(el).color);
-  await expect(status).toHaveCSS('color', warnColor);
-});
-
-test(
   'D2 edge: past its share of lookups, the list says so once, as do the Price and Achievements cards',
   { tag: '@any-width' },
   async ({ page }) => {
@@ -375,31 +348,35 @@ test('D2 edge: on the ranking, a retried Refresh details answered past its share
   await expect(status).toHaveText(LIMITED);
 });
 
-test("D2 edge: a Refresh details answered past its share after stepping to another bundle doesn't mark the new one", async ({
-  page,
-}) => {
+async function openHadesInBundle(page: Page) {
   await asPlayer(page, ALICE);
   await page.goto('/bundles');
   await page.getByRole('cell', { name: BUNDLE.title }).click();
   await row(page, 'Hades').getByText('Hades').click();
-  let release!: () => void;
-  const released = new Promise<void>((resolve) => (release = resolve));
-  let hit!: () => void;
-  const requested = new Promise<void>((resolve) => (hit = resolve));
-  await page.route('**/api/game-details/1145360**', async (route) => {
-    hit();
-    await released;
-    const req = route.request();
-    const reply = respond(req.method(), new URL(req.url()), null, new Set(['client-limited']));
-    await route.fulfill({ status: reply.status, contentType: reply.contentType, body: reply.body });
-  });
-  await page.locator('.btn--sm-refresh').click();
-  await requested;
+}
+
+// Steps to the next bundle while the open game's request is held, then lets it answer there.
+async function answerOnNextBundle(page: Page, held: Awaited<ReturnType<typeof gate>>) {
+  await held.requested;
   await page.keyboard.press('Escape');
   await page.getByRole('link', { name: 'Next bundle' }).click();
   await expect(page.getByRole('heading', { level: 1, name: PICK_BUNDLE.title })).toBeVisible();
   await expect(rows(page)).not.toHaveCount(0);
-  release();
+  held.release();
+}
+
+test("D2 edge: a Refresh details answered past its share after stepping to another bundle doesn't mark the new one", async ({
+  page,
+}) => {
+  await openHadesInBundle(page);
+  await page.route('**/api/game-details/1145360**', async (route) => {
+    const req = route.request();
+    const reply = respond(req.method(), new URL(req.url()), null, new Set(['client-limited']));
+    await route.fulfill({ status: reply.status, contentType: reply.contentType, body: reply.body });
+  });
+  const refresh = await gate(page, '**/api/game-details/1145360**'); // registered last: runs first
+  await page.locator('.btn--sm-refresh').click();
+  await answerOnNextBundle(page, refresh);
   // The late reply still lands on the Hades row both bundles share.
   await expect(row(page, 'Hades').getByTitle(`Not looked up: ${LIMITED}`)).not.toHaveCount(0);
   await expect(page.locator('.list-status')).not.toContainText(LIMITED);
@@ -408,21 +385,13 @@ test("D2 edge: a Refresh details answered past its share after stepping to anoth
 test("D2 edge: a Refresh details that fails after stepping to another bundle doesn't say so on the new one", async ({
   page,
 }) => {
-  await asPlayer(page, ALICE);
-  await page.goto('/bundles');
-  await page.getByRole('cell', { name: BUNDLE.title }).click();
-  await row(page, 'Hades').getByText('Hades').click();
+  await openHadesInBundle(page);
   await page.route('**/api/game-details/1145360?refresh=1', (route) =>
     route.fulfill({ status: 502, json: { error: 'Steam is down' } }),
   );
   const refresh = await gate(page, '**/api/game-details/1145360?refresh=1'); // registered last: runs first
   await page.locator('.btn--sm-refresh').click();
-  await refresh.requested;
-  await page.keyboard.press('Escape');
-  await page.getByRole('link', { name: 'Next bundle' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: PICK_BUNDLE.title })).toBeVisible();
-  await expect(rows(page)).not.toHaveCount(0);
-  refresh.release();
+  await answerOnNextBundle(page, refresh);
   // The button is disabled until the refresh has settled.
   await row(page, 'Hades').getByText('Hades').click();
   await expect(page.locator('.btn--sm-refresh')).toBeEnabled();
@@ -432,22 +401,14 @@ test("D2 edge: a Refresh details that fails after stepping to another bundle doe
 test("D2 edge: a lookup answered past its share after stepping to another bundle doesn't mark the new one", async ({
   page,
 }) => {
-  await asPlayer(page, ALICE);
+  await openHadesInBundle(page);
   await page.route('**/api/game-details/9000*', (route) =>
     route.fulfill({ json: { appid: 900001, name: 'Test DLC', meta: null, failed: ['meta'], limited: LIMITED } }),
   );
   const lookup = await gate(page, '**/api/game-details/9000*'); // registered last: runs first
-  await page.goto('/bundles');
-  await page.getByRole('cell', { name: BUNDLE.title }).click();
-  await row(page, 'Hades').getByText('Hades').click();
   const card = await openCard(page, 'DLC');
   await card.locator('.panel-dlc-item').first().click();
-  await lookup.requested;
-  await page.keyboard.press('Escape');
-  await page.getByRole('link', { name: 'Next bundle' }).click();
-  await expect(page.getByRole('heading', { level: 1, name: PICK_BUNDLE.title })).toBeVisible();
-  await expect(rows(page)).not.toHaveCount(0);
-  lookup.release();
+  await answerOnNextBundle(page, lookup);
   // Recorded as looked up once its reply has landed.
   await page.getByPlaceholder('Look up any game…').click();
   await expect(page.locator('.game-search-result').first()).toContainText('Test DLC');

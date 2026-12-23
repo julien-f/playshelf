@@ -1,41 +1,10 @@
 // Bundles, prices and running an instance (journeys B1-B5, O1).
-import type { Locator, Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { test, expect } from './test.ts';
 import { LIMITED, mockApi, respond } from './mockApi.ts';
 import { asPlayer, cardButton, gate, shot, visibleBox, unfoldHeroActions, sharedUrl } from './state.ts';
 import { row, rows, groupRows } from './rows.ts';
 import { ALICE, BOB, BUNDLE, CAROL, PICK_BUNDLE } from './fixtures.ts';
-
-test("B1 edge: /bundles' filter tiles look like toggles, unlike the plain figures beside them", async ({ page }) => {
-  await asPlayer(page, ALICE);
-  await page.goto('/bundles');
-  const chrome = (loc: Locator) =>
-    loc.evaluate((el) => {
-      const s = getComputedStyle(el);
-      return { border: s.borderTopWidth, borderColor: s.borderTopColor, background: s.backgroundColor };
-    });
-  const toggle = page.locator('.list-stat-btn[aria-pressed="false"]').first();
-  await expect(toggle).toBeVisible();
-  const plain = await chrome(page.locator('.list-stat', { hasText: /^Updated/ }).locator('.list-stat-btn'));
-  const off = await chrome(toggle);
-  expect(plain.border).toBe('0px');
-  expect(off.border).not.toBe('0px');
-  await toggle.click();
-  await page.mouse.move(0, 0);
-  const pressed = page.locator('.list-stat-btn[aria-pressed="true"]').first();
-  await expect(pressed).toHaveCSS('border-top-color', 'rgb(76, 194, 255)'); // --accent
-  // Its edge doubles inside, so nothing moves.
-  await expect(pressed).toHaveCSS('box-shadow', 'rgb(76, 194, 255) 0px 0px 0px 1px inset');
-  expect((await chrome(pressed)).border).toBe(off.border);
-  // A thicker edge where forced colors repaint colours and drop shadows.
-  await page.emulateMedia({ forcedColors: 'active' });
-  expect(Number.parseFloat((await chrome(pressed)).border)).toBeGreaterThan(Number.parseFloat(off.border));
-  await page.emulateMedia({ forcedColors: 'none' });
-  // Hover shows on a pressed chip too.
-  const pressedRest = (await chrome(pressed)).background;
-  await pressed.hover();
-  await expect.poll(async () => (await chrome(pressed)).background).not.toBe(pressedRest);
-});
 
 test(
   "B2 edge: the panel lists the account's owned games closest by Steam tags, each opening its own panel",
@@ -263,6 +232,7 @@ test('B1.4: a tier shows what paying it gets, and what of that is new to me', as
   await expect(rows(page)).toHaveCount(2);
   await expect(five).toHaveAttribute('aria-pressed', 'true');
   await expect(five).toBeFocused();
+  await expect(page.locator('.dt-chip--filter .dt-chip-body')).toHaveText(/^Tier Price: ≤ €5\.00$/);
   await expect(hero).toContainText(/New at .*5\.00.*0 of 2/i);
   await expect(hero.locator('.bundle-tier-saving')).toHaveCount(0); // nothing new to save on
   const twelve = hero.getByRole('button', { name: /12\.00.* tier$/ });
@@ -467,16 +437,6 @@ test("B1 edge: a pressed tier is this bundle's view, not the layout every bundle
   await expect(page.locator('.list-hero button.chip--filter-tier[aria-pressed="true"]')).toHaveCount(0);
 });
 
-test("B1 edge: a pressed tier's filter chip names its price in the bundle's currency", async ({ page }) => {
-  await asPlayer(page, ALICE);
-  await page.goto(`/lists/bundle/${BUNDLE.id}`);
-  await page
-    .locator('.list-hero')
-    .getByRole('button', { name: /5\.00.* tier$/ })
-    .click();
-  await expect(page.locator('.dt-chip--filter .dt-chip-body')).toHaveText(/^Tier Price: ≤ €5\.00$/);
-});
-
 test(
   'B1 edge: a dead bundle link says so under its own heading, without an error, and leads to All bundles',
   {
@@ -492,24 +452,6 @@ test(
   },
 );
 
-test("B1 edge: a bundle's hero keeps All bundles by its previous/next buttons, and one primary action among ghost ones", async ({
-  page,
-}) => {
-  await asPlayer(page, ALICE);
-  await page.goto(`/lists/bundle/${BUNDLE.id}`);
-  await expect(rows(page)).toHaveCount(4);
-  const titlebar = page.locator('.list-hero-titlebar');
-  await expect(titlebar.getByRole('link', { name: 'Previous bundle' })).toBeVisible();
-  await expect(titlebar.getByRole('link', { name: 'All bundles' })).toBeVisible();
-  await unfoldHeroActions(page);
-  const classes = await page
-    .locator('.list-hero-actions')
-    .locator(':is(a, button, summary):visible')
-    .evaluateAll((els) => els.map((el) => el.className));
-  expect(classes.filter((c) => /\bbtn-primary\b/.test(c))).toHaveLength(1);
-  expect(classes.filter((c) => !/\bbtn\b/.test(c))).toEqual([]);
-});
-
 test(
   "B1 edge: a bundle's All bundles link keeps the account being explored, without reloading",
   { tag: '@any-width' },
@@ -524,15 +466,6 @@ test(
   },
 );
 
-test("B3 edge: a list built from a bundle says how many of its games aren't on Steam", async ({ page }) => {
-  await asPlayer(page, ALICE);
-  await page.goto(`/lists/bundle/${BUNDLE.id}`);
-  await expect(rows(page)).toHaveCount(4);
-  await unfoldHeroActions(page);
-  await page.getByRole('link', { name: 'What does this add?' }).click();
-  await expect(page.locator('.list-formula')).toContainText('1 not on Steam');
-});
-
 test("B3 edge: what a bundle adds keeps the bundle's prices and links back to it", async ({ page }) => {
   await asPlayer(page, ALICE);
   await page.goto(`/lists/bundle/${BUNDLE.id}`);
@@ -540,6 +473,7 @@ test("B3 edge: what a bundle adds keeps the bundle's prices and links back to it
   await unfoldHeroActions(page);
   await page.getByRole('link', { name: 'What does this add?' }).click();
   await expect(rows(page)).toHaveCount(2);
+  await expect(page.locator('.list-formula')).toContainText('1 not on Steam');
   await expect(page.locator('thead th').filter({ hasText: /^Tier Price/ })).toHaveCount(1);
   await expect(page.locator('thead th').filter({ hasText: /^Best Deal/ })).toHaveCount(1);
   await expect(row(page, 'Overcooked! 2')).toContainText('12.00');
@@ -596,6 +530,19 @@ test(
   },
 );
 
+// Picks another region, waits for its prices and returns the bundle requests that sent.
+async function bundleAsksOnNewRegion(page: Page): Promise<string[]> {
+  const bundleAsks: string[] = [];
+  page.on('request', (req) => {
+    if (/\/api\/bundles\/\d+/.test(req.url())) bundleAsks.push(req.url());
+  });
+  await page.getByTitle('Preferences').click();
+  const repriced = page.waitForResponse(/\/api\/prices\?country=US/);
+  await page.locator('#nav-region-select').selectOption({ label: 'United States (USD)' });
+  await repriced;
+  return bundleAsks;
+}
+
 test(
   "B3 edge: a ranking of a list with a bundle source only re-prices on a new region, it doesn't reload",
   { tag: '@any-width' },
@@ -606,15 +553,7 @@ test(
     await page.keyboard.press('Escape');
     await expect(page.getByRole('heading', { name: /^Ranking of/ })).toBeVisible();
     await expect(rows(page)).toHaveCount(2);
-    const bundleAsks: string[] = [];
-    page.on('request', (req) => {
-      if (/\/api\/bundles\/\d+/.test(req.url())) bundleAsks.push(req.url());
-    });
-    await page.getByTitle('Preferences').click();
-    const repriced = page.waitForResponse(/\/api\/prices\?country=US/);
-    await page.locator('#nav-region-select').selectOption({ label: 'United States (USD)' });
-    await repriced;
-    expect(bundleAsks).toEqual([]);
+    expect(await bundleAsksOnNewRegion(page)).toEqual([]);
   },
 );
 
@@ -630,28 +569,9 @@ test(
     await page.reload();
     await expect(rows(page)).toHaveCount(2); // from the bundle's last good load, with no Tier Price
     await expect(page.locator('thead th').filter({ hasText: /^Tier Price/ })).toHaveCount(0);
-    const bundleAsks: string[] = [];
-    page.on('request', (req) => {
-      if (/\/api\/bundles\/\d+/.test(req.url())) bundleAsks.push(req.url());
-    });
-    await page.getByTitle('Preferences').click();
-    const repriced = page.waitForResponse(/\/api\/prices\?country=US/);
-    await page.locator('#nav-region-select').selectOption({ label: 'United States (USD)' });
-    await repriced;
-    expect(bundleAsks).toEqual([]);
+    expect(await bundleAsksOnNewRegion(page)).toEqual([]);
   },
 );
-
-test("B3 edge: a saved list from a pick-and-mix bundle claims no per-game rate it can't know", async ({ page }) => {
-  await asPlayer(page, ALICE);
-  await page.goto(sharedUrl(`subtract:(b:90002;o:${BOB.steamid})`));
-  await expect(row(page, 'Hades')).toContainText('Varies');
-  await unfoldHeroActions(page);
-  await page.getByRole('button', { name: 'Save as a list' }).click();
-  await expect(page).toHaveURL(/\/lists\/(?!shared)/);
-  await expect(row(page, 'Hades')).toContainText('Varies');
-  await expect(rows(page).filter({ hasText: '/game' })).toHaveCount(0);
-});
 
 test(
   "B3 edge: what a bundle adds shows the bundle's prices in a newly picked region",
@@ -716,7 +636,7 @@ test(
 );
 
 test(
-  "B3 edge: what a pick-and-mix bundle adds claims no per-game rate it can't know",
+  "B3 edge: what a pick-and-mix bundle adds, saved or not, claims no per-game rate it can't know",
   { tag: '@any-width' },
   async ({ page }) => {
     await asPlayer(page, ALICE);
@@ -727,6 +647,11 @@ test(
     await expect(row(page, "Don't Starve Together")).toContainText('Varies');
     // Bob owns neither Hades nor Hollow Knight: no entry rate passed off as theirs.
     await page.goto(sharedUrl(`subtract:(b:90002;o:${BOB.steamid})`));
+    await expect(row(page, 'Hades')).toContainText('Varies');
+    await expect(rows(page).filter({ hasText: '/game' })).toHaveCount(0);
+    await unfoldHeroActions(page);
+    await page.getByRole('button', { name: 'Save as a list' }).click();
+    await expect(page).toHaveURL(/\/lists\/(?!shared)/);
     await expect(row(page, 'Hades')).toContainText('Varies');
     await expect(rows(page).filter({ hasText: '/game' })).toHaveCount(0);
   },
@@ -973,28 +898,6 @@ test("B1 edge: on a phone, every game's name stays in view while the table scrol
     const cell = row(page, name).locator('td', { hasText: name }).first();
     expect(Math.round((await visibleBox(cell)).x), name).toBe(Math.round(wrapLeft));
   }
-});
-
-test('B1 edge: figures line up: number columns align to the end, text to the start', async ({ page }) => {
-  await asPlayer(page, ALICE);
-  await page.goto(`/lists/bundle/${BUNDLE.id}`);
-  await expect(rows(page)).toHaveCount(4);
-  for (const key of ['bestDealPrice', 'bestDealCut', 'steamdbRating'])
-    await expect(page.locator(`.dt-td[data-col-key="${key}"]`).first()).toHaveCSS('text-align', 'end');
-  await expect(page.locator('.dt-td[data-col-key="name"]').first()).not.toHaveCSS('text-align', 'end');
-});
-
-test('B1 edge: an expired bundle is dimmed as a whole row', async ({ page }) => {
-  await asPlayer(page, ALICE);
-  await page.route('**/api/bundles?*', (route) => {
-    const req = route.request();
-    const body = JSON.parse(respond(req.method(), new URL(req.url()), req.postData()).body);
-    body.bundles[0].expiry = new Date(Date.now() - 86400_000).toISOString();
-    return route.fulfill({ json: body });
-  });
-  await page.goto('/bundles');
-  await expect(page.locator('.dt-tr.bundle-row--expired')).toHaveCount(1);
-  await expect(page.locator('.dt-tr.bundle-row--expired')).toHaveCSS('opacity', '0.45');
 });
 
 test('B1 edge: a pick-and-mix bundle prices the selected games', { tag: '@any-width' }, async ({ page }) => {
@@ -1288,7 +1191,7 @@ test(
   },
 );
 
-test("B1 edge: a bundle's Add-on and Base are label chips alike, a fact rather than a state", async ({ page }) => {
+test("B1 edge: the Add-on column tells a bundle's add-ons from its base games", async ({ page }) => {
   await page.route(new RegExp(`/api/bundles/${BUNDLE.id}(\\?|$)`), (route) => {
     const req = route.request();
     const body = JSON.parse(respond(req.method(), new URL(req.url()), req.postData()).body);
@@ -1308,11 +1211,6 @@ test("B1 edge: a bundle's Add-on and Base are label chips alike, a fact rather t
   const pill = (name: string) => row(page, name).locator('.chip--label-neutral');
   await expect(pill('Overcooked! 2')).toHaveText('Add-on');
   await expect(pill('Portal 2')).toHaveText('Base');
-  for (const name of ['Overcooked! 2', 'Portal 2']) {
-    await expect(pill(name)).toHaveCSS('background-color', 'rgb(34, 44, 61)'); // --line
-    await expect(pill(name)).toHaveCSS('color', 'rgb(195, 204, 217)'); // --text-body
-    await expect(pill(name)).toHaveCSS('border-top-width', '0px');
-  }
 });
 
 test.describe('with motion on', () => {

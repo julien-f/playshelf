@@ -244,12 +244,17 @@ test('F1.1-4: look up one game from the nav search, in place', async ({ page }) 
   await page.getByRole('option', { name: /Hollow Knight/ }).click();
   await expect(page).toHaveURL(/\/lists\/owned\?game=367520/);
   await expect(page.locator('.game-panel')).toContainText('Hollow Knight');
+  const box = page.getByPlaceholder('Look up any game…');
+  await expect(box).toHaveValue('');
 
-  // Esc hides the dropdown, then leaves the search box, so shortcuts work again.
+  // Esc hides the dropdown, then empties and leaves the search box, so shortcuts work again.
   await page.keyboard.press('/');
   await page.keyboard.type('zz');
+  await expect(page.locator('#app-search-results')).toBeVisible();
   await page.keyboard.press('Escape');
+  await expect(box).toHaveValue('zz');
   await page.keyboard.press('Escape');
+  await expect(box).toHaveValue('');
   expect(await page.evaluate(() => document.activeElement?.tagName)).not.toBe('INPUT');
 });
 
@@ -283,27 +288,6 @@ test(
     await expect(option.locator('.status-mark.owned')).toHaveCount(0);
     release();
     await expect(option.locator('.status-mark.owned')).toBeVisible();
-  },
-);
-
-test(
-  'F1 edge: the nav search box empties after a pick and on a second Esc',
-  { tag: '@any-width' },
-  async ({ page }) => {
-    await asPlayer(page, ALICE);
-    await page.goto('/lists/owned');
-    await expect(rows(page)).toHaveCount(6);
-    const box = page.getByPlaceholder('Look up any game…');
-    await box.fill('hollow');
-    await page.getByRole('option', { name: /Hollow Knight/ }).click();
-    await expect(page.locator('.game-panel')).toContainText('Hollow Knight');
-    await expect(box).toHaveValue('');
-
-    await box.fill('zz');
-    await page.keyboard.press('Escape');
-    await expect(box).toHaveValue('zz');
-    await page.keyboard.press('Escape');
-    await expect(box).toHaveValue('');
   },
 );
 
@@ -406,7 +390,7 @@ test(
 );
 
 test(
-  'F1 edge: a search still pending when Esc or a pick closes the nav dropdown does not reopen it',
+  'F1 edge: a search still pending when Tab, Esc or a pick leaves the nav search box opens no dropdown',
   { tag: '@any-width' },
   async ({ page }) => {
     await asPlayer(page, ALICE);
@@ -416,6 +400,12 @@ test(
     const box = page.getByPlaceholder('Look up any game…');
     const dropdown = page.locator('#app-search-results');
 
+    await box.fill('portal');
+    await page.keyboard.press('Tab');
+    await expect(box).not.toBeFocused();
+    await page.clock.runFor(500); // past the search debounce
+    await expect(dropdown, 'after Tab').toBeHidden();
+
     const held = await gate(page, '**/api/search-games?q=hades*');
     const asked = page.waitForRequest(/search-games\?q=hades/);
     await box.fill('hades');
@@ -424,32 +414,15 @@ test(
     held.release();
     await page.waitForResponse(/search-games\?q=hades/);
     await page.clock.runFor(200); // let the late answer render, if it would
-    await expect(dropdown).toBeHidden();
+    await expect(dropdown, 'after Esc').toBeHidden();
 
     await box.fill('hollow');
     await expect(page.getByRole('option', { name: /Hollow Knight/ })).toBeVisible();
     await page.keyboard.press('Backspace');
     await page.keyboard.press('Enter');
     await expect(page.locator('#panel-title')).toHaveText('Hollow Knight');
-    await page.clock.runFor(500); // past the search debounce
-    await expect(dropdown).toBeHidden();
-  },
-);
-
-test(
-  'F1 edge: tabbing out of the nav search box before its search answers opens no dropdown',
-  { tag: '@any-width' },
-  async ({ page }) => {
-    await asPlayer(page, ALICE);
-    await page.clock.install();
-    await page.goto('/lists/owned');
-    await expect(rows(page)).toHaveCount(6);
-    const box = page.getByPlaceholder('Look up any game…');
-    await box.fill('hades');
-    await page.keyboard.press('Tab');
-    await expect(box).not.toBeFocused();
-    await page.clock.runFor(500); // past the search debounce
-    await expect(page.locator('#app-search-results')).toBeHidden();
+    await page.clock.runFor(500);
+    await expect(dropdown, 'after a pick').toBeHidden();
   },
 );
 

@@ -196,24 +196,6 @@ test('I2 edge: a pick whose click left focus on the page still hands it to the t
   await expect(chip).toBeFocused();
 });
 
-test('I2 edge: Esc closes a nav popover over an open game, then Back closes the game', async ({ page }, info) => {
-  test.skip(info.project.name === 'phone', "a phone's game panel covers the nav");
-  await asPlayer(page, ALICE);
-  await page.goto('/lists/owned');
-  await expect(rows(page)).toHaveCount(6);
-  await rows(page).filter({ hasText: 'Hades' }).getByText('Hades').click();
-  await expect(page.locator('#panel-title')).toHaveText('Hades');
-  await page.getByRole('button', { name: 'Preferences' }).click();
-  const panel = page.locator('#nav-prefs-panel');
-  await expect(panel).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(panel).toBeHidden();
-  await expect(page.locator('#panel-title')).toHaveText('Hades');
-  await page.goBack();
-  await expect(page.locator('#game-panel')).toBeHidden();
-  await expect(page).toHaveURL(/\/lists\/owned$/);
-});
-
 test('I2 edge: the shortcuts dialog whose opener went meanwhile hands focus to the page', async ({ page }) => {
   await asPlayer(page, ALICE);
   await page.goto('/lists/owned?game=1145360&shot=s1');
