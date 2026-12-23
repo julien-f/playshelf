@@ -51,7 +51,7 @@ import { storageGet, storageSet } from './safeStorage.ts';
 // ── State ──────────────────────────────────────────────────────────────────
 // Converted from plain module-level variables to Solid signals for
 // the state that actually needs to trigger the (still deliberately imperative — see the
-// header comment above `renderLightbox` further down) per-step render: the open game and
+// header comment above `drawLbItem` further down) per-step draw: the open game and
 // `idx`. Zoom/pan (`lbZoom`/`lbPanX`/`lbPanY`) and the slide-direction flag (`lbLastDir`)
 // stay plain variables, unchanged — nothing in JSX ever reads them (they only ever drive a
 // direct `img.style.transform`/animation-class write inside already-imperative gesture code),
@@ -86,16 +86,12 @@ const isOnTv = createRoot(() =>
     return !!on && on.appid === lbGame()?.appid && on.item.shotId === shots()[idx()]?.shotId;
   }),
 );
-// The game and item `renderLightbox` last drew, so a render can tell a game step from a media step,
-// and whether that one was the TV's (poster only), so leaving live on it doesn't start it here by itself.
-let lbRenderedAppid: number | undefined;
-let lbRenderedShotId: string | undefined;
-let lbRenderedOnTv = false;
-// A trailer held unloaded: the first play loads it, from `lbHeldAt`. `lbWaits`: until the viewer's press (it was on
-// the TV, just sent there, or paused), not only a burst's end.
+// The item last drawn: its key (`lbItemKey`), what tells a game step from a media step, and whether it was the TV's
+// (poster only), so leaving live on it doesn't start it here by itself.
+let lbDrawn: { key: string; appid: number; shotId: string; onTv: boolean } | null = null;
+// A trailer held unloaded: the first play loads it, from `lbHeldAt`.
 let lbHeld = false;
 let lbHeldAt = 0;
-let lbWaits = false;
 // Whether the viewer chose the trailer's moment (sought, played, paused or unmuted it): P then starts the TV there.
 let lbChosen = false;
 // Sent to the TV, or presenting ended over it: it's muted here until unmuted.
@@ -127,7 +123,7 @@ const LB_SETTLE_MEDIA_MS = 200;
 let lbStepBurstUntil = 0;
 // A held key's pace (~30 steps a second): even thumbnails wait, since one that's started can't always be cancelled.
 const LB_RAPID_MS = 100;
-// How long a render that isn't a step (the media latch, a list refresh) keeps the picture for the next one's.
+// How long a draw that isn't a step (the media latch, a new picture URL) keeps the picture for the next one's.
 const LB_KEEP_MAX_MS = 150;
 let lbLastStepAt = 0;
 let lbStepGap = Infinity;
@@ -139,7 +135,7 @@ let lbZoom = 1,
   lbLastDir = 0,
   lbVcTimer: ReturnType<typeof setTimeout> | undefined,
   lbCounterTimer: ReturnType<typeof setTimeout> | undefined;
-// Bumped on every renderLightbox() call and loadLbImage(); a detached Image()'s decode checks it's still current
+// Bumped on every drawLbItem() call and loadLbImage(); a detached Image()'s decode checks it's still current
 // before touching the shared img element, so a slow load from a shot the viewer already
 // navigated away from can't clobber the one currently displayed — img is reused across shots
 // same as videoEl's _hlsToken guard above.
@@ -231,7 +227,7 @@ const _lbPrefetchedHls = new Set();
 
 // `onGameNav(dir)`/`onGameRandom()`: the host's own prev/next-game step and random pick (the
 // same ones the panel itself offers) — they let ↑/↓ and R page games while the lightbox stays
-// open, jumping straight to the new game's own media (see `renderLightbox`'s caption for how
+// open, jumping straight to the new game's own media (see `renderLbCaption` for how
 // the switch is made visible), rather than either doing nothing or silently switching games
 // behind a fullscreen image that never changed. Both re-point through `repointLightboxGame`.
 // `getGamePosition()`: where the open game sits in that list, for the caption — null when there
@@ -338,7 +334,6 @@ function holdSentTrailer() {
     stopHls(lbVideoEl); // still loading: it would start once in
     lbHeld = true;
   } else lbVideoEl.pause();
-  lbWaits = lbHeld;
   lbSilenced = true;
   startLbMuted(lb);
   syncLbPaused();
@@ -408,7 +403,7 @@ function drawLbTvTime() {
 function syncLbTv(lb: HTMLElement, onTv: boolean, trailer: boolean) {
   // The TV's report on the item here only: a step's present goes out after its settle.
   const on = untrack(presented);
-  const pb = on && on.appid === lbRenderedAppid && on.item.shotId === lbRenderedShotId ? untrack(playback) : null;
+  const pb = on && on.appid === lbDrawn?.appid && on.item.shotId === lbDrawn.shotId ? untrack(playback) : null;
   const failed = onTv && !!pb?.failed;
   if (failed !== lb.classList.contains('lb--tv-failed')) {
     lb.classList.toggle('lb--tv-failed', failed);
@@ -674,6 +669,15 @@ function queueLbThumbPreloads() {
   lbThumbsTimer = setTimeout(() => preloadLbNeighbours('thumbs'), Math.max(0, lbLastStepAt + LB_RAPID_MS - Date.now()));
 }
 
+// Then their full images; mid-burst, once it stops: neighbours passed over at once would only be fetched and dropped.
+function queueLbPreloads() {
+  queueLbThumbPreloads();
+  clearTimeout(lbPreloadTimer);
+  const burstLeft = lbStepBurstUntil - Date.now();
+  if (burstLeft > 0) lbPreloadTimer = setTimeout(() => preloadLbNeighbours('fulls'), burstLeft);
+  else preloadLbNeighbours('fulls');
+}
+
 // `standIn` once decoded, in the full image's box so it sharpens in place, then `src`, each after its `…DeferMs` unless
 // seen before; until one is in, its frame (with `keep`, the picture on screen for a moment); `enter` runs as it goes in.
 function loadLbImage(
@@ -726,15 +730,7 @@ function loadLbImage(
     lbLoadedSrcs.add(src);
     swap(src, '');
     setLbLoading(lb, false);
-    queueLbThumbPreloads();
-    preloadAfterBurst();
-  };
-  // Mid-burst, once it stops: neighbours passed over at once would only be fetched and dropped.
-  const preloadAfterBurst = () => {
-    const burstLeft = lbStepBurstUntil - Date.now();
-    if (burstLeft > 0)
-      lbPreloadTimer = setTimeout(() => token === lbImgToken && preloadLbNeighbours('fulls'), burstLeft);
-    else preloadLbNeighbours('fulls');
+    queueLbPreloads();
   };
   const loadFull = () => {
     const full = new Image();
@@ -751,8 +747,7 @@ function loadLbImage(
       setLbLoading(lb, false);
       syncLbZoomBtn(lb);
       showLbError("Couldn't load this image.");
-      queueLbThumbPreloads();
-      preloadAfterBurst();
+      queueLbPreloads();
     });
   };
   if (deferMs && !lbLoadedSrcs.has(src)) lbFullTimer = setTimeout(loadFull, deferMs);
@@ -929,7 +924,7 @@ function setLbMuted(muted: boolean) {
   else storageSet('localStorage', LB_MUTED_KEY, muted ? '1' : '0'); // refused: the choice lasts this trailer
 }
 
-// Also called right after a render sets `muted`: a just-attached <video> may not report it in `volumechange`.
+// Also called right after a draw sets `muted`: a just-attached <video> may not report it in `volumechange`.
 function syncLbMuteBtn(lb: HTMLElement) {
   const btn = lb.querySelector('.lb-vc-mute')!;
   btn.classList.toggle('lb-on', lbVideoEl.muted);
@@ -1002,7 +997,7 @@ function osdLb(kind: 'play' | 'pause' | 'mute' | 'unmute' | 'seek') {
 
 // With the chrome idle, a step flashes only the counter, plus the game's name on a game step.
 function flashLbCounter(lb: HTMLElement, gameChanged: boolean) {
-  if (!lb.classList.contains('lb-idle') || lbRenderedAppid === undefined) return; // a step, not the open
+  if (!lb.classList.contains('lb-idle') || !lbDrawn) return; // a step, not the open
   lb.classList.add('lb--stepped');
   lb.classList.toggle('lb--stepped-game', gameChanged);
   clearTimeout(lbCounterTimer);
@@ -1231,8 +1226,8 @@ function LightboxDom() {
 // `lb.querySelector(...)`, not JSX event props) — these bind once, to a singleton element
 // that (like the original) never gets torn down/rebuilt, so there's no fine-grained-vs-coarse
 // reactivity question to answer here the way panel.tsx had for its own repeatedly-rebuilt
-// body: the actual per-shot update logic lives in `renderLightbox` below (now a `createEffect`
-// triggered by the `shots`/`idx`/`gameName` signals above), not in these handlers.
+// body: the actual per-shot update logic lives in `drawLbItem` and `syncLbList` below (run by a
+// `createEffect` over the signals above), not in these handlers.
 
 function wireButtons(lb: HTMLElement) {
   // Esc, or Android's Back: closed the same way as from ×. `close` covers a dialog the browser
@@ -1513,7 +1508,7 @@ function clearLbPeek() {
 }
 
 // `animate`: a swipe that didn't commit eases back. A committed one clears instantly instead —
-// `renderLightbox`'s own enter animation takes the element over from there.
+// `drawLbItem`'s own enter animation takes the element over from there.
 function clearLbDrag(els: HTMLElement[], animate: boolean) {
   for (const el of els) {
     el.style.transition = animate ? 'transform 0.2s ease, opacity 0.18s' : '';
@@ -1551,7 +1546,7 @@ function wireTouchHandlers(lb: HTMLElement) {
   // Swipe drag: the axis locked onto (null until the finger has moved far enough to tell), when
   // it started (for the flick threshold), and what each axis has to step to — the latter read
   // once per gesture rather than per touchmove, `_getGamePosition` reaching the route's own list
-  // (see `renderLightbox`'s untracked read of it).
+  // (see the draw effect's untracked read of it).
   let dragAxis: SwipeAxis | null = null;
   let dragStart = 0,
     dragMediaCount = 0,
@@ -1906,7 +1901,7 @@ function flipLbPlay() {
   if (!lbVideoEl.paused) return lbVideoEl.pause();
   const shot = shots()[idx()];
   if (lbHeld && shot?.type === 'video') {
-    lbHeld = lbWaits = false;
+    lbHeld = false;
     const at = lbHeldAt;
     // Loading the stream resets the position: set once it's loaded.
     if (at) {
@@ -2053,8 +2048,8 @@ function closeLightbox() {
     'lb--tv-failed',
   );
   endLbHint?.();
-  lbRenderedAppid = lbRenderedShotId = undefined;
-  lbRenderedOnTv = lbHeld = lbWaits = lbPreviewSound = false;
+  lbDrawn = null;
+  lbHeld = lbPreviewSound = false;
   setLbTvTrailer(false);
   clearInterval(lbTvTick);
   clearTimeout(lbScrubTimer);
@@ -2101,13 +2096,13 @@ function gotoLightbox(target: number) {
   _onLightboxParamChange(shots()[target].shotId);
 }
 
-// The caption, rendered on its own rather than as part of `renderLightbox` below. It carries
+// The caption, rendered on its own rather than as part of `syncLbList` below. It carries
 // the game/shot identity that used to exist only as invisible alt text (see `label` there), so
 // switching games while the lightbox stays open (↑/↓, R) is visibly confirmed even when the new
 // shot looks much like the old one — plus the position in the *list*, which the `Screenshot 1 of 12` media
 // counter says nothing about. Split out because it's the one part reading the host's list
 // position: that read must stay tracked for the position to follow a list still streaming in,
-// and must not drag a full image reload along with it each time. Two text writes, no media.
+// and must not drag the rest along with it each time. Two text writes, no media.
 // One status line, debounced so holding → doesn't queue every step; it names the game only when it changes.
 // While live it says the item is on the TV; going live or back to a preview is a note before it.
 let lbStatusTimer: ReturnType<typeof setTimeout> | undefined;
@@ -2158,14 +2153,6 @@ function renderLbCaption() {
   }
 }
 
-// The actual per-shot render — deliberately kept as a plain imperative function (called from
-// inside a `createEffect` below, not decomposed into fine-grained JSX bindings) rather than
-// converted the way `panel.tsx`'s own body was. Unlike that file, there's no template shape
-// to gain from JSX here: every line below is either a targeted, already-hand-optimized DOM
-// write (avoiding image flicker, restarting HLS/animation state correctly, preloading
-// adjacent shots) or a side effect (network fetches, timers) — the same imperative style the
-// original file used, now just re-triggered by a Solid effect instead of being called
-// manually after mutating plain module variables.
 // The pixel offset along `axis` the new item enters from: a screen away, or where a swipe's peek was.
 function lbEnterFrom(dir: number, axis: SwipeAxis, swipeFrom: number | null) {
   return swipeFrom ?? dir * (axis === 'y' ? innerHeight : innerWidth);
@@ -2225,12 +2212,11 @@ function enterLbItem(el: HTMLElement, base: string, dir: number, axis: SwipeAxis
   el.addEventListener('animationend', () => (el.className = base), { once: true });
 }
 
-function renderLightbox() {
-  const list = shots();
-  const i = idx();
-  const name = gameName();
+// Draws the item on screen, when it becomes another one (`lbItemKey`). Imperative on purpose: each line is a targeted DOM
+// write (no image flicker, trailer and slide restarted right) or a side effect, with no template for JSX to give.
+function drawLbItem(key: string) {
   const lb = document.getElementById('screenshot-lightbox')!;
-  const shot = list[i];
+  const shot = shots()[idx()];
   const img = lb.querySelector<HTMLImageElement>('.lb-img')!;
   const vid = lbVideoEl;
   const vc = lb.querySelector<HTMLElement>('.lb-vctrls')!;
@@ -2241,10 +2227,10 @@ function renderLightbox() {
   lbLastAxis = 'x';
   lbLastSwipe = false;
   resetLbZoom();
-  const appid = lbGame()?.appid;
-  const gameChanged = appid !== lbRenderedAppid;
-  const sameItem = !gameChanged && shot.shotId === lbRenderedShotId;
-  const onTv = untrack(linked);
+  const { appid } = lbGame()!;
+  const gameChanged = appid !== lbDrawn?.appid;
+  const sameItem = !gameChanged && shot.shotId === lbDrawn?.shotId;
+  const onTv = linked();
   const swipeLeft = lbSwipeLeft;
   const swipeFrom = lbSwipeEnterFrom;
   lbSwipeLeft = lbSwipeEnterFrom = null;
@@ -2253,14 +2239,10 @@ function renderLightbox() {
   const enterFrom = lbEnterFrom(dir, axis, swipeFrom);
   const fadeOut = () => animate() && pushOutLbItem(lb, swipeLeft, axis, enterFrom);
   const enter = (el: HTMLElement, base: string) => enterLbItem(el, base, animate() ? dir : 0, axis, enterFrom);
-  // A render that isn't a step keeps the picture on screen until the next one's own is in, briefly; not on an open
+  // A draw that isn't a step keeps the picture on screen until the next one's own is in, briefly; not on an open
   // (it'd be the last session's). A step never waits: an input acknowledged only once the network answers reads as late.
   const keep =
-    dir === 0 &&
-    lbRenderedAppid !== undefined &&
-    lbShowingImage() &&
-    img.style.opacity !== '0' &&
-    !!img.getAttribute('src');
+    dir === 0 && lbDrawn !== null && lbShowingImage() && img.style.opacity !== '0' && !!img.getAttribute('src');
   flashLbCounter(lb, gameChanged);
   clearTimeout(lbSettleTimer);
   // A step mid-slide ends the last one: its outgoing picture would cross the next.
@@ -2271,21 +2253,16 @@ function renderLightbox() {
     lbStepGap = Date.now() - lbLastStepAt;
     lbLastStepAt = Date.now();
   }
-  // Also the render a held key's game step triggers as its media land (`dir` 0, the latch).
+  // Also the draw a held key's game step triggers as its media land (`dir` 0, the latch).
   const rapid = lbStepGap < LB_RAPID_MS && Date.now() - lbLastStepAt < LB_RAPID_MS;
-  // Drawn again (a refresh, the TV left or lost): what was on the TV, sent to it or paused doesn't start by itself.
-  const paused = lbShowingVideo() && lbVideoEl.paused && !lb.classList.contains('lb--unstarted');
-  const held = sameItem && (lbRenderedOnTv || lbWaits || paused);
-  const heldAt = !held ? 0 : lbRenderedOnTv ? lbTvTime() : lbLocalTime();
+  // The TV left or lost: what was on it doesn't start here by itself.
+  const held = sameItem && !!lbDrawn?.onTv;
+  lbHeldAt = held ? lbTvTime() : 0;
   if (!sameItem) lbChosen = lbSilenced = false;
   lbHeld = shot.type === 'video' && !onTv && (held || settling);
-  lbWaits = lbHeld && held;
-  lbHeldAt = heldAt;
-  lbRenderedAppid = appid;
-  lbRenderedShotId = shot.shotId;
-  lbRenderedOnTv = onTv && shot.type === 'video';
-  setLbTvTrailer(lbRenderedOnTv);
-  lb.classList.toggle('lb--tv', lbRenderedOnTv);
+  lbDrawn = { key, appid, shotId: shot.shotId, onTv: onTv && shot.type === 'video' };
+  setLbTvTrailer(lbDrawn.onTv);
+  lb.classList.toggle('lb--tv', lbDrawn.onTv);
   lb.classList.remove('lb--tv-playing');
   lbTvClock = NO_CLOCK;
   lbScrubUntil = 0;
@@ -2294,18 +2271,9 @@ function renderLightbox() {
   if (lbHeldStart) lbVideoEl.removeEventListener('loadedmetadata', lbHeldStart);
   lbHeldStart = null;
   hideLbError();
-  // Invalidate any image preload still in flight from a previous render — see lbImgToken decl.
+  // Invalidate any image load still in flight from the last item — see lbImgToken decl.
   cancelLbLoads();
   lbImgToken++;
-  // Untracked, and this is load-bearing: `_getGamePosition` reaches the route's list, which on
-  // a list route is the table's `processedData()` — a signal recomputed on every batch of
-  // streaming rows. Reading it in *this* effect subscribed the whole imperative render below to
-  // it, so a list still loading behind the overlay restarted the image load several times a
-  // second and the lightbox visibly blinked. The caption keeps it live in its own pass instead
-  // (`renderLbCaption`); the alt text here is rebuilt on every step anyway.
-  const pos = untrack(() => _getGamePosition());
-  const label =
-    `${name ? name + ' — ' : ''}${pos ? `game ${pos.index + 1} of ${pos.total} — ` : ''}` + mediaLabel(list, i);
   if (shot.type === 'video' && !onTv) {
     fadeOut();
     lbFrame().style.display = 'none';
@@ -2316,7 +2284,6 @@ function renderLightbox() {
     lb.classList.add('lb--unstarted');
     vid.poster = shot.thumb || '';
     enter(vid, 'lb-video');
-    vid.setAttribute('aria-label', label);
     vc.style.display = '';
     resetLbVc(vc);
     resetLbVcLabels(lb);
@@ -2337,7 +2304,6 @@ function renderLightbox() {
     syncLbPaused();
     vc.style.display = 'none';
     img.style.display = 'block';
-    img.alt = label;
     img.onload = null;
     img.onerror = null;
     if (shot.type === 'video') {
@@ -2375,12 +2341,26 @@ function renderLightbox() {
   // A picture syncs it as it goes in (`loadLbImage`): reading its size here forced a layout on every step.
   if (!lbShowingImage()) syncLbZoomBtn(lb);
   syncLbFullscreenShown(lb);
+}
+
+// What the media list says of the item shown, on every change of either: the picture and trailer aren't touched.
+function syncLbList(gameChanged: boolean, drawn: boolean) {
+  const lb = document.getElementById('screenshot-lightbox')!;
+  const list = shots();
+  const i = idx();
+  const shot = list[i];
+  const name = gameName();
+  const pos = _getGamePosition();
+  const label =
+    `${name ? name + ' — ' : ''}${pos ? `game ${pos.index + 1} of ${pos.total} — ` : ''}` + mediaLabel(list, i);
+  lb.querySelector<HTMLImageElement>('.lb-img')!.alt = label;
+  lbVideoEl.setAttribute('aria-label', label);
   const counter = lb.querySelector<HTMLElement>('.lb-counter')!;
   counter.querySelector('.lb-counter-n')!.textContent = `${i + 1} / ${list.length}`;
   counter.querySelector('.lb-counter-name')!.textContent = shot.name ? `· ${shot.name}` : '';
   counter.querySelector('.lb-counter-date')!.textContent = shot.date ? `· ${shot.date}` : '';
   counter.style.display = list.length > 1 ? '' : 'none';
-  if (list.length === 1 && untrack(() => lbGame()?.mediaFailed)) lbStatusNote = MEDIA_FAILED;
+  if (list.length === 1 && lbGame()?.mediaFailed) lbStatusNote = MEDIA_FAILED;
   announceLb(
     lb,
     gameChanged && name ? `${name}, ${pos ? `game ${pos.index + 1} of ${pos.total}, ` : ''}` : '',
@@ -2388,15 +2368,17 @@ function renderLightbox() {
   );
   lb.querySelector<HTMLButtonElement>('.lb-prev')!.disabled = list.length <= 1;
   lb.querySelector<HTMLButtonElement>('.lb-next')!.disabled = list.length <= 1;
-  preloadLbNeighbours(shot.type === 'video' && 'fulls');
+  // A picture still loading makes them as it lands (`loadLbImage`): until then only the stale ones go.
+  if (drawn || lb.classList.contains('lb--loading')) preloadLbNeighbours(shot.type === 'video' && 'fulls');
+  else queueLbPreloads();
 }
 
 // The shown item's neighbours, made once the shown image is in or failed (a trailer at once): thumbnails ('thumbs', past
 // a held key's pace), full images, posters, a trailer's manifest and hls.js ('fulls', past a burst); stale ones go.
 function preloadLbNeighbours(create: 'thumbs' | 'fulls' | false) {
   const lb = document.getElementById('screenshot-lightbox')!;
-  const list = untrack(shots);
-  const i = untrack(idx);
+  const list = shots();
+  const i = idx();
   const shot = list[i];
   // The shown item's thumbnail too: the step onto it would drop its preload mid-flight.
   const keep = new Set<string | undefined>([shot.thumb]);
@@ -2432,18 +2414,26 @@ function preloadLbNeighbours(create: 'thumbs' | 'fulls' | false) {
   });
 }
 
-// The one Solid-driven trigger for the whole file: re-runs `renderLightbox()` whenever
-// `shots`/`idx`/`gameName` change (opening, closing, stepping, or a game switch via
-// `onGameNav` all funnel through one of those three signals) — replacing every explicit
-// `renderLightbox()` call the original file made right after mutating its own plain
-// variables. Created once at module load (outside any component), same as `panel.tsx`'s own
-// top-level `createRoot` block of effects — this module has page-lifetime scope, never torn
-// down, so it's never explicitly disposed. Guarded on `shots().length` so it doesn't run
-// `renderLightbox()` (which indexes into `shots()[idx()]`) while the lightbox is closed and
-// empty.
-// Wrapped in `createRoot` — like `panel.tsx`'s own top-level effects, this has page-lifetime
-// scope (never torn down), so without a root it would warn "created outside a createRoot ...
-// will never be disposed" (same fix panel.tsx's own top-level effects needed).
+// What makes the item on screen another one: a picture's URL too (the guessed Cover and the real one share an id), but
+// not a trailer's, which a refresh changes under one playing: only whether it has one, and whether it's on the TV.
+function lbItemKey() {
+  const game = lbGame();
+  const shot = shots()[idx()];
+  if (!game || !shot) return null;
+  const media = shot.type === 'video' ? `${!!shot.hls} ${linked()}` : shot.main;
+  return `${game.appid} ${shot.shotId} ${media}`;
+}
+
+// The item shown failed to load here (not on the TV), and a refresh tries it again: not a trailer the viewer has
+// already played or sent to the TV, which would start by itself.
+function lbRetriable() {
+  const lb = document.getElementById('screenshot-lightbox')!;
+  if (lb.querySelector<HTMLElement>('.lb-error')!.style.display === 'none') return false;
+  if (lb.classList.contains('lb--tv-failed')) return false;
+  return lbShowingImage() || (lb.classList.contains('lb--unstarted') && !lbHeld);
+}
+
+// The module's effects: page-lifetime, so never disposed.
 createRoot(() => {
   // Presenting over ends live, whoever ended it: presenting again, or its window back, starts from a preview.
   createEffect(() => {
@@ -2451,8 +2441,8 @@ createRoot(() => {
   });
   // Consumes the `awaitingMedia` latch (see `repointLightboxGame`): a game paged onto before
   // its media had loaded has only its banner to offer, so the moment the real media
-  // lands, take it. Created *before* the render effect below so it runs first within the same
-  // flush — the render then happens once, on the shot actually wanted, rather than painting the
+  // lands, take it. Created *before* the draw effect below so it runs first within the same
+  // flush — the draw then happens once, on the shot actually wanted, rather than painting the
   // banner and immediately replacing it. Deliberately one-shot and cancelled by any viewer
   // input that moves the media (a step `stepLightbox`/`gotoLightbox` takes — not one on a lone
   // Cover, with nothing to step to — or a fresh open/close), so it can never move an image
@@ -2467,13 +2457,19 @@ createRoot(() => {
     setIdx(target);
     _onLightboxParamChange(list[target].shotId);
   });
+  // Draws the item when it becomes another one, what the list says of it on any media change.
   createEffect(() => {
-    const list = shots();
-    // A trailer is drawn differently on the TV (its poster) than here: going live or back redraws it.
-    if (list[idx()]?.type === 'video') linked();
+    const key = lbItemKey();
     gameName();
     lbGame()?.mediaFailed; // a failed load on the lone Cover shown: say so
-    if (list.length) renderLightbox();
+    if (key === null) return;
+    // Untracked: the list position recomputes on every batch of streaming rows (`renderLbCaption` follows it).
+    untrack(() => {
+      const gameChanged = lbGame()!.appid !== lbDrawn?.appid;
+      const draw = key !== lbDrawn?.key || lbRetriable();
+      if (draw) drawLbItem(key);
+      syncLbList(gameChanged, draw);
+    });
   });
   // Steers the TV: a step is presented at once, then a burst's later steps only where it stops (after the
   // settle); not while a game's media are still loading (the latch above picks what it lands on).
