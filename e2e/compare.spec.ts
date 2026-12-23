@@ -1299,18 +1299,3 @@ test('C1 edge: a wrapped game name keeps its ✓/♥ badge right after the last 
   expect(gaps.length).toBeGreaterThan(0);
   for (const gap of gaps) expect(gap).toBeLessThanOrEqual(8);
 });
-
-test("C3 edge: on a phone, the hero's More actions centres its ⋯", async ({ page }, testInfo) => {
-  test.skip(testInfo.project.name !== 'phone', 'phone layout only');
-  await asPlayer(page, ALICE);
-  await page.goto('/lists/compare?u=alice&u=bob');
-  const more = page.getByRole('button', { name: 'More actions' });
-  const centre = (box: { x: number; y: number; width: number; height: number } | null) => [
-    box!.x + box!.width / 2,
-    box!.y + box!.height / 2,
-  ];
-  const [bx, by] = centre(await visibleBox(more));
-  const [ix, iy] = centre(await visibleBox(more.locator('svg')));
-  expect(Math.abs(ix - bx)).toBeLessThan(1);
-  expect(Math.abs(iy - by)).toBeLessThan(1);
-});

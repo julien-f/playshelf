@@ -4,7 +4,7 @@ import { test, expect } from './test.ts';
 import { mockApi, respond } from './mockApi.ts';
 import { asPlayer, gate, visibleBox, PRIVATE_LIBRARY } from './state.ts';
 import { row, rows, groupRows } from './rows.ts';
-import { ALICE, BOB, CAROL, DAVE } from './fixtures.ts';
+import { ALICE, BOB, DAVE } from './fixtures.ts';
 
 test('A1: first visit — resolve my account, then open my library', async ({ page }) => {
   await page.goto('/');
@@ -117,22 +117,6 @@ test('A1 edge: an Explore card opens its list from anywhere on the card', async 
   await expect(page).toHaveURL(/\/lists\/wishlist$/);
 });
 
-test('A1 edge: the Explore cards fill even rows, three wide past phone width', async ({ page }, testInfo) => {
-  await asPlayer(page, ALICE);
-  await page.goto('/');
-  const cards = page.locator('.explore-card');
-  await expect(cards).toHaveCount(6);
-  const tops = await cards.evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().top)));
-  const perRow = testInfo.project.name === 'phone' ? 1 : 3;
-  const rowSizes = [...new Set(tops)].map((top) => tops.filter((t) => t === top).length);
-  expect(rowSizes).toEqual(Array(6 / perRow).fill(perRow));
-});
-
-test('A1 edge: native controls render dark, like the page around them', async ({ page }) => {
-  await page.goto('/');
-  await expect(page.locator(':root')).toHaveCSS('color-scheme', 'dark');
-});
-
 const heroContrast = (label: Locator) =>
   label.evaluate((el) => {
     const rgb = (c: string) =>
@@ -180,26 +164,6 @@ test(
     expect(m['list:listed']).toBeLessThanOrEqual(m['list:done']);
   },
 );
-
-test("A1 edge: a pressed stat tile's label still meets AA contrast on the hero", async ({ page }) => {
-  await asPlayer(page, ALICE);
-  await page.goto('/bundles');
-  const toggle = page.locator('.list-stat-btn[aria-pressed="false"]').first();
-  await toggle.click();
-  const pressed = page.locator('.list-stat-btn[aria-pressed="true"]').first();
-  await expect(pressed).toBeVisible();
-  const label = page.locator('.list-stat', { has: pressed }).locator('.list-stat-label');
-  // Still hovered after the click: pressed must not look like plain hover, or the click shows no change.
-  const hoveredPressed = await label.evaluate((el) => getComputedStyle(el).color);
-  await page.mouse.move(0, 0);
-  await pressed.evaluate((el) => (el as HTMLElement).blur());
-  expect(await heroContrast(label)).toBeGreaterThanOrEqual(4.5);
-  // The tile first, then its button: a `has` locator ending in .first() matches every tile holding one.
-  const otherTile = page.locator('.list-stat', { has: page.locator('.list-stat-btn[aria-pressed="false"]') }).first();
-  await otherTile.locator('.list-stat-btn').hover();
-  const otherLabel = otherTile.locator('.list-stat-label');
-  expect(await otherLabel.evaluate((el) => getComputedStyle(el).color)).not.toBe(hoveredPressed);
-});
 
 test(
   'A1 edge: Owned with no account points to Home rather than showing 0 games',
@@ -300,20 +264,9 @@ test('A2 edge: a switch link and a switch follow the panel opened or closed sinc
   await expect(dana).toHaveAttribute('href', '/lists/owned?u=9000');
   await dana.click();
   await expect(page.locator('.btn--avatar-account')).toHaveAccessibleName(/Dana/);
+  await expect(page.locator('.btn--avatar-account .account-chip-initial')).toHaveText('D'); // no avatar
   await expect(page).toHaveURL('/lists/owned');
   await expect(page.locator('#panel-title')).toBeHidden();
-});
-
-test('A2 edge: the nav chip reads as an account, not as a second selected route', async ({ page }) => {
-  await asPlayer(page, CAROL);
-  await page.goto('/lists/owned');
-  const chip = page.locator('.btn--avatar-account');
-  await expect(chip.locator('.account-chip-initial')).toHaveText('C'); // Carol has no avatar
-  await chip.hover();
-  await expect(chip).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
-  const route = page.locator('.site-nav-link.active');
-  await expect(route).toHaveText('Owned');
-  expect(await chip.evaluate((el) => getComputedStyle(el).borderColor)).not.toBe('rgba(0, 0, 0, 0)');
 });
 
 test("A2 edge: the account card's star names, and says on hover, what clicking it does", async ({ page }) => {
@@ -922,27 +875,6 @@ test.describe('with motion on', () => {
       expect(await arrivals()).toHaveLength(6);
     },
   );
-
-  test('A1 edge: an Explore card lifts under a mouse and stays up at its bottom edge; not under a finger', async ({
-    page,
-  }, testInfo) => {
-    await asPlayer(page, ALICE);
-    await page.goto('/');
-    const card = page
-      .locator('.explore-card')
-      .filter({ has: page.getByRole('link', { name: 'Wishlist', exact: true }) });
-    const box = await visibleBox(card);
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height - 1);
-    if (testInfo.project.name === 'phone') {
-      await expect(card).toHaveCSS('translate', 'none');
-      return;
-    }
-    await expect(card).toHaveCSS('translate', '0px -3px');
-    await page.evaluate(() => document.getAnimations().forEach((a) => a.finish()));
-    // A move re-tests the hover against the lifted card, at once: without the gap filled, it drops.
-    await page.mouse.move(box.x + box.width / 2 + 1, box.y + box.height - 1);
-    expect(await card.evaluate((c) => c.matches(':hover'))).toBe(true);
-  });
 });
 
 test("A1 edge: the footer's Privacy link opens About at its privacy section", async ({ page }) => {

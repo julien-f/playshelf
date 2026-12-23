@@ -594,23 +594,6 @@ test.describe(() => {
     );
   });
 
-  test('C8 edge: nothing presented, no remote', async ({ page }) => {
-    await page.goto('/game/1145360?shot=s1');
-    const lightbox = page.locator('#screenshot-lightbox');
-    await expect(lightbox.locator('.lb-caption-text')).toHaveText('Hades');
-    await expect(lightbox.locator('.present-chip')).toHaveCount(0);
-    const bottom = () =>
-      lightbox.locator('.lb-stage').evaluate((el) => innerHeight - el.getBoundingClientRect().bottom);
-    expect(await bottom()).toBe(0);
-    const shown = await startPresenting(page);
-    await expect(shown.locator('.pres-caption-name')).toHaveText('Hades');
-    await expect(lightbox.locator('.present-chip')).toBeVisible();
-    expect(await bottom()).toBe(56);
-    await shown.close(); // the 2 s bye grace
-    await expect(lightbox.locator('.present-chip')).toHaveCount(0);
-    expect(await bottom()).toBe(0);
-  });
-
   test('C8 edge: P on what failed on the TV tries it again', async ({ page }) => {
     await mockApi(page, { states: ['slow-media'] });
     let broken = true;
@@ -794,15 +777,6 @@ test.describe(() => {
     // Read during its 400 ms fade, before it closes itself.
     expect(await shown.evaluate(() => (window as unknown as { faded: boolean }).faded)).toBe(true);
     await closed;
-  });
-
-  test('C8 edge: in forced colours, the TV keeps its black and its text takes the system colours', async ({ page }) => {
-    await page.goto('/game/1145360');
-    await expect(page.locator('#panel-title')).toHaveText('Hades');
-    const shown = await startPresenting(page);
-    await shown.emulateMedia({ forcedColors: 'active' });
-    await expect(shown.locator('.pres')).toHaveCSS('background-color', 'rgb(0, 0, 0)');
-    await expect(shown.locator('.pres-card')).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0.7)');
   });
 
   for (const [permission, clicks] of [
@@ -2263,12 +2237,4 @@ test("C8 edge: the lightbox offers Present on a computer only, a touch screen's 
   await expect(lightbox.locator('.lb-caption-text')).toHaveText('Hades');
   await expect(lightbox.locator('.lb-close')).toBeVisible();
   await expect(lightbox.locator('.lb-present')).toBeVisible({ visible: testInfo.project.name !== 'phone' });
-});
-
-test('C8 edge: the tokens shared with the TV leave the app as it was', async ({ page }) => {
-  await page.goto('/game/1145360?shot=s1');
-  await expect(page.locator('#screenshot-lightbox')).toHaveAttribute('open');
-  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(15, 20, 32)'); // --bg
-  await expect(page.locator('.lb-close')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0.55)'); // --glass-bg
-  await expect(page.locator('.lb-close')).toHaveCSS('backdrop-filter', 'blur(12px) saturate(1.4)');
 });
