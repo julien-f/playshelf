@@ -730,23 +730,34 @@ for (const state of ['client-limited', 'upstream-down'])
     await expect(row(page, 'Portal 2').getByTitle('Everyone here owns it')).toHaveCount(1);
   });
 
-test('C2 edge: a refused price request asks no further one; Refresh prices asks them all', async ({ page }) => {
-  await mockApi(page, { states: ['big-library'] });
-  await asPlayer(page, ALICE);
-  const asked = pricesAsked(page);
+// Refuses the second /api/prices request; `refused` settles on that answer, so the load of 1,200 rows isn't
+// timed by the next assertion. Their details, which these tests don't read, stay out.
+async function refuseSecondPrices(page: Page) {
+  await page.route('**/api/game-details/stream', (route) =>
+    route.fulfill({ contentType: 'text/event-stream', body: 'data: {"done":true}\n\n' }),
+  );
   let answered = 0;
   await page.route('**/api/prices**', (route) =>
     answered++ === 1 ? route.fulfill({ status: 429, json: { error: LIMITED } }) : route.fallback(),
   );
+  return { refused: page.waitForResponse((res) => res.url().includes('/api/prices') && res.status() === 429) };
+}
+
+test('C2 edge: a refused price request asks no further one; Refresh prices asks them all', async ({ page }) => {
+  await mockApi(page, { states: ['big-library'] });
+  await asPlayer(page, ALICE);
+  const asked = pricesAsked(page);
+  const { refused } = await refuseSecondPrices(page);
   // Alice's library and Wishlist: 1,210 games, 3 requests' worth.
   await page.goto(`/lists/shared?f=${encodeURIComponent(`union:(o:${ALICE.steamid};w:${ALICE.steamid})`)}`);
+  await refused;
   const line = page.locator('.price-status');
   await expect(line).toContainText(LIMITED);
   expect(asked.map((appids) => appids.length)).toEqual([500, 500]);
   await page.unroute('**/api/prices**');
   await page.getByTitle(/^Re-fetch current prices/).click();
+  await expect.poll(() => asked.slice(2).map((appids) => appids.length)).toEqual([500, 500, 210]);
   await expect(line).not.toContainText(LIMITED);
-  expect(asked.slice(2).map((appids) => appids.length)).toEqual([500, 500, 210]);
 });
 
 test("C2 edge: on a comparison, a refused price request asks no further one; Refresh prices asks what's lacked", async ({
@@ -764,18 +775,16 @@ test("C2 edge: on a comparison, a refused price request asks no further one; Ref
     await route.fulfill({ status: reply.status, contentType: reply.contentType, json: body });
   });
   const asked = pricesAsked(page);
-  let answered = 0;
-  await page.route('**/api/prices**', (route) =>
-    answered++ === 1 ? route.fulfill({ status: 429, json: { error: LIMITED } }) : route.fallback(),
-  );
+  const { refused } = await refuseSecondPrices(page);
   await page.goto('/lists/pair');
+  await refused;
   const line = page.locator('.price-status');
   await expect(line).toContainText(LIMITED);
   expect(asked.map((appids) => appids.length)).toEqual([500, 500]);
   await page.unroute('**/api/prices**');
   await page.getByTitle(/^Re-fetch current prices/).click();
+  await expect.poll(() => asked.slice(2).map((appids) => appids.length)).toEqual([500, 500, 206]);
   await expect(line).not.toContainText(LIMITED);
-  expect(asked.slice(2).map((appids) => appids.length)).toEqual([500, 500, 206]);
 });
 
 test('C2 edge: with no IsThereAnyDeal, a saved comparison has no price columns', async ({ page }) => {
