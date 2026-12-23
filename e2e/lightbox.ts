@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect } from './test.ts';
+import { respond } from './mockApi.ts';
 import { gate } from './state.ts';
 
 // The lightbox's still drawn among all its game's media: not loading alone holds before they arrive.
@@ -42,3 +43,27 @@ export async function fakePlayback(page: Page) {
 
 // Terraria (Hades' ↓ neighbour on /lists/owned) shows only its banner until its held media are released.
 export const holdTerrariaMedia = (page: Page) => gate(page, '**/api/game-meta/105600');
+
+type Media = {
+  banner: string | null;
+  movies: { hls: string | null; thumbnail: string }[];
+  screenshots: { id: number; thumbnail: string; full: string }[];
+};
+
+// Refreshes Hades from the panel's ↻, behind the lightbox, its media changed by `edit` and one screenshot longer: the
+// counter's new total says they're in.
+export async function refreshMedia(page: Page, states: string[] = [], edit: (meta: Media) => void = () => {}) {
+  await page.route('**/api/game-details/1145360?refresh=1', (route) => {
+    const req = route.request();
+    const full = respond(req.method(), new URL(req.url()), req.postData(), new Set(states));
+    const body = JSON.parse(full.body);
+    const { screenshots } = body.meta as Media;
+    screenshots.push({ ...screenshots[0], id: 99 });
+    edit(body.meta);
+    return route.fulfill({ ...full, body: JSON.stringify(body) });
+  });
+  const counter = page.locator('.lb-counter-n');
+  const total = Number((await counter.textContent())!.split(' / ')[1]);
+  await page.locator('[aria-label="Refresh details"]').evaluate((b: HTMLElement) => b.click());
+  await expect(counter).toHaveText(new RegExp(` / ${total + 1}$`));
+}

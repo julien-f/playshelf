@@ -6,7 +6,7 @@ import { HEARTBEAT_MS, PRESENTATION_CHANNEL } from '../public/presentationProtoc
 import { hookPresentation, type PresentationHooks, type PresTest } from './presentationHooks.ts';
 import { asPlayer, gate, visibleBox } from './state.ts';
 import { rankChosen } from './rows.ts';
-import { stillShown, reachForControls, fakePlayback } from './lightbox.ts';
+import { stillShown, reachForControls, fakePlayback, refreshMedia } from './lightbox.ts';
 import { ALICE } from './fixtures.ts';
 
 // The presentation window, which P opens.
@@ -1125,10 +1125,7 @@ test.describe(() => {
     const shown = await startPresenting(page);
     await expect(shown.locator('video.pres-media')).toHaveJSProperty('paused', false);
     expect(await localTrailer(page)).toEqual({ t: 42, paused: true, muted: true });
-    // The panel's ↻, behind it: the media come again, and the lightbox draws its item again.
-    await local.evaluate((v: HTMLVideoElement) => (v.poster = 'about:blank'));
-    await page.evaluate(() => document.querySelector<HTMLElement>('[aria-label="Refresh details"]')!.click());
-    await expect(local).not.toHaveJSProperty('poster', 'about:blank');
+    await refreshMedia(page, ['playable-trailers']);
     expect(await localTrailer(page)).toEqual({ t: 42, paused: true, muted: true });
     await page.keyboard.press(' ');
     await expect.poll(() => localTrailer(page)).toEqual({ t: 42, paused: false, muted: true });
@@ -1221,10 +1218,8 @@ test.describe(() => {
     await expect(lightbox.locator('.present-chip')).toHaveCount(0);
     expect(await localTrailer(page)).toMatchObject({ paused: false, muted: true });
     await expect(lightbox.locator('.lb-unmute')).toHaveText('Unmute');
-    // Drawn again by a refresh, still silent; the next one is a plain lightbox's.
-    await lightbox.locator('video').evaluate((v: HTMLVideoElement) => (v.poster = 'about:blank'));
-    await page.evaluate(() => document.querySelector<HTMLElement>('[aria-label="Refresh details"]')!.click());
-    await expect(lightbox.locator('video')).not.toHaveJSProperty('poster', 'about:blank');
+    // Still silent through a refresh; the next one is a plain lightbox's.
+    await refreshMedia(page, ['playable-trailers']);
     expect(await localTrailer(page)).toMatchObject({ paused: false, muted: true });
     await page.keyboard.press('ArrowRight');
     await expect(lightbox.locator('video')).toHaveCount(0);

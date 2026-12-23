@@ -4,7 +4,7 @@ import { test, expect } from './test.ts';
 import { mockApi, respond } from './mockApi.ts';
 import { asPlayer, gate, visibleBox } from './state.ts';
 import { row } from './rows.ts';
-import { holdTerrariaMedia } from './lightbox.ts';
+import { fakePlayback, holdTerrariaMedia, refreshMedia, stillShown } from './lightbox.ts';
 import { ALICE } from './fixtures.ts';
 
 // Steam's CDN under the `cdn-media` state: each image an SVG of the size its URL names (a 600×338 thumbnail, a
@@ -550,6 +550,91 @@ test(
     await expect(counter).toContainText('Screenshot 2 of 2');
   },
 );
+
+test('F1 edge: a refresh leaves a zoomed screenshot as it is', { tag: '@any-width' }, async ({ page }) => {
+  await asPlayer(page, ALICE);
+  await page.goto('/lists/owned?game=1145360&shot=s1');
+  const img = page.locator('#screenshot-lightbox .lb-img');
+  await stillShown(page, 'Screenshot 1 of 3');
+  await page.keyboard.press('z');
+  await expect(img).toHaveAttribute('style', /scale\(2\)/);
+  const srcs = await recordLbSrcs(page);
+  await refreshMedia(page);
+  await expect(page.locator('.lb-counter-n')).toHaveText('3 / 6');
+  await expect(img).toHaveAttribute('style', /scale\(2\)/);
+  expect(await srcs()).toEqual([]);
+  await expect(img).toHaveAttribute('alt', /Screenshot 1 of 4$/);
+});
+
+test("F1 edge: a refresh leaves a trailer playing, though its stream's address changed", async ({ page }) => {
+  await fakePlayback(page);
+  await page.addInitScript(() => (HTMLMediaElement.prototype.canPlayType = () => 'maybe'));
+  await page.route('**/trailer-*.m3u8*', () => {}); // never answered: nothing to fail
+  await mockApi(page, { states: ['playable-trailers'] });
+  await asPlayer(page, ALICE);
+  await page.goto('/lists/owned?game=1145360&shot=v1');
+  const video = page.locator('#screenshot-lightbox video');
+  await expect(video).toHaveJSProperty('paused', false);
+  await video.evaluate((v: HTMLVideoElement) => {
+    const w = window as unknown as { restarts: string[] };
+    w.restarts = [];
+    for (const type of ['play', 'pause', 'emptied']) v.addEventListener(type, () => w.restarts.push(type));
+  });
+  await refreshMedia(page, ['playable-trailers'], (meta) => (meta.movies[0].hls += '?t=2'));
+  await expect(video).toHaveJSProperty('paused', false);
+  await expect(video).toHaveAttribute('src', /\.m3u8$/);
+  expect(await page.evaluate(() => (window as unknown as { restarts: string[] }).restarts)).toEqual([]);
+});
+
+test('F1 edge: the Cover guessed at first gives way to the real one', { tag: '@any-width' }, async ({ page }) => {
+  await steamCdn(page);
+  await asPlayer(page, ALICE);
+  await page.goto('/lists/owned?game=1145360&shot=banner');
+  const img = page.locator('#screenshot-lightbox .lb-img');
+  await stillShown(page, 'Cover');
+  await expect(img).toHaveAttribute('src', /apps\/1145360\/header\.jpg$/);
+  await refreshMedia(page, [], (meta) => (meta.banner = 'https://shared.akamai.steamstatic.com/real/header.jpg'));
+  await expect(img).toHaveAttribute('src', /real\/header\.jpg$/);
+});
+
+test(
+  "F1 edge: a game's media landing under a Cover kept on screen leave it alone, and can be stepped to",
+  { tag: '@any-width' },
+  async ({ page }) => {
+    await steamCdn(page);
+    await asPlayer(page, ALICE);
+    const terrariaMedia = await holdTerrariaMedia(page);
+    await page.goto('/lists/owned?game=1145360&shot=banner');
+    await stillShown(page, 'Cover');
+    await page.keyboard.press('ArrowDown');
+    const img = page.locator('#screenshot-lightbox .lb-img');
+    const next = page.locator('#screenshot-lightbox .lb-next');
+    await expect(img).toHaveAttribute('src', /105600\/header\.jpg/);
+    await expect(next).toBeDisabled();
+    const srcs = await recordLbSrcs(page);
+    terrariaMedia.release();
+    await expect(page.locator('.lb-counter-n')).toHaveText('1 / 4');
+    await expect(next).toBeEnabled();
+    expect(await srcs()).toEqual([]);
+    await expect(page.locator('#screenshot-lightbox .lb-preload')).not.toHaveCount(0); // its new neighbours'
+    await page.keyboard.press('ArrowLeft');
+    await expect(page.locator('.lb-status')).toContainText('Screenshot 2 of 2');
+  },
+);
+
+test('F1 edge: a refresh tries a picture that failed again', { tag: '@any-width' }, async ({ page }) => {
+  await mockApi(page, { states: ['cdn-media'] });
+  await steamCdn(page);
+  let fail = true;
+  await page.route(/1145360\/ss_1\.1920x1080/, (route) => (fail ? route.abort() : route.fallback()));
+  await asPlayer(page, ALICE);
+  await page.goto('/lists/owned?game=1145360&shot=s1');
+  await expect(page.locator('.lb-error')).toBeVisible();
+  fail = false;
+  await refreshMedia(page, ['cdn-media']);
+  await expect(page.locator('.lb-error')).toBeHidden();
+  await expect(page.locator('#screenshot-lightbox .lb-img')).toHaveAttribute('src', /ss_1\.1920x1080/);
+});
 
 test("M1 edge: a link's screenshot opens once its game's media are in", { tag: '@any-width' }, async ({ page }) => {
   await asPlayer(page, ALICE);
