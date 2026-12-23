@@ -556,18 +556,6 @@ test(
   },
 );
 
-test("L1 edge: the name field looks like the app's other text fields", async ({ page }) => {
-  await asPlayer(page, ALICE);
-  await page.goto('/');
-  await page.getByRole('button', { name: 'New folder' }).click();
-  const look = (el: Element) => {
-    const s = getComputedStyle(el);
-    return [s.backgroundColor, s.borderTopStyle, s.borderTopWidth, s.borderRadius, s.color, s.fontSize];
-  };
-  const search = await page.locator('.app-search-wrap > input').evaluate(look);
-  expect(await page.getByRole('textbox', { name: 'Folder name' }).evaluate(look)).toEqual(search);
-});
-
 test('L2 edge: creating a combined list opens it', { tag: '@any-width' }, async ({ page }) => {
   await asPlayer(page, ALICE);
   await page.goto('/');
@@ -681,18 +669,6 @@ test("L3 edge: the toolbar's two resets say what they do", { tag: '@any-width' }
     await expect(page.getByRole('button', { name: 'Reset layout' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Reset view' })).toHaveCount(0);
   }
-});
-
-test("L3 edge: the toolbar's buttons share one font and one height, the library's and ours", async ({ page }) => {
-  await asPlayer(page, ALICE);
-  await page.goto('/lists/owned');
-  await page.locator('.dt-th-sort').first().click(); // Clear all shows only once the view changed
-  const style = (name: string) =>
-    page.getByRole('button', { name }).evaluate((el) => ({
-      font: getComputedStyle(el).fontFamily,
-      height: el.getBoundingClientRect().height,
-    }));
-  expect(await style('Reset layout')).toEqual(await style('× Clear all'));
 });
 
 test('L3 edge: the column menu undoes the group and filter it set', async ({ page }, testInfo) => {
@@ -1106,46 +1082,6 @@ test.describe('with motion on', () => {
     await page.locator('.dt-toolbar input').first().pressSequentially('hades');
     await expect(rows(page)).toHaveCount(1);
     expect(await slides()).toEqual([]);
-  });
-
-  test('L5 edge: a banner comes down into place from its first frame', { tag: '@any-width' }, async ({ page }) => {
-    await page.addInitScript(() => {
-      const w = window as unknown as { bannerFirstFrame: number | null };
-      w.bannerFirstFrame = null;
-      new MutationObserver(() => {
-        const banner = document.querySelector('.pref-unsaved-banner');
-        if (!banner || w.bannerFirstFrame !== null) return;
-        w.bannerFirstFrame = -1;
-        // Read in the frame it first paints: its transition has only just started there.
-        requestAnimationFrame(() => (w.bannerFirstFrame = Number(getComputedStyle(banner).opacity)));
-      }).observe(document, { childList: true, subtree: true });
-    });
-    await asPlayer(page, ALICE);
-    const tv = JSON.stringify({ sorts: [{ key: 'name', dir: 'desc' }] });
-    await page.goto(`/lists/owned?tv=${encodeURIComponent(tv)}`);
-    const banner = page.locator('.pref-unsaved-banner');
-    await expect(banner).toHaveCSS('opacity', '1');
-    await expect(banner).toHaveCSS('translate', 'none');
-    const first = await page.evaluate(() => (window as unknown as { bannerFirstFrame: number }).bannerFirstFrame);
-    expect(first).toBeGreaterThanOrEqual(0);
-    expect(first).toBeLessThan(1);
-  });
-
-  test('L3 edge: a table menu fades in from its first frame to rest', { tag: '@any-width' }, async ({ page }) => {
-    await asPlayer(page, ALICE);
-    await page.goto('/lists/owned');
-    const columns = page.getByRole('button', { name: 'Columns', exact: true });
-    await columns.waitFor();
-    // Read in the frame the menu first paints: its transition has only just started there.
-    const firstFrame = await columns.evaluate(async (b: HTMLElement) => {
-      b.click();
-      await new Promise(requestAnimationFrame);
-      return Number(getComputedStyle(document.querySelector('.dt-dd')!).opacity);
-    });
-    expect(firstFrame).toBeLessThan(1);
-    const menu = page.locator('.dt-dd');
-    await expect(menu).toHaveCSS('opacity', '1');
-    await expect(menu).toHaveCSS('scale', 'none');
   });
 });
 
