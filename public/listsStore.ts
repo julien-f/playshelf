@@ -11,8 +11,8 @@
 //     explicitly in the doc, but the same "never let a structural cycle get saved" principle.
 //
 // accountsStore.ts calls isAccountReferenced() from here (rather than duplicating this file's
-// source-scanning logic) to decide whether removing a recent account must soft-remove instead;
-// this file calls its sweepRemovedAccounts() back from sweepDeletedLists().
+// source-scanning logic) to purge the removed accounts nothing references; this file calls its
+// sweepRemovedAccounts() back from writeSwept().
 import { batch } from 'solid-js';
 import { getPref, setPref } from './prefs.ts';
 import { union, subtract, isCombineOp } from './combine.ts';
@@ -374,8 +374,7 @@ export function updateDynamicList(id: string, op: CombineOp, sources: ListRef[])
   if (old.tableView)
     next.tableView = remapPlayerKeys(old.tableView as TableViewState, listPlayers(old), listPlayers(next));
   lists[idx] = next;
-  writeLists(lists);
-  sweepDeletedLists();
+  writeSwept(lists);
 }
 
 // Changes a ranked list's source in place; its ranking is kept, filtered to the new source at
@@ -386,8 +385,7 @@ export function updateRankedSource(id: string, source: ListRef): void {
   if (idx === -1 || lists[idx].kind !== 'ranked') throw new Error('Ranked list not found');
   if (wouldCreateCycle(id, [source], lists)) throw new CycleError();
   lists[idx] = { ...lists[idx], source, updatedAt: Date.now() };
-  writeLists(lists);
-  sweepDeletedLists();
+  writeSwept(lists);
 }
 
 // A ranked list's progress, in its own pref key rather than on the list: it's written once per
@@ -420,45 +418,33 @@ export function setListTableView(id: string, tableView: object): void {
   writeLists(lists);
 }
 
-// Soft-deletes when something still references this list (a dynamic list's sources), hard-
-// removes otherwise. Returns which happened so a caller can tell the user.
+// Hides the list while something still references it, else it's purged; says which, so a caller can tell the user.
 export function deleteList(id: string): { softDeleted: boolean } {
   const lists = readLists();
-  const idx = lists.findIndex((l) => l.id === id);
-  if (idx === -1) return { softDeleted: false };
-  if (isListReferenced(id, lists)) {
-    lists[idx] = { ...lists[idx], deletedAt: Date.now() };
-    writeLists(lists);
-    return { softDeleted: true };
-  }
-  const [removed] = lists.splice(idx, 1);
-  writeLists(lists);
-  if (removed.kind === 'ranked') dropRanking(id);
-  sweepDeletedLists(); // it may have been the last reference to a soft-deleted list
-  return { softDeleted: false };
+  const list = lists.find((l) => l.id === id);
+  if (!list) return { softDeleted: false };
+  list.deletedAt = Date.now();
+  return { softDeleted: writeSwept(lists).includes(list) };
 }
 
-// Permanently purges any soft-deleted list no longer referenced by anything — call after any
-// change that could have removed the last reference to a soft-deleted list (e.g. a dynamic
-// list's sources being edited, or another soft-deleted list itself finally being purged).
-// Repeats until stable (a purged list may have been the last reference to another), then drops
-// the bundle snapshots and soft-removed accounts nothing refers to any more.
-export function sweepDeletedLists(): number {
-  const lists = readLists();
+// Writes `lists` less the soft-deleted ones nothing references any more, once: two writes could reach the server out of
+// order. Then drops the rankings, bundle snapshots and soft-removed accounts only they used. Returns the lists kept.
+function writeSwept(lists: GameList[]): GameList[] {
   let kept = lists;
+  // Until stable: a purged list may have been the last reference to another.
   for (;;) {
     const next = kept.filter((l) => !l.deletedAt || isListReferenced(l.id, kept));
     if (next.length === kept.length) break;
     kept = next;
   }
-  if (kept.length !== lists.length) writeLists(kept);
+  writeLists(kept);
   for (const l of lists) if (l.kind === 'ranked' && !kept.includes(l)) dropRanking(l.id);
   const bundles = new Set(
     kept.flatMap((l) => listDeps(l).flatMap((s) => (s.kind === 'bundle' && s.bundleId ? [s.bundleId] : []))),
   );
   pruneBundleSnapshots(bundles);
   sweepRemovedAccounts();
-  return lists.length - kept.length;
+  return kept;
 }
 
 // For when ITAD no longer lists a bundle some saved list uses (GET /api/bundles/:id 404s): its
@@ -492,7 +478,6 @@ export function orphanBundle(bundleId: string): GameList | undefined {
         ? { ...l, source: repoint(l.source) }
         : l,
   );
-  writeLists([...rewritten, orphan]);
-  sweepDeletedLists();
+  writeSwept([...rewritten, orphan]);
   return orphan;
 }

@@ -3,7 +3,7 @@
 const { test, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 
-const { makeMemoryLocalStorage } = require('./memoryStorage.js');
+const { makeMemoryLocalStorage, prefWrites } = require('./memoryStorage.js');
 
 beforeEach(() => {
   global.localStorage = makeMemoryLocalStorage();
@@ -378,7 +378,7 @@ test('deleteList: soft-deletes a list still referenced by a dynamic list, hides 
 });
 
 test('dropping the last reference to a soft-deleted list purges it, and leaves a still-referenced one', () => {
-  const { createList, deleteList, updateDynamicList, sweepDeletedLists, getList } = store();
+  const { createList, deleteList, updateDynamicList, getList } = store();
   const source = createList({ name: 'Source', kind: 'manual', appids: [1] });
   const stillReferenced = createList({ name: 'StillReferenced', kind: 'manual', appids: [2] });
   const watcher = createList({
@@ -396,8 +396,6 @@ test('dropping the last reference to a soft-deleted list purges it, and leaves a
   // Drop the watcher's reference to `source` only — `stillReferenced` stays referenced.
   updateDynamicList(watcher.id, 'union', [{ kind: 'user', listId: stillReferenced.id }]);
 
-  // updateDynamicList sweeps on its own; nothing is left for an explicit sweep.
-  assert.equal(sweepDeletedLists(), 0);
   assert.equal(getList(source.id) !== undefined, false);
   assert.equal(getList(stillReferenced.id) !== undefined, true);
 });
@@ -467,6 +465,38 @@ test('getRanking/setRanking: empty by default, round-trips, and is dropped with 
   deleteList(ranked.id);
   assert.deepEqual(getRanking(ranked.id).groups, []);
   assert.equal(require('../public/prefs.ts').getPref(`ranking:${ranked.id}`), null);
+});
+
+test('deleteList and a source edit write the lists once, already swept', () => {
+  const { createList, deleteList, updateDynamicList, updateRankedSource, setRanking, getRanking } = store();
+  const user = (l) => ({ kind: 'user', listId: l.id });
+  const plain = createList({ name: 'Plain', kind: 'manual' });
+  const ranked = createList({ kind: 'ranked', source: { kind: 'recent-games' } });
+  setRanking(ranked.id, { groups: [[1]], excluded: [], skipped: [] });
+  const watcher = createList({ kind: 'dynamic', sources: [user(ranked)] });
+  const last = createList({ kind: 'ranked', source: user(watcher) });
+  const written = (run) => prefWrites('lists', run).map((lists) => lists.map((l) => [l.id, !!l.deletedAt]));
+
+  assert.deepEqual(
+    written(() => deleteList(plain.id)),
+    [[ranked, watcher, last].map((l) => [l.id, false])],
+  );
+  assert.equal(written(() => deleteList(ranked.id)).length, 1);
+  assert.deepEqual(getRanking(ranked.id).groups, [[1]]); // still resolved by the watcher
+  assert.deepEqual(
+    written(() => updateDynamicList(watcher.id, 'union', [])),
+    [[watcher, last].map((l) => [l.id, false])],
+  );
+  assert.deepEqual(getRanking(ranked.id).groups, []);
+  deleteList(watcher.id);
+  assert.deepEqual(
+    written(() => updateRankedSource(last.id, { kind: 'recent-games' })),
+    [[[last.id, false]]],
+  );
+  assert.deepEqual(
+    written(() => deleteList('unknown')),
+    [],
+  );
 });
 
 test('folderPaths: every folder with its full path, in tree order', () => {
