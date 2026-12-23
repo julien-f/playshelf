@@ -37,29 +37,6 @@
       translate: 0 32px;
     }
   }
-  /* A row click morphs its thumbnail into the hero instead (panel.tsx's openPanelFromRow): the
-     panel itself is just there, under the moving picture. */
-  .game-panel.panel-morph {
-    transition: none;
-  }
-  ::view-transition-old(root),
-  ::view-transition-new(root) {
-    animation: none;
-  }
-  ::view-transition-group(game-art) {
-    animation-duration: var(--dur-3);
-    animation-timing-function: var(--ease-out);
-  }
-  /* Both ends differ in shape (a 2.56:1 thumbnail, the 460:215 hero, a 16:9 screenshot): each
-     fills the moving box, cropped, rather than stretching or spilling past it. */
-  ::view-transition-image-pair(game-art) {
-    overflow: clip;
-  }
-  ::view-transition-old(game-art),
-  ::view-transition-new(game-art) {
-    height: 100%;
-    object-fit: cover;
-  }
   @media (max-width: 768px) {
     .game-panel,
     .panel-ghost {
@@ -346,7 +323,6 @@
 
   /* Steam Store (the view's one primary action), Add to list, then ⋯ for the rest. */
   .panel-actions {
-    position: relative;
     display: flex;
     align-items: center;
     gap: var(--space-4);
@@ -376,20 +352,12 @@
       transform: rotate(360deg);
     }
   }
-  .panel-icon-more {
-    position: relative;
-  }
-  .panel-icon-more-menu {
-    position: absolute;
-    top: calc(100% + var(--space-2));
-    left: 0;
-    z-index: 5;
+  .panel-menu {
     min-width: 200px;
+    max-height: 40dvh; /* a side of its button always has that much room */
     padding: var(--space-2);
-    border: 1px solid var(--line-strong);
-    border-radius: var(--radius-3);
+    overflow-y: auto;
     background: var(--surface-2);
-    box-shadow: var(--shadow-1);
   }
   .panel-present-btn--on {
     color: var(--accent);
@@ -398,17 +366,6 @@
     display: inline-flex;
     align-items: center;
     gap: var(--space-4);
-  }
-  .panel-icon-more[data-menu='lists'] {
-    position: static;
-  }
-  .panel-lists-menu {
-    max-width: 100%;
-  }
-  /* ⋯ sits at the row's end: its menu opens leftwards, inside the panel. */
-  .panel-icon-more[data-menu='more'] .panel-icon-more-menu {
-    right: 0;
-    left: auto;
   }
   .panel-lists-menu label.menu-item--panel {
     cursor: pointer;

@@ -20,11 +20,10 @@ import { urlWithoutShot } from './urlState.ts';
 import { focusFirst, focusLost, focusVisible, handOffFocus } from './focusHandoff.ts';
 import { gameMediaItems, resolveShotIndex, preferredShotIndex, mediaLabel } from './mediaItems.ts';
 import type { MediaItem, ShotKind } from './mediaItems.ts';
-import type { Game, ReadonlyGame } from './types.ts';
+import type { ReadonlyGame } from './types.ts';
 import { detailsPending, fmtTime, isPlainClick, MEDIA_FAILED, pressOnSpace } from './utils.ts';
 import { pointGameLink } from './gameLink.ts';
 import { stepTargets } from './panelNav.ts';
-import { loadedWhen, morph } from './viewTransition.ts';
 import { decideSwipeAxis, resolveSwipe, LB_SWIPE_RESISTANCE } from './lightboxSwipe.ts';
 import type { SwipeAxis } from './lightboxSwipe.ts';
 
@@ -1242,7 +1241,7 @@ function wireButtons(lb: HTMLElement) {
     e.preventDefault();
     closeLightbox();
   });
-  lb.addEventListener('close', closeLightboxNow); // already closed: nothing left to morph from
+  lb.addEventListener('close', closeLightbox);
   // A click, not a drag that ended there (panning a zoomed picture past its edge).
   const backdrop = lb.querySelector<HTMLElement>('.lb-backdrop')!;
   let downX = 0,
@@ -1986,31 +1985,6 @@ export function openLightbox(game: ReadonlyGame, idxOrShotId: number | string, {
   _onLightboxParamChange(newShots[idx()].shotId);
 }
 
-// The panel hero's picture, clicked, morphs into the lightbox's; the backdrop and the chrome fade in around it.
-export function openLightboxFrom(from: HTMLImageElement, game: Game, idxOrShotId: number) {
-  const lb = document.getElementById('screenshot-lightbox')!;
-  const backdrop = lb.querySelector<HTMLElement>('.lb-backdrop')!;
-  morph({
-    from,
-    update: () => openLightbox(game, idxOrShotId),
-    to: () => lb.querySelector<HTMLElement>('.lb-img'),
-    ready: (img) => loadedWhen(lb, 'lb--loading', img as HTMLImageElement),
-    focus: () => {
-      if (isLightboxOpen() && !lb.contains(document.activeElement)) lbSurface(lb).focus();
-    },
-    start: () => {
-      lb.classList.add('lb-morph');
-      backdrop.style.viewTransitionName = 'lb-backdrop';
-      lb.style.viewTransitionName = 'lb-chrome';
-    },
-    finish: () => {
-      lb.classList.remove('lb-morph');
-      backdrop.style.viewTransitionName = '';
-      lb.style.viewTransitionName = '';
-    },
-  });
-}
-
 // Re-points an already-open lightbox at another game — ↑/↓ and R, via AppShell's `onGameNav`/
 // `onGameRandom`. Separate from `openLightbox` because the shot to land on depends on the one
 // being left, which only this module knows: paging through a list is a browse, so it lands on
@@ -2050,38 +2024,8 @@ export function repointLightboxGame(game: ReadonlyGame) {
   _onLightboxParamChange(next[target].shotId);
 }
 
-// Shrinks a still back into the panel hero's picture when it's on screen; else the dialog fades (CSS).
 function closeLightbox() {
   if (!isLightboxOpen()) return; // the `close` event that follows our own close()
-  document.body.classList.remove('lb-open'); // the panel rendered again, so its hero can be measured
-  const lb = document.getElementById('screenshot-lightbox')!;
-  const img = lb.querySelector<HTMLImageElement>('.lb-img')!;
-  const hero = document.querySelector<HTMLImageElement>('#panel-hero .panel-hero-img');
-  const heroShown = hero?.checkVisibility() && hero.getBoundingClientRect().bottom > 0;
-  // The hero loads nothing under the lightbox: only a full image shown here is in the cache it loads from on close.
-  const sharp = img.getAttribute('src') === shots()[idx()]?.main && img.complete;
-  if (!lbShowingImage() || !heroShown || !sharp || presented()) return closeLightboxNow();
-  lbFrame().style.display = 'none'; // out of the snapshot: under a picture still fading in, it would morph with it
-  const backdrop = lb.querySelector<HTMLElement>('.lb-backdrop')!;
-  morph({
-    from: img,
-    update: closeLightboxNow,
-    to: () => hero,
-    ready: (to) => (to as HTMLImageElement).decode(),
-    focus: () => {},
-    start: () => {
-      backdrop.style.viewTransitionName = 'lb-backdrop';
-      lb.style.viewTransitionName = 'lb-chrome';
-    },
-    finish: () => {
-      backdrop.style.viewTransitionName = '';
-      lb.style.viewTransitionName = '';
-    },
-  });
-}
-
-function closeLightboxNow() {
-  if (!isLightboxOpen()) return;
   flushLbTv(); // a step closed within its settle still reaches the TV
   clearTimeout(lbSettleTimer);
   cancelLbLoads(); // a burst's deferred loads would fire into the closed dialog

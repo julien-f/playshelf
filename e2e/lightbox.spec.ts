@@ -1401,62 +1401,34 @@ test('F1 edge: closing the lightbox moves the list only to a game stepped to und
   await expect(target).not.toBeInViewport();
 });
 
-test(
-  'F1 edge: under reduced motion the lightbox opens and closes without morphing',
-  { tag: '@any-width' },
-  async ({ page }) => {
-    await asPlayer(page, ALICE);
-    await page.goto('/lists/owned?game=1145360');
-    await expect(page.locator('.panel-hero-img')).not.toHaveClass(/loading/);
-    await page.evaluate(() => {
-      const w = window as unknown as { transitions: number };
-      w.transitions = 0;
-      const start = document.startViewTransition.bind(document);
-      document.startViewTransition = (cb) => (w.transitions++, start(cb));
-    });
-    await page.getByRole('link', { name: 'Open in lightbox' }).click();
-    await expect(page.locator('#screenshot-lightbox')).toHaveAttribute('open');
-    await page.keyboard.press('ArrowRight');
-    await expect(page.locator('.lb-status')).toContainText('Trailer 1 of 1');
-    await page.keyboard.press('Escape');
-    await expect(page.locator('#screenshot-lightbox')).toBeHidden();
-    expect(await page.evaluate(() => (window as unknown as { transitions: number }).transitions)).toBe(0);
-  },
-);
-
 test.describe('with motion on', () => {
   test.use({ reducedMotion: 'no-preference' });
 
-  test(
-    "F1 edge: a click on the panel's picture grows it into the lightbox, focused, Back closing only that",
-    { tag: '@any-width' },
-    async ({ page }) => {
-      await asPlayer(page, ALICE);
-      await page.goto('/lists/owned?game=1145360');
-      await page.getByRole('button', { name: 'Screenshot 1 of 3' }).click();
-      await expect(page.locator('.panel-hero-img')).not.toHaveClass(/loading/);
-      const started = page.evaluate(
-        () =>
-          new Promise<boolean>((resolve) => {
-            const start = document.startViewTransition.bind(document);
-            document.startViewTransition = (cb) => (resolve(true), start(cb));
-          }),
-      );
-      await page.getByRole('link', { name: 'Open in lightbox' }).click();
-      expect(await started).toBe(true);
-      await expect(page.locator('.lb-surface')).toBeFocused();
-      await expect(page.locator('#screenshot-lightbox')).toHaveCSS('opacity', '1');
-      await expect(page.locator('.lb-img')).toHaveAttribute('src', /Screenshot%201%3C/);
-      await expect(page.locator('.lb-img')).toHaveCSS('opacity', '1');
-      await expect(page.locator('[style*="view-transition-name"]')).toHaveCount(0);
-      await page.goBack();
-      await expect(page.locator('#screenshot-lightbox')).toBeHidden();
-      await expect(page.locator('#panel-title')).toHaveText('Hades');
-    },
-  );
+  for (const how of ['a click', 'Enter'])
+    test(
+      `F1 edge: ${how} on the panel's picture opens it in the lightbox, focused, Back closing only that`,
+      { tag: '@any-width' },
+      async ({ page }) => {
+        await asPlayer(page, ALICE);
+        await page.goto('/lists/owned?game=1145360');
+        await page.getByRole('button', { name: 'Screenshot 1 of 3' }).click();
+        await expect(page.locator('.panel-hero-img')).not.toHaveClass(/loading/);
+        const open = page.getByRole('link', { name: 'Open in lightbox' });
+        if (how === 'Enter') await open.press('Enter');
+        else await open.click();
+        await expect(page.locator('.lb-surface')).toBeFocused();
+        await expect(page.locator('#screenshot-lightbox')).toHaveCSS('opacity', '1');
+        await expect(page.locator('.lb-img')).toHaveAttribute('src', /Screenshot%201%3C/);
+        await expect(page.locator('.lb-img')).toHaveCSS('opacity', '1');
+        await page.goBack();
+        await expect(page.locator('#screenshot-lightbox')).toBeHidden();
+        await expect(page.locator('#panel-title')).toHaveText('Hades');
+        await expect(open).toBeFocused();
+      },
+    );
 
   test(
-    'F1 edge: closing the lightbox shrinks its picture back into the panel; a step fades the old one out',
+    'F1 edge: a step fades the old picture out; closing the lightbox leaves the new one in the panel, focused',
     { tag: '@any-width' },
     async ({ page }) => {
       await asPlayer(page, ALICE);
@@ -1483,17 +1455,9 @@ test.describe('with motion on', () => {
       await expect.poll(seen).toContainEqual(expect.stringMatching(/lb-anim-right/));
       await expect(page.locator('.lb-ghost')).toHaveCount(0); // gone once faded
       await expect(page.locator('.lb-img')).not.toHaveClass(/lb-anim/);
-      await page.evaluate(() => {
-        const w = window as unknown as { transitions: number };
-        w.transitions = 0;
-        const start = document.startViewTransition.bind(document);
-        document.startViewTransition = (cb) => (w.transitions++, start(cb));
-      });
       await page.keyboard.press('Escape');
-      expect(await page.evaluate(() => (window as unknown as { transitions: number }).transitions)).toBe(1);
       await expect(page.locator('#screenshot-lightbox')).toBeHidden();
       await expect(page.locator('.panel-hero-img')).toHaveAttribute('src', /Screenshot%202/);
-      await expect(page.locator('[style*="view-transition-name"]')).toHaveCount(0);
       await expect(page.locator('.panel-hero-open')).toBeFocused();
     },
   );

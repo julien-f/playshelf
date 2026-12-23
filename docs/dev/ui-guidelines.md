@@ -85,7 +85,7 @@ How the UI should behave where [journeys.md](journeys.md) and the feature docs a
 
 ## Motion
 
-How each rule is built (helpers, View Transitions, reduced motion): [frontend.md](frontend.md#motion).
+How each rule is built (helpers, reduced motion): [frontend.md](frontend.md#motion).
 
 - Durations and easing from the `--dur-*` / `--ease-out` tokens in `styles/tokens.css` (`--dur-4`: the TV's room-paced fades); motion explains a change (something opening, arriving, pressed), never decorates.
 - Only `opacity` and `transform` (or `translate`/`scale`) move; layout properties never animate.
@@ -98,7 +98,7 @@ How each rule is built (helpers, View Transitions, reduced motion): [frontend.md
 - A table's first rows come in staggered (the first 8, 30 ms apart), once per load: a list's ↻ refresh, a view change and a new search query don't replay it.
 - An image fades in once loaded, so a row or the panel never flashes a half-drawn picture; a cached one shows at once.
 - A missing or broken game thumbnail draws a quiet box with the game's initial (`gameThumb`/`thumbPlaceholder` in `utils.ts`), never a broken-image icon or a gap; an account without a Steam avatar gets its initial circle (`PlayerAvatar`).
-- View Transitions only for a shared element (row thumbnail → panel hero, hero → lightbox), skipped under reduced motion or while another popover or dialog is open; never for route changes.
+- No View Transitions: the panel slides in and the lightbox fades in, however they were opened.
 - CSS first; JS only where CSS can't (measuring positions or heights).
 - Reduced motion: every transition and animation, JS ones included, reaches its end state at once.
 

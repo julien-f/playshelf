@@ -367,7 +367,7 @@ const TAP_CASES: { name: string; url: string; player?: null; scope?: string; act
   {
     name: 'panel-more',
     url: '/game/1145360',
-    scope: '.panel-icon-more-menu',
+    scope: '#panel-more-menu',
     act: (page) => page.locator('#game-panel').getByRole('button', { name: 'More actions' }).click(),
   },
 ];

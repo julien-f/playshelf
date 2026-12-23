@@ -18,9 +18,9 @@ import {
   pressOnSpace,
   refusalText,
 } from './utils.ts';
-import { openLightbox, openLightboxFrom, lightboxShot, lightboxOpen } from './lightbox.tsx';
-import { isMorphUpdating, loadedWhen, morph } from './viewTransition.ts';
+import { openLightbox, lightboxShot, lightboxOpen } from './lightbox.tsx';
 import { prefersReducedMotion } from './motion.ts';
+import { Popover } from './Popover.tsx';
 import { sampleArtTint } from './artTint.ts';
 import { decideSwipeAxis, type SwipeAxis } from './lightboxSwipe.ts';
 import { pushOverlayEntry, popOverlayEntry } from './overlayHistory.ts';
@@ -193,7 +193,7 @@ interface PanelOptions {
 //
 // Reactivity model — three kinds of state, no "please re-render" call anywhere:
 //
-//  1. The panel's own UI state (`panelGame`/`heroIdx`/`openHeaderMenu`/`panelHistory`/
+//  1. The panel's own UI state (`panelGame`/`heroIdx`/`panelHistory`/
 //     `revealedAchievements`/`achievementsFilter`/`panelRefreshing`) — plain signals, set directly
 //     by this file's own click handlers; which cards are open is panelOpenCards.ts's pref.
 //  2. The open game's data — read straight off the game object, which is a Solid *store* row
@@ -217,9 +217,6 @@ const [heroIdx, setHeroIdx] = createSignal(0);
 const clampedHeroIdx = (length: number) => Math.max(0, Math.min(heroIdx(), length - 1));
 let panelPrevFocus: HTMLElement | null = null;
 const [panelRefreshing, setPanelRefreshing] = createSignal(false); // true while the host's onRefresh() is in flight
-// The header menu open, if any: "⋯ More actions" or the lists holding the game.
-type HeaderMenu = 'more' | 'lists';
-const [openHeaderMenu, setOpenHeaderMenu] = createSignal<HeaderMenu | null>(null);
 
 // Stack of {appid, name} for games navigated away from via a DLC link or "DLC for <Base Game>"
 // link click (see navigateToGame/panelGoBack below) — NOT touched by an ordinary panel open (a
@@ -298,51 +295,6 @@ export function initPanel(options: PanelOptions) {
       strip.scrollLeft += e.deltaY || e.deltaX;
     },
     { passive: false },
-  );
-
-  // Dismiss the "⋯ More actions" menu on outside click, same convention as gameSearch.ts's
-  // own dropdown — needs to catch clicks *outside* the panel too (backdrop, page behind it),
-  // so this stays a document-level listener rather than something the menu button's own
-  // onClick could handle alone. Uses `e.composedPath()` rather than `e.target.closest(...)` —
-  // the menu button's own click toggles `openHeaderMenu` synchronously, which re-renders this
-  // exact DOM subtree (a brand new button element replacing the old one) *before* this
-  // document-level listener runs (it's registered after Solid's own delegated click listener,
-  // so it always fires second) — by then `e.target` is the already-detached old button, whose
-  // `.closest()` walk no longer reaches the (also-replaced) `.panel-icon-more` wrapper,
-  // reading as an "outside" click and immediately closing the menu that same click just
-  // opened. `composedPath()` is captured at dispatch time, before any handler (including
-  // Solid's own) had a chance to mutate the DOM, so it's unaffected by that race — confirmed
-  // live (the menu never opened at all before this fix).
-  document.addEventListener('click', (e) => {
-    if (
-      openHeaderMenu() &&
-      !e
-        .composedPath()
-        .some(
-          (el) =>
-            el instanceof HTMLElement &&
-            el.classList.contains('panel-icon-more') &&
-            el.dataset.menu === openHeaderMenu(),
-        )
-    )
-      setOpenHeaderMenu(null);
-  });
-  // Capture, as bindNavPopover: ahead of panelKeyboard.ts's Esc, which skips a handled one.
-  // Not once focus has left the panel: a layer opened above it (the shortcuts dialog, nav search) owns Esc.
-  window.addEventListener(
-    'keydown',
-    (e) => {
-      const menu = openHeaderMenu();
-      if (e.key !== 'Escape' || !menu) return;
-      const active = document.activeElement;
-      if (active && active !== document.body && !active.closest('#game-panel')) return;
-      e.preventDefault();
-      setOpenHeaderMenu(null);
-      document
-        .querySelector<HTMLElement>(`#game-panel .panel-icon-more[data-menu='${menu}'] > button[aria-expanded]`)
-        ?.focus();
-    },
-    true,
   );
 
   initPanelSwipe();
@@ -699,7 +651,6 @@ export function panelOpen(game: ReadonlyGame) {
   pushOverlayEntry('panel', () => panelClose(), urlWithoutPanel);
   setPanelGame(game);
   setHeroIdx(0);
-  setOpenHeaderMenu(null);
   // A reopen from inside the panel or its lightbox (↑/↓, a DLC hop) keeps the original opener.
   const active = document.activeElement as HTMLElement | null;
   if (active && active !== document.body && !active.closest('#game-panel, #screenshot-lightbox'))
@@ -711,7 +662,7 @@ export function panelOpen(game: ReadonlyGame) {
   // doesn't.
   for (const ghost of document.querySelectorAll('.panel-ghost')) ghost.remove();
   document.getElementById('game-panel')!.classList.add('open');
-  if (!isMorphUpdating()) focusPanel();
+  focusPanel();
 }
 
 // Every open lands on the title: it renders at once, announces the game, and Enter there triggers nothing.
@@ -727,28 +678,6 @@ function focusPanel() {
   });
 }
 
-// A pointer click on a row while the panel is closed morphs the row's thumbnail into the panel's
-// hero; any other open is instant.
-export function openPanelFromRow(event: MouseEvent | KeyboardEvent, open: () => void): void {
-  const thumb = (event.target as Element | null)?.closest('tr')?.querySelector<HTMLImageElement>('img.game-thumb');
-  if (!(event instanceof MouseEvent) || isPanelOpen() || !thumb?.naturalWidth) return open();
-  const panel = document.getElementById('game-panel')!;
-  morph({
-    from: thumb,
-    update: open,
-    to: () => document.querySelector('#panel-hero .panel-hero-main'),
-    ready: (hero) => {
-      const img = hero.querySelector<HTMLImageElement>('.panel-hero-img');
-      return img ? loadedWhen(img, 'loading', img) : Promise.resolve();
-    },
-    focus: () => {
-      if (isPanelOpen() && !panel.contains(document.activeElement)) focusPanel();
-    },
-    start: () => panel.classList.add('panel-morph'),
-    finish: () => panel.classList.remove('panel-morph'),
-  });
-}
-
 // `leavingRoute`: the route is unmounting under a navigation — its host keeps `?game=` on the
 // history entry being left (see `onClose`), so Back to it reopens the game.
 export function panelClose({ leavingRoute = false, animate = true } = {}) {
@@ -756,7 +685,6 @@ export function panelClose({ leavingRoute = false, animate = true } = {}) {
   if (!game) return;
   if (animate && !leavingRoute) leavePanelGhost();
   setPanelGame(null);
-  setOpenHeaderMenu(null);
   // Closing the panel ends whatever DLC browsing trail was in progress — including a hop that
   // was handed off but never opened (a bad appid, a failed lookup), which must not be left armed
   // to attach a stale trail to some later, unrelated open of that same game.
@@ -1388,7 +1316,6 @@ function HeroMain(props: { items: MediaItem[]; idx: number }): JSX.Element {
   const [brokenStandIn, setBrokenStandIn] = createSignal<string>();
   const fallbackArt = () => (standIn() !== src() && brokenStandIn() !== standIn() ? standIn() : undefined);
   const isOnTv = createMemo(() => onTv(current().shotId));
-  // A pointer click on a loaded picture morphs it into the lightbox's; a key or a video opens at once.
   // Any other than a plain click opens the link's address the browser's way.
   let openLink!: HTMLAnchorElement;
   createEffect(() => {
@@ -1399,9 +1326,7 @@ function HeroMain(props: { items: MediaItem[]; idx: number }): JSX.Element {
     const g = panelGame();
     if (!g || !isPlainClick(e)) return;
     e.preventDefault();
-    const img = (e.currentTarget as HTMLElement).querySelector<HTMLImageElement>('.panel-hero-img');
-    if (e.detail > 0 && img && current().type === 'image' && !loading() && !broken()) openLightboxFrom(img, g, idx());
-    else openLightbox(g, idx());
+    openLightbox(g, idx());
   };
   // A broken image (banner guess 404ing, or — as with a video's poster — a genuinely dead
   // upstream Steam CDN asset) used to hide the whole `.panel-hero-main`, which also wiped
@@ -1411,7 +1336,6 @@ function HeroMain(props: { items: MediaItem[]; idx: number }): JSX.Element {
   return (
     <div
       class={`panel-hero-main${current().type === 'video' ? ' is-video' : ''}${loading() ? ' panel-hero-main--loading' : ''}`}
-      // Always an object: an `undefined` style drops the whole attribute, the morph's view-transition-name with it.
       style={{ 'background-image': src() && loading() && standIn() !== src() ? `url("${standIn()}")` : undefined }}
     >
       <a
@@ -2194,9 +2118,6 @@ function PanelLowerCards(props: { game: ReadonlyGame }): JSX.Element {
   );
 }
 
-const toggleHeaderMenu = (menu: HeaderMenu) => setOpenHeaderMenu(openHeaderMenu() === menu ? null : menu);
-const closeHeaderMenu = (menu: HeaderMenu) => openHeaderMenu() === menu && setOpenHeaderMenu(null);
-
 // ⋯ More actions: what leaves for elsewhere (ITAD, Workshop, the website), Present and Copy link,
 // so the action row keeps the one primary action and Add to list.
 function MoreActions(props: { game: ReadonlyGame; copied: Node }): JSX.Element {
@@ -2225,68 +2146,56 @@ function MoreActions(props: { game: ReadonlyGame; copied: Node }): JSX.Element {
     return onTv(items[clampedHeroIdx(items.length)]?.shotId);
   });
   return (
-    <div
-      class="panel-icon-more"
-      data-menu="more"
-      // Else a menu left open behind focus would outlive the Esc meant for it (that closes the game).
-      onFocusOut={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) closeHeaderMenu('more');
-      }}
+    <Popover
+      id="panel-more-menu"
+      class="icon-btn--outline icon-btn--outline-panel"
+      label="More actions"
+      title="More actions"
+      panelClass="panel-menu"
+      trigger={<Ellipsis />}
+      closeOnFocusOut
     >
-      <button
-        type="button"
-        class="icon-btn--outline icon-btn--outline-panel"
-        aria-haspopup="true"
-        aria-expanded={openHeaderMenu() === 'more' ? 'true' : 'false'}
-        title="More actions"
-        aria-label="More actions"
-        onClick={() => toggleHeaderMenu('more')}
-      >
-        <Ellipsis />
-      </button>
-      <Show when={openHeaderMenu() === 'more'}>
-        <ul class="panel-icon-more-menu">
-          <For each={links()}>
-            {(it) => (
-              <li>
-                <a
-                  class="menu-item menu-item--panel"
-                  href={safeHref(it.href) || undefined}
-                  target="_blank"
-                  rel="noopener"
-                >
-                  <it.icon /> {it.label} ↗
-                </a>
-              </li>
-            )}
-          </For>
-          <li class="panel-present-item">
-            <button
-              type="button"
-              class="menu-item menu-item--panel"
-              classList={{ 'panel-present-btn--on': heroOnTv() }}
-              aria-keyshortcuts={heroOnTv() ? undefined : 'P'}
-              onClick={() => (heroOnTv() ? stopPresenting() : presentHero())}
-            >
-              <Cast /> {heroOnTv() ? 'Stop presenting' : 'Present on second screen'}
-              <Show when={!heroOnTv()}>
-                <Kbd k="P" />
-              </Show>
-            </button>
-          </li>
-          <li>
-            <button
-              type="button"
-              class="menu-item menu-item--panel"
-              aria-label="Copy link to this game"
-              onClick={(e) => copyPanelLink(e, props.copied)}
-            >
-              <Link /> Copy link
-            </button>
-          </li>
-        </ul>
-      </Show>
-    </div>
+      <ul>
+        <For each={links()}>
+          {(it) => (
+            <li>
+              <a
+                class="menu-item menu-item--panel"
+                href={safeHref(it.href) || undefined}
+                target="_blank"
+                rel="noopener"
+              >
+                <it.icon /> {it.label} ↗
+              </a>
+            </li>
+          )}
+        </For>
+        <li class="panel-present-item">
+          <button
+            type="button"
+            class="menu-item menu-item--panel"
+            classList={{ 'panel-present-btn--on': heroOnTv() }}
+            aria-keyshortcuts={heroOnTv() ? undefined : 'P'}
+            onClick={() => (heroOnTv() ? stopPresenting() : presentHero())}
+          >
+            <Cast /> {heroOnTv() ? 'Stop presenting' : 'Present on second screen'}
+            <Show when={!heroOnTv()}>
+              <Kbd k="P" />
+            </Show>
+          </button>
+        </li>
+        <li>
+          <button
+            type="button"
+            class="menu-item menu-item--panel"
+            aria-label="Copy link to this game"
+            onClick={(e) => copyPanelLink(e, props.copied)}
+          >
+            <Link /> Copy link
+          </button>
+        </li>
+      </ul>
+    </Popover>
   );
 }
 
@@ -2307,62 +2216,56 @@ function ListsMenu(props: { appid: number }): JSX.Element {
     panelOptions.onListChanged(listId);
   };
   return (
-    <div
-      class="panel-icon-more"
-      data-menu="lists"
-      onFocusOut={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) closeHeaderMenu('lists');
-      }}
+    <Popover
+      id="panel-lists-menu"
+      class="btn btn--default btn--default-lists"
+      label={label()}
+      title={label()}
+      panelClass="panel-menu panel-lists-menu"
+      trigger={
+        <>
+          <ListPlus /> {holding() ? `In ${holding()} list${holding() === 1 ? '' : 's'}` : 'Add to list'}
+        </>
+      }
+      closeOnFocusOut
     >
-      <button
-        type="button"
-        class="btn btn--default btn--default-lists"
-        aria-expanded={openHeaderMenu() === 'lists' ? 'true' : 'false'}
-        title={label()}
-        aria-label={label()}
-        onClick={() => toggleHeaderMenu('lists')}
-      >
-        <ListPlus /> {holding() ? `In ${holding()} list${holding() === 1 ? '' : 's'}` : 'Add to list'}
-      </button>
-      <Show when={openHeaderMenu() === 'lists'}>
-        <ul class="panel-icon-more-menu panel-lists-menu">
-          <For each={listIds()}>
-            {(id) => {
-              const name = () => lists().find((l) => l.id === id)?.name ?? 'list';
-              return (
-                <li>
-                  <label class="menu-item menu-item--panel">
-                    <input
-                      type="checkbox"
-                      checked={holds(id)}
-                      onChange={(e) => toggle(id, name(), e.currentTarget.checked)}
-                    />
-                    {name()}
-                  </label>
-                </li>
-              );
+      <ul>
+        <For each={listIds()}>
+          {(id) => {
+            const name = () => lists().find((l) => l.id === id)?.name ?? 'list';
+            return (
+              <li>
+                <label class="menu-item menu-item--panel">
+                  <input
+                    type="checkbox"
+                    checked={holds(id)}
+                    onChange={(e) => toggle(id, name(), e.currentTarget.checked)}
+                  />
+                  {name()}
+                </label>
+              </li>
+            );
+          }}
+        </For>
+        <li>
+          <form
+            class="panel-lists-new"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const name = nameInput?.value.trim();
+              if (!name || !nameInput) return;
+              announce(addToManualList({ newName: name }, [props.appid]).message);
+              nameInput.value = '';
             }}
-          </For>
-          <li>
-            <form
-              class="panel-lists-new"
-              onSubmit={(e) => {
-                e.preventDefault();
-                const name = nameInput?.value.trim();
-                if (!name || !nameInput) return;
-                announce(addToManualList({ newName: name }, [props.appid]).message);
-                nameInput.value = '';
-              }}
-            >
-              <input ref={nameInput} type="text" aria-label="New list name" placeholder="New list name" />
-              <button type="submit" class="btn">
-                Create
-              </button>
-            </form>
-          </li>
-        </ul>
-      </Show>
-    </div>
+          >
+            <input ref={nameInput} type="text" aria-label="New list name" placeholder="New list name" />
+            <button type="submit" class="btn">
+              Create
+            </button>
+          </form>
+        </li>
+      </ul>
+    </Popover>
   );
 }
 

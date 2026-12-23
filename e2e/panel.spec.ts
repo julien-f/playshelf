@@ -723,7 +723,7 @@ test(
     await page.goto('/lists/owned?game=1145360');
     const more = page.getByRole('button', { name: 'More actions' });
     await more.click();
-    const menu = page.locator('.panel-icon-more-menu');
+    const menu = page.locator('#panel-more-menu');
     await expect(menu.getByRole('link')).toHaveText(['IsThereAnyDeal ↗', 'Official website ↗']);
     await expect(more).toHaveAttribute('aria-expanded', 'true');
     await page.keyboard.press('Escape');
@@ -739,12 +739,41 @@ test("F1 edge: the panel's More actions menu closes once focus leaves it", { tag
   await asPlayer(page, ALICE);
   await page.goto('/lists/owned?game=1145360');
   await page.getByRole('button', { name: 'More actions' }).click();
-  const menu = page.locator('.panel-icon-more-menu');
+  const menu = page.locator('#panel-more-menu');
   await page.keyboard.press('Tab');
   await expect(menu.getByRole('link').first()).toBeFocused();
   await menu.getByRole('button', { name: 'Copy link to this game' }).focus(); // its last item
   await page.keyboard.press('Tab');
   await expect(menu).toBeHidden();
+});
+
+test('F1 edge: a click on More actions with focus in its menu closes it, and it stays closed', async ({ page }) => {
+  await asPlayer(page, ALICE);
+  await page.goto('/lists/owned?game=1145360');
+  const more = page.getByRole('button', { name: 'More actions' });
+  await more.click();
+  const menu = page.locator('#panel-more-menu');
+  await menu.getByRole('link').first().focus();
+  await more.click();
+  await expect(more).toHaveAttribute('aria-expanded', 'false');
+  await expect(menu).toBeHidden();
+});
+
+test("F1 edge: the panel's picture opens the lightbox over an open More actions menu, which closes", async ({
+  page,
+}) => {
+  await asPlayer(page, ALICE);
+  await page.goto('/lists/owned?game=1145360');
+  await page.getByRole('button', { name: 'More actions' }).click();
+  const menu = page.locator('#panel-more-menu');
+  await expect(menu).toBeVisible();
+  await page.getByRole('link', { name: 'Open in lightbox' }).click();
+  const lightbox = page.locator('#screenshot-lightbox');
+  await expect(lightbox).toHaveAttribute('open', '');
+  await expect(menu).toBeHidden();
+  await page.keyboard.press('Escape');
+  await expect(lightbox).toBeHidden();
+  await expect(page.locator('#panel-title')).toBeVisible();
 });
 
 test("F1 edge: Esc goes to what's above the panel's More actions menu, and to nothing once the panel is gone", async ({
@@ -1051,49 +1080,24 @@ test.describe('with motion on', () => {
     await expect(page.locator('.panel-hero-img')).toHaveCSS('opacity', '1');
   });
 
-  for (const viewTransitions of [true, false]) {
-    test(`I2 edge: a row click morphs into the panel's hero, focus on its title, Back closing it (View Transitions ${viewTransitions ? 'on' : 'absent'})`, async ({
+  for (const how of ['a click', 'Enter'])
+    test(`I2 edge: a game opened from its row by ${how} takes focus on its title, and Back closes it`, async ({
       page,
     }) => {
-      if (!viewTransitions)
-        await page.addInitScript(() => delete (Document.prototype as Partial<Document>).startViewTransition);
-      // The morph needs a loaded thumbnail; the CDN is otherwise unreachable here.
-      await page.route(/steamstatic\.com/, (route) =>
-        route.fulfill({
-          contentType: 'image/svg+xml',
-          body: '<svg xmlns="http://www.w3.org/2000/svg" width="231" height="87"><rect width="231" height="87" fill="#468"/></svg>',
-        }),
-      );
       await asPlayer(page, ALICE);
       await page.goto('/lists/owned');
       await expect(rows(page)).toHaveCount(6);
-      await expect(row(page, 'Hades').locator('.game-thumb')).toHaveJSProperty('complete', true);
-      // The hero's name as the new view is captured: its image loading within the wait (as a cached
-      // one does) once cleared the hero's whole style attribute, name included, so nothing morphed.
-      const started = page.evaluate(
-        () =>
-          new Promise<string | false>((resolve) => {
-            const start = document.startViewTransition?.bind(document);
-            if (!start) return resolve(false);
-            document.startViewTransition = (cb) =>
-              start(async () => {
-                await (cb as () => Promise<void>)();
-                resolve(document.querySelector<HTMLElement>('#panel-hero .panel-hero-main')!.style.viewTransitionName);
-              });
-          }),
-      );
-      await row(page, 'Hades').getByText('Hades').click();
-      expect(await started).toBe(viewTransitions && 'game-art');
+      if (how === 'Enter') await row(page, 'Hades').press('Enter');
+      else await row(page, 'Hades').getByText('Hades').click();
       await expect(page.locator('#panel-title')).toHaveText('Hades');
       await expect(page.locator('#panel-title')).toBeFocused();
       await expect(page.locator('.panel-hero-img')).toHaveCSS('opacity', '1');
       await expect(page.locator('.game-panel')).toHaveCSS('translate', 'none');
-      await expect(page.locator('[style*="view-transition-name"]')).toHaveCount(0);
       await page.goBack();
       await expect(page.locator('.game-panel')).toBeHidden();
       await expect(page).not.toHaveURL(/[?&]game=/);
+      await expect(row(page, 'Hades')).toBeFocused();
     });
-  }
 });
 
 test(

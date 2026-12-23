@@ -1,4 +1,4 @@
-// Esc and placement for the nav popovers (Popover.tsx); the browser opens and dismisses them.
+// Esc, placement and `aria-expanded` for the popovers (Popover.tsx); the browser opens and dismisses them.
 // Placed in JS: `.site-nav`'s flex-wrap moves a trigger with viewport width, off-screen for CSS anchoring (seen on a Galaxy S10).
 
 export const POPOVER_MARGIN = 16;
@@ -42,6 +42,10 @@ export function bindNavPopover(trigger: HTMLElement, panel: HTMLElement): () => 
   const reposition = () => {
     if (isOpen()) positionPanel(trigger, panel);
   };
+  const onToggle = () => {
+    trigger.ariaExpanded = String(isOpen());
+    reposition();
+  };
   const onKeydown = (e: KeyboardEvent) => {
     if (e.key !== 'Escape' || !isOpen()) return;
     panel.hidePopover();
@@ -49,12 +53,12 @@ export function bindNavPopover(trigger: HTMLElement, panel: HTMLElement): () => 
   };
   // Window capture: ahead of every document-level Esc handler, RankRoute's capture-phase one included.
   window.addEventListener('keydown', onKeydown, true);
-  panel.addEventListener('toggle', reposition);
+  panel.addEventListener('toggle', onToggle);
   window.addEventListener('resize', reposition);
   window.addEventListener('scroll', reposition, true);
   return () => {
     window.removeEventListener('keydown', onKeydown, true);
-    panel.removeEventListener('toggle', reposition);
+    panel.removeEventListener('toggle', onToggle);
     window.removeEventListener('resize', reposition);
     window.removeEventListener('scroll', reposition, true);
   };
