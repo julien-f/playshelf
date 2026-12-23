@@ -121,7 +121,7 @@ export function initGameSearch({
   onSelect: (game: GameSearchResult) => void;
   // Recently looked-up games, shown when the box is focused but empty — the storage behind them
   // (recentGames.ts) is injected rather than imported so this file stays the combobox/debounce UI
-  // it was carved down to, and so the caller owns what "see all" means (a route to navigate to,
+  // it is, and so the caller owns what "see all" means (a route to navigate to,
   // which this module knows nothing about).
   recents: () => GameSearchResult[];
   // Each option's link; a plain click or Enter picks it in place instead (onSelect, navigate).
@@ -223,7 +223,7 @@ export function initGameSearch({
   });
 
   // dir: 1 (ArrowDown) or -1 (ArrowUp). Wraps at both ends, same `(idx + dir + len) % len`
-  // convention panel.js/library.js use for prev/next game paging — except the very first
+  // convention panelNav.ts uses for prev/next game paging — except the very first
   // press, which has no current index to offset from: ArrowDown starts at the top result,
   // ArrowUp starts at the bottom one, matching most native combobox widgets.
   function moveActive(dir: number) {
@@ -383,10 +383,3 @@ export function initGameSearch({
     if (!inputEl.parentElement!.contains(e.target as Node)) hideResults();
   });
 }
-
-// The "recently looked up games" storage/widget that used to live here moved to
-// recentGames.ts (see docs/dev/frontend.md) — it's not combobox/debounce UI,
-// and needed to be repointed at a new pref key to back the "Recently Looked Up" system list.
-// This file shows that list again (the `recents` option above), but only ever as data handed in
-// by the caller — the storage still isn't this module's, and neither is the route its "see all"
-// row leads to.

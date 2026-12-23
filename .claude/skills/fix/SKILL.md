@@ -25,7 +25,7 @@ Finding new problems is [code-audit](../code-audit/SKILL.md)'s and [ux-review](.
 
 - A test that fails for the reason the item describes; run it alone and confirm it fails.
   - Backend or shared frontend logic: `test/*.test.js`.
-  - Behaviour in the browser: `e2e/scenarios.spec.ts`, titled `<scenario> edge: <what must hold>`, next to that scenario's tests; mock data in `e2e/fixtures.ts` / `e2e/mockApi.ts`; run with `npx playwright test -g "<title>"`. Timers: `page.clock.install()` before the first `goto`, then `page.clock.runFor(ms)`.
+  - Behaviour in the browser: the `e2e/*.spec.ts` of its journey ([which](../../../docs/dev/testing.md#end-to-end-tests)), titled `<scenario> edge: <what must hold>`, next to that scenario's tests; mock data in `e2e/fixtures.ts` / `e2e/mockApi.ts`; run with `npx playwright test -g "<title>"`. Timers: `page.clock.install()` before the first `goto`, then `page.clock.runFor(ms)`.
 - **cleanup** items change no behaviour: the existing tests must pass before and after, no new test.
 - **docs** items: the doc edit is the fix, no test; re-read the code it describes to confirm the new text.
 - **perf** items: measure before and after (build sizes, outbound call counts from `GET /api/metrics`, a timing; for a list load, `node scripts/perf-measure.js`, [testing.md](../../../docs/dev/testing.md#measuring-performance)) and put the numbers in the commit body.

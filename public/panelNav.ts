@@ -1,8 +1,5 @@
-// Shared prev/next/random nav-bar rendering for the game detail side panel (`#panel-nav`) —
-// extracted from library.js's and bundles.js's own near-identical copies (same markup/CSS/keys,
-// see docs/dev/panel-and-lightbox.md). Each page keeps its own `getGameList()` (its table's current
-// search/filter/sort order — the data shape differs enough per page that the list itself stays
-// local) and passes it in here.
+// Shared prev/next/random nav-bar rendering for the game detail side panel (`#panel-nav`, see
+// docs/dev/panel-and-lightbox.md), over the `getGameList()` passed in: the table's current search/filter/sort order.
 
 import { createComponent, createEffect, createRoot, createSignal } from 'solid-js';
 import ChevronDown from 'lucide-solid/icons/chevron-down';
@@ -94,9 +91,7 @@ export function listPosition(list: readonly Game[], appid: number): { index: num
   return index === -1 ? null : { index, total: list.length };
 }
 
-// The step `getGameList()` itself does for ArrowLeft/Right-in-the-lightbox nav (see
-// navigateLightboxGame in library.js/bundles.js) — pulled out so both pages' lightbox handler
-// and the nav-bar buttons above share the exact same "current index, wrap around" arithmetic.
+// The step through `getGameList()` ("current index, wrap around"), shared by the lightbox and the nav-bar buttons above.
 // Returns null when there's nothing to step to (a standalone lookup, or the current game
 // somehow isn't in the list).
 export function stepGameList(list: Game[], currentGame: Game | null, dir: 1 | -1): Game | null {

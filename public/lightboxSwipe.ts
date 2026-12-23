@@ -1,6 +1,6 @@
-// The lightbox's touch-swipe decisions, split out of `lightbox.tsx` for the same reason
+// The lightbox's touch-swipe decisions, split out of `lightboxGestures.ts` for the same reason
 // `compareSlots.ts` is: it's the part worth testing, and it needs
-// neither a DOM nor a store. The handler in `lightbox.tsx` keeps only the DOM work —
+// neither a DOM nor a store. The handler in `lightboxGestures.ts` keeps only the DOM work —
 // tracking the finger, moving the media element, and running the resolved action.
 
 export type SwipeAxis = 'x' | 'y';

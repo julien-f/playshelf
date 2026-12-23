@@ -21,14 +21,31 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Exploring a friend from your friends list is now a page Back leaves, returning to your own account
 - A saved list whose columns you changed by hand keeps them: turn the new Played, Group Fit and Best Deal columns on from Columns.
 - While presenting, the lightbox is a preview the room doesn't see: P or Present puts its picture or trailer on the TV; a click on the TV's picture in the remote opens the live lightbox, which the TV follows
+- Opening a game or its picture no longer grows the picture from where you clicked: the panel slides in and the lightbox fades in, as they already did from the keyboard
+- A game panel's Add to list and More actions menus open lined up with their button's right edge, and scroll when you have many lists
+- Deleting a folder no longer asks nor deletes the lists inside: they move up one level, in its place, and a line says where they went
+- Home's lists and folders follow an edit made in another tab, without a reload
+- Whoever opens your comparison's link sees its players in your order, so "Alice − Bob" means the same to everyone; older links still work
+- A shared link of players' libraries opens as a comparison: its title, mode menu, Edit players and your comparison layout
+- Looking up a game while a comparison's players are still being resolved opens it in Recently Looked Up, not over the comparison
+- A comparison saved before its players have loaded gets no name of its own: it is shown by its sources until you name it
 
 ### Fixed
 
 - A view tab opened from another page's link now leads to this list, not back to the page left
 - Closing a game with Back no longer leaves it in the view tabs' links
 - A bundle's pressed tier now names its price with the currency in the filter chip
-- Switching account from a comparison now opens that account's Home instead of an empty comparison
+- Switching account from a comparison keeps the comparison open, instead of emptying it
+- A combined list's link still opens when a chat app cuts its last parenthesis
 - Another site can no longer sign you out, and a busy server no longer shows your sign-in as expired
+- When your network has used its share of Steam requests, a game's achievements now say so instead of only missing their rarity
+- A list whose folder was deleted on another device shows at the top level instead of disappearing
+- Changing the computer's clock while presenting no longer announces the presentation window as closed
+- The ✓ and ♥ marks appear once a ↻ succeeds after the account's library or wishlist first failed to load, without reloading the page
+- A failed refresh of the PC Game Pass, developer or publisher list keeps its note, its New count and its games not on Steam
+- Refreshing a game behind the lightbox no longer resets the zoom or restarts its trailer
+- Clicking Updated while a list is still loading its games no longer leaves the ones not loaded yet missing
+- On a phone, friends' names on Home are tall enough to tap reliably
 
 ## [0.13.0] - 2026-12-19
 

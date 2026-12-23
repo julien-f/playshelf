@@ -45,8 +45,7 @@ import type { ListKind } from './tableViewKeys.ts';
 import { listPlayers, playedByKey, recentPlayedByKey } from './playerKeys.ts';
 import type { Game, GameList } from './types.ts';
 
-// ── Columns — ported verbatim from library.tsx's own (see its comments for the full reasoning
-// behind each column's grouping/format/category choices) ──────────────────────────────────────
+// ── Columns ──────────────────────────────────────────────────────────────────────────────────
 
 const PLAYTIME_COLUMN: ColumnDef<Record<string, any>> = {
   key: 'playtime',
@@ -228,23 +227,10 @@ const WISHLIST_DATE_ADDED_COLUMN: ColumnDef<Record<string, any>> = {
   category: 'Play Time & Dates',
 };
 
-const OWNED_COLUMNS = insertColumnsAfter(
-  CORE_COLUMNS,
-  'hltbCompletionist',
-  PLAYTIME_COLUMN,
-  LAST_PLAYED_COLUMN,
-  STATUS_COLUMN,
-);
 const OWNED_DEFAULT_VISIBLE = ['capsule', 'name', 'steamdbRating', 'hltbAll', 'releaseDate', 'genres', 'playtime'];
 
-// 'recent' (the "Recently Looked Up" system list) is CORE_COLUMNS plus OWNERSHIP_STATUS_COLUMN
-// (gameColumns.ts) — a recent lookup isn't necessarily owned or wishlisted (that's exactly the
-// point of the column), so none of owned's Played/Last Played or wishlist's price cluster apply
-// here. Hidden by default (not in RECENT_DEFAULT_VISIBLE below) — CORE_COLUMNS' own Name column
-// already renders the same status inline (color + a ✓/♥ badge, see gameColumns.ts's
-// renderNameCell), so this dedicated column is there for sort/group/filter, not a default-visible
-// restatement of what the Name column right next to it already shows.
-const RECENT_COLUMNS = insertColumnsAfter(CORE_COLUMNS, 'name', OWNERSHIP_STATUS_COLUMN);
+// Without the Ownership Status column, there to sort, group and filter on: Name shows the same status inline
+// (gameColumns.ts's renderNameCell).
 const RECENT_DEFAULT_VISIBLE = ['capsule', 'name', 'steamdbRating', 'hltbAll', 'releaseDate', 'genres'];
 // When each game was last looked up (recentGames.ts); — for entries recorded before that was kept.
 const LOOKED_UP_COLUMN: ColumnDef<Record<string, any>> = {
@@ -258,7 +244,6 @@ const LOOKED_UP_COLUMN: ColumnDef<Record<string, any>> = {
   defaultSortDir: 'desc',
   ...datePartGroup('day', '—'),
 };
-const LOOKED_UP_COLUMNS = insertColumnsAfter(RECENT_COLUMNS, 'capsule', LOOKED_UP_COLUMN);
 // When each game appeared in Owned or PC Game Pass, as the server saw it (arrivals.ts): a day or a range; the
 // first fetch's games read "before" its date. The value is the arrival's UTC day, the same for every viewer.
 const ARRIVED_COLUMN: ColumnDef<Record<string, any>> = {
@@ -301,21 +286,6 @@ function failedColumn(): ColumnDef<Record<string, any>> {
 }
 const LOOKED_UP_DEFAULT_VISIBLE = ['lookedUp', ...RECENT_DEFAULT_VISIBLE];
 const LOOKED_UP_DEFAULT_SORT: SortEntry[] = [{ key: 'lookedUp', dir: 'desc' }];
-// A user list also gets the current account's Played/Last Played (stamped from myOwnership.ts,
-// the same fetch as the ✓/♥ markers) — hidden by default, there to filter/sort on.
-const USER_COLUMNS = insertColumnsAfter(
-  RECENT_COLUMNS,
-  'hltbCompletionist',
-  PLAYTIME_COLUMN,
-  LAST_PLAYED_COLUMN,
-  STATUS_COLUMN,
-);
-
-const WISHLIST_COLUMNS = insertColumnsAfter(
-  insertColumnsAfter(insertColumnsAfter(CORE_COLUMNS, 'name', WISHLIST_RANK_COLUMN), 'priority', ...PRICE_COLUMNS),
-  'releaseDate',
-  WISHLIST_DATE_ADDED_COLUMN,
-);
 const WISHLIST_DEFAULT_VISIBLE = [
   'capsule',
   'name',
@@ -386,13 +356,6 @@ const ADDON_COLUMN: ColumnDef<Record<string, any>> = {
   category: 'Classification',
 };
 
-// OWNERSHIP_STATUS_COLUMN hidden by default here too, same reasoning as RECENT_DEFAULT_VISIBLE
-// above — the Name column right next to it already shows the same status inline.
-const BUNDLE_COLUMNS = insertColumnsAfter(
-  insertColumnsAfter(CORE_COLUMNS, 'name', OWNERSHIP_STATUS_COLUMN, TIER_PRICE_COLUMN, ADDON_COLUMN),
-  'addon',
-  ...PRICE_COLUMNS,
-);
 const BUNDLE_DEFAULT_VISIBLE = [
   'capsule',
   'name',
@@ -409,18 +372,15 @@ const BUNDLE_DEFAULT_SORT: SortEntry[] = [
   { key: 'tierPrice', dir: 'asc' },
   { key: 'steamdbRating', dir: 'desc' },
 ];
-// A pick-and-mix bundle: one rate for every game (in the hero and the selection bar), so no Per pick
-// column; grouped by what to pick first.
-const PICK_BUNDLE_COLUMNS = BUNDLE_COLUMNS.map((c) =>
-  c.key === 'ownershipStatus' ? PICK_OWNERSHIP_COLUMN : c.key === 'tierPrice' ? { ...c, label: 'Per pick' } : c,
-);
-// A tiered or fixed-price bundle: grouped by its exact tiers, each header saying what the tier costs over
-// the one below (static, from the bundle), its price then left out of the rows.
-function bundleColumns(
+// A pick-and-mix bundle: one rate for every game (in the hero and the selection bar), so hidden by default.
+const PICK_PRICE_COLUMN = { ...TIER_PRICE_COLUMN, label: 'Per pick' };
+// A tiered or fixed-price bundle's Tier Price: grouped by its exact tiers, each header saying what the tier
+// costs over the one below (static, from the bundle), its price then left out of the rows.
+function bundleTierColumn(
   meta: { tiers: BundleTierSummary[]; model: BundlePricingModel },
   games: readonly ResolvedGame[],
   values: () => ReadonlyMap<number, TierValue> | null,
-): ColumnDef<Record<string, any>>[] {
+): ColumnDef<Record<string, any>> {
   const rangeMax = new Map(
     games.flatMap((g) =>
       !g.addon && g.tierPrice != null && g.tierPriceMax != null ? [[g.tierPrice, g.tierPriceMax]] : [],
@@ -429,7 +389,7 @@ function bundleColumns(
   const target = regionCurrency();
   const currency = games.find((g) => g.tierCurrency)?.tierCurrency;
   // Keyed so an add-on sorts after the base tiers and a pressed tier's `<= price` range leaves it out.
-  const column: ColumnDef<Record<string, any>> = {
+  return {
     ...TIER_PRICE_COLUMN,
     value: (row) => (row.tierPrice == null ? null : tierGroupKey(row)),
     // In the bundle's currency, so a filter chip reads "≤ €5.00", not "≤ 5.00".
@@ -443,7 +403,6 @@ function bundleColumns(
       tierGroupLabel(Number(key), meta.tiers, meta.model, rangeMax, target, values()?.get(Number(key))),
     keepVisibleWhenGrouped: false,
   };
-  return BUNDLE_COLUMNS.map((c) => (c.key === 'tierPrice' ? column : c));
 }
 const PICK_BUNDLE_DEFAULT_VISIBLE = BUNDLE_DEFAULT_VISIBLE.filter((key) => key !== 'tierPrice');
 const PICK_BUNDLE_DEFAULT_SORT: SortEntry[] = [
@@ -461,21 +420,8 @@ const RANK_COLUMN: ColumnDef<Record<string, any>> = {
   compare: compareNumMissingLast,
   defaultSortDir: 'asc',
 };
-const RANKED_COLUMNS = insertColumnsAfter(USER_COLUMNS, 'capsule', RANK_COLUMN);
 const RANKED_DEFAULT_VISIBLE = ['rank', ...RECENT_DEFAULT_VISIBLE];
-// A user list built from a wishlist or a bundle keeps the price columns of its source.
-const USER_PRICED_COLUMNS = insertColumnsAfter(USER_COLUMNS, 'ownershipStatus', ...PRICE_COLUMNS);
-const USER_TIERED_COLUMNS = insertColumnsAfter(USER_COLUMNS, 'ownershipStatus', TIER_PRICE_COLUMN, ...PRICE_COLUMNS);
-const RANKED_PRICED_COLUMNS = insertColumnsAfter(RANKED_COLUMNS, 'ownershipStatus', ...PRICE_COLUMNS);
 const PRICED_DEFAULT_VISIBLE = ['bestDealPrice', 'bestDealCut'];
-// A shared formula with a bundle source ("What does this add?") keeps that bundle's Tier Price too.
-const SHARED_PRICED_COLUMNS = insertColumnsAfter(RECENT_COLUMNS, 'ownershipStatus', ...PRICE_COLUMNS);
-const SHARED_TIERED_COLUMNS = insertColumnsAfter(
-  RECENT_COLUMNS,
-  'ownershipStatus',
-  TIER_PRICE_COLUMN,
-  ...PRICE_COLUMNS,
-);
 export const PRICE_KEYS = new Set(PRICE_COLUMNS.map((c) => c.key));
 
 // The price columns a group header totals: what its games cost at that price.
@@ -518,7 +464,6 @@ function priceTotal(
     },
   };
 }
-const WISHLIST_NOPRICE_COLUMNS = WISHLIST_COLUMNS.filter((c) => !PRICE_KEYS.has(c.key));
 const RANKED_DEFAULT_SORT: SortEntry[] = [{ key: 'rank', dir: 'asc' }];
 
 const DEFAULT_SORT: SortEntry[] = [{ key: 'steamdbRating', dir: 'desc' }];
@@ -622,67 +567,74 @@ export interface ListTable {
   groupBy: string[] | null;
 }
 
-export function listTable(traits: ListTraits, inputs: ListTableInputs): ListTable {
+// CORE_COLUMNS, with what the list adds inserted where it belongs.
+function listColumns(traits: ListTraits, inputs: ListTableInputs, pricesShown: boolean): ColumnDef<Game>[] {
   const { source, stored, ranked, tiered, pickBundle } = traits;
-  const { players } = inputs;
-  const pricesShown = traits.priced && inputs.itad;
-  const pricedColumns = tiered ? SHARED_TIERED_COLUMNS : SHARED_PRICED_COLUMNS;
-  const listColumns = ranked
-    ? pricesShown
-      ? RANKED_PRICED_COLUMNS
-      : RANKED_COLUMNS
-    : source === 'wishlist'
-      ? pricesShown
-        ? WISHLIST_COLUMNS
-        : WISHLIST_NOPRICE_COLUMNS
-      : source === 'bundle'
-        ? pickBundle
-          ? PICK_BUNDLE_COLUMNS
-          : bundleColumns(inputs.bundleMeta!, inputs.bundleGames, inputs.tierValues)
-        : source === 'recent'
-          ? LOOKED_UP_COLUMNS
-          : source === 'owned'
-            ? OWNED_COLUMNS
-            : players.length
-              ? // Each player's Played instead of the current account's own.
-                insertColumnsAfter(
-                  pricesShown ? pricedColumns : RECENT_COLUMNS,
-                  'hltbCompletionist',
-                  ...players.map(playedByColumn),
-                  ...players.map(recentPlayedByColumn),
-                  groupFitColumn(
-                    inputs.groupFits,
-                    players.map((p) => p.label),
-                  ),
-                  ...(stored ? [STATUS_COLUMN] : []),
-                )
-              : stored
-                ? pricesShown
-                  ? tiered
-                    ? USER_TIERED_COLUMNS
-                    : USER_PRICED_COLUMNS
-                  : USER_COLUMNS
-                : pricesShown
-                  ? pricedColumns
-                  : RECENT_COLUMNS;
-  const gids = new Map(inputs.bundleGames.map((g) => [g.appid, g.gid]));
+  const { players, bundleMeta, bundleGames } = inputs;
+  const gids = new Map(bundleGames.map((g) => [g.appid, g.gid]));
   const keyOf = (row: Record<string, any>) => gids.get(row.appid) ?? row.appid;
   // A Pick & mix bundle's picks are a choice, not a tier to cost.
-  const totalledColumns = pickBundle
-    ? listColumns
-    : listColumns.map((c) => (TOTALLED_PRICE_KEYS.has(c.key) ? { ...c, ...priceTotal(c.key, keyOf) } : c));
-  const columns = insertColumnsAfter(
-    insertColumnsAfter(
-      inputs.arrivals ? insertColumnsAfter(totalledColumns, 'releaseDate', ARRIVED_COLUMN) : totalledColumns,
-      'releaseDate',
-      ...(inputs.newSource ? [newColumn(inputs.newGames)] : []),
-      failedColumn(),
-    ),
+  const priceColumns = pickBundle
+    ? PRICE_COLUMNS
+    : PRICE_COLUMNS.map((c) => (TOTALLED_PRICE_KEYS.has(c.key) ? { ...c, ...priceTotal(c.key, keyOf) } : c));
+  // The current account's own columns; with players, each one's Played replaces its own.
+  const ownColumns = source === 'owned' || stored;
+
+  let columns = CORE_COLUMNS;
+  // At one place, the last added comes first.
+  const add = (afterKey: string, ...added: ColumnDef<Record<string, any>>[]) => {
+    columns = insertColumnsAfter(columns, afterKey, ...added);
+  };
+  if (ranked) add('capsule', RANK_COLUMN);
+  if (source === 'recent') add('capsule', LOOKED_UP_COLUMN);
+
+  if (pricesShown) add('name', ...priceColumns);
+  if (source === 'bundle')
+    add(
+      'name',
+      pickBundle ? PICK_PRICE_COLUMN : bundleTierColumn(bundleMeta!, bundleGames, inputs.tierValues),
+      ADDON_COLUMN,
+    );
+  else if (tiered && pricesShown && !ranked) add('name', TIER_PRICE_COLUMN);
+  if (source === 'wishlist') add('name', WISHLIST_RANK_COLUMN);
+  else if (source !== 'owned') add('name', pickBundle ? PICK_OWNERSHIP_COLUMN : OWNERSHIP_STATUS_COLUMN);
+
+  if (ownColumns) add('hltbCompletionist', STATUS_COLUMN);
+  if (players.length)
+    add(
+      'hltbCompletionist',
+      ...players.map(playedByColumn),
+      ...players.map(recentPlayedByColumn),
+      groupFitColumn(
+        inputs.groupFits,
+        players.map((p) => p.label),
+      ),
+    );
+  else if (ownColumns) add('hltbCompletionist', PLAYTIME_COLUMN, LAST_PLAYED_COLUMN);
+
+  if (source === 'wishlist') add('releaseDate', WISHLIST_DATE_ADDED_COLUMN);
+  if (inputs.arrivals) add('releaseDate', ARRIVED_COLUMN);
+  add('releaseDate', failedColumn());
+  if (inputs.newSource) add('releaseDate', newColumn(inputs.newGames));
+
+  add(
     'tags',
     tagMatchColumn(inputs.selectedTags, inputs.allTags),
     similarityColumn(inputs.similarityScores),
     tasteFitColumn(inputs.tasteFitSource),
-  ) as unknown as ColumnDef<Game>[];
+  );
+  const { groups, sourceNames } = inputs;
+  const listed = columns as unknown as ColumnDef<Game>[];
+  return groups
+    ? [...listed, membershipColumn(groups, [...sourceNames.keys()], sourceNames, players.length > 0)]
+    : listed;
+}
+
+export function listTable(traits: ListTraits, inputs: ListTableInputs): ListTable {
+  const { source, ranked, tiered, pickBundle } = traits;
+  const { players } = inputs;
+  // A bundle page prices its games by their own ITAD ids; it isn't shown at all without IsThereAnyDeal.
+  const pricesShown = source === 'bundle' || (traits.priced && inputs.itad);
   const listDefaultVisible = ranked
     ? [...RANKED_DEFAULT_VISIBLE, ...(pricesShown ? PRICED_DEFAULT_VISIBLE : [])]
     : source === 'wishlist'
@@ -719,13 +671,14 @@ export function listTable(traits: ListTraits, inputs: ListTableInputs): ListTabl
       : source === 'recent'
         ? LOOKED_UP_DEFAULT_SORT
         : DEFAULT_SORT;
-  const { groups, sourceNames } = inputs;
   return {
-    columns: groups
-      ? [...columns, membershipColumn(groups, [...sourceNames.keys()], sourceNames, players.length > 0)]
-      : columns,
+    columns: listColumns(traits, inputs, pricesShown),
     defaultVisible,
     sort,
-    groupBy: groups ? [MEMBERSHIP_KEY] : source === 'bundle' ? [pickBundle ? 'ownershipStatus' : 'tierPrice'] : null,
+    groupBy: inputs.groups
+      ? [MEMBERSHIP_KEY]
+      : source === 'bundle'
+        ? [pickBundle ? 'ownershipStatus' : 'tierPrice']
+        : null,
   };
 }

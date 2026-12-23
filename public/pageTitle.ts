@@ -7,10 +7,7 @@
 // - `setGameTitle(label)` — whether the shared side panel has a game open, and its name. Called
 //   only from panel.tsx, the one place that already tracks this across every route.
 //
-// A game, when one is open, takes over the title entirely — the same "open game name wins,
-// otherwise the loaded context, otherwise the bare app name" convention the old app.tsx/
-// library.tsx pages used (see CLAUDE.md's git history), just split across two setters now that
-// one shared panel serves every route instead of each page owning its own updateTitle().
+// A game, when one is open, takes over the title entirely, else the loaded context, else the bare app name.
 import { createEffect, onCleanup } from 'solid-js';
 
 const APP_NAME = 'Playshelf';

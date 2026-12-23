@@ -23,7 +23,7 @@ const path = require('node:path');
 const supertest = require('supertest');
 const morgan = require('morgan');
 const { app, staticCacheControl } = require('../server');
-// Read per request (requireItad); set once the app has loaded, as each ITAD test used to set it.
+// Read per request (requireItad); set once the app has loaded.
 process.env.ITAD_API_KEY = 'test-itad-key';
 const { _reset, _forgetTimes, setCache, getCachedAt, getCacheEntryCounts } = require('../lib/cache');
 const { itadDateAgreement } = require('../lib/itadDates');
@@ -185,6 +185,99 @@ function makeDetailsFetch({
     throw new Error(`Unexpected fetch: ${url}`);
   };
 }
+
+// ── Refusals and upstream failures, by route ─────────────────────────────────
+
+// Refused before any fetch; `body` makes it a POST.
+const BAD_REQUESTS = [
+  ['the old { slots } body', '/api/common-games', { slots: [[ID1]] }],
+  ['the old { users } body', '/api/common-games', { users: [ID1] }],
+  ['a null member', '/api/common-games', { members: [null, ID1] }],
+  // The member-list routes validate alike (parseMembers); common-games' empty member sits beside a valid one.
+  ...[
+    ['/api/common-games', ['', ID1]],
+    ['/api/wishlist', ['']],
+    ['/api/friends', ['']],
+  ].flatMap(([path, emptyMember]) => [
+    ['no members field', path, {}],
+    ['no member', path, { members: [] }],
+    ['an empty member', path, { members: emptyMember }],
+    ['too many members', path, { members: Array(11).fill(ID1) }, /Too many users/],
+  ]),
+  ['a non-numeric appid', '/api/game-details/abc'],
+  ['a zero appid', '/api/game-details/0'],
+  ['a negative appid', '/api/game-details/-1'],
+  ['a non-numeric appid', '/api/game-news/abc'],
+  ['a non-numeric appid', '/api/game-meta/abc'],
+  ['a non-numeric appid', '/api/achievements/abc'],
+  ['too many steamids', `/api/achievements/400?steamids=${Array(20).fill(ID1)}`],
+  ['a non-numeric appid', '/api/game-offers/abc'],
+  ['a non-numeric id', '/api/bundles/abc'],
+  ['a non-numeric from', '/api/bundles/77?from=abc'],
+  ['an unknown role', '/api/creator-games?role=studio&name=Foo'],
+  ['a blank name', '/api/creator-games?role=developer&name=%20'],
+  ['no games', '/api/game-details/stream', { games: [] }],
+  ['an invalid appid in games', '/api/game-details/stream', { games: [{ appid: 'abc' }] }],
+  ['a null entry in games', '/api/game-details/stream', { games: [null] }],
+  [
+    'more than STREAM_MAX_GAMES',
+    '/api/game-details/stream',
+    { games: Array.from({ length: Number(process.env.STREAM_MAX_GAMES) + 1 }, (_, i) => ({ appid: i + 1 })) },
+    /Too many games/,
+  ],
+  ['no gids', '/api/bundles/resolve', {}],
+  ['neither gids nor appids', '/api/prices', {}],
+  ['both gids and appids', '/api/prices', { gids: [GID1], appids: [400] }],
+  ['an appid that is not a positive integer', '/api/prices', { appids: [400, 'nope'] }],
+];
+const send = (path, body) => (body ? api.post(path).send(body) : api.get(path));
+
+for (const [what, path, body, message = /./] of BAD_REQUESTS)
+  test(`${path}: 400 for ${what}`, async (t) => {
+    const fetchMock = t.mock.method(globalThis, 'fetch', async () => ({ ok: false, status: 500 }));
+    const res = await send(path, body);
+    assert.equal(res.status, 400);
+    assert.match(res.body.error, message);
+    assert.equal(fetchMock.mock.callCount(), 0);
+  });
+
+for (const [path, body] of [
+  ['/api/common-games', { members: [ID1, ID2] }],
+  ['/api/wishlist', { members: [ID1] }],
+  ['/api/friends', { members: [ID1] }],
+  ['/api/game-meta/400'],
+  ['/api/creator-games?role=publisher&name=Foo'],
+  ['/api/game-pass'],
+  ['/api/search-games?q=portal'],
+  ['/api/bundles'],
+  ['/api/game-offers/400'],
+])
+  test(`${path}: 502 when its upstream answers 503`, async (t) => {
+    setCache('itad-gid:400', 'gid-1');
+    t.mock.method(console, 'error', () => {});
+    t.mock.method(globalThis, 'fetch', async () => ({ ok: false, status: 503 }));
+    const res = await send(path, body);
+    assert.equal(res.status, 502);
+    assert.ok(res.body.error);
+  });
+
+for (const [path, body] of [
+  ['/api/bundles'],
+  ['/api/bundles/42'],
+  ['/api/bundles/resolve', { gids: [GID1] }],
+  ['/api/prices', { gids: [GID1] }],
+  ['/api/game-offers/400'],
+])
+  test(`${path}: 503 when ITAD_API_KEY is not configured`, async (t) => {
+    const key = process.env.ITAD_API_KEY;
+    t.after(() => (process.env.ITAD_API_KEY = key));
+    delete process.env.ITAD_API_KEY;
+    const res = await send(path, body);
+    assert.equal(res.status, 503);
+    // Shown as is to visitors, who can't act on a setup hint.
+    assert.match(res.body.error, /aren't available on this instance/);
+    assert.doesNotMatch(res.body.error, /ITAD_API_KEY|\.env/);
+  });
 
 // ── GET /api/health ───────────────────────────────────────────────────────────
 
@@ -474,6 +567,34 @@ test('GET /lists/compare?u=&u=: names every cached player, as the page does', as
   assert.equal(fetchMock.mock.callCount(), 0);
 });
 
+test('GET /lists/shared?f=: a comparison names its cached players, a Family as one, from the cache alone', async (t) => {
+  const fetchMock = t.mock.method(globalThis, 'fetch', async () => assert.fail('no upstream request'));
+  seedPlayers();
+  const titleOf = async (f) =>
+    /property="og:title" content="([^"]*)"/.exec((await api.get(`/lists/shared?f=${encodeURIComponent(f)}`)).text)[1];
+  const [a, b] = [`o:${ALICE}`, `o:${BOB}`];
+  const members = (n) => Array.from({ length: n - 1 }, () => ALICE).join('%2B');
+  assert.equal(await titleOf(`group-by-membership:(${b};${a})`), 'Bob vs. Alice');
+  assert.equal(await titleOf(`union:(${a};${b}`), 'Alice vs. Bob'); // its `)` lost by a chat app
+  assert.equal(await titleOf(`subtract:(${b};${a})`), 'Bob − Alice');
+  assert.equal(await titleOf(`union:(o:${ALICE}%2B${BOB};${b})`), 'Alice + Bob vs. Bob');
+  assert.match(await titleOf(`union:(o:${members(8)};${b})`), / vs\. Bob$/);
+  for (const f of [
+    `union:(o:${members(9)};${b})`, // past the cache reads a link may cost
+    `union:(${a};o:76561197960287999)`, // not cached
+    `union:(${a})`,
+    `union:(${a};${a})`,
+    `union:(${a};${b};w:${ALICE})`,
+    `bogus:(${a};${b})`,
+    `union:(${a};o:%E0%A4%A)`,
+    `union:(${a};o:%2B)`,
+    'union:(',
+    '',
+  ])
+    assert.equal(await titleOf(f), 'Playshelf', f);
+  assert.equal(fetchMock.mock.callCount(), 0);
+});
+
 test('GET /lists/developer|publisher?name= and fixed pages: titled from the URL alone', async () => {
   const dev = await api.get('/lists/developer?name=Valve%20%26%20co');
   assert.match(dev.text, /<meta property="og:title" content="Games by Valve &amp; co" \/>/);
@@ -725,50 +846,6 @@ test('GET /api/metrics: counts HLTB lookups its failed-lookup hold answered', as
   assert.equal(body.upstreams.hltb.held, 1);
 });
 
-// ── POST /api/common-games — input validation ─────────────────────────────────
-
-test('POST /api/common-games: 400 for the old { slots } and { users } bodies', async () => {
-  for (const body of [{ slots: [[ID1]] }, { users: [ID1] }]) {
-    const res = await api.post('/api/common-games').send(body);
-    assert.equal(res.status, 400, JSON.stringify(body));
-  }
-});
-
-test('POST /api/common-games: 400 when a member value is null', async () => {
-  const res = await api.post('/api/common-games').send({ members: [null, ID1] });
-  assert.equal(res.status, 400);
-});
-
-// The member-list routes validate alike (parseMembers); common-games' empty member sits beside a valid one.
-for (const [route, emptyMember] of [
-  ['common-games', ['', ID1]],
-  ['wishlist', ['']],
-  ['friends', ['']],
-]) {
-  test(`POST /api/${route}: 400 when body has no members field`, async () => {
-    const res = await api.post(`/api/${route}`).send({});
-    assert.equal(res.status, 400);
-  });
-
-  test(`POST /api/${route}: 400 when members is an empty array`, async () => {
-    const res = await api.post(`/api/${route}`).send({ members: [] });
-    assert.equal(res.status, 400);
-  });
-
-  test(`POST /api/${route}: 400 when a member value is an empty string`, async () => {
-    const res = await api.post(`/api/${route}`).send({ members: emptyMember });
-    assert.equal(res.status, 400);
-  });
-
-  test(`POST /api/${route}: 400 when members exceeds MAX_USERS`, async () => {
-    // Default MAX_USERS is 10.
-    const members = Array.from({ length: 11 }, (_, i) => `7656119800000000${i}`);
-    const res = await api.post(`/api/${route}`).send({ members });
-    assert.equal(res.status, 400);
-    assert.match(res.body.error, /Too many users/);
-  });
-}
-
 // ── POST /api/common-games — happy path ──────────────────────────────────────
 
 test('POST /api/common-games: 200 with the full library and player of a single account', async (t) => {
@@ -842,13 +919,6 @@ test('POST /api/common-games: recentPlaytime leaves out a library cached over 14
 });
 
 // ── POST /api/common-games — upstream / user errors ──────────────────────────
-
-test('POST /api/common-games: 502 when Steam API returns a server error', async (t) => {
-  t.mock.method(globalThis, 'fetch', async () => ({ ok: false, status: 503 }));
-
-  const res = await api.post('/api/common-games').send({ members: [ID1, ID2] });
-  assert.equal(res.status, 502);
-});
 
 test('POST /api/common-games: 502 when GetOwnedGames answers {}', async (t) => {
   t.mock.method(console, 'error', () => {});
@@ -929,8 +999,6 @@ test("POST /api/common-games: an upstream failure isn't hidden behind a private 
   assert.equal(res.body.accounts, undefined);
 });
 
-// ── POST /api/wishlist — input validation ─────────────────────────────────────
-
 // ── POST /api/wishlist — happy path ───────────────────────────────────────────
 
 function makeWishlistFetch(items1 = [], items2 = []) {
@@ -1000,15 +1068,6 @@ test('POST /api/wishlist: an account with no items field contributes nothing', a
   assert.equal(res.body.items.length, 1);
   assert.equal(res.body.items[0].appid, 400);
 });
-
-test('POST /api/wishlist: 502 when Steam API returns a server error', async (t) => {
-  t.mock.method(globalThis, 'fetch', async () => ({ ok: false, status: 503 }));
-
-  const res = await api.post('/api/wishlist').send({ members: [ID1] });
-  assert.equal(res.status, 502);
-});
-
-// ── POST /api/friends — input validation ──────────────────────────────────────
 
 // ── POST /api/friends — happy path ────────────────────────────────────────────
 
@@ -1087,30 +1146,6 @@ test('POST /api/friends: reports a private friends list as unavailable rather th
   assert.equal(res.status, 200);
   assert.deepEqual(res.body.unavailable, [ID1]);
   assert.equal(res.body.friends.length, 1);
-});
-
-test('POST /api/friends: 502 when Steam API returns a server error', async (t) => {
-  t.mock.method(globalThis, 'fetch', async () => ({ ok: false, status: 503 }));
-
-  const res = await api.post('/api/friends').send({ members: [ID1] });
-  assert.equal(res.status, 502);
-});
-
-// ── GET /api/game-details/:appid — input validation ──────────────────────────
-
-test('GET /api/game-details/abc: 400 for non-numeric appid', async () => {
-  const res = await api.get('/api/game-details/abc');
-  assert.equal(res.status, 400);
-});
-
-test('GET /api/game-details/0: 400 for zero appid', async () => {
-  const res = await api.get('/api/game-details/0');
-  assert.equal(res.status, 400);
-});
-
-test('GET /api/game-details/-1: 400 for negative appid', async () => {
-  const res = await api.get('/api/game-details/-1');
-  assert.equal(res.status, 400);
 });
 
 // ── GET /api/game-details/:appid — happy path ────────────────────────────────
@@ -1253,11 +1288,6 @@ test('GET /api/game-details/:appid: 200 fetching fresh rating, HLTB, meta and ta
 // Deliberately its own endpoint, not part of /api/game-details — see newsLimit's
 // comment in server.js for why (no table column, so fetched on-demand per panel open
 // rather than for every game in a whole loaded library/comparison).
-
-test('GET /api/game-news/abc: 400 for non-numeric appid', async () => {
-  const res = await api.get('/api/game-news/abc');
-  assert.equal(res.status, 400);
-});
 
 test('GET /api/game-news/:appid: 200 with recent news items', async (t) => {
   t.mock.method(globalThis, 'fetch', makeDetailsFetch());
@@ -2012,14 +2042,6 @@ test("GET /api/game-meta/:appid: 502 when the store can't be reached or answers 
   }
 });
 
-test('GET /api/game-meta/:appid: 400 for an invalid appid, 502 when the store fails', async (t) => {
-  _resetCircuitBreakers();
-  t.mock.method(console, 'error', () => {});
-  t.mock.method(globalThis, 'fetch', makeDetailsFetch({ metaOk: false }));
-  await api.get('/api/game-meta/abc').expect(400);
-  await api.get('/api/game-meta/400').expect(502);
-});
-
 // #3 — real browser-abort on fast refresh. supertest awaits the full response,
 // so this uses a raw http request destroyed mid-flight against app.listen().
 // Question: when the client disconnects before setCache runs, does the server
@@ -2376,24 +2398,6 @@ test('POST /api/game-details/stream: a cold list fetches its store browse items 
   assert.deepEqual(streamed.get(3119).tags, ['Action', 'Co-op']);
 });
 
-test('POST /api/game-details/stream: 400 for empty games list', async () => {
-  const res = await api.post('/api/game-details/stream').send({ games: [] });
-  assert.equal(res.status, 400);
-});
-
-test('POST /api/game-details/stream: 400 for invalid appid in list', async () => {
-  const res = await api.post('/api/game-details/stream').send({ games: [{ appid: 'abc' }] });
-  assert.equal(res.status, 400);
-});
-
-test('POST /api/game-details/stream: 400 when games list exceeds STREAM_MAX_GAMES', async () => {
-  const max = Number(process.env.STREAM_MAX_GAMES);
-  const games = Array.from({ length: max + 1 }, (_, i) => ({ appid: i + 1 }));
-  const res = await api.post('/api/game-details/stream').send({ games });
-  assert.equal(res.status, 400);
-  assert.match(res.body.error, /Too many games/);
-});
-
 test('POST /api/game-details/stream: streams one event per game plus a done event from cache', async (t) => {
   const rawRating = { total_reviews: 1000, total_positive: 900, review_score_desc: 'Very Positive' };
   const rawHltb = [{ game_id: 42, game_name: 'Portal', comp_main: 36000, comp_plus: 54000 }];
@@ -2668,7 +2672,7 @@ test('POST /api/game-details/stream: resolves HLTB name from store metadata', as
   assert.equal(gameEvent.hltb?.main, 10, 'HLTB result should be present, not short-circuited to null');
 });
 
-// fetchGameDetails' own logErr (server.js) is a second, separate consumer of the isLogged
+// fetchGameDetails' own logging (server.js) is a second, separate consumer of the isLogged
 // flag besides routeErrorStatus (covered under GET /api/search-games below) — this closes the
 // loop on that one too, since a batch stream is exactly the "hundreds of near-identical lines"
 // scenario the flag exists to prevent.
@@ -2777,15 +2781,6 @@ for (const [what, hltbFetch, line] of [
 
 // ── GET /api/creator-games ────────────────────────────────────────────────────
 
-test('GET /api/creator-games: 400 (no fetch) on a bad role or an empty name', async (t) => {
-  const fetchMock = t.mock.method(globalThis, 'fetch', async () => {
-    throw new Error('should not fetch');
-  });
-  assert.equal((await api.get('/api/creator-games?role=studio&name=Foo')).status, 400);
-  assert.equal((await api.get('/api/creator-games?role=developer&name=%20')).status, 400);
-  assert.equal(fetchMock.mock.callCount(), 0);
-});
-
 test('GET /api/creator-games: 200 with appids, total and fetchedAt; refresh=1 re-fetches', async (t) => {
   const fetchMock = t.mock.method(globalThis, 'fetch', async (url) => {
     assert.match(url, /search\/results\/\?developer=Foo/);
@@ -2804,13 +2799,6 @@ test('GET /api/creator-games: 200 with appids, total and fetchedAt; refresh=1 re
   assert.equal(fetchMock.mock.callCount(), 1);
   await api.get('/api/creator-games?role=developer&name=Foo&refresh=1');
   assert.equal(fetchMock.mock.callCount(), 2);
-});
-
-test('GET /api/creator-games: 502 when the store search fails', async (t) => {
-  t.mock.method(globalThis, 'fetch', async () => ({ ok: false, status: 500 }));
-  const res = await api.get('/api/creator-games?role=publisher&name=Foo');
-  assert.equal(res.status, 502);
-  assert.ok(res.body.error);
 });
 
 // ── GET /api/game-pass ───────────────────────────────────────────────────────
@@ -2841,13 +2829,6 @@ test('GET /api/game-pass: 200 with appids, games not on Steam and fetchedAt; ref
   );
   await api.get('/api/game-pass?country=DE&refresh=1');
   assert.equal(fetchMock.mock.callCount(), 2, 'the catalog and its ITAD lookup');
-});
-
-test('GET /api/game-pass: 502 when the catalog fails', async (t) => {
-  t.mock.method(globalThis, 'fetch', async () => ({ ok: false, status: 500 }));
-  const res = await api.get('/api/game-pass');
-  assert.equal(res.status, 502);
-  assert.ok(res.body.error);
 });
 
 test('GET /api/search-games: empty results (no fetch) when q is missing', async (t) => {
@@ -2905,12 +2886,6 @@ test('GET /api/search-games: ?refresh=1 is ignored — a cached term never re-fe
   const firstCalls = fetchMock.mock.callCount();
   await api.get('/api/search-games?q=portal&refresh=1');
   assert.equal(fetchMock.mock.callCount(), firstCalls);
-});
-
-test('GET /api/search-games: 502 when the store search endpoint errors', async (t) => {
-  t.mock.method(globalThis, 'fetch', async () => ({ ok: false, status: 503 }));
-  const res = await api.get('/api/search-games?q=portal');
-  assert.equal(res.status, 502);
 });
 
 test('GET /api/search-games: 504 with a [timeout:...] log when the upstream call times out', async (t) => {
@@ -3224,43 +3199,7 @@ test('GET /api/achievements/:appid: an unreleased game (schema 403, no achieveme
   assert.deepEqual(res.body, { achievements: [], total: 0, unlocked: 0, private: false, playerCount: 1 });
 });
 
-test('GET /api/achievements/:appid: too many steamids is a 400', async () => {
-  const ids = Array.from({ length: 20 }, (_, i) => `7656119800000${String(i).padStart(4, '0')}`).join(',');
-  const res = await api.get(`/api/achievements/400?steamids=${ids}`);
-  assert.equal(res.status, 400);
-});
-
-test('GET /api/achievements/abc: 400 for non-numeric appid', async () => {
-  const res = await api.get('/api/achievements/abc');
-  assert.equal(res.status, 400);
-});
-
 // ── GET /api/bundles, POST /api/bundles/resolve ──────────────────────────────
-
-test('GET /api/bundles: 503 when ITAD_API_KEY is not configured', async () => {
-  const prev = process.env.ITAD_API_KEY;
-  delete process.env.ITAD_API_KEY;
-  try {
-    const res = await api.get('/api/bundles');
-    assert.equal(res.status, 503);
-    // Shown as is to visitors, who can't act on a setup hint.
-    assert.match(res.body.error, /aren't available on this instance/);
-    assert.doesNotMatch(res.body.error, /ITAD_API_KEY|\.env/);
-  } finally {
-    if (prev !== undefined) process.env.ITAD_API_KEY = prev;
-  }
-});
-
-test('POST /api/bundles/resolve: 503 when ITAD_API_KEY is not configured', async () => {
-  const prev = process.env.ITAD_API_KEY;
-  delete process.env.ITAD_API_KEY;
-  try {
-    const res = await api.post('/api/bundles/resolve').send({ gids: ['a'] });
-    assert.equal(res.status, 503);
-  } finally {
-    if (prev !== undefined) process.env.ITAD_API_KEY = prev;
-  }
-});
 
 test('GET /api/bundles: 200 with bundle list, defaults applied', async (t) => {
   const bundles = [{ id: 1, title: 'Test Bundle' }];
@@ -3301,12 +3240,6 @@ test('GET /api/bundles: clamps limit and validates country', async (t) => {
   assert.equal(res.status, 200);
 });
 
-test('GET /api/bundles: 502 when the upstream call fails', async (t) => {
-  t.mock.method(globalThis, 'fetch', async () => ({ ok: false, status: 500 }));
-  const res = await api.get('/api/bundles');
-  assert.equal(res.status, 502);
-});
-
 test('GET /api/bundles and /api/game-offers: a non-array 200 is a 502, refetched next time', async (t) => {
   t.mock.method(console, 'error', () => {});
   t.mock.method(console, 'warn', () => {});
@@ -3345,22 +3278,6 @@ test('an unexpected error answers 500 with a generic message, an unreadable repl
 });
 
 // ── GET /api/game-offers/:appid ───────────────────────────────────────────────
-
-test('GET /api/game-offers/:appid: 503 when ITAD_API_KEY is not configured', async () => {
-  const prev = process.env.ITAD_API_KEY;
-  delete process.env.ITAD_API_KEY;
-  try {
-    const res = await api.get('/api/game-offers/400');
-    assert.equal(res.status, 503);
-  } finally {
-    if (prev !== undefined) process.env.ITAD_API_KEY = prev;
-  }
-});
-
-test('GET /api/game-offers/abc: 400 for non-numeric appid', async () => {
-  const res = await api.get('/api/game-offers/abc');
-  assert.equal(res.status, 400);
-});
 
 test('GET /api/game-offers/:appid: empty without an ITAD listing, no bundle lookup', async (t) => {
   setCache('itad-gid:400', null);
@@ -3473,13 +3390,6 @@ test('GET /api/game-offers/:appid: adds Fanatical pick-and-mix tiers to a null-p
   assert.equal(res.status, 200);
   assert.equal(res.body.bundles[0].tierPrice, null);
   assert.deepEqual(res.body.bundles[0].pickAndMix, [{ quantity: 3, prices: { EUR: 5 } }]);
-});
-
-test('GET /api/game-offers/:appid: 502 when the upstream call fails', async (t) => {
-  setCache('itad-gid:400', 'gid-1');
-  t.mock.method(globalThis, 'fetch', async () => ({ ok: false, status: 500 }));
-  const res = await api.get('/api/game-offers/400');
-  assert.equal(res.status, 502);
 });
 
 test("GET /api/bundles: a Fanatical pick-and-mix ITAD expired early is appended to the active list, with Fanatical's end date", async (t) => {
@@ -3835,22 +3745,6 @@ test('GET /api/game-offers/:appid: a pick-and-mix ITAD ended early stays current
 
 // ── GET /api/bundles/:id ──────────────────────────────────────────────────────
 
-test('GET /api/bundles/:id: 503 when ITAD_API_KEY is not configured', async () => {
-  const prev = process.env.ITAD_API_KEY;
-  delete process.env.ITAD_API_KEY;
-  try {
-    const res = await api.get('/api/bundles/42');
-    assert.equal(res.status, 503);
-  } finally {
-    if (prev !== undefined) process.env.ITAD_API_KEY = prev;
-  }
-});
-
-test('GET /api/bundles/abc: 400 for non-numeric id', async () => {
-  const res = await api.get('/api/bundles/abc');
-  assert.equal(res.status, 400);
-});
-
 test('GET /api/bundles/:id: 200 with the matching bundle', async (t) => {
   t.mock.method(globalThis, 'fetch', async (url) => {
     const u = new URL(url);
@@ -3912,15 +3806,6 @@ test('GET /api/bundles/:id?from=: an ended bundle past the list pages is found a
   assert.equal((await api.get('/api/bundles/78?from=400')).status, 404, 'not in that game’s bundles either');
 });
 
-test('GET /api/bundles/:id?from=abc: 400 for a non-numeric appid', async () => {
-  assert.equal((await api.get('/api/bundles/77?from=abc')).status, 400);
-});
-
-test('POST /api/bundles/resolve: 400 without gids', async () => {
-  const res = await api.post('/api/bundles/resolve').send({});
-  assert.equal(res.status, 400);
-});
-
 test('POST /api/bundles/resolve: 200 with resolved appids map', async (t) => {
   t.mock.method(globalThis, 'fetch', async (url, opts) => {
     if (String(url).includes('/service/shops/')) return { ok: true, json: async () => [{ id: 61, title: 'Steam' }] };
@@ -3948,27 +3833,6 @@ test('POST /api/bundles/resolve: a gid whose Steam expansion errored is reported
     .send({ gids: [GID1] })
     .expect(200);
   assert.deepEqual(res.body, { appids: {}, failed: [GID1] });
-});
-
-test('POST /api/prices: 503 when ITAD_API_KEY is not configured', async () => {
-  const prev = process.env.ITAD_API_KEY;
-  delete process.env.ITAD_API_KEY;
-  try {
-    const res = await api.post('/api/prices').send({ gids: ['a'] });
-    assert.equal(res.status, 503);
-  } finally {
-    if (prev !== undefined) process.env.ITAD_API_KEY = prev;
-  }
-});
-
-test('POST /api/prices: 400 with neither gids nor appids', async () => {
-  const res = await api.post('/api/prices').send({});
-  assert.equal(res.status, 400);
-});
-
-test('POST /api/prices: 400 with both gids and appids', async () => {
-  const res = await api.post('/api/prices').send({ gids: [GID1], appids: [400] });
-  assert.equal(res.status, 400);
 });
 
 test('POST /api/prices: 200 with Steam regular price and historical lows, by gids', async (t) => {
@@ -4056,11 +3920,6 @@ test('POST /api/prices: refresh=1 bypasses the price cache and re-fetches, witho
   assert.equal(refreshed.status, 200);
   assert.equal(priceCalls, 2, 'refresh=1 should re-fetch the price even though it was cached');
   assert.equal(resolveCalls, 1, 'refresh=1 should NOT force the appid→gid resolution — that stays cached');
-});
-
-test('POST /api/prices: 400 with appids that are not positive integers', async () => {
-  const res = await api.post('/api/prices').send({ appids: [400, 'nope'] });
-  assert.equal(res.status, 400);
 });
 
 test('POST /api/prices: 200 by appids — resolves to gids first, then prices, keyed back by appid', async (t) => {
@@ -4357,8 +4216,8 @@ test('POST /api/game-details/stream: caps in-flight appids and stops fetching on
   req.end();
   await new Promise((r) => req.once('response', r));
 
-  // Only STREAM_CONCURRENCY of the 200 are ever in flight — the whole list used to be
-  // dispatched synchronously, straight onto lib/steam.js's shared semaphore queues.
+  // Only STREAM_CONCURRENCY of the 200 are ever in flight — never the whole list
+  // dispatched at once, straight onto lib/steam.js's shared semaphore queues.
   await until(() => reviewsPending() >= concurrency, 'every worker queuing its first game');
   await new Promise((r) => setImmediate(r)); // a pool past its cap queues more games here
   assert.equal(reviewsPending(), concurrency);
@@ -4924,11 +4783,4 @@ test('a POST without a JSON body is a 400, not a 500', async () => {
     assert.equal(res.status, 400, url);
     assert.equal(typeof res.body.error, 'string', url);
   }
-});
-
-test('POST /api/game-details/stream: a null entry in games is a 400', async () => {
-  await api
-    .post('/api/game-details/stream')
-    .send({ games: [null] })
-    .expect(400);
 });

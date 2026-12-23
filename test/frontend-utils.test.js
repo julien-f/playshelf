@@ -299,10 +299,7 @@ test('computeProductionTier: null when priced but priceInitial is missing (no pr
 
 // ── dealRecordTier ───────────────────────────────────────────────────────────────
 // Single shared source for the Best Deal cell's badge, the side panel's Price card, and the
-// Price Status column (renderBestDeal in bundles.js/library.js, priceHtml in panel.js,
-// computePriceStatus/PRICE_STATUS_TIERS in bundles.js/library.js) — see its own comment in
-// public/utils.js for why: hand-duplicating this tier logic in each place is exactly what let a
-// 3-month-low tier go missing from two of them.
+// Price Status column.
 
 test('dealRecordTier: null when price is missing', () => {
   assert.equal(dealRecordTier(null, { lowAll: 10, lowY1: 15, lowM3: 20 }), null);

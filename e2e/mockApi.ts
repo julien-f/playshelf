@@ -25,7 +25,7 @@
 //   cdn-media      every game has 6 screenshots and a banner at Steam CDN URLs, no trailer (scripts/lightbox-measure.js)
 //   hltb-two-down  HLTB fails for Hades and Portal 2 only; the other games answer (Retry on the status line)
 //   big-library    the library also owns bigLibrary.ts's 1200 synthetic games (scripts/perf-measure.js)
-import { test, type Page } from '@playwright/test';
+import { test, type Page, type Request } from '@playwright/test';
 import {
   PLAYERS,
   CATALOG,
@@ -701,3 +701,57 @@ export async function mockApi(page: Page, { states = [] as string[] } = {}): Pro
     return route.fulfill(response);
   });
 }
+
+// Answers `url` as the mock would (under `states`), its body changed by `edit`.
+export const patchReply = (
+  page: Page,
+  url: string | RegExp,
+  edit: (body: string, req: Request) => string,
+  states: string[] = [],
+) =>
+  page.route(url, (route) => {
+    const req = route.request();
+    const reply = respond(req.method(), new URL(req.url()), req.postData(), new Set(states));
+    return route.fulfill({ ...reply, body: edit(reply.body, req) });
+  });
+
+// The same for a JSON body, which `edit` changes in place.
+export const patchJson = (
+  page: Page,
+  url: string | RegExp,
+  edit: (body: any, req: Request) => void,
+  states: string[] = [],
+) =>
+  patchReply(
+    page,
+    url,
+    (text, req) => {
+      const body = JSON.parse(text);
+      edit(body, req);
+      return JSON.stringify(body);
+    },
+    states,
+  );
+
+// A `patchJson` edit for /api/common-games: 10 h on every game, enough for the account to have a taste profile.
+export function playTenHoursEach(body: { playtime: Record<string, Record<string, number>> }) {
+  for (const perPlayer of Object.values(body.playtime)) for (const id of Object.keys(perPlayer)) perPlayer[id] = 600;
+}
+
+// The details stream as the mock sends it, one game's event overwritten by `patch`.
+export const patchStreamEvent = (page: Page, appid: number, patch: object) =>
+  patchReply(page, '**/api/game-details/stream', (body) =>
+    body
+      .split('\n\n')
+      .map((line) => {
+        const event = line.startsWith('data: ') && JSON.parse(line.slice(6));
+        return event?.appid === appid ? `data: ${JSON.stringify({ ...event, ...patch })}` : line;
+      })
+      .join('\n\n'),
+  );
+
+// What to fulfill an image's route with: a plain picture of that size.
+export const svgImage = (width: number, height: number, fill = '#456') => ({
+  contentType: 'image/svg+xml',
+  body: `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="100%" height="100%" fill="${fill}"/></svg>`,
+});

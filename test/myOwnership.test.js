@@ -18,7 +18,7 @@ beforeEach(() => {
 // myOwnership.ts's own comment).
 const { createMyOwnershipCache } = require('../public/myOwnership.ts');
 const { setCurrentAccount, setAccountOverride } = require('../public/accountsStore.ts');
-const { clearAccountDataCache, fetchAccountOverview } = require('../public/accountData.ts');
+const { clearAccountDataCache, fetchAccountOverview, fetchAccountWishlist } = require('../public/accountData.ts');
 
 function makeAccount(id, overrides = {}) {
   return { id, members: [id], rawInputs: [id], ...overrides };
@@ -259,6 +259,78 @@ test('peekMyOwnershipStatus: a ↻ elsewhere re-derives the ✓/♥ sets, keepin
   assert.deepEqual(seen[1], { inLibrary: false, onWishlist: false });
   assert.ok(seen.slice(1).every(Boolean), 'no blink back to "loading" while the refreshed sets land');
   assert.deepEqual(seen.at(-1), { inLibrary: true, onWishlist: false });
+});
+
+test('a tracked peek asks a failing half once and still shows the other, until a ↻ of it succeeds', async (t) => {
+  const answers = { ownedAppids: [440], wishlistAppids: [440], failWishlist: true };
+  const urls = [];
+  withFetch(t, (url) => {
+    urls.push(url);
+    return fakeAccountFetch(answers)(url);
+  });
+  setCurrentAccount(makeAccount('1'));
+  const { getMyOwnershipStatus, peekMyOwnershipStatus } = createMyOwnershipCache();
+  const { seen, dispose } = await track(() => peekMyOwnershipStatus(440));
+  t.after(dispose);
+  await getMyOwnershipStatus(440);
+  assert.deepEqual(seen, [null, { inLibrary: true, onWishlist: null }]);
+  assert.deepEqual(urls, ['/api/common-games', '/api/wishlist']);
+
+  answers.failWishlist = false;
+  await fetchAccountWishlist(['1'], { refresh: true });
+  assert.deepEqual(seen.slice(2), [{ inLibrary: true, onWishlist: true }]);
+});
+
+test('a fetch failing while a newer one is in flight changes nothing for the peeks', async (t) => {
+  const answers = { ownedAppids: [440], failWishlist: true };
+  let hold;
+  withFetch(t, async (url) => {
+    const respond = fakeAccountFetch({ ...answers });
+    await hold;
+    return respond(url);
+  });
+  setCurrentAccount(makeAccount('1'));
+  const { getMyOwnershipStatus, peekMyOwnershipStatus } = createMyOwnershipCache();
+  const { seen, dispose } = await track(() => peekMyOwnershipStatus(440));
+  t.after(dispose);
+  // Starts a refresh that will succeed, and holds it until the older request failed.
+  const overtake = async () => {
+    answers.failWishlist = false;
+    let release;
+    hold = new Promise((resolve) => (release = resolve));
+    const newer = fetchAccountWishlist(['1'], { refresh: true });
+    for (let i = 0; i < 5; i++) await new Promise(setImmediate);
+    const status = getMyOwnershipStatus(440);
+    release();
+    await newer;
+    return status;
+  };
+  assert.deepEqual(await overtake(), { inLibrary: true, onWishlist: false }, 'waits for the newer one');
+  assert.deepEqual(seen, [null, { inLibrary: true, onWishlist: false }]);
+
+  clearAccountDataCache();
+  setCurrentAccount(null);
+  Object.assign(answers, { failWishlist: true });
+  hold = undefined;
+  setCurrentAccount(makeAccount('1'));
+  await getMyOwnershipStatus(440); // the wishlist failed
+  const before = seen.length;
+  fetchAccountWishlist(['1'], { refresh: true }).catch(() => {});
+  await overtake();
+  assert.deepEqual(seen.slice(before), [{ inLibrary: true, onWishlist: false }], 'no blink back to loading');
+});
+
+test('peekMyOwnershipStatus: the marks stay when two overlapping refreshes fail', async (t) => {
+  const answers = { ownedAppids: [440] };
+  withFetch(t, (url) => fakeAccountFetch(answers)(url.split('?')[0]));
+  setCurrentAccount(makeAccount('1'));
+  const { getMyOwnershipStatus, peekMyOwnershipStatus } = createMyOwnershipCache();
+  await getMyOwnershipStatus(440);
+
+  answers.failOwned = true;
+  const refresh = () => fetchAccountOverview(['1'], { refresh: true });
+  await Promise.allSettled([refresh(), refresh()]);
+  assert.deepEqual(peekMyOwnershipStatus(440), { inLibrary: true, onWishlist: false });
 });
 
 test('trackMyOwnership: re-runs on an account switch, without starting a fetch', async (t) => {

@@ -1,11 +1,6 @@
-// Account-scoped game data — owned games and wishlist, for a resolved AccountSlot. Clean,
-// minimal fetch functions against the existing /api/common-games and /api/wishlist endpoints
-// (see docs/dev/lists-and-accounts.md) rather than a
-// mechanical copy of library.tsx's loadLibrary/loadWishlist, which are large UI-orchestration
-// functions (row-building, table wiring, URL/history updates, accounts-bar rendering) — none of
-// that belongs here; ListRoute.tsx owns the equivalent orchestration generically, for any list
-// kind, not just account-scoped ones.
-import { createSignal, type Signal } from 'solid-js';
+// Account-scoped game data — owned games, wishlist and friends, for a resolved AccountSlot, from
+// /api/common-games, /api/wishlist and /api/friends (see docs/dev/lists-and-accounts.md).
+import { createSignal, untrack, type Signal } from 'solid-js';
 import { isClientCacheFresh, steamVanity, fmtLastPlayed, postJson, safeHref } from './utils.ts';
 import { accountIdFor } from './accountsStore.ts';
 import type { AccountSlot } from './types.ts';
@@ -160,6 +155,7 @@ interface WishlistResponse {
 // game count) gets them for one request rather than two identical POSTs.
 export interface AccountOverview {
   games: AccountLibraryGame[];
+  gamesById: Map<number, AccountLibraryGame>;
   players: AccountPlayer[];
   // appid → which members of this slot own it, and how much each has played. Only ever more
   // than one entry for a Steam Family; a single-account slot still gets its own entry, which is
@@ -175,104 +171,115 @@ export interface AccountOverview {
 // Same for a wishlist fetch: the items plus how old the server's copy of them is.
 export interface AccountWishlist {
   items: AccountWishlistItem[];
+  appids: Set<number>;
   fetchedAt: number | null;
 }
 
 const refreshQuery = (refresh: boolean) => (refresh ? '?refresh=1' : '');
 
-type AccountDataKind = 'owned' | 'wishlist' | 'friends';
-interface CacheEntry {
-  promise: Promise<unknown>;
-  at: number;
-  failed?: boolean;
-  value?: unknown; // once settled, for a synchronous read
-  // Landed while replaced: no reader was told, so restoring it moves the version.
-  unannounced?: boolean;
-  previous?: unknown; // the value it replaces, read until it settles
+interface AccountData {
+  owned: AccountOverview;
+  wishlist: AccountWishlist;
+  friends: AccountFriends;
 }
-// One fetch per kind and account, shared by every caller (Home, a list, the panel's ✓/♥).
-const accountCache = new Map<string, CacheEntry>();
-const versions = new Map<string, Signal<number>>();
-// Bumped whenever the value a synchronous read sees changes, a first fetch landing included.
-const settles = new Map<string, Signal<number>>();
+type AccountDataKind = keyof AccountData;
 
-const cacheKey = (kind: AccountDataKind, members: string[]) => `${kind}:${accountIdFor(members)}`;
-const isFresh = (entry: CacheEntry | undefined): entry is CacheEntry =>
-  entry !== undefined && isClientCacheFresh(entry.at);
+// Replaced whole, so a reader never sees half a change.
+interface AccountState<T> {
+  value?: T; // kept through a refresh, and when it fails
+  at: number; // when the value's request started; -Infinity once the next caller must ask again
+  failed: boolean; // never answered: every request so far failed
+  version: number; // moves when a value replaces a value or a failure
+}
+// One per kind and account, shared by every caller (Home, a list, the panel's ✓/♥).
+interface AccountEntry<T> {
+  state: Signal<AccountState<T>>;
+  // Only requests started after the value's, oldest first: a landing one drops the older ones, so one still listed
+  // is newer than the value, whatever order they land in.
+  inFlight: { promise: Promise<T>; at: number }[];
+}
+const entries = new Map<string, AccountEntry<unknown>>();
 
-function counter(map: Map<string, Signal<number>>, key: string): Signal<number> {
-  let signal = map.get(key);
-  if (!signal) {
-    const [count, setCount] = createSignal(0);
-    map.set(key, (signal = [count, setCount]));
+function entryFor<K extends AccountDataKind>(kind: K, members: string[]): AccountEntry<AccountData[K]> {
+  const key = `${kind}:${accountIdFor(members)}`;
+  let entry = entries.get(key);
+  if (!entry) {
+    const [state, setState] = createSignal<AccountState<unknown>>({ at: -Infinity, failed: false, version: 0 });
+    entries.set(key, (entry = { state: [state, setState], inFlight: [] }));
   }
-  return signal;
+  return entry as AccountEntry<AccountData[K]>;
 }
 
-// Tracked; bumped when new data replaces a key's earlier data (a ↻, or a refetch past the max age).
-export function accountDataVersion(kind: AccountDataKind, members: string[]): number {
-  return counter(versions, cacheKey(kind, members))[0]();
+// Tracked: what this page load knows of an account, never a request.
+export function accountData<K extends AccountDataKind>(kind: K, members: string[]): AccountState<AccountData[K]> {
+  return entryFor(kind, members).state[0]();
 }
 
-function storeEntry<T>(key: string, promise: Promise<T>): Promise<T> {
-  const replaced = accountCache.get(key);
-  const entry: CacheEntry = { promise, at: Date.now(), previous: replaced?.value ?? replaced?.previous };
-  accountCache.set(key, entry);
-  const bump = (map: Map<string, Signal<number>>) => map.get(key)?.[1]((v) => v + 1);
+// Tracked by any change of that data: key a memo or a resource source on it.
+export const accountDataVersion = (kind: AccountDataKind, members: string[]): number =>
+  accountData(kind, members).version;
+
+export const isSettled = (state: AccountState<unknown>): boolean => state.value !== undefined || state.failed;
+
+// Resolves, never rejects, once the requests in flight gave a first value or all failed.
+export async function accountDataSettled(kind: AccountDataKind, members: string[]): Promise<void> {
+  const { state, inFlight } = entryFor(kind, members);
+  while (!isSettled(untrack(state[0])) && inFlight.length)
+    await Promise.race(inFlight.map((r) => r.promise)).catch(() => {});
+}
+
+// The newest request in flight, else the value; undefined when it's too old to reuse.
+function reusable<T>({ state, inFlight }: AccountEntry<T>): Promise<T> | undefined {
+  const { value, at } = untrack(state[0]);
+  const newest = inFlight.at(-1) ?? { promise: Promise.resolve(value as T), at };
+  return isClientCacheFresh(newest.at) ? newest.promise : undefined;
+}
+
+function track<T>({ state: [, setState], inFlight }: AccountEntry<T>, promise: Promise<T>): Promise<T> {
+  const request = { promise, at: Date.now() };
+  inFlight.push(request);
   promise.then(
     (value) => {
-      entry.value = value;
-      delete entry.previous;
-      const current = accountCache.get(key);
-      if (current !== entry) {
-        entry.unannounced = true;
-        // A first fetch outrun by a ↻: readers see it until the ↻ lands.
-        if (current && !('value' in current) && current.previous === undefined) {
-          current.previous = value;
-          bump(settles);
-        }
-        return;
-      }
-      bump(settles);
-      if (replaced) bump(versions);
+      const index = inFlight.indexOf(request);
+      if (index < 0) return;
+      inFlight.splice(0, index + 1);
+      setState((s) => ({
+        value,
+        at: request.at,
+        failed: false,
+        version: s.value !== undefined || s.failed ? s.version + 1 : s.version,
+      }));
     },
     () => {
-      entry.failed = true;
-      if (accountCache.get(key) !== entry) return;
-      // A failed refresh keeps what it replaced unless that failed too; else the next caller asks again.
-      if (!replaced || replaced.failed) {
-        accountCache.delete(key);
-        return void bump(settles);
-      }
-      // A refresh still in flight keeps showing what this one showed meanwhile.
-      if (!('value' in replaced)) replaced.previous ??= entry.previous;
-      accountCache.set(key, replaced);
-      bump(settles);
-      if (replaced.unannounced) {
-        replaced.unannounced = false;
-        bump(versions);
-      }
+      const index = inFlight.indexOf(request);
+      if (index < 0) return;
+      inFlight.splice(index, 1);
+      // Overtaken by a newer request: should that one fail too, the next caller asks again.
+      const overtaken = index < inFlight.length;
+      setState((s) => ({
+        ...s,
+        at: overtaken ? -Infinity : s.at,
+        failed: s.failed || (s.value === undefined && !inFlight.length),
+      }));
     },
   );
   return promise;
 }
 
-// A refresh never joins an in-flight fetch: it replaces it, so later callers get the fresh data.
-function cachedFetch<T>(
-  kind: AccountDataKind,
+// A refresh never joins an in-flight fetch: later callers get the fresh data.
+function cachedFetch<K extends AccountDataKind>(
+  kind: K,
   members: string[],
   refresh: boolean,
-  load: () => Promise<T>,
-): Promise<T> {
-  const key = cacheKey(kind, members);
-  const entry = accountCache.get(key);
-  if (!refresh && isFresh(entry)) return entry.promise as Promise<T>;
-  return storeEntry(key, load());
+  load: () => Promise<AccountData[K]>,
+): Promise<AccountData[K]> {
+  const entry = entryFor(kind, members);
+  return (!refresh && reusable(entry)) || track(entry, load());
 }
 
 // Tests start from an empty cache.
 export function clearAccountDataCache(): void {
-  accountCache.clear();
+  entries.clear();
 }
 
 function toAccountOverview(data: CommonGamesResponse): AccountOverview {
@@ -308,6 +315,7 @@ function toAccountOverview(data: CommonGamesResponse): AccountOverview {
   }
   return {
     games,
+    gamesById: new Map(games.map((g) => [g.appid, g])),
     players: data.players.map(toAccountPlayer),
     owners,
     fetchedAt: data.fetchedAt ?? null,
@@ -345,26 +353,12 @@ export function fetchAccountWishlist(
       { members },
       'Failed to fetch wishlist',
     );
-    return { items: data.items, fetchedAt: data.fetchedAt ?? null };
+    return {
+      items: data.items,
+      appids: new Set(data.items.map((i) => i.appid)),
+      fetchedAt: data.fetchedAt ?? null,
+    };
   });
-}
-
-// Both halves of what myOwnership.ts keeps per account — the owned games (with their playtime)
-// behind the ✓/♥ markers, and the per-member breakdown behind the panel's "Owned by" card — from one request,
-// since /api/common-games returns both in the same response. `fetchedAt` rides along for the
-// third caller (listResolve.ts's createDefaultFetchers): a comparison or a dynamic list is built
-// out of these sets, and its own hero has to be able to say how old they are.
-export async function fetchAccountOwnedData(
-  accountId: string,
-  opts: { refresh?: boolean } = {},
-): Promise<{
-  games: Map<number, AccountLibraryGame>;
-  owners: Map<number, GameOwner[]>;
-  players: AccountPlayer[];
-  fetchedAt: number | null;
-}> {
-  const { games, owners, players, fetchedAt } = await fetchAccountOverview(membersFromAccountId(accountId), opts);
-  return { games: new Map(games.map((g) => [g.appid, g])), owners, players, fetchedAt };
 }
 
 export interface AccountFriend {
@@ -431,10 +425,8 @@ export function fetchAccountFriends(
 // The friends list this page load already fetched for these members, if any — never a request.
 // Tracked: a fetch in flight still shows once it lands, and a ↻ shows the list it replaces until then.
 export function cachedAccountFriends(members: string[]): AccountFriends | undefined {
-  const key = cacheKey('friends', members);
-  counter(settles, key)[0]();
-  const entry = accountCache.get(key);
-  return isFresh(entry) ? ((entry.value ?? entry.previous) as AccountFriends | undefined) : undefined;
+  const { value } = accountData('friends', members);
+  return reusable(entryFor('friends', members)) && value;
 }
 
 // Home's "pick an account" resolve step — there's no standalone "just resolve an identifier"
@@ -449,17 +441,6 @@ export async function resolveAccountSlot(rawInputs: string[]): Promise<AccountSl
     'Failed to resolve account',
   );
   const slot = accountSlotFrom(data.players.map(toAccountPlayer), rawInputs);
-  const key = cacheKey('owned', slot.members);
-  if (!isFresh(accountCache.get(key))) void storeEntry(key, Promise.resolve(toAccountOverview(data)));
+  void cachedFetch('owned', slot.members, false, async () => toAccountOverview(data));
   return slot;
-}
-
-// The wishlist counterpart of fetchAccountOwnedData — appids plus the age of the server's copy,
-// for the same reason (see there).
-export async function fetchAccountWishlistData(
-  accountId: string,
-  opts: { refresh?: boolean } = {},
-): Promise<{ appids: Set<number>; fetchedAt: number | null }> {
-  const { items, fetchedAt } = await fetchAccountWishlist(membersFromAccountId(accountId), opts);
-  return { appids: new Set(items.map((i) => i.appid)), fetchedAt };
 }

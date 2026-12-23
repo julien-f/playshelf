@@ -167,7 +167,7 @@
   .list-hero-note:empty {
     display: none;
   }
-  /* Owned's profile: the main card beside its tiles, stacked from 768 px down (PlayerProfile.tsx). */
+  /* Owned's profile: the main card beside its tiles, stacked from 768 px down (OwnedProfile.tsx). */
   .profile {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -399,7 +399,7 @@
     cursor: pointer;
     font-weight: 600;
   }
-  /* A comparison's players as cards, over one card of what they share (ListRoute.tsx's playersSection). */
+  /* A comparison's players as cards, over one card of what they share (PlayersSection.tsx). */
   .players-cards {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
@@ -587,7 +587,7 @@
     margin: var(--space-4) 0 0;
     font-size: var(--fs-label);
   }
-  /* Why these?: each figure's evidence opened in its own card (PlayerProfile.tsx). */
+  /* Why these?: each figure's evidence opened in its own card (OwnedProfile.tsx). */
   .profile-bar-games {
     display: flex;
     grid-column: 2;

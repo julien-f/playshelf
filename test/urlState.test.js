@@ -10,7 +10,6 @@ const {
   withAccountParam,
   urlWithoutAccountParam,
   urlWithParams,
-  normalizeSlots,
   compareUrl,
   COMPARE_PATH,
   gameUrl,
@@ -217,18 +216,6 @@ test('urlWithoutAccountParam: a URL with no u= at all comes back unchanged', () 
 
 // ── /lists/compare — the comparison address ───────────────────────────────────
 
-test('normalizeSlots: sorts members within a slot, then slots by their first member', () => {
-  assert.deepEqual(normalizeSlots([['carol'], ['bob', 'alice']]), [['alice', 'bob'], ['carol']]);
-});
-
-test('normalizeSlots: two spellings of the same comparison normalize to one', () => {
-  assert.deepEqual(normalizeSlots([['bob'], ['alice']]), normalizeSlots([['alice'], ['bob']]));
-});
-
-test('normalizeSlots: sorting is case-insensitive', () => {
-  assert.deepEqual(normalizeSlots([['bob'], ['Alice']]), [['Alice'], ['bob']]);
-});
-
 test("compareUrl: one u= per slot, comma-joined within a slot — the old page's convention", () => {
   assert.equal(compareUrl([['alice'], ['bob', 'carol']]), '/lists/compare?u=alice&u=bob%2Ccarol');
 });
@@ -244,14 +231,14 @@ test('compareUrl: carries a non-default op, after the slots', () => {
 
 test("compareUrl: rebuilds the players and op over the kept params, so a shared view isn't dropped", () => {
   assert.equal(
-    compareUrl([['1'], ['2']], 'intersect', '?u=alice&tv=%7B%7D&op=union&game=10'),
+    compareUrl([['1'], ['2']], 'intersect', '?u=alice&tv=%7B%7D&op=union&game=10&f=union:(r)'),
     '/lists/compare?u=1&u=2&op=intersect&game=10&tv=%7B%7D',
   );
 });
 
-test('compareUrl: an old comparison link round-trips through parse and rebuild', () => {
+test('compareUrl: a comparison link round-trips through parse and rebuild, its players in the same order', () => {
   const { slots } = parseUrlState('?u=bob&u=alice');
-  assert.equal(compareUrl(slots), `${COMPARE_PATH}?u=alice&u=bob`);
+  assert.equal(compareUrl(slots), `${COMPARE_PATH}?u=bob&u=alice`);
 });
 
 // ── currentAddress ────────────────────────────────────────────────────────────

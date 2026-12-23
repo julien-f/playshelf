@@ -2,7 +2,13 @@
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { encodeListFormula, decodeListFormula, shareListUrl, SHARED_LIST_PATH } = require('../public/listShare.ts');
+const {
+  encodeListFormula,
+  decodeListFormula,
+  shareListUrl,
+  comparisonUrl,
+  SHARED_LIST_PATH,
+} = require('../public/listShare.ts');
 
 function dynamicList(id, op, sources) {
   return { id, name: id, parentId: null, order: 0, createdAt: 0, updatedAt: 0, kind: 'dynamic', op, sources };
@@ -171,10 +177,25 @@ test('decodeListFormula: materializes a `g:` group as a synthetic GameList, refe
   ]);
 });
 
+test("decodeListFormula: reads a link whose last `)` a chat app cut, nested groups' included", () => {
+  assert.deepEqual(decodeListFormula('union:(o:a1;o:b2'), decodeListFormula('union:(o:a1;o:b2)'));
+  assert.deepEqual(decodeListFormula('union:(r;g:union:(o:a1;r)'), decodeListFormula('union:(r;g:union:(o:a1;r))'));
+});
+
+test('comparisonUrl: the players in the order given, keeping the other params', () => {
+  assert.equal(
+    comparisonUrl('subtract', ['2', '1+3'], '?u=bob&u=alice&op=subtract&game=620'),
+    `${SHARED_LIST_PATH}?f=subtract:(o:2;o:1%252B3)&game=620`,
+  );
+  assert.deepEqual(decodeListFormula(formulaFromUrl(comparisonUrl('union', ['2', '1+3']))).sources, [
+    { kind: 'account-owned', accountId: '2' },
+    { kind: 'account-owned', accountId: '1+3' },
+  ]);
+});
+
 test('decodeListFormula: rejects malformed input instead of throwing', () => {
   assert.equal(decodeListFormula('not a formula'), null);
   assert.equal(decodeListFormula('bogus-op:(o:a1)'), null);
-  assert.equal(decodeListFormula('union:(o:a1'), null); // unclosed paren
   assert.equal(decodeListFormula('union:()'), null); // no sources
 });
 

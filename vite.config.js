@@ -94,7 +94,8 @@ module.exports = defineConfig({
             configure: (proxy) =>
               proxy.on('error', (err, req) => {
                 const name = req.headers['x-e2e-test'];
-                if (name) console.warn(`[e2e] ${req.url} reached the proxy, from "${decodeURIComponent(name)}"`);
+                const from = name ? `"${decodeURIComponent(name)}"` : `no named test, on ${req.headers.referer}`;
+                if (name || process.env.E2E_PORT) console.warn(`[e2e] ${req.url} reached the proxy, from ${from}`);
               }),
           },
           // Steam OpenID sign-in (lib/auth.js) — a real page navigation, not an /api fetch, so it

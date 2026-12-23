@@ -208,37 +208,28 @@ export function keepAccountForLists({ unresolved: _unresolved, ...account }: Acc
   return true;
 }
 
-// Soft-removes when a dynamic list still references this account, hard-removes otherwise —
-// same shape as listsStore.ts's deleteList. Never touches myAccount/currentAccount even if
-// they happen to hold the same id, since those are stored independently.
-export function removeRecentAccount(id: string): { softRemoved: boolean } {
+// Stamps the accounts `picked`, then purges the stamped ones no list references: the rest stay hidden, naming those
+// lists. One write, as listsStore.ts's writeSwept. myAccount/currentAccount are stored apart, so never touched.
+function removeAccounts(picked: (account: AccountSlot) => boolean): void {
   const recents = readRecents();
-  const idx = recents.findIndex((a) => a.id === id);
-  if (idx === -1) return { softRemoved: false };
-  if (isAccountReferenced(id)) {
-    recents[idx] = { ...recents[idx], removedAt: Date.now() };
-    writeRecents(recents);
-    return { softRemoved: true };
-  }
-  recents.splice(idx, 1);
-  writeRecents(recents);
-  return { softRemoved: false };
-}
-
-// "Clear all" — removes every current entry via the same soft-remove-if-referenced rule as a
-// single removeRecentAccount call, just applied across the whole list.
-export function clearRecentAccounts(): void {
-  batch(() =>
-    readRecents().forEach((a) => {
-      if (!a.removedAt) removeRecentAccount(a.id);
-    }),
+  if (!recents.length) return;
+  const removedAt = Date.now();
+  writeRecents(
+    recents
+      .map((a) => (!a.removedAt && picked(a) ? { ...a, removedAt } : a))
+      .filter((a) => !a.removedAt || isAccountReferenced(a.id)),
   );
 }
 
-// Permanently purges any soft-removed account no longer referenced by anything — listsStore.ts's
-// sweepDeletedLists() calls it after every change that could have removed the last reference.
+export function removeRecentAccount(id: string): void {
+  removeAccounts((a) => a.id === id);
+}
+
+export function clearRecentAccounts(): void {
+  removeAccounts(() => true);
+}
+
+// listsStore.ts's writeSwept() calls it after every change that could have removed the last reference.
 export function sweepRemovedAccounts(): void {
-  const recents = readRecents();
-  const kept = recents.filter((a) => !a.removedAt || isAccountReferenced(a.id));
-  if (kept.length !== recents.length) writeRecents(kept);
+  removeAccounts(() => false);
 }

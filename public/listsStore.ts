@@ -11,8 +11,9 @@
 //     explicitly in the doc, but the same "never let a structural cycle get saved" principle.
 //
 // accountsStore.ts calls isAccountReferenced() from here (rather than duplicating this file's
-// source-scanning logic) to decide whether removing a recent account must soft-remove instead;
-// this file calls its sweepRemovedAccounts() back from sweepDeletedLists().
+// source-scanning logic) to purge the removed accounts nothing references; this file calls its
+// sweepRemovedAccounts() back from writeSwept().
+import { batch } from 'solid-js';
 import { getPref, setPref } from './prefs.ts';
 import { union, subtract, isCombineOp } from './combine.ts';
 import { EMPTY_RANKING, type RankingState } from './ranking.ts';
@@ -37,10 +38,8 @@ function writeFolders(folders: Folder[]): void {
 }
 
 function nextOrder(parentId: string | null): number {
-  const folders = getFolders().filter((f) => f.parentId === parentId);
-  const lists = readLists().filter((l) => l.parentId === parentId && !l.deletedAt);
-  const orders = [...folders.map((f) => f.order), ...lists.map((l) => l.order)];
-  return orders.length ? Math.max(...orders) + 1 : 0;
+  const last = childrenOf(parentId).at(-1);
+  return last ? last.item.order + 1 : 0;
 }
 
 // ── Reads ────────────────────────────────────────────────────────────────────────────────────
@@ -49,12 +48,32 @@ export function getFolders(): Folder[] {
   return getPref<Folder[]>(FOLDERS_KEY, []);
 }
 
+export type TreeEntry = { type: 'folder'; item: Folder } | { type: 'list'; item: GameList };
+
+// The top level when the parent is gone: another device's late write of `lists` can bring back a deleted folder's id.
+function shownParent(item: Folder | GameList, folders: Folder[]): string | null {
+  return folders.some((f) => f.id === item.parentId) ? item.parentId : null;
+}
+
+// What a folder (null: the top level) holds, in order.
+export function childrenOf(
+  parentId: string | null,
+  folders: Folder[] = getFolders(),
+  lists: GameList[] = getLists(),
+): TreeEntry[] {
+  const here = (item: Folder | GameList) => shownParent(item, folders) === parentId;
+  return [
+    ...folders.filter(here).map((item) => ({ type: 'folder' as const, item })),
+    ...lists.filter(here).map((item) => ({ type: 'list' as const, item })),
+  ].sort((a, b) => a.item.order - b.item.order);
+}
+
 // Every folder with its full path ("Weekend / Friday"), in tree order — for pickers like Home's
 // "Move to…".
 export function folderPaths(folders: Folder[] = getFolders()): { id: string; path: string }[] {
   const out: { id: string; path: string }[] = [];
   const walk = (parentId: string | null, prefix: string) => {
-    for (const f of folders.filter((x) => x.parentId === parentId).sort((a, b) => a.order - b.order)) {
+    for (const f of folders.filter((x) => shownParent(x, folders) === parentId).sort((a, b) => a.order - b.order)) {
       const path = prefix ? `${prefix} / ${f.name}` : f.name;
       out.push({ id: f.id, path });
       walk(f.id, path);
@@ -228,38 +247,21 @@ export function moveFolder(id: string, parentId: string | null): void {
   writeFolders(folders);
 }
 
-// Deletes a folder, resolving its contents per `mode`: 'promote' moves every direct child
-// (folders and lists alike) up to the deleted folder's own parent; 'delete' recursively
-// deletes child folders and applies deleteList's own soft-delete rule to child lists — never
-// an unconditional wipe of something still referenced elsewhere.
-export function deleteFolder(id: string, mode: 'promote' | 'delete'): void {
+// Deletes a folder, its contents taking its place in its own parent. Hidden (soft-deleted) lists move too.
+export function deleteFolder(id: string): void {
   const folders = getFolders();
+  const lists = readLists();
   const folder = folders.find((f) => f.id === id);
   if (!folder) return;
-
-  if (mode === 'promote') {
-    const childFolders = folders.filter((f) => f.parentId === id);
-    childFolders.forEach((f) => {
-      f.parentId = folder.parentId;
-    });
-    writeFolders(folders.filter((f) => f.id !== id));
-
-    const lists = readLists();
-    const childLists = lists.filter((l) => l.parentId === id && !l.deletedAt);
-    childLists.forEach((l) => {
-      l.parentId = folder.parentId;
-    });
+  const parentId = shownParent(folder, folders);
+  const contents = childrenOf(id, folders, lists);
+  const siblings = childrenOf(parentId, folders, lists).flatMap((e) => (e.item.id === id ? contents : [e]));
+  contents.forEach(({ item }) => (item.parentId = parentId));
+  if (contents.length) siblings.forEach(({ item }, i) => (item.order = i));
+  batch(() => {
     writeLists(lists);
-    return;
-  }
-
-  const childFolders = folders.filter((f) => f.parentId === id);
-  childFolders.forEach((f) => deleteFolder(f.id, 'delete'));
-
-  const childLists = readLists().filter((l) => l.parentId === id && !l.deletedAt);
-  childLists.forEach((l) => deleteList(l.id));
-
-  writeFolders(getFolders().filter((f) => f.id !== id));
+    writeFolders(folders.filter((f) => f.id !== id));
+  });
 }
 
 // ── List CRUD ────────────────────────────────────────────────────────────────────────────────
@@ -372,8 +374,7 @@ export function updateDynamicList(id: string, op: CombineOp, sources: ListRef[])
   if (old.tableView)
     next.tableView = remapPlayerKeys(old.tableView as TableViewState, listPlayers(old), listPlayers(next));
   lists[idx] = next;
-  writeLists(lists);
-  sweepDeletedLists();
+  writeSwept(lists);
 }
 
 // Changes a ranked list's source in place; its ranking is kept, filtered to the new source at
@@ -384,8 +385,7 @@ export function updateRankedSource(id: string, source: ListRef): void {
   if (idx === -1 || lists[idx].kind !== 'ranked') throw new Error('Ranked list not found');
   if (wouldCreateCycle(id, [source], lists)) throw new CycleError();
   lists[idx] = { ...lists[idx], source, updatedAt: Date.now() };
-  writeLists(lists);
-  sweepDeletedLists();
+  writeSwept(lists);
 }
 
 // A ranked list's progress, in its own pref key rather than on the list: it's written once per
@@ -418,45 +418,33 @@ export function setListTableView(id: string, tableView: object): void {
   writeLists(lists);
 }
 
-// Soft-deletes when something still references this list (a dynamic list's sources), hard-
-// removes otherwise. Returns which happened so a caller can tell the user.
+// Hides the list while something still references it, else it's purged; says which, so a caller can tell the user.
 export function deleteList(id: string): { softDeleted: boolean } {
   const lists = readLists();
-  const idx = lists.findIndex((l) => l.id === id);
-  if (idx === -1) return { softDeleted: false };
-  if (isListReferenced(id, lists)) {
-    lists[idx] = { ...lists[idx], deletedAt: Date.now() };
-    writeLists(lists);
-    return { softDeleted: true };
-  }
-  const [removed] = lists.splice(idx, 1);
-  writeLists(lists);
-  if (removed.kind === 'ranked') dropRanking(id);
-  sweepDeletedLists(); // it may have been the last reference to a soft-deleted list
-  return { softDeleted: false };
+  const list = lists.find((l) => l.id === id);
+  if (!list) return { softDeleted: false };
+  list.deletedAt = Date.now();
+  return { softDeleted: writeSwept(lists).includes(list) };
 }
 
-// Permanently purges any soft-deleted list no longer referenced by anything — call after any
-// change that could have removed the last reference to a soft-deleted list (e.g. a dynamic
-// list's sources being edited, or another soft-deleted list itself finally being purged).
-// Repeats until stable (a purged list may have been the last reference to another), then drops
-// the bundle snapshots and soft-removed accounts nothing refers to any more.
-export function sweepDeletedLists(): number {
-  const lists = readLists();
+// Writes `lists` less the soft-deleted ones nothing references any more, once: two writes could reach the server out of
+// order. Then drops the rankings, bundle snapshots and soft-removed accounts only they used. Returns the lists kept.
+function writeSwept(lists: GameList[]): GameList[] {
   let kept = lists;
+  // Until stable: a purged list may have been the last reference to another.
   for (;;) {
     const next = kept.filter((l) => !l.deletedAt || isListReferenced(l.id, kept));
     if (next.length === kept.length) break;
     kept = next;
   }
-  if (kept.length !== lists.length) writeLists(kept);
+  writeLists(kept);
   for (const l of lists) if (l.kind === 'ranked' && !kept.includes(l)) dropRanking(l.id);
   const bundles = new Set(
     kept.flatMap((l) => listDeps(l).flatMap((s) => (s.kind === 'bundle' && s.bundleId ? [s.bundleId] : []))),
   );
   pruneBundleSnapshots(bundles);
   sweepRemovedAccounts();
-  return lists.length - kept.length;
+  return kept;
 }
 
 // For when ITAD no longer lists a bundle some saved list uses (GET /api/bundles/:id 404s): its
@@ -490,7 +478,6 @@ export function orphanBundle(bundleId: string): GameList | undefined {
         ? { ...l, source: repoint(l.source) }
         : l,
   );
-  writeLists([...rewritten, orphan]);
-  sweepDeletedLists();
+  writeSwept([...rewritten, orphan]);
   return orphan;
 }

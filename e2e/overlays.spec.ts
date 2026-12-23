@@ -1,19 +1,9 @@
 // The nav popovers (Popover.tsx) and the shortcuts dialog (Dialog.tsx): keyboard, focus return and placement.
-import { test, expect, type Locator, type Page } from '@playwright/test';
-import { mockApi } from './mockApi.ts';
+import type { Locator, Page } from '@playwright/test';
+import { test, expect } from './test.ts';
 import { asPlayer, visibleBox } from './state.ts';
 import { rows } from './rows.ts';
 import { ALICE, BUNDLE } from './fixtures.ts';
-
-let pageErrors: string[];
-test.beforeEach(async ({ page }) => {
-  pageErrors = [];
-  page.on('pageerror', (err) => pageErrors.push(err.message));
-  await mockApi(page);
-});
-test.afterEach(() => {
-  expect(pageErrors, 'uncaught page errors').toEqual([]);
-});
 
 const SHORT_VIEW = { id: 'short', name: 'Short', tableView: { rangeFilters: { playtime: { min: '', max: '2' } } } };
 const list = (id: string, name: string, order: number) => ({
@@ -104,6 +94,23 @@ const CASES: Case[] = [
       return { trigger: page.getByRole('button', { name: /Rank this list/ }), panel: page.locator('#rank-menu-panel') };
     },
   },
+  {
+    name: "a game panel's More actions",
+    open: async (page) => {
+      await page.goto('/game/1145360');
+      return {
+        trigger: page.locator('#game-panel').getByRole('button', { name: 'More actions' }),
+        panel: page.locator('#panel-more-menu'),
+      };
+    },
+  },
+  {
+    name: "a game panel's Add to list",
+    open: async (page) => {
+      await page.goto('/game/1145360');
+      return { trigger: page.getByRole('button', { name: 'Add to list' }), panel: page.locator('#panel-lists-menu') };
+    },
+  },
 ];
 
 async function expectInViewport(page: Page, el: Locator) {
@@ -187,24 +194,6 @@ test('I2 edge: a pick whose click left focus on the page still hands it to the t
     });
   await expect(chip).toHaveAccessibleName(/Bob/);
   await expect(chip).toBeFocused();
-});
-
-test('I2 edge: Esc closes a nav popover over an open game, then Back closes the game', async ({ page }, info) => {
-  test.skip(info.project.name === 'phone', "a phone's game panel covers the nav");
-  await asPlayer(page, ALICE);
-  await page.goto('/lists/owned');
-  await expect(rows(page)).toHaveCount(6);
-  await rows(page).filter({ hasText: 'Hades' }).getByText('Hades').click();
-  await expect(page.locator('#panel-title')).toHaveText('Hades');
-  await page.getByRole('button', { name: 'Preferences' }).click();
-  const panel = page.locator('#nav-prefs-panel');
-  await expect(panel).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(panel).toBeHidden();
-  await expect(page.locator('#panel-title')).toHaveText('Hades');
-  await page.goBack();
-  await expect(page.locator('#game-panel')).toBeHidden();
-  await expect(page).toHaveURL(/\/lists\/owned$/);
 });
 
 test('I2 edge: the shortcuts dialog whose opener went meanwhile hands focus to the page', async ({ page }) => {

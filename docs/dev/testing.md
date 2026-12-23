@@ -16,6 +16,12 @@
 
 - `npm run test:e2e` (both widths, timed by `node scripts/setup-facts.js --cost`; Playwright, `e2e/`, against a production build) runs the tests of [journeys.md](journeys.md)'s journeys at desktop (1440×900) and phone (390×844) widths.
 - A test's title maps it to a journey: `A1: …` covers A1's built steps, `A1.1,3-4: …` only those steps, `A1 edge: …` its edges; `npm run check` fails on a title naming no journey or step, or a ◇ one. `node scripts/journey-coverage.js` shows which journey steps they lock.
+- One file per group of journeys; look for a test by its title (`grep -rn '<title>' e2e/`):
+  - `accounts` (A) · `bundles` (B, O) · `compare` (C1-C7) · `presentation` (C8) · `discover` (F3, F4) · `lists` (L) · `rank` (R) · `share-sync` (S, Y) · `sources-down` (D).
+  - F1, F2, I and M split by what is under test: `search` (nav search, `/search`), `panel`, `lightbox`, `lightbox-loading` (what shows while media load), `a11y` (phone, keyboard and screen reader across pages).
+  - One component's contract, whatever the journey: `controls`, `focus`, `overlays`, `panel-contract`.
+- Import `test` and `expect` from `e2e/test.ts`, not `@playwright/test`: it mocks `/api` and fails a test on an uncaught page error; a test opening a second page pushes that one's into the `pageErrors` fixture. Helpers used by several files: `e2e/state.ts`, `e2e/rows.ts` (the table), `e2e/lightbox.ts`.
+- Start a new test from the shared setups: `asPlayer` and `gate` (holds a request) in `e2e/state.ts`; `patchJson`, `patchReply` and `patchStreamEvent` (one answer changed), `playTenHoursEach` (a taste profile) and `svgImage` in `e2e/mockApi.ts`; `finger` (real swipes and taps) in `e2e/lightbox.ts`; `present` in `presentation.spec.ts`.
 - After an `npm install` that updates Playwright, run `npx playwright install chromium-headless-shell`: otherwise every test fails with `Executable doesn't exist at …/chrome-headless-shell`, buried under a follow-on `uncaught page errors` failure.
 - The browser renders with the committed DejaVu fonts (`e2e/fonts/`, through `FONTCONFIG_FILE`), not the machine's: layout checks measure the same locally and in CI. DejaVu is also Ubuntu's and Debian's default and wider than most, so an overflow shows up locally. Linux only (fontconfig).
   - A layout check that still fails in CI only, by a few pixels: something else drives the layout there (a glyph DejaVu lacks falling back to a system font, a Chromium version gap). Fix the CSS (size to content, set a line height), not the threshold; to find the breaking change, diff against the last green run's commit (`gh run view <id> --json headSha`), since one push can carry many.
@@ -37,6 +43,7 @@ Each rule comes from a flake it fixed; add one when a fix teaches something new.
 
 - No real-time wait: drive time with the fake clock (`page.clock`, `node:test`'s `mock.timers`), or wait on the state (`until` in `test/until.js`; not in a test faking `setTimeout`, where it hangs instead of failing: await a promise the code resolves). A real wait is a window that load closes or stretches; `test/e2eWaits.test.js` fails on a `waitForTimeout` whose line doesn't say `// real time: <why>`.
   - `page.clock` is the whole context's: install it after `startPresenting`, not before (the popup's first document misses it about one run in four). Timers armed before the install keep real time.
+  - While `page.clock.install()` runs, the page's `Date.now()` briefly reads 1970: a stamp taken then looks decades old after. App code measuring an elapsed time reads `performance.now()`.
   - A window between two inputs (double-tap, a wheel gesture's end, a burst's settle): `pauseAt`, then `runFor` past it.
   - An installed clock runs with real time until paused: a test that clicks the lightbox's controls, or checks they stay shown, pauses it before the page loads (`pauseAt(Date.now() + 1000)`; after, a near target is already past: `Cannot fast-forward to the past`), else load stretches its steps past the 3 s idle that hides them.
   - Paused, `requestAnimationFrame` and debounced writes (the lightbox's status line) wait too: assert on what changes at once (its counter).

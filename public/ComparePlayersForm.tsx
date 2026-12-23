@@ -1,16 +1,14 @@
-// The "who is being compared" form for /lists/compare (ListRoute.tsx's 'compare' kind) — one row
+// The "who is being compared" form for /lists/compare (CompareRoute.tsx) — one row
 // per player slot, each slot a token input: chips for who's in it, plus a combobox that offers the
-// accounts the app already knows and accepts a raw identifier for anyone it doesn't. Ported in
-// shape from the pre-redesign Comparison page's own player inputs, which is the whole point:
-// entering N players in one go is what made comparing easy there, and building a comparison out
-// of saved account/list picks on Home never got close.
+// accounts the app already knows and accepts a raw identifier for anyone it doesn't. Entering N players
+// in one go is the point: it beats building a comparison out of account/list picks on Home.
 //
 // It lives on the compare route rather than on Home so there's exactly one implementation of it,
 // and so a bare /lists/compare is a usable destination on its own (its empty state *is* this
 // form) instead of a URL you can only arrive at from somewhere else.
 //
-// **Why a per-slot picker rather than one row of chips under the form** (which is what this was
-// first): a chip row can only ever add a player, so a Steam Family assembled out of two accounts
+// **Why a per-slot picker rather than one row of chips under the form**: a chip row can only ever
+// add a player, so a Steam Family assembled out of two accounts
 // the app knows was unbuildable — the one shape the slot model exists for. Picking into a
 // specific slot makes that two clicks. It also lets a picked account stay an *account* rather than
 // collapsing to text, which matters because `accountIdentifiers` falls back to the steam64 id for

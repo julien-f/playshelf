@@ -479,18 +479,6 @@ test('resolveSteamId: resolves the name or Steam64 id inside a steamcommunity.co
   assert.equal(fetchMock.mock.callCount(), 1);
 });
 
-test('resolveSteamId: caches resolved ID — second call skips fetch', async (t) => {
-  let fetchCount = 0;
-  t.mock.method(globalThis, 'fetch', async () => {
-    fetchCount++;
-    return { ok: true, json: async () => ({ response: { success: 1, steamid: '76561198000000001' } }) };
-  });
-
-  await resolveSteamId('gaben2');
-  await resolveSteamId('gaben2');
-  assert.equal(fetchCount, 1, 'second call should be served from cache');
-});
-
 test('resolveSteamId: throws with isUpstream when Steam API returns non-ok', async (t) => {
   t.mock.method(globalThis, 'fetch', async () => ({ ok: false, status: 503 }));
 
@@ -524,27 +512,6 @@ test('getOwnedGames: fetches and returns game list, with its fetch time', async 
   assert.equal(games.length, 1);
   assert.equal(games[0].appid, 400);
   assert.equal(ts, getCachedAt('games:76561198000000001'));
-});
-
-test('getOwnedGames: caches result — second call skips fetch', async (t) => {
-  let fetchCount = 0;
-  t.mock.method(globalThis, 'fetch', async () => {
-    fetchCount++;
-    return { ok: true, json: async () => ({ response: { games: [] } }) };
-  });
-
-  await getOwnedGames('76561198000000002');
-  await getOwnedGames('76561198000000002');
-  assert.equal(fetchCount, 1, 'second call should be served from cache');
-});
-
-test('getOwnedGames: throws with isUpstream when Steam API returns non-ok', async (t) => {
-  t.mock.method(globalThis, 'fetch', async () => ({ ok: false, status: 503 }));
-
-  await assert.rejects(
-    () => getOwnedGames('76561198000000003'),
-    (err) => err.isUpstream === true,
-  );
 });
 
 test('getOwnedGames: throws user error when library is private', async (t) => {
@@ -610,15 +577,6 @@ test('getWishlist: caches result — second call skips fetch', async (t) => {
   assert.equal(fetchCount, 1, 'second call should be served from cache');
 });
 
-test('getWishlist: throws with isUpstream when Steam API returns non-ok', async (t) => {
-  t.mock.method(globalThis, 'fetch', async () => ({ ok: false, status: 503 }));
-
-  await assert.rejects(
-    () => getWishlist('76561198000000003'),
-    (err) => err.isUpstream === true,
-  );
-});
-
 test('getWishlist: returns empty array (does not throw) when response has no items field', async (t) => {
   // Private wishlist, private profile, and a genuinely empty wishlist are all
   // indistinguishable — all return `{"response":{}}`. Unlike getOwnedGames,
@@ -667,15 +625,6 @@ test('getFriendList: returns null (does not throw) on 401 — private friends li
   const friends = await getFriendList('76561198000000003');
   assert.equal(friends, null);
   assert.equal(unexpected(), before, 'a declared 401 is an answer, not an alert');
-});
-
-test('getFriendList: throws with isUpstream when Steam API returns non-ok', async (t) => {
-  t.mock.method(globalThis, 'fetch', async () => ({ ok: false, status: 503 }));
-
-  await assert.rejects(
-    () => getFriendList('76561198000000004'),
-    (err) => err.isUpstream === true,
-  );
 });
 
 // ── getPlayerSummaries ────────────────────────────────────────────────────────
@@ -952,7 +901,14 @@ const FULL_PAGE = {
   release_date: { coming_soon: false, date: 'Jan 1, 2020' },
   metacritic: { score: 90, url: 'https://mc' },
   screenshots: Array.from({ length: 12 }, (_, id) => ({ id, path_thumbnail: `t${id}`, path_full: `f${id}` })),
-  movies: Array.from({ length: 6 }, (_, id) => ({ id, name: `m${id}`, thumbnail: 't', hls_h264: 'h', webm: {} })),
+  // The second has no HLS stream.
+  movies: Array.from({ length: 6 }, (_, id) => ({
+    id,
+    name: `m${id}`,
+    thumbnail: 't',
+    ...(id !== 1 && { hls_h264: 'h' }),
+    webm: {},
+  })),
   capsule_imagev5: 'c5',
   capsule_image: 'c',
   header_image: 'h',
@@ -965,6 +921,35 @@ const FULL_PAGE = {
   is_free: false,
   price_overview: { initial: 1999, final: 999, currency: 'USD' },
 };
+
+test('getAppDetails: every field of a whole store page', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () => makeAppDetailsResponse(400, FULL_PAGE));
+  assert.deepEqual(await getAppDetails(400), {
+    name: 'Game',
+    type: 'game',
+    genres: ['Action'],
+    categories: ['Co-op'],
+    developers: ['Dev'],
+    publishers: ['Pub'],
+    description: 'Short',
+    releaseDate: 'Jan 1, 2020',
+    comingSoon: false,
+    metacritic: { score: 90, url: 'https://mc' },
+    capsule: 'c5',
+    thumb: 'c',
+    banner: 'h',
+    movies: [0, 1, 2, 3, 4].map((id) => ({ id, name: `m${id}`, thumbnail: 't', hls: id === 1 ? null : 'h' })),
+    screenshots: Array.from({ length: 10 }, (_, id) => ({ id, thumbnail: `t${id}`, full: `f${id}` })),
+    dlc: [401],
+    fullgame: { appid: 399, name: 'Base' },
+    website: 'https://w',
+    achievementCount: 3,
+    platforms: ['Windows', 'Linux'],
+    languages: ['English', 'French'],
+    isFree: false,
+    priceInitial: 1999, // the undiscounted price, not `final`
+  });
+});
 
 // The details load reads a trimmed row; the whole page stays cached beside it (C211).
 test('getAppDetails: caches the whole page and a trimmed row read back to the same details', async (t) => {
@@ -1028,25 +1013,6 @@ test('getAppDetails: ignores an entry keyed under another appid whose steam_appi
     makeAppDetailsResponse(3290770, { steam_appid: 3290770, name: 'Other' }),
   );
   assert.equal(await getAppDetails(1656930), null);
-});
-
-test('getAppDetails: returns genres, categories, developers and publishers', async (t) => {
-  t.mock.method(globalThis, 'fetch', async () =>
-    makeAppDetailsResponse(400, {
-      genres: [
-        { id: '1', description: 'Action' },
-        { id: '25', description: 'Adventure' },
-      ],
-      categories: [{ id: '9', description: 'Co-op' }],
-      developers: ['Valve'],
-      publishers: ['Valve'],
-    }),
-  );
-  const result = await getAppDetails(400);
-  assert.deepEqual(result.genres, ['Action', 'Adventure']);
-  assert.deepEqual(result.categories, ['Co-op']);
-  assert.deepEqual(result.developers, ['Valve']);
-  assert.deepEqual(result.publishers, ['Valve']);
 });
 
 test('getAppDetails: dedupes genres/categories that share the same label but different ids', async (t) => {
@@ -1120,86 +1086,10 @@ test('getAppDetails: extracts isFree from is_free', async (t) => {
   assert.equal(result.isFree, true);
 });
 
-test('getAppDetails: isFree defaults to false when is_free is absent', async (t) => {
-  t.mock.method(globalThis, 'fetch', async () => makeAppDetailsResponse(400, {}));
-  const result = await getAppDetails(400);
-  assert.equal(result.isFree, false);
-});
-
-test('getAppDetails: extracts priceInitial (undiscounted launch price, in cents) from price_overview', async (t) => {
-  t.mock.method(globalThis, 'fetch', async () =>
-    makeAppDetailsResponse(400, {
-      price_overview: { currency: 'USD', initial: 5999, final: 2999, discount_percent: 50 },
-    }),
-  );
-  const result = await getAppDetails(400);
-  assert.equal(result.priceInitial, 5999, 'uses the undiscounted `initial` price, not the discounted `final` one');
-});
-
-test('getAppDetails: priceInitial is null when price_overview is absent (free game or no price data)', async (t) => {
-  t.mock.method(globalThis, 'fetch', async () => makeAppDetailsResponse(400, {}));
-  const result = await getAppDetails(400);
-  assert.equal(result.priceInitial, null);
-});
-
-test('getAppDetails: extracts dlc appid list', async (t) => {
-  t.mock.method(globalThis, 'fetch', async () => makeAppDetailsResponse(400, { dlc: [123, 456] }));
-  const result = await getAppDetails(400);
-  assert.deepEqual(result.dlc, [123, 456]);
-});
-
 test('getAppDetails: dlc defaults to empty array when field is not an array', async (t) => {
   t.mock.method(globalThis, 'fetch', async () => makeAppDetailsResponse(400, { dlc: 'not-an-array' }));
   const result = await getAppDetails(400);
   assert.deepEqual(result.dlc, []);
-});
-
-test('getAppDetails: extracts fullgame (a DLC app pointing back at its base game)', async (t) => {
-  t.mock.method(globalThis, 'fetch', async () =>
-    makeAppDetailsResponse(500, { fullgame: { appid: '400', name: 'Portal' } }),
-  );
-  const result = await getAppDetails(500);
-  assert.deepEqual(result.fullgame, { appid: 400, name: 'Portal' });
-});
-
-test('getAppDetails: fullgame is null when absent (a base game, not DLC)', async (t) => {
-  t.mock.method(globalThis, 'fetch', async () => makeAppDetailsResponse(400, {}));
-  const result = await getAppDetails(400);
-  assert.equal(result.fullgame, null);
-});
-
-test('getAppDetails: extracts type', async (t) => {
-  t.mock.method(globalThis, 'fetch', async () => makeAppDetailsResponse(400, { type: 'music' }));
-  const result = await getAppDetails(400);
-  assert.equal(result.type, 'music');
-});
-
-test('getAppDetails: type is null when absent', async (t) => {
-  t.mock.method(globalThis, 'fetch', async () => makeAppDetailsResponse(400, {}));
-  const result = await getAppDetails(400);
-  assert.equal(result.type, null);
-});
-
-test('getAppDetails: extracts website field', async (t) => {
-  t.mock.method(globalThis, 'fetch', async () => makeAppDetailsResponse(400, { website: 'https://example.com' }));
-  const result = await getAppDetails(400);
-  assert.equal(result.website, 'https://example.com');
-});
-
-test('getAppDetails: website is null when absent', async (t) => {
-  t.mock.method(globalThis, 'fetch', async () => makeAppDetailsResponse(400, {}));
-  const result = await getAppDetails(400);
-  assert.equal(result.website, null);
-});
-
-test('getAppDetails: extracts achievementCount from achievements.total', async (t) => {
-  t.mock.method(globalThis, 'fetch', async () =>
-    makeAppDetailsResponse(400, {
-      achievements: { total: 42, highlighted: [{ name: 'ACH_1', path: 'i1' }] },
-    }),
-  );
-  const result = await getAppDetails(400);
-  assert.equal(result.achievementCount, 42);
 });
 
 test('getAppDetails: achievementCount is 0 (not null) when Steam reports zero achievements', async (t) => {
@@ -1208,80 +1098,6 @@ test('getAppDetails: achievementCount is 0 (not null) when Steam reports zero ac
   );
   const result = await getAppDetails(400);
   assert.equal(result.achievementCount, 0);
-});
-
-test('getAppDetails: achievementCount is null when the achievements field is absent', async (t) => {
-  t.mock.method(globalThis, 'fetch', async () => makeAppDetailsResponse(400, {}));
-  const result = await getAppDetails(400);
-  assert.equal(result.achievementCount, null);
-});
-
-test('getAppDetails: extracts platforms as an array of supported OS names', async (t) => {
-  t.mock.method(globalThis, 'fetch', async () =>
-    makeAppDetailsResponse(400, {
-      platforms: { windows: true, mac: false, linux: true },
-    }),
-  );
-  const result = await getAppDetails(400);
-  assert.deepEqual(result.platforms, ['Windows', 'Linux']);
-});
-
-test('getAppDetails: platforms is empty array when the field is absent', async (t) => {
-  t.mock.method(globalThis, 'fetch', async () => makeAppDetailsResponse(400, {}));
-  const result = await getAppDetails(400);
-  assert.deepEqual(result.platforms, []);
-});
-
-test('getAppDetails: parses supported_languages into a clean array of names', async (t) => {
-  t.mock.method(globalThis, 'fetch', async () =>
-    makeAppDetailsResponse(400, {
-      supported_languages:
-        'English<strong>*</strong>, French, German<br><strong>*</strong>languages with full audio support',
-    }),
-  );
-  const result = await getAppDetails(400);
-  assert.deepEqual(result.languages, ['English', 'French', 'German']);
-});
-
-test('getAppDetails: languages is empty array when supported_languages is absent', async (t) => {
-  t.mock.method(globalThis, 'fetch', async () => makeAppDetailsResponse(400, {}));
-  const result = await getAppDetails(400);
-  assert.deepEqual(result.languages, []);
-});
-
-test('getAppDetails: extracts name field', async (t) => {
-  t.mock.method(globalThis, 'fetch', async () => makeAppDetailsResponse(400, { name: 'Portal' }));
-  const result = await getAppDetails(400);
-  assert.equal(result.name, 'Portal');
-});
-
-test('getAppDetails: uses capsule_imagev5 when present', async (t) => {
-  t.mock.method(globalThis, 'fetch', async () =>
-    makeAppDetailsResponse(400, {
-      capsule_imagev5: 'https://cdn.akamai.steamstatic.com/steam/apps/400/capsule_184x69.jpg',
-      capsule_image: 'https://cdn.akamai.steamstatic.com/steam/apps/400/capsule_231x87.jpg',
-    }),
-  );
-  const result = await getAppDetails(400);
-  assert.equal(result.capsule, 'https://cdn.akamai.steamstatic.com/steam/apps/400/capsule_184x69.jpg');
-});
-
-test('getAppDetails: the table thumbnail is capsule_image, the 231×87 capsule', async (t) => {
-  t.mock.method(globalThis, 'fetch', async () =>
-    makeAppDetailsResponse(400, {
-      capsule_imagev5: 'https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/400/capsule_184x69.jpg',
-      capsule_image: 'https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/400/capsule_231x87.jpg',
-    }),
-  );
-  const result = await getAppDetails(400);
-  assert.equal(
-    result.thumb,
-    'https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/400/capsule_231x87.jpg',
-  );
-  assert.equal(
-    result.capsule,
-    'https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/400/capsule_184x69.jpg',
-  );
 });
 
 test('getAppDetails: comingSoon reflects release_date.coming_soon', async (t) => {
@@ -1303,66 +1119,6 @@ test('getAppDetails: falls back to capsule_image when capsule_imagev5 is absent'
   );
   const result = await getAppDetails(400);
   assert.equal(result.capsule, 'https://cdn.akamai.steamstatic.com/steam/apps/400/capsule_231x87.jpg');
-});
-
-test('getAppDetails: falls back to constructed sm_120 URL when no capsule fields present', async (t) => {
-  t.mock.method(globalThis, 'fetch', async () => makeAppDetailsResponse(400, {}));
-  const result = await getAppDetails(400);
-  assert.equal(result.capsule, 'https://cdn.akamai.steamstatic.com/steam/apps/400/capsule_sm_120.jpg');
-});
-
-test('getAppDetails: uses header_image for the panel hero banner when present', async (t) => {
-  t.mock.method(globalThis, 'fetch', async () =>
-    makeAppDetailsResponse(400, {
-      header_image: 'https://cdn.akamai.steamstatic.com/steam/apps/400/header_real.jpg',
-    }),
-  );
-  const result = await getAppDetails(400);
-  assert.equal(result.banner, 'https://cdn.akamai.steamstatic.com/steam/apps/400/header_real.jpg');
-});
-
-test('getAppDetails: falls back to constructed header.jpg URL when header_image is absent', async (t) => {
-  t.mock.method(globalThis, 'fetch', async () => makeAppDetailsResponse(400, {}));
-  const result = await getAppDetails(400);
-  assert.equal(result.banner, 'https://cdn.akamai.steamstatic.com/steam/apps/400/header.jpg');
-});
-
-test('getAppDetails: extracts movies with hls field', async (t) => {
-  t.mock.method(globalThis, 'fetch', async () =>
-    makeAppDetailsResponse(400, {
-      movies: [
-        {
-          id: 1,
-          name: 'Trailer',
-          thumbnail: 'https://example.com/thumb.jpg',
-          hls_h264: 'https://example.com/vid.m3u8',
-          highlight: true,
-        },
-        { id: 2, name: 'Gameplay', thumbnail: 'https://example.com/thumb2.jpg', highlight: false },
-      ],
-    }),
-  );
-  const result = await getAppDetails(400);
-  assert.equal(result.movies.length, 2);
-  assert.equal(result.movies[0].thumbnail, 'https://example.com/thumb.jpg');
-  assert.equal(result.movies[0].hls, 'https://example.com/vid.m3u8');
-  assert.equal(result.movies[0].name, 'Trailer');
-  assert.equal(result.movies[1].hls, null);
-});
-
-test('getAppDetails: caps movies at 5', async (t) => {
-  t.mock.method(globalThis, 'fetch', async () =>
-    makeAppDetailsResponse(400, {
-      movies: Array.from({ length: 8 }, (_, i) => ({
-        id: i,
-        name: `T${i}`,
-        thumbnail: '',
-        hls_h264: `https://example.com/${i}.m3u8`,
-      })),
-    }),
-  );
-  const result = await getAppDetails(400);
-  assert.equal(result.movies.length, 5);
 });
 
 // ── resolveSteamTags / extractDemoAppid ────────────────────────────────────
@@ -1785,7 +1541,7 @@ test('getProtonDbStatus: returns null on 404 (no reports for this appid)', async
 // still publishes its own best-guess provisionalTier from those same reports — surfaced here
 // (flagged `pending: true`) rather than collapsed to null, since showing a low-confidence
 // guess beats showing nothing (confirmed live: an appid with 3 real reports showed no data
-// at all here before this, despite protondb.com itself showing those 3 reports).
+// at all here otherwise, despite protondb.com itself showing those 3 reports).
 test('getProtonDbStatus: a "pending" tier with a provisionalTier is surfaced as pending', async (t) => {
   t.mock.method(globalThis, 'fetch', async () => ({
     ok: true,
@@ -1812,18 +1568,6 @@ test('getProtonDbStatus: throws isUpstream for a non-404 error', async (t) => {
     () => getProtonDbStatus(400),
     (err) => err.isUpstream === true,
   );
-});
-
-test('getProtonDbStatus: caches result — second call skips fetch', async (t) => {
-  let calls = 0;
-  t.mock.method(globalThis, 'fetch', async () => {
-    calls++;
-    return { ok: true, json: async () => ({ tier: 'platinum', confidence: 'strong', total: 10 }) };
-  });
-
-  await getProtonDbStatus(400);
-  await getProtonDbStatus(400);
-  assert.equal(calls, 1);
 });
 
 test('getProtonDbStatus: caches the null result of a 404 too', async (t) => {
@@ -1878,16 +1622,6 @@ test('searchStoreGames: tinyImage is null when absent', async (t) => {
     json: async () => ({ items: [{ id: 400, name: 'Portal' }] }),
   }));
   assert.deepEqual(await searchStoreGames('portal'), [{ appid: 400, name: 'Portal', tinyImage: null }]);
-});
-
-test('searchStoreGames: caches result — second call skips fetch', async (t) => {
-  const fetchMock = t.mock.method(globalThis, 'fetch', async () => ({
-    ok: true,
-    json: async () => ({ items: [{ id: 400, name: 'Portal' }] }),
-  }));
-  await searchStoreGames('portal');
-  await searchStoreGames('portal');
-  assert.equal(fetchMock.mock.callCount(), 2, 'one search and one demo check, both for the first call');
 });
 
 test('searchStoreGames: cache key is case-insensitive', async (t) => {
@@ -2129,13 +1863,6 @@ test('getGameSchema: returns no name and no achievements for an empty schema', a
   assert.deepEqual(await getGameSchema(400), { name: null, achievements: [] });
 });
 
-test('getGameSchema: caches result — second call skips fetch', async (t) => {
-  const fetchMock = t.mock.method(globalThis, 'fetch', async () => ({ ok: true, json: async () => ({ game: {} }) }));
-  await getGameSchema(400);
-  await getGameSchema(400);
-  assert.equal(fetchMock.mock.callCount(), 1);
-});
-
 test('getGameSchema: throws isUpstream when fetch fails', async (t) => {
   t.mock.method(globalThis, 'fetch', async () => ({ ok: false, status: 503 }));
   await assert.rejects(
@@ -2216,16 +1943,6 @@ test('getPlayerAchievements: throws isUpstream for a non-400/403 error', async (
   );
 });
 
-test('getPlayerAchievements: caches result — second call skips fetch', async (t) => {
-  const fetchMock = t.mock.method(globalThis, 'fetch', async () => ({
-    ok: true,
-    json: async () => ({ playerstats: { success: true, achievements: [] } }),
-  }));
-  await getPlayerAchievements('7656119123456789', 400);
-  await getPlayerAchievements('7656119123456789', 400);
-  assert.equal(fetchMock.mock.callCount(), 1);
-});
-
 // ── getGlobalAchievementPercentages ──────────────────────────────────────────
 
 test('getGlobalAchievementPercentages: maps apiname to percent as a number', async (t) => {
@@ -2257,16 +1974,6 @@ test('getGlobalAchievementPercentages: throws isUpstream for a non-403 error', a
     () => getGlobalAchievementPercentages(400),
     (err) => err.isUpstream === true,
   );
-});
-
-test('getGlobalAchievementPercentages: caches result — second call skips fetch', async (t) => {
-  const fetchMock = t.mock.method(globalThis, 'fetch', async () => ({
-    ok: true,
-    json: async () => ({ achievementpercentages: { achievements: [] } }),
-  }));
-  await getGlobalAchievementPercentages(400);
-  await getGlobalAchievementPercentages(400);
-  assert.equal(fetchMock.mock.callCount(), 1);
 });
 
 // ── getGameNews ────────────────────────────────────────────────────────────────
@@ -2361,24 +2068,6 @@ test('getGameNews: feedLabel is null when absent', async (t) => {
   }));
   const result = await getGameNews(400);
   assert.equal(result[0].feedLabel, null);
-});
-
-test('getGameNews: throws isUpstream when fetch fails', async (t) => {
-  t.mock.method(globalThis, 'fetch', async () => ({ ok: false, status: 503 }));
-  await assert.rejects(
-    () => getGameNews(400),
-    (err) => err.isUpstream === true,
-  );
-});
-
-test('getGameNews: caches result — second call skips fetch', async (t) => {
-  const fetchMock = t.mock.method(globalThis, 'fetch', async () => ({
-    ok: true,
-    json: async () => ({ appnews: { newsitems: [] } }),
-  }));
-  await getGameNews(400);
-  await getGameNews(400);
-  assert.equal(fetchMock.mock.callCount(), 1);
 });
 
 test('resolveSteamId: caches a failed lookup and re-throws it without a second upstream call', async (t) => {

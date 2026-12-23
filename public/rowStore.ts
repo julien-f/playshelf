@@ -4,14 +4,8 @@
 //
 // Every read and write of a row goes through here, and the store is the single source of truth
 // for row data: `getRow` hands back the store's own row (a Solid store proxy, so whoever renders
-// it re-renders per field, on its own), and `mutateRow` is the only way to change one. This
-// replaced a shape where each route also kept a second, deliberately plain `panelRows` map — one
-// shallow clone per row — purely because panel.tsx's own loaders mutated whatever `Game` object
-// they were handed via plain `game.field = x` writes, which a store proxy rejects outright. Those
-// loaders are `createResource`s now (see panelData.ts) and write to no row at all, so the panel
-// takes the real store row, the two-copies-kept-in-sync bookkeeping is gone, and a field written
-// here reaches the panel with no "please re-render" bump in between. See docs/dev/frontend.md's "Frontend
-// reactivity" section.
+// it re-renders per field, on its own), and `mutateRow` is the only way to change one, so a field written
+// here reaches the panel on its own. See docs/dev/frontend.md's Reactivity section.
 import { produce } from 'solid-js/store';
 
 export interface RowStore<T> {
@@ -36,8 +30,7 @@ export interface RowStore<T> {
 
 export function createRowStore<T extends { appid: number }>(
   // The route's own store array and its setter, as returned by `createStore<T[]>` — the array is
-  // read for `getRow`/`mutateRow`'s return value, the setter is called exactly as each route used
-  // to call it directly: `setRows(idx, produce(fn))`.
+  // read for `getRow`/`mutateRow`'s return value, the setter is called as `setRows(idx, produce(fn))`.
   store: readonly T[],
   setStore: (idx: number, updater: ReturnType<typeof produce<T>>) => void,
 ): RowStore<T> {
@@ -59,7 +52,7 @@ export function createRowStore<T extends { appid: number }>(
       rowIndex = new Map();
     },
     load(rows) {
-      // A duplicate appid isn't deduped here — that's each caller's own job (e.g. bundleRows.ts's
+      // A duplicate appid isn't deduped here — that's each caller's own job (e.g. bundleData.ts's
       // own `seenAppids`, which has the context to pick which duplicate to keep, such as the
       // cheapest tier), and a `Map` built from a list with a repeated key silently keeps only
       // the *last* occurrence anyway, so a caller that got this wrong would otherwise fail

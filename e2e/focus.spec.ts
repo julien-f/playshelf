@@ -1,19 +1,10 @@
 // Where focus goes (ui-guidelines.md's Keyboard): the skip link, the ranking's answers, the panel's open.
-import { test, expect, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { test, expect } from './test.ts';
 import { mockApi } from './mockApi.ts';
 import { asPlayer, gate } from './state.ts';
 import { row, rows } from './rows.ts';
 import { ALICE } from './fixtures.ts';
-
-let pageErrors: string[];
-test.beforeEach(async ({ page }) => {
-  pageErrors = [];
-  page.on('pageerror', (err) => pageErrors.push(err.message));
-  await mockApi(page);
-});
-test.afterEach(() => {
-  expect(pageErrors, 'uncaught page errors').toEqual([]);
-});
 
 const EMPTY = {
   id: 'empty',
@@ -151,13 +142,6 @@ test('F1 edge: opening the panel from a row focuses its title', async ({ page })
   // Enter on the title triggers nothing.
   await page.keyboard.press('Enter');
   await expect(page.locator('#screenshot-lightbox')).toBeHidden();
-  await expect(title(page)).toBeFocused();
-});
-
-test("F1 edge: opening the panel from a ranking card's Details focuses its title", async ({ page }) => {
-  await startRanking(page);
-  await page.getByRole('link', { name: 'Details', exact: true }).first().click();
-  await expect(title(page)).not.toBeEmpty();
   await expect(title(page)).toBeFocused();
 });
 

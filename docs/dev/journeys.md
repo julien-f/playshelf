@@ -29,7 +29,7 @@ Derived from the journeys below and the features built for them, not from user r
   - Journeys: O1.
 - Traits, not personas: a Linux or Steam Deck player, a phone, a keyboard or a screen reader can be anyone's (C5, I1–I3).
 
-Each journey: **Who / goal**, numbered **Steps** as a user would take them, **Done when** (what must be true at the end) and **Edges** worth checking. ◇ marks a step or outcome the app doesn't support yet, the target a design review pushes toward, followed by the [improvements.md](improvements.md) item that tracks it (`◇ U229`; `node scripts/journey-coverage.js --targets` lists them). `npm run check` fails on a ◇ whose item isn't open, so closing an item drops or re-points its ◇ in the same commit. Which steps `e2e/scenarios.spec.ts` locks (★) is derived, never written: `node scripts/journey-coverage.js`.
+Each journey: **Who / goal**, numbered **Steps** as a user would take them, **Done when** (what must be true at the end) and **Edges** worth checking. ◇ marks a step or outcome the app doesn't support yet, the target a design review pushes toward, followed by the [improvements.md](improvements.md) item that tracks it (`◇ U229`; `node scripts/journey-coverage.js --targets` lists them). `npm run check` fails on a ◇ whose item isn't open, so closing an item drops or re-points its ◇ in the same commit. Which steps the e2e tests lock (★) is derived, never written: `node scripts/journey-coverage.js`.
 
 Tests map to journeys by title ([testing.md](testing.md#end-to-end-tests)).
 
@@ -215,7 +215,7 @@ Tests map to journeys by title ([testing.md](testing.md#end-to-end-tests)).
   4. put it in a folder
   5. or, while reading one game's panel, tick a list (or name a new one) under its **Add to list** icon
 - **Done when**: the list appears in Home's tree; adding/removing games persists across reloads.
-- **Edges**: delete then restore (soft-delete — no restore UI yet, U236); a folder's "Move to…" never offers its own subfolders; a row's ⋯ menu from the keyboard (Esc, Rename, Move and Delete each leave focus on a row's ⋯, or the heading once the tree is empty); an edit the browser can't store (storage full) says so instead of silently snapping back; unticking, in the panel, the list being viewed drops the game's row.
+- **Edges**: delete then restore (soft-delete — no restore UI yet, U236); a folder's "Move to…" never offers its own subfolders; a deleted folder's lists move up in its place; a row's ⋯ menu from the keyboard (Esc, Rename, Move and Delete each leave focus on a row's ⋯, or the heading once the tree is empty); an edit the browser can't store (storage full) says so instead of silently snapping back; unticking, in the panel, the list being viewed drops the game's row.
 
 ### L2 Wishlisted but already owned in the family
 

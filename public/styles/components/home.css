@@ -132,8 +132,8 @@
     align-items: center;
     gap: var(--space-4);
   }
-  /* A 24px tap target, centred in the row the copy button already makes 24px tall. */
-  .account-members .account-profile-link {
+  /* A 24px tap target, centred in a row its button already makes that tall. */
+  :is(.account-members, .account-friends-list) .account-profile-link {
     line-height: 24px;
   }
   .account-friends-list {

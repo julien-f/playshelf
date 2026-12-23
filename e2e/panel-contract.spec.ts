@@ -1,7 +1,7 @@
 // The side panel's shared contract (docs/dev/panel-and-lightbox.md#the-side-panel), on every page that hosts it:
 // one panel, so a behaviour that differs between pages is a bug.
-import { test, expect, type Locator, type Page } from '@playwright/test';
-import { mockApi } from './mockApi.ts';
+import type { Locator, Page } from '@playwright/test';
+import { test, expect } from './test.ts';
 import { asPlayer } from './state.ts';
 import { row } from './rows.ts';
 import { ALICE, BOB, BUNDLE } from './fixtures.ts';
@@ -42,14 +42,13 @@ const listHost = (name: string, path: string, game: string, appid: number, extra
   opener: (page) => row(page, game),
   game,
   openUrl: new RegExp(`[?&]game=${appid}(&|$)`),
-  closedUrl: new RegExp(`${path.replace(/[?]/g, '\\?')}$`),
+  closedUrl: new RegExp(`${path.replace(/[?()]/g, '\\$&')}$`),
   hasList: true,
 });
 
 const HOSTS: Host[] = [
   listHost('Owned', '/lists/owned', 'Hades', 1145360),
-  // Resolved players: the page rewrites a link's names to ids.
-  listHost('Compare', `/lists/compare?u=${ALICE.steamid}&u=${BOB.steamid}`, 'Portal 2', 620),
+  listHost('Compare', `/lists/shared?f=group-by-membership:(o:${ALICE.steamid};o:${BOB.steamid})`, 'Portal 2', 620),
   listHost('Bundle', `/lists/bundle/${BUNDLE.id}`, 'Hades', 1145360),
   listHost('custom list', `/lists/${PICKS.id}`, 'Hades', 1145360, { lists: [PICKS] }),
   {
@@ -110,12 +109,10 @@ async function open(page: Page, host: Host): Promise<void> {
 let consoleErrors: string[];
 test.beforeEach(async ({ page }) => {
   consoleErrors = [];
-  page.on('pageerror', (err) => consoleErrors.push(err.message));
   page.on('console', (msg) => {
     // mockApi aborts every off-site request (Steam's CDN art): those fail by design.
     if (msg.type() === 'error' && !msg.text().endsWith('net::ERR_FAILED')) consoleErrors.push(msg.text());
   });
-  await mockApi(page);
 });
 test.afterEach(() => {
   expect(consoleErrors, 'console errors').toEqual([]);
@@ -135,13 +132,16 @@ for (const host of HOSTS) {
       await expect(page).toHaveURL(host.closedUrl);
     });
 
-    test('F1 edge: close — × closes it, focus back on the opener', async ({ page }) => {
+    test('F1 edge: close — × closes it, focus back on the opener, and one Back leaves the page', async ({ page }) => {
+      await page.goto('/about');
       await host.load(page);
       await open(page, host);
       await page.getByRole('button', { name: 'Close', exact: true }).click();
       await expect(panel(page)).toBeHidden();
       await expect(host.opener(page)).toBeFocused();
       await expect(page).toHaveURL(host.closedUrl);
+      await page.goBack();
+      await expect(page).not.toHaveURL(host.closedUrl);
     });
 
     test('F1 edge: back — Back closes only the panel, the next Back leaves the page', async ({ page }) => {

@@ -1,9 +1,6 @@
 // The hero card at the top of every list route — the one place a list says what it *is* before
 // its table says what's in it (see ListRoute.tsx's own heroTiles/hero JSX for each kind's
-// content). Generalized from what used to be `kind === 'bundle'`-only markup: a bundle got a
-// title, its shop/dates/tiers/counts as labelled tiles and ITAD's note, while every other kind
-// opened with an unlabelled gray "Updated 3h ago" line and no name at all — `/lists/owned`
-// didn't even say whose library was on screen (only <title> did, via pageTitle.ts).
+// content).
 //
 // Deliberately dumb: no data of its own, no per-kind branching. Callers pass already-formatted
 // values, so "what does a wishlist show" stays answerable in one place (ListRoute.tsx) rather
@@ -251,8 +248,7 @@ export function ListHero(props: ListHeroProps): JSX.Element {
   );
 }
 
-// The ↻ a refresh tile needs to advertise itself: a tile carries no chrome of its own, so once
-// the route's own ↻ Refresh button is gone (it did exactly what clicking the tile does), the
+// The ↻ a refresh tile needs to advertise itself: a tile carries no chrome of its own, so its
 // hover state is otherwise the only hint the tile is a control at all. Composed by the caller
 // into its `value` rather than added here as a prop, so the card stays dumb about what any
 // tile's click means.

@@ -31,13 +31,9 @@
     #screenshot-lightbox[open] {
       opacity: 0;
     }
-    #screenshot-lightbox[open]:not(.lb-morph) :is(.lb-img, .lb-video) {
+    #screenshot-lightbox[open] :is(.lb-img, .lb-video) {
       scale: 0.96;
     }
-  }
-  /* The hero's picture morphs in instead (lightbox.tsx's openLightboxFrom), over the backdrop's own fade. */
-  #screenshot-lightbox[open].lb-morph {
-    transition: none;
   }
   /* What goes fullscreen: a dialog can't. Focused on open, with no ring: the shortcuts act from it.
      The script handles every gesture on it; its controls keep the browser's taps. */
@@ -67,18 +63,6 @@
   /* No pull-to-refresh or rubber-band behind a swipe. */
   html:has(#screenshot-lightbox[open]) {
     overscroll-behavior: none;
-  }
-  ::view-transition-new(lb-backdrop),
-  ::view-transition-new(lb-chrome) {
-    animation-duration: var(--dur-3);
-  }
-  /* The lightbox (its controls and caption) is captured before its backdrop, its child, so it would
-     paint under it; the moving picture stays on top of both. */
-  ::view-transition-group(lb-chrome) {
-    z-index: 1;
-  }
-  ::view-transition-group(game-art) {
-    z-index: 2;
   }
   body.lb-open {
     overflow: hidden;
@@ -257,7 +241,7 @@
     cursor: none;
   }
 
-  /* A keyboard action's feedback in place of the chrome (lightbox.tsx's osdLb): the icon its
+  /* A keyboard action's feedback in place of the chrome (lightboxChrome.ts's osdLb): the icon its
      kind names, or a seek's time over a thin line. */
   .lb-osd {
     position: absolute;
@@ -303,7 +287,7 @@
     fill: currentColor;
   }
 
-  /* A first open's hint (lightbox.tsx's showLbHint). */
+  /* A first open's hint (lightboxChrome.ts's showLbHint). */
   .lb-hint {
     position: absolute;
     bottom: 80px; /* off-scale: clear of the video controls */
@@ -342,7 +326,7 @@
   .lb-vc-btn {
     font-size: 22px;
   }
-  /* A two-state control draws both icons and shows its state's (lightbox.tsx's `lb-on`). */
+  /* A two-state control draws both icons and shows its state's (`lb-on`). */
   .lb-on > .lb-icon-off,
   :not(.lb-on) > .lb-icon-on {
     display: none;

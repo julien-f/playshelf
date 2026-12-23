@@ -5,14 +5,12 @@ const assert = require('node:assert/strict');
 const {
   membersFromAccountId,
   fetchAccountWishlist,
-  fetchAccountWishlistData,
   resolveAccountSlot,
   accountSlotFrom,
   fetchAccountOverview,
   toAccountPlayer,
   accountInfoFrom,
   fetchAccountFriends,
-  fetchAccountOwnedData,
   accountDataVersion,
   cachedAccountFriends,
   clearAccountDataCache,
@@ -98,18 +96,6 @@ test('fetchAccountWishlist: sends { members }, returns items as-is', async (t) =
 test('fetchAccountWishlist: throws with the server error message on a non-2xx response', async (t) => {
   withFetch(t, async () => ({ ok: false, json: async () => ({ error: 'private profile' }) }));
   await assert.rejects(() => fetchAccountWishlist(['1']), /private profile/);
-});
-
-test('fetchAccountWishlistData: resolves an accountId straight to a flat appid Set', async (t) => {
-  let seenBody;
-  withFetch(t, async (url, opts) => {
-    seenBody = JSON.parse(opts.body);
-    return { ok: true, json: async () => ({ items: [{ appid: 620, priority: 1, dateAdded: null }] }) };
-  });
-
-  const { appids } = await fetchAccountWishlistData('1+2');
-  assert.deepEqual(seenBody.members, ['1', '2']);
-  assert.deepEqual(appids, new Set([620]));
 });
 
 // ── resolveAccountSlot ────────────────────────────────────────────────────────────────────
@@ -547,8 +533,7 @@ function countingFetch(t, state) {
 test('account cache: one request per kind and account, whatever the member order', async (t) => {
   const urls = countingFetch(t, { games: [440] });
   await Promise.all([fetchAccountOverview(['1', '2']), fetchAccountOverview(['2', '1'])]);
-  await fetchAccountOwnedData('1+2');
-  await Promise.all([fetchAccountWishlist(['1', '2']), fetchAccountWishlistData('1+2')]);
+  await Promise.all([fetchAccountWishlist(['1', '2']), fetchAccountWishlist(['2', '1'])]);
   await Promise.all([fetchAccountFriends(['1', '2']), fetchAccountFriends(['1', '2'])]);
   assert.deepEqual(urls, ['/api/common-games', '/api/wishlist', '/api/friends']);
 });
@@ -641,6 +626,21 @@ test('account cache: a refresh replaces an in-flight fetch rather than joining i
   assert.equal((await forced).games.length, 2);
   assert.equal((await fetchAccountOverview(['1'])).games.length, 2, 'later callers get the refreshed data');
   assert.deepEqual(urls, ['/api/common-games', '/api/common-games?refresh=1']);
+});
+
+test('account cache: a fetch landing after the refresh that overtook it is ignored', async (t) => {
+  let release;
+  const state = { games: [440], hold: new Promise((resolve) => (release = resolve)) };
+  countingFetch(t, state);
+  const overtaken = fetchAccountOverview(['1']);
+  Object.assign(state, { games: [440, 620], hold: undefined });
+  const refresh = fetchAccountOverview(['1'], { refresh: true });
+  assert.equal(await fetchAccountOverview(['1']), await refresh, 'a later caller joins the refresh');
+  const version = accountDataVersion('owned', ['1']);
+  release();
+  await overtaken;
+  assert.equal((await fetchAccountOverview(['1'])).games.length, 2);
+  assert.equal(accountDataVersion('owned', ['1']), version);
 });
 
 test('account cache: a failed fetch is not kept', async (t) => {

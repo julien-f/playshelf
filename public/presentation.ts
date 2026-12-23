@@ -53,13 +53,13 @@ function post(msg: ToPresentation) {
 // Starts or keeps the watch on the window: its handle when this window opened it, else its heartbeat
 // (`bye` misses a crash), judged by whether it last said it was hidden.
 function seen() {
-  lastSeen = Date.now();
+  lastSeen = performance.now(); // not the wall clock, which can be set
   heartbeatTimer ??= setInterval(() => {
     if (win?.closed) return lost();
     // Beats too, handle or not: a crashed TV ("Aw, Snap") stays open but goes silent.
     const silence = lastHidden ? HIDDEN_SILENCE_MS : HEARTBEAT_MS * MISSED_BEATS;
     // Judged only while this window is visible: a hidden tab's own timers are throttled and would misjudge.
-    if (document.visibilityState === 'visible' && Date.now() - lastSeen > silence) lost();
+    if (document.visibilityState === 'visible' && performance.now() - lastSeen > silence) lost();
   }, HEARTBEAT_MS);
 }
 

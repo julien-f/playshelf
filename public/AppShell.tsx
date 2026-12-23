@@ -4,12 +4,20 @@
 // The persistent app shell — nav bar, ⚙ Preferences popover, global "look up any game" search,
 // the shared side panel + lightbox (mounted once, not per-route) — passed as @solidjs/router's
 // `root` (see AppRoot.tsx) so it wraps every route instead of remounting on each navigation.
-// This is the app's one nav bar/shell now that the legacy pages (app.tsx/library.tsx/
-// bundles.tsx) and the two modules that existed purely to bootstrap them per-page
-// (pageShell.ts's `initPageShell`, and nav.tsx's own `initNav`/cross-page `<nav>`) are all
-// deleted (see docs/dev/frontend.md). The ⚙ Preferences popover is a <Popover> (Popover.tsx),
+// This is the app's one nav bar/shell (see docs/dev/frontend.md). The ⚙ Preferences popover is a <Popover> (Popover.tsx),
 // like the account chip's (AccountChip.tsx).
-import { onMount, onCleanup, createEffect, createRoot, createSignal, on, For, Show, type JSX } from 'solid-js';
+import {
+  onMount,
+  onCleanup,
+  createEffect,
+  createMemo,
+  createRoot,
+  createSignal,
+  on,
+  For,
+  Show,
+  type JSX,
+} from 'solid-js';
 import { A, useNavigate, useLocation, useIsRouting, type RouteSectionProps } from '@solidjs/router';
 import { PREFS_PANEL_ID, PrefsPanel } from './prefsPopover.tsx';
 import { Popover } from './Popover.tsx';
@@ -22,6 +30,8 @@ import { initGameSearch } from './gameSearch.ts';
 import { addRecentGame, loadRecentGames } from './recentGames.ts';
 import type { OwnerPlayer } from './panelSummaries.ts';
 import { setPanelParam, setLightboxParam, withAccountParam, bindRouter, COMPARE_PATH } from './urlState.ts';
+import { decodeListFormula } from './listShare.ts';
+import { isComparison } from './playerKeys.ts';
 import { overlayClosesPage } from './overlayHistory.ts';
 import { syncAccountOverrideFromUrl } from './accountOverride.ts';
 import type { Game, ReadonlyGame } from './types.ts';
@@ -163,10 +173,14 @@ export function AppShell(props: RouteSectionProps): JSX.Element {
   // so an unrelated param write (a panel `?game=`, a lightbox `&shot=`) costs nothing.
   createEffect(() => syncAccountOverrideFromUrl(location.search));
   const isRouting = useIsRouting();
+  // A comparison's list is part of Compare, whose link is then the current one.
+  const onComparison = createMemo(() =>
+    isComparison(decodeListFormula(new URLSearchParams(location.search).get('f') ?? '')?.sources ?? []),
+  );
   onCleanup(bindRouter(location, isRouting));
 
   // Scroll to the top on navigation. The router does this itself (`window.scrollTo(0, 0)` on
-  // every non-hash navigation), which no longer reaches the desktop layout's own scroller — so
+  // every non-hash navigation), which doesn't reach the desktop layout's own scroller — so
   // without this a route change would land wherever the previous one was scrolled to.
   // Keyed on the path alone: the panel's `?game=`/`&shot=` params are raw `history.replaceState`
   // writes (urlState.ts), which never scrolled the window either.
@@ -263,9 +277,7 @@ export function AppShell(props: RouteSectionProps): JSX.Element {
 
     const disposeLightbox = initLightbox({
       // `&shot=<id>` deep links: the lightbox reports every open/step/close, and this writes it
-      // next to the panel's own `?game=`. Wiring this back is what makes a copied link reopen the
-      // exact screenshot again — `setLightboxParam` had no caller at all since the redesign, so
-      // the param was parsed and ordered but never written.
+      // next to the panel's own `?game=`, so a copied link reopens the exact screenshot.
       onParamChange: (shot) => setLightboxParam(shot),
       // ↑/↓ and R inside the lightbox step to another game in whatever list is on screen, using
       // the same handlers the panel's own ↑/↓/R use. Re-pointing the lightbox at that game is
@@ -386,6 +398,7 @@ export function AppShell(props: RouteSectionProps): JSX.Element {
                   end={link.end}
                   class="site-nav-link"
                   activeClass="active"
+                  classList={link.href === COMPARE_PATH && onComparison() ? { active: true, inactive: false } : {}}
                 >
                   {link.label}
                 </A>
@@ -439,8 +452,8 @@ export function AppShell(props: RouteSectionProps): JSX.Element {
       </div>
 
       {/* Docked, not modal — <aside> (complementary) rather than "dialog"/aria-modal, since the
-          rest of the page stays fully interactive while this is open (see panel.tsx's own
-          comment and docs/dev/panel-and-lightbox.md). Fixed and full-height, so it sits outside the
+          rest of the page stays fully interactive while this is open (see
+          docs/dev/panel-and-lightbox.md). Fixed and full-height, so it sits outside the
           scrolling column entirely (see style.css's .app-shell). */}
       <aside id="game-panel" class="game-panel" aria-labelledby="panel-title">
         <button id="panel-close" class="icon-btn--scrim icon-btn--scrim-close panel-close" aria-label="Close">

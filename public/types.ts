@@ -3,10 +3,10 @@ import type { ProductionTier } from './utils.ts';
 
 // Shared frontend types. A row/game object is assembled from several independent async sources
 // (the game-details stream, price lookups, per-list fields), so most fields are optional — but
-// every one of them is *declared*: this interface used to end in an `[key: string]: unknown`
-// index signature, which made a typo'd field name compile as valid and turned every read of a
+// every one of them is *declared*: an `[key: string]: unknown`
+// index signature would make a typo'd field name compile as valid and turn every read of a
 // real field into `unknown`. Optional means "not filled in yet"; unknown-to-the-type means
-// "nobody checks", which is what that index signature actually bought.
+// "nobody checks", which is what an index signature actually buys.
 
 export interface Rating {
   score: number;
@@ -103,13 +103,9 @@ export interface Game extends PriceFields {
   // ── The flattened projection of `details` the table reads ─────────────────────────────────
   // One field per sortable/filterable/groupable column (see gameColumns.ts's own `key`s, plus
   // each list kind's own columns in ListRoute.tsx) — `details` itself is nested, and the table
-  // addresses a row by flat key. All written in one place, applyDetailsEvent (ListRoute.tsx), so
+  // addresses a row by flat key. All written in one place, applyDetailsEvent (detailsEvent.ts), so
   // they're `undefined` until that row's details have streamed in; a source still in `pendingSources`
   // leaves its fields empty (or filled from `details.basics`) until its part arrives.
-  // These used to be undeclared, covered by an `[key: string]: unknown` index signature on this
-  // interface: that made every one of them an `unknown` read *and* made a typo'd write
-  // (`row.hltbMian = …`) compile silently. Declaring them is what turns both into typecheck
-  // failures — the same reason `ReadonlyGame` below exists for the read paths.
   capsule?: string | null;
   thumb?: string | null;
   // Owned/PC Game Pass: when it arrived (arrivals.ts's ArrivedFields), set at load rather than from `details`.
@@ -145,7 +141,7 @@ export interface Game extends PriceFields {
   // ── Per-list-kind fields, set when the row is built rather than by the details stream ──────
   // An owned list knows playtime, a wishlist knows rank/date-added, a bundle knows which tier
   // unlocks the game — each only exists on that kind's own rows, and only that kind inserts the
-  // column that reads it (see ListRoute.tsx's OWNED_/WISHLIST_/BUNDLE_ column sets).
+  // column that reads it (see listTable.ts).
   playtime?: number;
   lastPlayed?: string;
   priority?: number;
@@ -165,7 +161,7 @@ export interface Game extends PriceFields {
   standalone?: boolean;
   // Ownership status for whichever account is loaded, stamped onto every row by the host route
   // for the table's own ✓/♥ name-cell markers (see gameColumns.ts). `null` = "not resolved yet".
-  // The side panel does NOT read these — it has its own `ownership` resource (panel.tsx), so a
+  // The side panel does NOT read these — it has its own `ownership` resource (panelResources.ts), so a
   // standalone lookup that was never a row still gets a badge; both go through myOwnership.ts's
   // one cached pair of sets.
   inLibrary?: boolean | null;
@@ -207,7 +203,7 @@ export interface DetailsAges {
 // (typed as plain `Game`) and whoever builds a row in the first place.
 //
 // Not deep: `Readonly` stops `g.details = …`, not `g.details.rating = …`. `details` is only ever
-// replaced wholesale (see applyDetailsEvent in ListRoute.tsx), so the shallow version covers the
+// replaced wholesale (see applyDetailsEvent in detailsEvent.ts), so the shallow version covers the
 // writes that actually happen without a hand-rolled DeepReadonly over every nested type.
 export type ReadonlyGame = Readonly<Game>;
 
@@ -233,7 +229,7 @@ export interface Achievement {
 }
 
 // The full GET /api/achievements payload for one game. `_sortedAchievements` is cached
-// client-side by panel.js (see achievementsHtml) on the first render after a fetch.
+// client-side by PanelAchievements.tsx on the first render after a fetch.
 export interface Achievements {
   achievements: Achievement[];
   total: number;
@@ -270,7 +266,7 @@ export interface PriceFields {
   pricesNotAsked?: boolean; // every player of the list owns it: not looked up, so "—"
 }
 
-// ── List-centric redesign (see docs/dev/lists-and-accounts.md) ──────────────────────────────
+// ── Accounts, folders and lists (see docs/dev/lists-and-accounts.md) ──────────────────────────────
 // These back accountsStore.ts/listsStore.ts/combine.ts/listResolve.ts — see that doc for the
 // full design rationale (why accounts are pinned explicitly rather than "whichever is
 // current", why soft-delete/restore exists, why cycles are rejected at save time, etc.).
@@ -304,8 +300,7 @@ export interface Folder {
 
 export type CombineOp = 'union' | 'intersect' | 'subtract' | 'group-by-membership';
 
-// Points at any list-shaped data source a dynamic list can combine, or the tree can hold a
-// shortcut to (not used for that yet — see the design doc's "tree scope" decision). Account-
+// Points at any list-shaped data source a dynamic list can combine. Account-
 // scoped refs always pin an explicit accountId, never "whichever account is current", so a
 // saved "Alice ∩ Bob" comparison keeps meaning that regardless of what currentAccount becomes.
 export interface ListRef {

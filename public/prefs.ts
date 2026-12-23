@@ -1,8 +1,6 @@
 // Generic, per-key user-preference store — the single localStorage-backed mechanism every
-// global preference (region.js's own region choice, and any future one) and every persisted
-// table view (library.js/bundles.js — see their own comments) reads and writes through, so
-// there's one place a future Steam-auth-backed server sync attaches to rather than a rewrite at
-// every call site. An ES module, importing getPref/setPref directly wherever needed.
+// global preference and every persisted table view reads and writes through, so there's one place the
+// signed-in server sync (authStore.ts) attaches to.
 //
 // One JSON blob under one key (rather than one localStorage key per preference) so the whole
 // set can be enumerated at once later (e.g. a settings page, or the initial payload a synced
@@ -234,8 +232,8 @@ export function _resetPrefsState(): void {
   setDismissed(false);
 }
 
-// Fire-and-forget — a failed sync leaves the change on this device only, in localStorage, exactly
-// as it worked before server sync existed at all. Not retried here: authStore.ts's merge, which
+// Fire-and-forget — a failed sync leaves the change on this device only, in localStorage.
+// Not retried here: authStore.ts's merge, which
 // runs on every sign-in check (not just the first), pushes any key whose local `updatedAt` still
 // beats the server's, so a failed push is naturally retried the next time this device checks in.
 const KEEPALIVE_MAX_BYTES = 60_000;

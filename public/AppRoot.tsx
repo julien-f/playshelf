@@ -1,6 +1,5 @@
 // SPA entry point — mounts @solidjs/router's <Router> (with AppShell as its persistent `root`,
-// see AppShell.tsx) into #app, replacing the four separate HTML entries' per-page bootstrap
-// (see docs/dev/frontend.md).
+// see AppShell.tsx) into #app (see docs/dev/frontend.md).
 //
 // Route order matters: /lists/owned, /lists/wishlist, /lists/compare, /lists/shared and
 // /lists/bundle/:bundleId are registered before the generic /lists/:listId — @solidjs/router
@@ -11,8 +10,7 @@
 // Their names aren't user list ids (FIXED_LISTS): a new one goes there and in server.js's copy.
 //
 // /game/:appid? (note the optional param) is the "Recently Looked Up" system list's own
-// address, not a separate standalone-lookup page — GameRoute.tsx (which used to back it, no
-// table/nav beside the panel at all) is gone; ListRoute renders it as kind 'recent' the same way
+// address, not a separate standalone-lookup page: ListRoute renders it as kind 'recent' the same way
 // it renders /lists/owned etc., just with `params.appid` acting as an initial focus rather than
 // nothing. `/game` bare (no id) is the plain "browse recents" entry point Home links to.
 import { lazy } from 'solid-js';
@@ -21,6 +19,7 @@ import { Router, Route } from '@solidjs/router';
 import { AppShell } from './AppShell.tsx';
 import HomeRoute from './HomeRoute.tsx';
 import RankRoute from './RankRoute.tsx';
+import CompareRoute from './CompareRoute.tsx';
 import AboutRoute from './AboutRoute.tsx';
 import NotFoundRoute from './NotFoundRoute.tsx';
 
@@ -41,7 +40,7 @@ render(
       <Route path="/" component={HomeRoute} />
       <Route path="/lists/owned" component={ListRoute} info={{ kind: 'owned' }} />
       <Route path="/lists/wishlist" component={ListRoute} info={{ kind: 'wishlist' }} />
-      <Route path="/lists/compare" component={ListRoute} info={{ kind: 'compare' }} />
+      <Route path="/lists/compare" component={CompareRoute} />
       <Route path="/lists/shared" component={ListRoute} info={{ kind: 'shared' }} />
       <Route path="/lists/developer" component={ListRoute} info={{ kind: 'creator', role: 'developer' }} />
       <Route path="/lists/publisher" component={ListRoute} info={{ kind: 'creator', role: 'publisher' }} />

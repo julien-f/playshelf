@@ -1,5 +1,5 @@
 // Home — account picker/header and the folder/list tree (see docs/dev/lists-and-accounts.md).
-// Accounts come from accountsStore.ts's reactive getters; the list tree is re-read after each mutation (`refreshTree`).
+// Accounts come from accountsStore.ts's reactive getters; so does the list tree (listsStore.ts), which follows another tab's edits.
 //
 // **Current scope, deliberately trimmed for a first pass**: folder/list reorganizing (rename/
 // move/delete) uses an inline name field, a Move select and a `window.confirm` rather than a polished drag-
@@ -8,7 +8,19 @@
 // form below can pick any recent account's Owned/Wishlist, Recently Looked Up, or any existing
 // user list as a source. A bundle joins it only from its own page ("What does this add?" opens a
 // /lists/shared link, saved from there) — offering every bundle here would need a bundle picker.
-import { createSignal, createEffect, createMemo, on, For, Index, Match, Show, Switch, type JSX } from 'solid-js';
+import {
+  createSignal,
+  createEffect,
+  createMemo,
+  on,
+  untrack,
+  For,
+  Index,
+  Match,
+  Show,
+  Switch,
+  type JSX,
+} from 'solid-js';
 import { A, useLocation, useNavigate } from '@solidjs/router';
 import {
   getMyAccount,
@@ -41,9 +53,11 @@ import {
   deleteList,
   moveFolder,
   moveList,
+  childrenOf,
   folderPaths,
   isDescendantFolder,
   getRanking,
+  type TreeEntry,
 } from './listsStore.ts';
 import { getListViews, type ViewKind } from './listViews.ts';
 import { Popover, type PopoverApi } from './Popover.tsx';
@@ -73,12 +87,7 @@ import X from 'lucide-solid/icons/x';
 import type { AccountSlot, Folder, GameList, ListRef, CombineOp } from './types.ts';
 import { MAX_RECENT_GAMES } from './recentGames.ts';
 
-// `personastate`/`gameextrainfo` ride on the same 6h library cache tier as the rest of an
-// account's data (see toAccountPlayer in accountData.ts) — real data, just not live — so the
-// tooltip says "as of the last refresh" rather than implying real-time presence.
-
-type TreeEntry = { type: 'folder'; item: Folder } | { type: 'list'; item: GameList };
-type TreeRow = TreeEntry & { order: number; depth: number };
+type TreeRow = TreeEntry & { depth: number };
 
 export default function HomeRoute() {
   const location = useLocation();
@@ -102,7 +111,7 @@ export default function HomeRoute() {
     wishlist: null,
   });
   // The current account's member accounts as Steam itself describes them (persona name, profile
-  // URL, presence, profile visibility, per-member game count) — see the counts effect below for
+  // URL, profile visibility, per-member game count) — see the counts effect below for
   // why this rides along on the same fetch rather than being stored on AccountSlot.
   const [players, setPlayers] = createSignal<AccountPlayer[]>([]);
   // How old the server's cached copy of the current account's data is (epoch ms, null = fetched
@@ -111,13 +120,8 @@ export default function HomeRoute() {
   const [fetchedAt, setFetchedAt] = createSignal<number | null>(null);
   const [refreshing, setRefreshing] = createSignal(false);
 
-  const [folders, setFoldersSig] = createSignal<Folder[]>(getFolders());
-  const [lists, setListsSig] = createSignal<GameList[]>(getLists());
-
-  function refreshTree(): void {
-    setFoldersSig(getFolders());
-    setListsSig(getLists());
-  }
+  const folders = createMemo(() => getFolders());
+  const lists = createMemo(() => getLists());
 
   // Counts and per-member profile data aren't stored on AccountSlot itself (they'd go stale —
   // AccountSlot only caches a label/avatar so recents can render instantly) — refetched live
@@ -190,7 +194,7 @@ export default function HomeRoute() {
   // it hasn't resolved yet / failed) — what the "Exploring …" note and its adopt button read.
   const overrideAccount = createMemo(() => (overrideState().state === 'ready' ? getAccountOverride() : null));
 
-  // Only meaningful for a single-account slot — a Steam Family has no one persona/presence/
+  // Only meaningful for a single-account slot — a Steam Family has no one persona or
   // profile to speak for the whole slot, so its members are listed individually instead (see the
   // Account card below).
   const solePlayer = createMemo(() => (players().length === 1 ? players()[0] : null));
@@ -203,17 +207,15 @@ export default function HomeRoute() {
   }
 
   // document.title's per-route "base" layer (see pageTitle.ts) — whichever account is currently
-  // loaded, same fallback-to-bare-app-name-when-none convention the old comparison page's own
-  // updateTitle() used. The side panel's own game-open title takes over on top of this when a
+  // loaded, the bare app name when none. The side panel's own game-open title takes over on top of this when a
   // game is opened from here, same as every other route.
   useBaseTitle(() => {
     const account = currentAccount();
     return account ? accountDisplayLabel(account) : null;
   });
 
-  // An old Comparison-page link — `/?u=alice&u=bob`, several slots — used to land here and be
-  // explained away ("showing the first"). It has a real address again, so it's forwarded to it
-  // instead. Replace, not push: the visitor never chose to be on Home.
+  // An old Comparison-page link — `/?u=alice&u=bob`, several slots — is forwarded to the comparison's own
+  // address. Replace, not push: the visitor never chose to be on Home.
   createEffect(() => {
     const slots = parseUrlState(location.search).slots;
     if (slots.length > 1) navigate(compareUrl(slots), { replace: true });
@@ -313,40 +315,39 @@ export default function HomeRoute() {
     return target && !target.id ? target : null;
   }
 
-  // `name` null = cancelled; an empty one too, except on a list labeled without one (all but manual).
+  // `name` null = cancelled or unchanged; empty is a cancel too, except on a list labeled without one (all but manual).
   function handleNamed(target: NameTarget, name: string | null, viaKey: boolean): void {
     setNameTarget(null);
-    const trimmed = name?.trim() ?? '';
-    if (name != null) {
+    if (name !== null) {
       if (!target.id) {
-        if (trimmed && target.kind === 'folder') createFolder(trimmed);
-        else if (trimmed) createList({ name: trimmed, kind: 'manual' });
+        if (target.kind === 'folder') createFolder(name);
+        else createList({ name, kind: 'manual' });
       } else if (target.kind === 'folder') {
-        if (trimmed) renameFolder(target.id, trimmed);
+        if (name) renameFolder(target.id, name);
       } else {
         const list = lists().find((l) => l.id === target.id);
-        if (list && trimmed !== (list.name ?? '') && (trimmed || list.kind !== 'manual'))
-          renameList(list.id, trimmed || undefined);
+        if (list && (name || list.kind !== 'manual')) renameList(list.id, name || undefined);
       }
-      refreshTree();
     }
     // A blur already put focus where the user went.
     if (viaKey) (target.id ? menuTrigger(target.id) : target.kind === 'folder' ? newFolderBtn : newListBtn)?.focus();
   }
 
   function NameField(props: { target: NameTarget; initial: string; placeholder?: string }): JSX.Element {
+    const initial = untrack(() => props.initial); // another tab's rename mustn't replace what's being typed
     let done = false;
-    function finish(name: string | null, viaKey: boolean): void {
+    function finish(text: string | null, viaKey: boolean): void {
       if (done) return;
       done = true;
-      handleNamed(props.target, name, viaKey);
+      const name = text?.trim() ?? initial;
+      handleNamed(props.target, name === initial ? null : name, viaKey);
     }
     return (
       <input
         type="text"
         class="tree-name-field"
         aria-label={props.target.kind === 'folder' ? 'Folder name' : 'List name'}
-        value={props.initial}
+        value={initial}
         placeholder={props.placeholder}
         ref={(el) =>
           queueMicrotask(() => {
@@ -389,41 +390,35 @@ export default function HomeRoute() {
     return listDisplayName(list, createDefaultNaming());
   }
 
-  // A folder always goes: Cancel moves its contents up.
+  const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
+
+  // Where a deleted folder's contents went.
+  const [treeNote, setTreeNote] = createSignal('');
+
   function handleDeleteFolder(folder: Folder): void {
-    const hasChildren =
-      folders().some((f) => f.parentId === folder.id) || lists().some((l) => l.parentId === folder.id);
-    const mode = hasChildren
-      ? window.confirm(
-          `"${folder.name}" isn't empty. Delete it and everything inside? Cancel to move its contents up instead.`,
-        )
-        ? 'delete'
-        : 'promote'
-      : 'delete';
-    deleteFolder(folder.id, mode);
-    refreshTree();
+    const contents = childrenOf(folder.id, folders(), lists());
+    const counts = (['list', 'folder'] as const)
+      .map((type) => plural(contents.filter((c) => c.type === type).length, type))
+      .filter((text) => !text.startsWith('0 '));
+    const parent = folderPaths(folders()).find((f) => f.id === folder.parentId);
+    deleteFolder(folder.id);
+    setTreeNote(
+      counts.length
+        ? `Deleted "${folder.name}". Moved ${counts.join(' and ')} to ${parent ? `"${parent.path}"` : 'the top level'}.`
+        : '',
+    );
   }
 
   function handleDeleteList(list: GameList): void {
     if (!window.confirm(`Delete "${listName(list)}"?`)) return;
+    setTreeNote('');
     const result = deleteList(list.id);
     if (result.softDeleted)
       window.alert(`"${listName(list)}" is still referenced by another list, so it was hidden instead of deleted.`);
-    refreshTree();
-  }
-
-  function childrenOf(parentId: string | null): (TreeEntry & { order: number })[] {
-    const childFolders = folders()
-      .filter((f) => f.parentId === parentId)
-      .map((f) => ({ type: 'folder' as const, item: f, order: f.order }));
-    const childLists = lists()
-      .filter((l) => l.parentId === parentId)
-      .map((l) => ({ type: 'list' as const, item: l, order: l.order }));
-    return [...childFolders, ...childLists].sort((a, b) => a.order - b.order);
   }
 
   function collectRows(parentId: string | null, depth: number, out: TreeRow[]): void {
-    for (const child of childrenOf(parentId)) {
+    for (const child of childrenOf(parentId, folders(), lists())) {
       out.push({ ...child, depth });
       if (child.type === 'folder') collectRows(child.item.id, depth + 1, out);
     }
@@ -438,26 +433,23 @@ export default function HomeRoute() {
   // Where a row can go: the top level or any folder, minus where it already is and — for a
   // folder — itself and its own descendants (listsStore.ts's moveFolder refuses those anyway).
   const ROOT = '__root__';
-  function moveTargets(row: TreeRow): { id: string; label: string }[] {
-    const all = folders();
+  const movePaths = createMemo(
+    () => new Map([[ROOT, 'Top level'], ...folderPaths(folders()).map((f): [string, string] => [f.id, f.path])]),
+  );
+  // Ids, so another tab's edit doesn't rebuild the options of an open select.
+  function moveTargets(row: TreeRow): string[] {
     const here = row.item.parentId ?? ROOT;
-    return [{ id: ROOT, label: 'Top level' }, ...folderPaths(all).map((f) => ({ id: f.id, label: f.path }))].filter(
-      (t) =>
-        t.id !== here &&
-        !(
-          row.type === 'folder' &&
-          t.id !== ROOT &&
-          (t.id === row.item.id || isDescendantFolder(t.id, row.item.id, all))
-        ),
+    return [...movePaths().keys()].filter(
+      (id) => id !== here && !(row.type === 'folder' && isDescendantFolder(id, row.item.id, folders())),
     );
   }
   function handleMove(row: TreeRow, target: string): void {
     const parentId = target === ROOT ? null : target;
     if (row.type === 'folder') moveFolder(row.item.id, parentId);
     else moveList(row.item.id, parentId);
-    refreshTree();
+    setTreeNote('');
   }
-  function MoveSelect(props: { row: TreeRow; name: string }): JSX.Element {
+  function MoveSelect(props: { row: TreeRow; name: string; popover: PopoverApi }): JSX.Element {
     return (
       <Show when={moveTargets(props.row).length > 0}>
         <select
@@ -467,16 +459,14 @@ export default function HomeRoute() {
           onChange={(e) => {
             const target = e.currentTarget.value;
             e.currentTarget.value = '';
-            if (!target) return;
-            handleMove(props.row, target);
-            menuTrigger(props.row.item.id)?.focus(); // the moved row was rebuilt, its menu with it
+            if (target) void props.popover.close({ change: () => handleMove(props.row, target) });
           }}
         >
           {/* Without `selected`, the browser skips this disabled option and shows the first folder as already picked. */}
           <option value="" disabled selected>
             Move to…
           </option>
-          <For each={moveTargets(props.row)}>{(t) => <option value={t.id}>{t.label}</option>}</For>
+          <For each={moveTargets(props.row)}>{(id) => <option value={id}>{movePaths().get(id)}</option>}</For>
         </select>
       </Show>
     );
@@ -486,10 +476,9 @@ export default function HomeRoute() {
     return row.type === 'folder' ? row.item.name : listName(row.item);
   }
 
-  const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
   // What a row holds, from what's already in memory: no list is resolved for it.
   function rowSummary(row: TreeRow): string {
-    if (row.type === 'folder') return `Folder · ${plural(childrenOf(row.item.id).length, 'item')}`;
+    if (row.type === 'folder') return `Folder · ${plural(childrenOf(row.item.id, folders(), lists()).length, 'item')}`;
     const list = row.item;
     if (list.kind === 'manual') return `List · ${plural(list.appids?.length ?? 0, 'game')}`;
     if (list.kind === 'ranked') return `Ranking · ${getRanking(list.id).groups.flat().length} ranked`;
@@ -548,7 +537,7 @@ export default function HomeRoute() {
       >
         {(popover) => (
           <>
-            <MoveSelect row={props.row} name={rowName(props.row)} />
+            <MoveSelect row={props.row} name={rowName(props.row)} popover={popover} />
             <button
               type="button"
               class="menu-item menu-item--tree"
@@ -599,11 +588,11 @@ export default function HomeRoute() {
             </Show>
           </div>
         </Show>
-        {/* The header speaks for the slot as a whole — one avatar/name/presence for a plain
+        {/* The header speaks for the slot as a whole — one avatar and name for a plain
             single account, or just the joined label plus a per-member list below for a Steam
-            Family, where no single persona/profile/presence describes the whole thing. Everything
+            Family, where no single persona or profile describes the whole thing. Everything
             beyond the label/avatar comes from `players()` (fetched live, see the effect above),
-            not from the stored AccountSlot, so it can't show a stale persona or presence. */}
+            not from the stored AccountSlot, so it can't show a stale persona. */}
         <Show
           when={currentAccount()}
           fallback={
@@ -882,36 +871,43 @@ export default function HomeRoute() {
         <Show when={combineOpen()}>
           <CombineForm submitLabel="Create combined list" onSubmit={handleCreateCombine} />
         </Show>
+        <Show when={treeNote()}>
+          <p role="status">{treeNote()}</p>
+        </Show>
         <Show when={treeRows().length > 0 || newNameTarget()} fallback={<p>No lists yet — create one above.</p>}>
           <ul class="list-tree">
-            <For each={treeRows()}>
-              {(row) => (
-                <li style={{ 'padding-left': `${row.depth * 24}px` }}>
-                  <TreeIcon row={row} />
-                  <Show
-                    when={nameTarget()?.id === row.item.id}
-                    fallback={
-                      <span class="tree-text">
-                        {row.type === 'folder' ? (
-                          <span class="tree-name">{rowName(row)}</span>
-                        ) : (
-                          <A class="tree-name" href={`/lists/${row.item.id}`}>
-                            <span classList={{ 'derived-name': !row.item.name }}>{rowName(row)}</span>
-                          </A>
-                        )}
-                        <span class="tree-summary">{rowSummary(row)}</span>
-                      </span>
-                    }
-                  >
-                    <NameField
-                      target={{ kind: row.type, id: row.item.id }}
-                      initial={row.item.name ?? ''}
-                      placeholder={row.type === 'list' ? rowName(row) : undefined}
-                    />
-                  </Show>
-                  <TreeMenu row={row} />
-                </li>
-              )}
+            {/* By id: each read returns fresh objects, and a rebuilt row would close its menu and commit a half-typed name. */}
+            <For each={treeRows().map((r) => r.item.id)}>
+              {(id) => {
+                const row = createMemo(() => treeRows().find((r) => r.item.id === id)!);
+                return (
+                  <li style={{ 'padding-left': `${row().depth * 24}px` }}>
+                    <TreeIcon row={row()} />
+                    <Show
+                      when={nameTarget()?.id === id}
+                      fallback={
+                        <span class="tree-text">
+                          {row().type === 'folder' ? (
+                            <span class="tree-name">{rowName(row())}</span>
+                          ) : (
+                            <A class="tree-name" href={`/lists/${id}`}>
+                              <span classList={{ 'derived-name': !row().item.name }}>{rowName(row())}</span>
+                            </A>
+                          )}
+                          <span class="tree-summary">{rowSummary(row())}</span>
+                        </span>
+                      }
+                    >
+                      <NameField
+                        target={{ kind: row().type, id }}
+                        initial={row().item.name ?? ''}
+                        placeholder={row().type === 'list' ? rowName(row()) : undefined}
+                      />
+                    </Show>
+                    <TreeMenu row={row()} />
+                  </li>
+                );
+              }}
             </For>
             <Show when={newNameTarget()}>
               {(target) => (

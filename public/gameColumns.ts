@@ -1,35 +1,8 @@
-// Shared game-table building blocks for the Library Explorer (public/library.js) and Bundles
-// (public/bundles.js) pages — both build a `@vates/data-table-solid` table over a list of
-// games, and the overwhelming majority of what a "game" column even means (score, HLTB,
-// release date, genres/tags, platform/ProtonDB compatibility, and — for Wishlist/Bundles —
-// price) is identical between them. This used to be two separate, hand-maintained copies (see
-// CLAUDE.md's git history) — that's exactly what let a 3-month-low tier get added to the Price
-// Status column without anyone remembering to add it to the other three places that needed it
-// too (see `dealRecordTier` in `public/utils.js`, which fixed *that* specific duplication).
-// This file fixes the column-*list* duplication the same way: one shared source, each page
-// layering its own page-specific columns on top via `insertColumnsAfter`.
-//
-// An ES module — imported directly by `bundles.js`/`library.js` (`import { CORE_COLUMNS, ... }
-// from '/gameColumns.js'`), not loaded via its own `<script>` tag on either page's HTML. Now
-// that `utils.js`/`urlState.js`/`region.js`/`panel.js`/etc. are all real ES modules too (see
-// CLAUDE.md's git history — they used to be plain global scripts), this file imports
-// `scoreColor`/`dealRecordTier`/`DEAL_RECORD_TIERS`/`formatMoney` from `utils.js` directly
-// rather than reading them off the global scope. `formatMoney` specifically lives in
-// `utils.js`, not here, precisely so `panel.js`'s own Price card can import it too — see its
-// own comment there.
-//
-// What's NOT here, and stays page-specific: `tierPrice`/`addon` (bundles.js — no Library/
-// Wishlist equivalent, a bundle-tier concept), `priority`/`dateAdded` (library.js's Wishlist
-// tab — Steam wishlist rank/added-date, meaningless for an owned game or a bundle's game),
-// `playtime`/`lastPlayed` (library.js's Library tab only — wishlist games aren't owned and
-// bundle games aren't necessarily owned either, so neither has playtime data). Each page's own
-// file still owns the render/format helpers backing *those* columns (`renderTierPrice`/
-// `renderAddonBadge` in bundles.js) plus its own `DEFAULT_VISIBLE`/`DEFAULT_SORT` — which
-// columns a given page shows by default and how it sorts on first load are page-specific
-// decisions, not something to centralize just because the column *definitions* are shared.
+// Shared game-table building blocks: the column definitions the lists' tables are built from, with their helpers
+// (render/format/compare/group). List-specific columns (Tier Price, Wishlist Rank, Played…) are in listTable.ts.
 
 // The bucket/compare helpers are `@vates/data-table-core` primitives, but `@vates/data-table-solid`
-// re-exports them (since before this app's 0.13.0 pin) — importing from there instead avoids a
+// re-exports them — importing from there instead avoids a
 // second, otherwise-unnecessary direct dependency on core.
 import {
   compareMissingLast,
@@ -57,10 +30,8 @@ import { convert } from './currency.ts';
 import { wishlistHeart } from './wishlistMark.ts';
 import { gameNameLink } from './gameLink.ts';
 
-// Rows are assembled in the still-untyped library.js/bundles.js from several independent async
-// sources (the game-details stream, price lookups, ...), so `any`-valued access is the honest
-// shape here; strictness is enforced on the pure logic below, not by pretending rows are fully
-// typed at this layer.
+// Rows are assembled from several independent async sources (the game-details stream, price lookups, ...), so
+// `any`-valued access is the honest shape here; strictness is enforced on the pure logic below.
 type Row = Record<string, any>;
 
 export const fmt = {
@@ -76,12 +47,12 @@ export const fmt = {
 // Bare colored number rather than a progress bar — a bar's fill color carries the same
 // good/bad signal the number's color already does, and with up to four score-ish columns
 // (Weighted Rating, Wilson Score, Steam %, Metacritic Score) visible at once, bars add visual
-// weight without adding information. Uses the global `scoreColor()` from utils.js so the
+// weight without adding information. Uses `scoreColor()` from utils.ts so the
 // color scale matches the side panel's score display exactly, instead of a second copy of
 // the same thresholds.
 // `computeSteamdbRating` returns unrounded precision (0-100) so sort/group operate on the full
 // number rather than the display-rounded integer — round only where displayed (here, and in
-// `fmt.numRound`/`applyDetailsEvent` below).
+// `fmt.numRound`).
 function renderScoreNum(v: unknown): Node {
   if (v === undefined) return document.createTextNode('…');
   if (v === null) return document.createTextNode('—');
@@ -92,11 +63,8 @@ function renderScoreNum(v: unknown): Node {
   return span;
 }
 
-// ProtonDB's Linux/Steam Deck compatibility tiers, worst to best (see the matching color map
-// in public/panel.js, which renders the same badge in the side panel — kept as a separate copy
-// there rather than imported, even though both are ES modules now, since importing from here
-// would also pull in this file's `@vates/data-table-core` dependency, meaningless for a plain
-// side panel). "Native" (an actual Linux port, no Proton needed) ranks above "Platinum" (flawless
+// ProtonDB's Linux/Steam Deck compatibility tiers, worst to best (colors: PROTON_TIER_COLORS, utils.ts).
+// "Native" (an actual Linux port, no Proton needed) ranks above "Platinum" (flawless
 // *through* Proton). No "pending" entry — extractProtonDb (lib/steam.js) maps a "pending"
 // (too-few-reports) result to its own provisionalTier before it ever reaches the client, so
 // what arrives here is always one of the real tiers above, just possibly flagged `pending`
@@ -106,16 +74,14 @@ const PROTON_TIER_ORDER: string[] = ['borked', 'bronze', 'silver', 'gold', 'plat
 // Backing value is the plain capitalized tier name ("Gold", "Platinum") — @vates/data-table-core
 // 0.7.0 added a per-column `compare` option (see the ProtonDB column below) precisely so a
 // categorical column can sort by real quality order without needing display text to double as
-// a sort key; see https://github.com/vatesfr/data-table/issues/15 for the request behind it (an
-// earlier version of this column baked a rank digit into the value itself — "3 Gold" — to work
-// around not having this, which leaked into the filter checklist/search text; not needed anymore).
+// a sort key; see https://github.com/vatesfr/data-table/issues/15 for the request behind it.
 export function protonDbValue(tier: string | null | undefined): string | null {
   if (tier == null || PROTON_TIER_ORDER.indexOf(tier) === -1) return null;
   return tier.charAt(0).toUpperCase() + tier.slice(1);
 }
 
 // Ordering used by the ProtonDB column's `compare` below — same tier list as protonDbValue.
-// `compareMissingLast` (new in 0.7.0 alongside `compare` itself) pins a missing rating to the
+// `compareMissingLast` pins a missing rating to the
 // end of the sort regardless of ascending/descending, rather than an empty value sorting first
 // under plain ascending lexicographic comparison — games with no ProtonDB data yet shouldn't
 // float to the top just because "" sorts before every real tier name.
@@ -161,18 +127,15 @@ function renderDemoBadge(v: unknown): Node {
 // Appends bare ✓/♥ markers after the name text when `row.inLibrary`/`row.onWishlist` are set,
 // and colors (+ bolds, for Wishlisted) the whole cell — name text included, not just the badge —
 // using the *exact same* `OWNERSHIP_STATUS_TIERS` (below) `OWNERSHIP_STATUS_COLUMN`'s own cell
-// derives its color/bold from, rather than a second, separately-maintained copy of "yellow+bold
-// for wishlisted, green for owned" (a first draft of this function did exactly that, as a CSS
-// class, and the bold weight quietly went missing from it — the tier list didn't exist yet for
-// this function to share). Just inline rather than a labeled pill, unlike the panel's own
+// derives its color/bold from. Just inline rather than a labeled pill, unlike the panel's own
 // `.chip--status-owner` and the search dropdown's `.status-mark` — a table row has even less room
 // than a dropdown row. Wishlisted wins over Owned when both are true (only one color/weight can
 // apply to the cell, unlike the two badges below, which both still show) — matching
 // `OWNERSHIP_STATUS_TIERS`'s own "Owned & Wishlisted" tier already being bold, not some third
 // mixed treatment. Wishlisted outranks Owned here deliberately: on a browse page ("should I buy
 // this") a wishlisted game is the actionable signal worth the stronger highlight, while owning it
-// already is just a heads-up. A no-op everywhere `inLibrary`/`onWishlist` are never populated — the Library/
-// Wishlist tabs' own rows, where "do I own this" is trivially always true/false and not worth
+// already is just a heads-up. A no-op everywhere `inLibrary`/`onWishlist` are never populated — the Owned/
+// Wishlist lists' own rows, where "do I own this" is trivially always true/false and not worth
 // flagging — since this only renders whatever's already on the row (ListRoute.tsx's
 // stampMyOwnership is what actually populates them, for the bundle/recent/user lists where the
 // question is a genuine one). Uncoloured when neither applies (`computeOwnershipStatus` returns
@@ -246,7 +209,7 @@ export const TYPE_LABELS = {
 };
 
 // Worst-to-best ordering for the Production Tier column's `compare` below. `computeProductionTier`
-// (public/utils.js) already returns null for "not enough signal to guess" (DLC, or a priced game
+// (public/utils.ts) already returns null for "not enough signal to guess" (DLC, or a priced game
 // with no price data) — `compareMissingLast` handles that the same way every other heuristic/
 // possibly-absent column here does, pinning it last regardless of sort direction.
 const PRODUCTION_TIER_ORDER: string[] = ['Indie', 'AA', 'AAA'];
@@ -377,8 +340,7 @@ function renderReleaseDate(v: unknown, row: Row): Node {
 // variety lives) into a single indistinguishable bucket.
 //
 // The staircase/formatting itself is `bucketLogRange`/`formatLogRange` (`@vates/data-table-core`)
-// with a `[1, 3]` division — this app used to hand-roll the same {1, 3, 10, 30, 100, ...} math
-// (and its "30–100" range formatting) before core provided it. The one piece core's `min` option
+// with a `[1, 3]` division. The one piece core's `min` option
 // can't express is kept as a thin wrapper below: `min` alone folds a real zero (never played, 0
 // reviews) into the exact same "<1" bucket as a game briefly played for a few minutes/barely
 // reviewed at all, which reads as the same thing when it isn't. `LogRangeOptions.min` also has no
@@ -491,19 +453,12 @@ export function priceTierGroup(currency: (row: Row) => string | null | undefined
 }
 
 // Every price-ish column is shown in the region currently selected (see COUNTRY_OPTIONS/
-// detectCountry in public/region.js) — but NOT necessarily all in the *same* currency as each
+// detectCountry in public/region.ts) — but NOT necessarily all in the *same* currency as each
 // other, which is why there are two separate currency fields on a row rather than one shared
-// `row.currency` (an earlier version of bundles.js had exactly that single shared field, and it
-// was a real bug: confirmed live, a bundle's own tier price can come back from ITAD in USD only
-// — same "this shop just doesn't offer this country's currency" situation documented elsewhere
-// for bundle prices — while that SAME bundle's games' Steam/other-shop prices, a separate
-// upstream call, correctly come back in the requested EUR. A single shared field meant whichever
-// request finished first "won" and silently mislabeled the other's amounts with the wrong
-// currency symbol — right number, wrong currency, easy to miss since only the symbol was wrong).
-// `tierCurrency` (a bundle's own tier data, bundles.js only) backs only the Tier Price column;
+// `row.currency`: ITAD can return a bundle's tier price in USD only (seen live) and its games' prices in EUR.
+// `tierCurrency` (a bundle's own tier data) backs only the Tier Price column;
 // `priceCurrency` (`/games/prices/v3` data, set by ListRoute.tsx's `loadPrices`) backs every other price column here. `null` means "free"/"no data"
-// throughout, never rendered as $0 or blank. `formatMoney` itself lives in utils.js, not here —
-// see this file's own header comment for why.
+// throughout, never rendered as $0 or blank.
 export function renderPrice(v: unknown, row: Row): Node {
   if (v === undefined) return document.createTextNode('…');
   if (v == null) return document.createTextNode('—');
@@ -518,10 +473,8 @@ export function renderPrice(v: unknown, row: Row): Node {
 export function renderBestDeal(v: unknown, row: Row): Node {
   if (v === undefined) return document.createTextNode('…');
   if (v == null) return document.createTextNode('—');
-  // dealRecordTier (public/utils.js) is the single shared source of this tier/color/icon logic
-  // — see its own comment for why: this column's own Price Status (below) and panel.js's Price
-  // card need the exact same answer, and hand-duplicating it per file is exactly what let a
-  // 3-month-low tier go missing from some of them before this file and dealRecordTier existed.
+  // dealRecordTier (public/utils.ts) is the single shared source of this tier/color/icon logic: Price
+  // Status (below) and PanelPrice.tsx's Price card need the exact same answer.
   const rec = dealRecordTier(Number(v), row);
   const span = document.createElement('span');
   if (rec) {
@@ -555,7 +508,7 @@ function renderCut(v: unknown): Node {
 
 // Categorizes a row's current best deal so it can be filtered/grouped on directly, rather than
 // only eyeballed off the Best Deal cell's badge. Delegates the "is this a historical record"
-// question to the shared `dealRecordTier` (public/utils.js) — see its own comment for why this
+// question to the shared `dealRecordTier` (public/utils.ts) — see its own comment for why this
 // needs to be one shared function. 'On Sale' is the catch-all for a real discount that isn't
 // (yet) any kind of historical low; 'Not Discounted' is a confirmed bestDealCut === 0, kept
 // distinct from missing price data entirely (no ITAD data yet / still loading), which falls
@@ -570,7 +523,7 @@ export function computePriceStatus(row: Row): string | null | undefined {
   return row.bestDealCut > 0 ? 'On Sale' : 'Not Discounted';
 }
 // Single source of truth for Price Status's sort order and visual styling — the three record
-// tiers' color/icon/bold are pulled straight from DEAL_RECORD_TIERS (public/utils.js, the same
+// tiers' color/icon/bold are pulled straight from DEAL_RECORD_TIERS (public/utils.ts, the same
 // list computePriceStatus/renderBestDeal read) rather than restated here, reversed to worst-
 // to-best order and prefixed with the two non-record labels. `PRICE_STATUS_ORDER` (feeding
 // `comparePriceStatus`, compareByOrder like PRODUCTION_TIER_ORDER/PROTON_TIER_ORDER above) and
@@ -643,17 +596,15 @@ const PRICE_STATUS_COLUMN: ColumnDef<Row> = {
 // (stamped onto a row by ListRoute.tsx's own stampMyOwnership, from the sets myOwnership.ts
 // already loads once per loaded account — no per-row fetch of its own) into one categorical
 // column, same shape as PRICE_STATUS_COLUMN above. Labeled "Ownership Status", not "My Status"
-// — this app has no real login, so `currentAccount` isn't a verified "this is you" identity,
+// — `currentAccount` isn't a verified "this is you" identity,
 // just whichever account happens to be loaded (a friend's, just as easily as your own); claiming
-// it's personally "mine" in a column header overstates that relationship the same way an earlier
-// version of the *other* ownership badge in this app (panel.tsx's, plain "In library"/"On
-// wishlist") was deliberately kept free of "your"/"my" wording for. `null` (rendered "—") covers
+// it's personally "mine" in a column header overstates that relationship. `null` (rendered "—") covers
 // both "no account loaded" and "still loading" — same ambiguity myOwnership.ts's own
 // MyOwnershipPeek.status already accepts, for the same reason: a synchronous cell render can't
 // await, and stampMyOwnership re-stamps every row once the real sets land. Not part of
 // CORE_COLUMNS — an Owned/Wishlist list's own rows are always trivially 'Owned'/'Wishlisted', so
-// this only earns a place on ListRoute.tsx's BUNDLE_COLUMNS/RECENT_COLUMNS (which 'user' also
-// uses), where it's a genuine question — and even there it's hidden by default (not part of
+// this only earns a place on the other lists' tables (listTable.ts's listColumns), where
+// it's a genuine question — and even there it's hidden by default (not part of
 // either kind's own *_DEFAULT_VISIBLE list): renderNameCell below already surfaces the same
 // information (color + a ✓/♥ badge) right on the Name column everyone already looks at, so this
 // dedicated column is a secondary, sort/group/filter-only view onto the same fact rather than
@@ -668,22 +619,14 @@ export function computeOwnershipStatus(row: Row): string | null {
 // Single source of truth for both this column's sort order/visual styling AND renderNameCell's
 // own name-cell coloring below — same "one tier list, multiple renderers pull from it" shape as
 // DEAL_RECORD_TIERS/PRICE_STATUS_TIERS above, for the same reason: a color/bold fact restated in
-// two places is a color/bold fact that can silently drift apart between them (confirmed live:
-// renderNameCell's own first draft colored the name text but left off the bold weight
-// OWNERSHIP_STATUS_COLUMN's cell already had for the exact same "Owned" status).
+// two places is a color/bold fact that can silently drift apart between them.
 // Wishlisted is green and bold, Owned is plain yellow — on a page about buying things, "this is
 // something I actually want" is the positive, actionable signal (green, the stronger highlight);
 // "I already own this" is a caution against a duplicate purchase, not a call to action, so it
-// gets the warning color (yellow) instead — a deliberate swap from the green=owned/yellow=
-// wishlisted pairing this app used everywhere before (checkmark reading as green/affirmative,
-// star reading as yellow/aspirational is the more natural pairing in isolation, e.g. a profile
-// summary), which stopped fitting once the context became specifically "should I buy this".
+// gets the warning color (yellow) instead.
 // `.status-mark`/`.chip--status-owner` (the --owned/--wishlisted tokens) and
-// gameSearch.ts's dropdown all follow this same swapped pairing now too, rather than leaving
-// those standalone badges on the old colors — the checkmark right next to this tier's own
-// yellow-highlighted name text is the same fact and needs to read the same color, and the other
-// two badges are the same icons in different places elsewhere in the app; one meaning per color
-// throughout, not a second, place-specific convention. "Owned & Wishlisted" uses Owned's warning
+// gameSearch.ts's dropdown follow the same pairing: one meaning per color
+// throughout. "Owned & Wishlisted" uses Owned's warning
 // color, not Wishlisted's green — already owning it is what actually matters for a buy decision
 // regardless of wishlist status — but keeps the bold weight, since it's still the most
 // information any one status carries.
@@ -717,7 +660,7 @@ export const PICK_OWNERSHIP_COLUMN: ColumnDef<Row> = {
 };
 
 // Inserts `newColumns` right after the column keyed `afterKey`, rather than always appending at
-// the very end — used by every page below to layer its own page-specific columns onto
+// the very end — used by listTable.ts to layer list-specific columns onto
 // CORE_COLUMNS/PRICE_COLUMNS in the section they actually belong to (e.g. Wishlist Rank right
 // after Name, an identity attribute, rather than trailing after Extras where nobody would think
 // to look for it).
@@ -773,8 +716,7 @@ export function tagMatchColumn(selected: () => ReadonlySet<string> | undefined, 
   };
 }
 
-// ── Core columns — shared by every page's game table: the Library Explorer's Library tab,
-// its Wishlist tab, and Bundles. Grouped into sections (identity → scores → HLTB → dates →
+// ── Core columns — shared by every list's game table. Grouped into sections (identity → scores → HLTB → dates →
 // classification → compatibility → extras) rather than roughly the order each was added to the
 // codebase — with 20+ columns, an alphabetical or add-order list makes both the column picker
 // and this source file hard to scan. Within a section, the most commonly-useful/default-visible
@@ -788,14 +730,14 @@ export function tagMatchColumn(selected: () => ReadonlySet<string> | undefined, 
 // columns, both default-visible, not worth a submenu; same for page-specific columns that are the
 // only thing of their kind on a given page (Wishlist Rank). `category` values match this file's
 // own section headers verbatim so the two can't drift apart — except Dates, folded into a wider
-// "Play Time & Dates" category alongside library.js's own Played/Last Played/Added columns (see
+// "Play Time & Dates" category alongside listTable.ts's Played/Last Played/Added columns (see
 // their own comments), since all four answer the same "when" question a reader would look for
-// together, and Released alone wouldn't be worth its own category on the Bundles/Library-tab
-// pages that don't have the other three.
+// together, and Released alone wouldn't be worth its own category on the
+// lists that don't have the other three.
 //
 // Deliberately does NOT include price columns (see PRICE_COLUMNS below) or anything page-
 // specific (Tier Price/Add-on, Wishlist Rank/Added, Played/Last Played) — an owned game in the
-// Library tab has no price data at all (nothing to buy), so price columns would be dead weight
+// Owned list has no price data at all (nothing to buy), so price columns would be dead weight
 // there, not just hidden by default the way they are on Wishlist/Bundles.
 // What the user knows each detail source as, for "didn't answer" notes.
 export const SOURCE_NAMES: Record<string, string> = {
@@ -952,7 +894,7 @@ export const CORE_COLUMNS: ColumnDef<Row>[] = markFailedSources([
   // produce close to one row-sized group per game.
   // `format: fmt.str` handles a still-streaming-in name (Wishlist/Bundles rows only know a
   // placeholder name until store metadata resolves) the same way every other loading cell does;
-  // harmless for the Library tab, whose owned-game names are always known upfront.
+  // harmless for Owned, whose owned-game names are always known upfront.
   {
     key: 'name',
     label: 'Name',
@@ -964,12 +906,12 @@ export const CORE_COLUMNS: ColumnDef<Row>[] = markFailedSources([
 
   // ── Scores & reviews ────────────────────────────────────────────────────────
   // The default-visible score: a Bayesian-shrinkage formula adapted from SteamDB's own (see
-  // computeSteamdbRating in utils.js, tuned to converge to the raw ratio faster than SteamDB's
+  // computeSteamdbRating in utils.ts, tuned to converge to the raw ratio faster than SteamDB's
   // published version does) — shown first as the app's primary rating. Stored unrounded so
   // sort/default-sort operate on full precision (two games both displaying "97" still order
   // deterministically) — `scoreBucket` (see its own comment above) buckets by the same floored
   // value regardless, so that precision isn't lost for grouping either. `defaultSortDir: 'desc'`
-  // (new in @vates/data-table-core 0.8.0) on this and the other three score-ish columns below —
+  // on this and the other three score-ish columns below —
   // a fresh click on any of them should show the best-rated games first, not the worst; without
   // it a first click started every numeric column ascending (worst-first) regardless of what the
   // number actually means.
@@ -1067,7 +1009,7 @@ export const CORE_COLUMNS: ColumnDef<Row>[] = markFailedSources([
     keepVisibleWhenGrouped: true,
     category: 'Classification',
   },
-  // `defaultValueSort: { by: 'count', dir: 'desc' }` (new in 0.8.0) — Developer/Publisher/Tags/
+  // `defaultValueSort: { by: 'count', dir: 'desc' }` — Developer/Publisher/Tags/
   // Categories are all higher-cardinality than Genres (a small, well-known fixed list that reads
   // fine alphabetically), so their filter checklists open "most common first" instead of A→Z;
   // still just the starting point — `cycleValueSort`'s toggle still cycles through all 4 states
@@ -1133,7 +1075,7 @@ export const CORE_COLUMNS: ColumnDef<Row>[] = markFailedSources([
     format: (v) => (v ? String(v) : 'Unknown'),
     category: 'Classification',
   },
-  // Estimated, not authoritative — see computeProductionTier's doc comment (public/utils.js)
+  // Estimated, not authoritative — see computeProductionTier's doc comment (public/utils.ts)
   // and docs/dev/decisions.md. The label spells out "(est.)" rather than relying on
   // a hover tooltip, since @vates/data-table-solid has no per-column header-tooltip option to
   // hang a caveat on. Hidden by default — a secondary number, not the primary thing most
@@ -1162,7 +1104,7 @@ export const CORE_COLUMNS: ColumnDef<Row>[] = markFailedSources([
     category: 'Compatibility',
   },
   // Linux/Steam Deck compatibility tier from ProtonDB — sorted/grouped by actual compatibility
-  // quality (see compareProtonTier above), not alphabetically; public/panel.js shows the same
+  // quality (see compareProtonTier above), not alphabetically; public/panel.tsx shows the same
   // data as a colored badge in the side panel. `defaultSortDir: 'desc'` shows the best-
   // compatibility games first on a fresh click, matching compareProtonTier's worst-to-best order.
   {
@@ -1192,7 +1134,7 @@ export const CORE_COLUMNS: ColumnDef<Row>[] = markFailedSources([
   // (top-level on the SSE/game-details response, not nested under `meta`) — the free demo's
   // appid if this game has one, from the same IStoreBrowseService item tags/demo share (see
   // extractDemoAppid in lib/steam.js); the side panel's own "🎮 Try the Free Demo" banner
-  // (public/panel.js) reads the exact same field. Only a plain has-a-demo boolean here — the
+  // (public/panel.tsx) reads the exact same field. Only a plain has-a-demo boolean here — the
   // demo's own appid isn't useful in a cell with nowhere to link it — outbound links stay in the
   // panel, not the table. Rendered as a badge (renderDemoBadge above) rather than plain
   // text/an emoji glyph, so it reads as a quick status chip at a glance, same treatment as
@@ -1213,7 +1155,7 @@ export const CORE_COLUMNS: ColumnDef<Row>[] = markFailedSources([
   // Steam's own achievement count for the game (`achievements.total` on the appdetails
   // response — see `achievementCount` in lib/steam.js's extractAppDetails), not this
   // player's unlock progress — that's the side panel's own Achievements section
-  // (public/panel.js), which needs a per-account fetch this column doesn't. 0 is real data
+  // (public/PanelAchievements.tsx), which needs a per-account fetch this column doesn't. 0 is real data
   // (the game genuinely has none); `null` (missing, sorted last by compareNumMissingLast)
   // only when store metadata itself failed to load. Hidden by default — a fairly niche
   // completionist-facing number compared to the rest of each page's own DEFAULT_VISIBLE.
@@ -1243,15 +1185,10 @@ export const CORE_COLUMNS: ColumnDef<Row>[] = markFailedSources([
   },
 ]);
 
-// ── Price columns (IsThereAnyDeal) — shared by Wishlist and Bundles only, not the Library tab
-// (an owned game has nothing to buy). Each page inserts this cluster into CORE_COLUMNS right
-// after its own identity/page-specific columns via `insertColumnsAfter`, and populates the
-// fields these columns read (`bestDealPrice`/`bestDealCut`/`bestDealShop`/`lowAll`/`lowY1`/
-// `lowM3`/`priceCurrency`) itself, via its own `loadPrices` — this file only
-// defines how those fields render/sort/group, not how they're fetched. `panel.js`'s Price card
-// reads the exact same fields, off whichever page put them on the row.
+// ── Price columns (IsThereAnyDeal) — not on Owned (an owned game has nothing to buy). ListRoute.tsx's `loadPrices`
+// fills the fields they read; PanelPrice.tsx's Price card reads the same ones off the row.
 export const PRICE_COLUMNS: ColumnDef<Row>[] = markFailedSources([
-  // Hidden by default on both pages — Best Deal and Discount already answer "is this worth
+  // Hidden by default — Best Deal and Discount already answer "is this worth
   // buying" without it; kept as its own column for anyone who wants the exact number, or to
   // sort/group by it. Named "Steam Full Price" rather than the shorter "Steam Price" specifically
   // to make clear it's the non-discounted list price, not whatever Steam happens to charge today.
@@ -1264,8 +1201,7 @@ export const PRICE_COLUMNS: ColumnDef<Row>[] = markFailedSources([
   // — the shop is still available as its own column (`bestDealShop`, hidden by default) for
   // anyone who wants to group/filter by "which shop currently has the best price".
   priceColumn('bestDealPrice', 'Best Deal', renderBestDeal),
-  // How much cheaper the best deal is than Steam Full Price (`discountPct`, computed by each
-  // ListRoute.tsx's loadPrices — see its own comment above for why this is
+  // How much cheaper the best deal is than Steam Full Price (`discountPct`, utils.ts, says why it's
   // computed against Steam's price rather than taken from ITAD's own per-deal "cut" field).
   // Rendered with a leading "-" (`renderCut`) and "—" for a deal that isn't actually any cheaper
   // than Steam (`0`) — real data, not a missing value, but not worth a "-0%" reading either.

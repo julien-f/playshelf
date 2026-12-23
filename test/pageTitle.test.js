@@ -4,7 +4,7 @@ const { test, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 const { setBaseTitle, setGameTitle } = require('../public/pageTitle.ts');
 
-// pageTitle.js writes to the bare `document.title` global (it's loaded in a browser, not under
+// pageTitle.ts writes to the bare `document.title` global (it's loaded in a browser, not under
 // jsdom here) — stub it before each test. baseTitle/gameTitle are real module-level state with
 // no reset function of their own (Node's native TS stripping doesn't re-evaluate the module on a
 // `delete require.cache`: the same instance comes back), so tests reset the two known setters

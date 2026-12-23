@@ -1,29 +1,14 @@
-// The side panel's own per-game async data — news, achievements, price, DLC — as plain
-// fetch-and-cache functions with no reactivity of their own. panel.tsx wraps each of these in a
-// `createResource` keyed on whichever game is open (see its own "Reactivity model" comment), so
-// nothing here needs a notion of "the open game".
-//
-// This replaced panel.tsx's own loadNews/loadAchievements/loadPrice/loadDlc, which each wrote
-// their result onto the `Game` object the panel had been handed (`game.news = data.news`,
-// `game.priceLoading = true`, …). That single habit is what forced everything else about the
-// panel's old reactivity model: a Solid store proxy rejects a direct property write, so the
-// panel could only ever be given a deliberately plain *copy* of a store-backed row
-// (rowStore.ts's old `panelRows` map), and since a plain object's field writes are invisible to
-// Solid, showing anything they fetched needed an explicit `renderPanelBody()` bump — which
-// re-rendered the entire panel body, not the one field that changed. Keeping this data off the
-// row entirely is what let all of that go; see docs/dev/frontend.md's Reactivity section.
+// What the side panel fetches for itself, as plain fetch-and-cache functions; panelResources.ts keys them on the open game.
 //
 // Each result is cached for CLIENT_CACHE_MAX_AGE_MS, keyed by appid (plus the account, where the result is
-// account-specific), so reopening a game already seen doesn't refetch — the same guarantee the
-// old `game.news !== undefined` row-field guards gave, just held here instead of on the row.
+// account-specific), so reopening a game already seen doesn't refetch.
 // A cached value is returned *synchronously* (see sessionCached): createResource resolves a
 // non-promise return with no pending state at all, so a reopen paints the real card immediately
 // instead of flashing its loading skeleton again.
 //
 // The cache is written as soon as a fetch resolves, even for a game the panel has since moved on
 // from — a createResource discards a superseded result, but the request was already paid for, so
-// the next open of that game should still be instant. This is also what replaces the old
-// `if (panelGame() === game)` staleness guards: nothing here can render anything, so a late
+// the next open of that game should still be instant. Nothing here can render anything, so a late
 // resolve has nothing to race with.
 //
 // A factory plus a default instance, same shape (and same testability reasoning) as
@@ -285,7 +270,7 @@ export function createPanelDataCache() {
 
   // A single game's price via the shared POST /api/prices route (the same route a whole list
   // batches through) — only ever called for a game whose price nothing else already loaded; see
-  // panel.tsx's own price source for that check.
+  // panelResources.ts's price source for that check.
   // A failure reads as "IsThereAnyDeal didn't answer" rather than a stuck loading skeleton; the
   // panel's ↻ retries, as does its Retry (`retry`: past this session's cached answer, not the server's).
   function fetchPrice(
@@ -336,9 +321,9 @@ export function createPanelDataCache() {
   // only needs `details.meta.dlc`'s bare appid *count* (already present for free, see
   // extractAppDetails in lib/steam.js), so the name/capsule-resolving fetch is deferred until the
   // card is actually expanded, and then covers only the entries it shows (DLC_PAGE at a time, see
-  // panel.tsx). Each DLC costs one store-metadata lookup (GET /api/game-meta), at most
+  // panelResources.ts). Each DLC costs one store-metadata lookup (GET /api/game-meta), at most
   // DLC_CONCURRENCY at once, kept for the session: a game can have hundreds of DLC, and resolving
-  // full game details for each used to send hundreds of rating/HLTB/tags/ProtonDB lookups too.
+  // full game details for each would send hundreds of rating/HLTB/tags/ProtonDB lookups too.
   // A DLC the store has no entry for is left out; one that failed (rate-limited, offline) is
   // tried again on the next call rather than remembered.
   //

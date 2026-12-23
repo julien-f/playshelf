@@ -1,7 +1,8 @@
 // The app-wide keyboard shortcuts around the game detail side panel, bound once by AppShell.
 // `pickRandom`/`stepGame` delegate to the mounted route, which knows whether it has a list to page.
 import { isLightboxOpen } from './lightbox.tsx';
-import { isPanelOpen, panelClose, panelStepHero, presentHero } from './panel.tsx';
+import { isPanelOpen, panelClose } from './panel.tsx';
+import { panelStepHero, presentHero } from './PanelHero.tsx';
 import { isTextEntry } from './utils.ts';
 
 interface PanelKeyboardOptions {

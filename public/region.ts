@@ -3,9 +3,7 @@ import REGIONS from './regions.json' with { type: 'json' };
 
 // The region preference's data and logic — the curated list, the detection heuristic, and
 // get/set/resolve for the stored value — with no DOM/UI code of its own (see prefsPopover.tsx
-// for the actual `<select>` this backs). An ES module, used on all four pages — bundles.js and
-// library.js's Wishlist tab import `currentRegion` directly for their price
-// lookups.
+// for the actual `<select>` this backs).
 
 // Curated rather than the full ISO 3166-1 list — these are the regions with meaningfully
 // distinct Steam pricing/currency; ITAD's `country` param accepts any 2-letter code, but a
@@ -122,15 +120,8 @@ export function detectCountry(): string {
 // above, so it can never collide with a genuine country selection.
 export const AUTO_COUNTRY = 'auto';
 
-// One shared preference, not per-page — this is "what currency do I want to see prices in", a
-// single user preference rather than page-specific browsing/display state (unlike e.g.
-// bundles.js's own table view, which genuinely is specific to that page's table — see prefs.js).
-// Picking a region on either page updates both. Stored via the shared prefs.js (getPref/setPref)
-// under the 'region' key rather than its own standalone localStorage key, so it's covered by the
-// same future per-key server sync every other preference will be. No migration from the old
-// pre-prefs.js key (`steam-common-games:region`) — an existing user's region just resets to
-// Auto-detect once, a one-time, low-stakes reset accepted in favor of not carrying that
-// migration fallback forever.
+// One shared preference, not per-page — this is "what currency do I want to see prices in". Stored via
+// prefs.ts (getPref/setPref) under the 'region' key, so it syncs like every other preference.
 const REGION_PREF_KEY = 'region';
 
 // Whatever was last explicitly picked (a real code, or AUTO_COUNTRY), or AUTO_COUNTRY when
@@ -142,10 +133,8 @@ export function getStoredRegion(): string {
   return AUTO_COUNTRY;
 }
 // Fired on `window` on every change, regardless of which UI triggered it — the nav bar's own
-// ⚙ Preferences popover (public/nav.js) is the only place region is picked now (Bundles/the
-// Wishlist tab dropped their own inline pickers once that existed), but this stays a plain
-// broadcast rather than nav.js reaching into those pages directly, so any future picker (or a
-// synced update from a future Steam-auth account) needs to know nothing about who's listening.
+// ⚙ Preferences popover (prefsPopover.tsx) is the only picker, but a plain broadcast lets any other
+// source of a change (a sync) know nothing about who's listening.
 // Display label for an already-resolved region code (i.e. what currentRegion returned, never
 // AUTO_COUNTRY) — backs the read-only "Prices in ⟨region⟩" readouts next to the app's price
 // tables, which state which region's prices are on screen without offering a second place to
@@ -174,8 +163,3 @@ export function regionCurrency(): string {
   const region = currentRegion();
   return COUNTRY_OPTIONS.find((c) => c.code === region)?.currency ?? 'USD';
 }
-
-// `initRegionSelect` (the region <select>'s only remaining populator, public/prefsPopover.tsx)
-// used to live here — moved out since this file's own job is the region preference's data and
-// logic (the curated list, detection, get/set, the changed-event), not rendering a picker for
-// it; the DOM-populating half belongs with whichever UI actually owns a `<select>` for it.
