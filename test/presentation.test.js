@@ -286,8 +286,14 @@ test('P after the main window forgot a still-open window sends to it instead of 
   assert.equal(p.presented().appid, 20);
 });
 
-async function presentWithMockedClock(t) {
+// The heartbeat check reads performance.now(), which `mock.timers` leaves real.
+function mockBeatClock(t) {
   t.mock.timers.enable({ apis: ['setInterval', 'setTimeout', 'Date'] });
+  t.mock.method(performance, 'now', () => Date.now());
+}
+
+async function presentWithMockedClock(t) {
+  mockBeatClock(t);
   p.present(game(10), 'banner');
   fakeWindow(mainIdOf(opened.at(-1))).say({ type: 'hello' });
   await flush();
@@ -315,7 +321,7 @@ async function reloadedMain(
   id,
   onAir = { appid: 10, name: 'Game 10', item: { type: 'image', thumb: 't', shotId: 's1' } },
 ) {
-  t.mock.timers.enable({ apis: ['setInterval', 'setTimeout', 'Date'] });
+  mockBeatClock(t);
   session.set('playshelf-presentation-main', id);
   const main = await import(`${require.resolve('../public/presentation.ts')}?reload=${++reloads}`);
   const remote = fakeWindow(id);

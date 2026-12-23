@@ -156,6 +156,10 @@ test.describe(() => {
     await expect(chip).toContainText('Hades');
     // The TV up first: one reloaded before it has what to show has nothing to tell the reloaded main window.
     await expect(shown.locator('.pres-caption-name')).toHaveText('Hades');
+    // The wall clock set an hour ahead isn't an hour of silence.
+    await page.clock.setSystemTime(Date.now() + 3600_000);
+    await page.clock.runFor(6000); // past main's next check
+    await expect(page.locator('[role="status"]', { hasText: 'Presentation window closed' })).toHaveCount(0);
     // A reload says bye then main again: the TV stays.
     await page.reload();
     await expect(chip).toContainText('Hades');
