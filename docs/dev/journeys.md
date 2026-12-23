@@ -29,7 +29,7 @@ Derived from the journeys below and the features built for them, not from user r
   - Journeys: O1.
 - Traits, not personas: a Linux or Steam Deck player, a phone, a keyboard or a screen reader can be anyone's (C5, I1–I3).
 
-Each journey: **Who / goal**, numbered **Steps** as a user would take them, **Done when** (what must be true at the end) and **Edges** worth checking. ◇ marks a step or outcome the app doesn't support yet, the target a design review pushes toward, followed by the [improvements.md](improvements.md) item that tracks it (`◇ U229`; `node scripts/journey-coverage.js --targets` lists them). `npm run check` fails on a ◇ whose item isn't open, so closing an item drops or re-points its ◇ in the same commit. Which steps `e2e/scenarios.spec.ts` locks (★) is derived, never written: `node scripts/journey-coverage.js`.
+Each journey: **Who / goal**, numbered **Steps** as a user would take them, **Done when** (what must be true at the end) and **Edges** worth checking. ◇ marks a step or outcome the app doesn't support yet, the target a design review pushes toward, followed by the [improvements.md](improvements.md) item that tracks it (`◇ U229`; `node scripts/journey-coverage.js --targets` lists them). `npm run check` fails on a ◇ whose item isn't open, so closing an item drops or re-points its ◇ in the same commit. Which steps the e2e tests lock (★) is derived, never written: `node scripts/journey-coverage.js`.
 
 Tests map to journeys by title ([testing.md](testing.md#end-to-end-tests)).
 

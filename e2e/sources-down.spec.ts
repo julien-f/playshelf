@@ -1,0 +1,915 @@
+// Freshness and failing upstreams (journeys D1-D2).
+import type { Page } from '@playwright/test';
+import { test, expect } from './test.ts';
+import { HLTB_DOWN_APPIDS, LIMITED, mockApi, respond } from './mockApi.ts';
+import { asPlayer, cardButton, gate, openCard, gameMetaRequests } from './state.ts';
+import { row, rows, groupRows, rankChosen } from './rows.ts';
+import { ALICE, BUNDLE, PICK_BUNDLE } from './fixtures.ts';
+
+test(
+  'D1 edge: the Updated tile keeps the rows and the selection while it refreshes',
+  { tag: '@any-width' },
+  async ({ page }) => {
+    await asPlayer(page, ALICE);
+    await page.goto('/lists/owned');
+    await expect(rows(page)).toHaveCount(6);
+    await row(page, 'Portal 2').getByRole('checkbox').check();
+    // Holds the library refresh, so the table can be checked mid-way.
+    const held = await gate(page, /\/api\/common-games\?refresh=1$/);
+    await page.getByRole('button', { name: /^Updated\b/ }).click();
+    await expect(page.locator('.list-stat', { hasText: /^Updated/ })).toContainText('Refreshing');
+    await expect(rows(page)).toHaveCount(6);
+    await expect(row(page, 'Hades')).toContainText('44.5'); // details still on screen
+    held.release();
+    await expect(page.locator('.list-stat', { hasText: /^Updated/ })).not.toContainText('Refreshing');
+    await expect(rows(page)).toHaveCount(6);
+    await expect(row(page, 'Portal 2').getByRole('checkbox')).toBeChecked();
+  },
+);
+
+test('D1 edge: the Updated tile keeps focus while it refreshes', { tag: '@any-width' }, async ({ page }) => {
+  await asPlayer(page, ALICE);
+  await page.goto('/lists/owned');
+  await expect(rows(page)).toHaveCount(6);
+  const held = await gate(page, /\/api\/common-games\?refresh=1$/);
+  const tile = page.getByRole('button', { name: /^Updated/ });
+  await tile.click();
+  await expect(tile).toContainText('Refreshing');
+  await expect(tile).toBeFocused();
+  held.release();
+  await expect(tile).not.toContainText('Refreshing');
+  await expect(tile).toBeFocused();
+});
+
+test(
+  'D1 edge: a failed Updated refresh leaves the tile there to try again',
+  { tag: '@any-width' },
+  async ({ page }) => {
+    await asPlayer(page, ALICE);
+    await page.goto('/lists/compare?u=alice&u=bob');
+    await expect(groupRows(page)).toHaveCount(3);
+    await page.route(/\/api\/common-games\?refresh=1$/, (route) =>
+      route.fulfill({ status: 502, json: { error: 'Steam request failed' } }),
+    );
+    const updated = page.locator('.list-stat', { hasText: /^Updated/ });
+    const updatedBtn = page.getByRole('button', { name: /^Updated\b/ });
+    await updatedBtn.click();
+    await expect(page.getByRole('main')).toContainText('Steam request failed');
+    await expect(updated).not.toContainText('Refreshing');
+    await expect(page.locator('.list-formula')).toBeVisible();
+
+    await page.unroute(/\/api\/common-games\?refresh=1$/);
+    await updatedBtn.click();
+    await expect(page.getByRole('main')).not.toContainText('Steam request failed');
+  },
+);
+
+test("D1 edge: Home's ↻ updates the ✓ marks shown elsewhere", { tag: '@any-width' }, async ({ page }) => {
+  await asPlayer(page, ALICE, { recentGames: [728880] }); // Overcooked! 2: Bob's, not Alice's
+  await page.goto('/');
+  await expect(page.locator('.account-counts')).toContainText('Owned: 6');
+  const box = page.getByPlaceholder('Look up any game…');
+  const option = page.getByRole('option', { name: /Overcooked! 2/ });
+  await box.focus();
+  await expect(option).toBeVisible();
+  await expect(option.locator('.status-mark.owned')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+
+  // Bought since: the refreshed library has it.
+  await page.route(/\/api\/common-games\?refresh=1$/, (route) => {
+    const req = route.request();
+    const body = JSON.parse(respond(req.method(), new URL(req.url()), req.postData()).body);
+    body.games.push({ appid: 728880, name: 'Overcooked! 2' });
+    body.playtime[728880] = { [ALICE.steamid]: 0 };
+    return route.fulfill({ json: body });
+  });
+  await page.locator('.btn--text-updated').click();
+  await expect(page.locator('.account-counts')).toContainText('Owned: 7');
+  await box.focus();
+  await expect(option.locator('.status-mark.owned')).toBeVisible();
+});
+
+test("D1 edge: an open panel's In library badge follows a ↻ of the account", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'phone', 'the open panel covers the Updated tile on a phone');
+  await asPlayer(page, ALICE);
+  await page.goto('/lists/compare?u=alice&u=bob');
+  await expect(groupRows(page)).toHaveCount(3);
+  await row(page, 'Overcooked! 2').getByText('Overcooked! 2').click(); // Bob's, not Alice's
+  await expect(page.locator('.game-panel')).toContainText('Overcooked! 2');
+  const badge = page.locator('.chip--status-owner.owned');
+  await expect(badge).toHaveCount(0);
+
+  // Bought since: Alice's refreshed library has it.
+  await page.route(/\/api\/common-games\?refresh=1$/, (route) => {
+    const req = route.request();
+    const body = JSON.parse(respond(req.method(), new URL(req.url()), req.postData()).body);
+    if (req.postData()?.includes(ALICE.steamid)) {
+      body.games.push({ appid: 728880, name: 'Overcooked! 2' });
+      body.playtime[728880] = { [ALICE.steamid]: 0 };
+    }
+    return route.fulfill({ json: body });
+  });
+  await page.getByRole('button', { name: /^Updated\b/ }).click();
+  await expect(page.locator('.list-stat', { hasText: /^Updated/ })).not.toContainText('Refreshing');
+  await expect(badge).toBeVisible();
+});
+
+test(
+  'D1 edge: an Owned list that failed to load still offers the Updated tile',
+  { tag: '@any-width' },
+  async ({ page }) => {
+    await asPlayer(page, ALICE);
+    await page.route('**/api/common-games', (route) =>
+      route.fulfill({ status: 502, json: { error: 'Steam request failed' } }),
+    );
+    await page.goto('/lists/owned');
+    await expect(page.getByRole('main')).toContainText('Steam request failed');
+    await page.unroute('**/api/common-games');
+    await page.getByRole('button', { name: /^Updated\b/ }).click();
+    await expect(rows(page)).toHaveCount(6);
+  },
+);
+
+test('D2.1-2: with upstreams down, every game is still listed', async ({ page }) => {
+  await mockApi(page, { states: ['upstream-down'] });
+  await asPlayer(page, ALICE);
+  await page.goto('/lists/owned');
+  await expect(rows(page)).toHaveCount(6);
+  await expect(row(page, 'Hades')).toContainText('0.8'); // playtime comes from the library, not an upstream
+  // A failed source is marked apart from "no data", and counted where the list says how it loaded.
+  await expect(row(page, 'Hades').getByTitle(/HowLongToBeat didn't answer/)).toBeVisible();
+  await expect(page.locator('.list-status')).toContainText(
+    "Steam reviews, HowLongToBeat and ProtonDB didn't answer for 6 games",
+  );
+  await row(page, 'Hades').getByText('Hades').click();
+  await expect(cardButton(page, 'To beat')).toContainText("didn't answer");
+});
+
+test(
+  "D2 edge: with ITAD down, the Wishlist's price cells and Price card say it didn't answer",
+  { tag: '@any-width' },
+  async ({ page }) => {
+    await mockApi(page, { states: ['upstream-down'] });
+    await asPlayer(page, ALICE);
+    await page.goto('/lists/wishlist');
+    await expect(rows(page)).toHaveCount(4);
+    await expect(row(page, 'Overcooked! 2').getByTitle(/IsThereAnyDeal didn't answer/)).not.toHaveCount(0);
+    await row(page, 'Overcooked! 2').getByText('Overcooked! 2').click();
+    const card = page.locator('#panel-section-price');
+    await expect(card).toContainText("IsThereAnyDeal didn't answer");
+    await expect(card).not.toContainText('No pricing data available');
+  },
+);
+
+test('D2 edge: failed prices warn like the other sources, in plain words', async ({ page }) => {
+  await mockApi(page, { states: ['upstream-down'] });
+  await asPlayer(page, ALICE);
+  await page.goto('/lists/wishlist');
+  await expect(rows(page)).toHaveCount(4);
+  const status = page.locator('.price-status');
+  await expect(status).toContainText("IsThereAnyDeal didn't answer for prices of 4 games");
+  const warnColor = await page.locator('.list-status .list-failed').evaluate((el) => getComputedStyle(el).color);
+  await expect(status).toHaveCSS('color', warnColor);
+});
+
+test(
+  'D2 edge: past its share of lookups, the list says so once, as do the Price and Achievements cards',
+  { tag: '@any-width' },
+  async ({ page }) => {
+    await mockApi(page, { states: ['client-limited'] });
+    await asPlayer(page, ALICE);
+    await page.goto('/lists/wishlist');
+    await expect(rows(page)).toHaveCount(4);
+    const status = page.locator('.list-status');
+    await expect(status.locator('.list-failed')).toHaveText(LIMITED);
+    await expect(status).not.toContainText("didn't answer");
+    await expect(status.getByRole('button', { name: 'Retry' })).toHaveCount(0); // only refusals: nothing to retry
+    await expect(page.locator('.price-status')).toHaveText(LIMITED);
+    await expect(page.locator('.price-status')).toHaveClass(/list-failed/);
+    // Refused, not unanswered: nothing to retry or show, no ⚠.
+    await expect(row(page, 'Overcooked! 2').getByTitle(/IsThereAnyDeal didn't answer/)).toHaveCount(0);
+    await row(page, 'Overcooked! 2').getByText('Overcooked! 2').click();
+    const price = await openCard(page, 'Price');
+    await expect(price).toContainText(`Not looked up: ${LIMITED}`);
+    await expect(price.getByRole('button', { name: 'Retry' })).toHaveCount(0);
+    await page.goto('/lists/owned?game=1145360');
+    await expect(page.locator('#panel-section-price')).toContainText(LIMITED);
+    await expect(await openCard(page, 'Achievements')).toContainText(LIMITED);
+    // Refused sources are not looked up, not unanswered: muted, quoting the limit, with no retry.
+    await expect(row(page, 'Hades').getByTitle(`Not looked up: ${LIMITED}`).first()).toBeVisible();
+    await expect(row(page, 'Hades').getByTitle(/HowLongToBeat didn't answer/)).toHaveCount(0);
+    await expect(cardButton(page, 'To beat')).toContainText('not looked up');
+    const toBeat = await openCard(page, 'To beat');
+    await expect(toBeat).toContainText(`Not looked up: ${LIMITED}`);
+    await expect(toBeat.getByRole('button', { name: 'Retry' })).toHaveCount(0);
+  },
+);
+
+test('D2 edge: refused and unanswered sources at once are each said for what they are', async ({ page }) => {
+  await mockApi(page, { states: ['client-limited', 'upstream-down'] });
+  await asPlayer(page, ALICE);
+  await page.goto('/lists/owned');
+  await expect(rows(page)).toHaveCount(6);
+  await expect(page.locator('.list-status .list-failed').first()).toContainText(
+    `${LIMITED} · ProtonDB didn't answer for 6 games`,
+  );
+  await expect(page.locator('.list-status')).not.toContainText('HowLongToBeat');
+  await row(page, 'Hades').getByText('Hades').click();
+  await expect(cardButton(page, 'To beat')).toContainText('not looked up');
+  await expect(cardButton(page, 'Linux/Deck')).toContainText("didn't answer");
+});
+
+test('D2 edge: past its share, Refresh details, a lookup and the ranking say so rather than inviting a retry', async ({
+  page,
+}) => {
+  await mockApi(page);
+  await asPlayer(page, ALICE);
+  await page.goto('/lists/owned');
+  await row(page, 'Hades').getByText('Hades').click();
+  await mockApi(page, { states: ['client-limited'] }); // routes registered last take precedence
+  await page.locator('.btn--sm-refresh').click();
+  const status = page.locator('.list-status');
+  await expect(status.locator('.list-failed')).toHaveText(LIMITED);
+  await expect(status).not.toContainText("didn't answer");
+
+  await page.goto('/search?q=hades');
+  await expect(page.locator('.search-page-status[role="status"]')).toHaveText(LIMITED);
+
+  await page.goto('/lists/owned');
+  await rankChosen(page, ['Portal 2', 'Hades']);
+  await expect(page.locator('.rank-route .list-status')).toHaveText(LIMITED);
+});
+
+test("D2 edge: on the ranking, a later card's past-its-share reply doesn't hide a failed Refresh details", async ({
+  page,
+}) => {
+  await asPlayer(page, ALICE);
+  await page.route('**/api/game-details/*', async (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    if (url.searchParams.has('refresh')) return route.fulfill({ status: 502, json: { error: 'Steam is down' } });
+    const reply = respond(req.method(), url, null, new Set(['client-limited']));
+    await route.fulfill({ status: reply.status, contentType: reply.contentType, body: reply.body });
+  });
+  await page.goto('/lists/owned');
+  const names = ['Portal 2', 'Terraria', 'Hades'];
+  await rankChosen(page, names);
+  const cards = page.locator('.rank-card-name');
+  for (const i of [0, 1]) await expect(cards.nth(i)).not.toHaveText(/^App /);
+  const shown = await cards.allTextContents();
+  const third = names.find((name) => !shown.includes(name))!;
+
+  await page.getByRole('link', { name: 'Details', exact: true }).first().click();
+  await page.locator('.btn--sm-refresh').click();
+  const status = page.locator('.rank-route .list-status');
+  await expect(status).toContainText('Refresh failed');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.game-panel')).toBeHidden();
+  await page.keyboard.press('ArrowLeft');
+  await expect(cards.filter({ hasText: third })).toBeVisible();
+  await expect(status).toContainText('Refresh failed');
+});
+
+test('D2 edge: on the ranking, a retried Refresh details answered past its share replaces its earlier failure', async ({
+  page,
+}) => {
+  await asPlayer(page, ALICE);
+  let refreshes = 0;
+  await page.route('**/api/game-details/*', async (route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    if (!url.searchParams.has('refresh')) return route.fallback();
+    if (++refreshes === 1) return route.fulfill({ status: 502, json: { error: 'Steam is down' } });
+    const reply = respond(req.method(), url, null, new Set(['client-limited']));
+    await route.fulfill({ status: reply.status, contentType: reply.contentType, body: reply.body });
+  });
+  await page.goto('/lists/owned');
+  await rankChosen(page, ['Portal 2', 'Hades']);
+  await page.getByRole('link', { name: 'Details', exact: true }).first().click();
+  const refresh = page.locator('.btn--sm-refresh');
+  const status = page.locator('.rank-route .list-status');
+  await refresh.click();
+  await expect(status).toContainText('Refresh failed');
+  await refresh.click();
+  await expect(status).toHaveText(LIMITED);
+});
+
+test("D2 edge: a Refresh details answered past its share after stepping to another bundle doesn't mark the new one", async ({
+  page,
+}) => {
+  await asPlayer(page, ALICE);
+  await page.goto('/bundles');
+  await page.getByRole('cell', { name: BUNDLE.title }).click();
+  await row(page, 'Hades').getByText('Hades').click();
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => (release = resolve));
+  let hit!: () => void;
+  const requested = new Promise<void>((resolve) => (hit = resolve));
+  await page.route('**/api/game-details/1145360**', async (route) => {
+    hit();
+    await released;
+    const req = route.request();
+    const reply = respond(req.method(), new URL(req.url()), null, new Set(['client-limited']));
+    await route.fulfill({ status: reply.status, contentType: reply.contentType, body: reply.body });
+  });
+  await page.locator('.btn--sm-refresh').click();
+  await requested;
+  await page.keyboard.press('Escape');
+  await page.getByRole('link', { name: 'Next bundle' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: PICK_BUNDLE.title })).toBeVisible();
+  await expect(rows(page)).not.toHaveCount(0);
+  release();
+  // The late reply still lands on the Hades row both bundles share.
+  await expect(row(page, 'Hades').getByTitle(`Not looked up: ${LIMITED}`)).not.toHaveCount(0);
+  await expect(page.locator('.list-status')).not.toContainText(LIMITED);
+});
+
+test("D2 edge: a Refresh details that fails after stepping to another bundle doesn't say so on the new one", async ({
+  page,
+}) => {
+  await asPlayer(page, ALICE);
+  await page.goto('/bundles');
+  await page.getByRole('cell', { name: BUNDLE.title }).click();
+  await row(page, 'Hades').getByText('Hades').click();
+  await page.route('**/api/game-details/1145360?refresh=1', (route) =>
+    route.fulfill({ status: 502, json: { error: 'Steam is down' } }),
+  );
+  const refresh = await gate(page, '**/api/game-details/1145360?refresh=1'); // registered last: runs first
+  await page.locator('.btn--sm-refresh').click();
+  await refresh.requested;
+  await page.keyboard.press('Escape');
+  await page.getByRole('link', { name: 'Next bundle' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: PICK_BUNDLE.title })).toBeVisible();
+  await expect(rows(page)).not.toHaveCount(0);
+  refresh.release();
+  // The button is disabled until the refresh has settled.
+  await row(page, 'Hades').getByText('Hades').click();
+  await expect(page.locator('.btn--sm-refresh')).toBeEnabled();
+  await expect(page.locator('.list-status')).not.toContainText('Refresh failed');
+});
+
+test("D2 edge: a lookup answered past its share after stepping to another bundle doesn't mark the new one", async ({
+  page,
+}) => {
+  await asPlayer(page, ALICE);
+  await page.route('**/api/game-details/9000*', (route) =>
+    route.fulfill({ json: { appid: 900001, name: 'Test DLC', meta: null, failed: ['meta'], limited: LIMITED } }),
+  );
+  const lookup = await gate(page, '**/api/game-details/9000*'); // registered last: runs first
+  await page.goto('/bundles');
+  await page.getByRole('cell', { name: BUNDLE.title }).click();
+  await row(page, 'Hades').getByText('Hades').click();
+  const card = await openCard(page, 'DLC');
+  await card.locator('.panel-dlc-item').first().click();
+  await lookup.requested;
+  await page.keyboard.press('Escape');
+  await page.getByRole('link', { name: 'Next bundle' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: PICK_BUNDLE.title })).toBeVisible();
+  await expect(rows(page)).not.toHaveCount(0);
+  lookup.release();
+  // Recorded as looked up once its reply has landed.
+  await page.getByPlaceholder('Look up any game…').click();
+  await expect(page.locator('.game-search-result').first()).toContainText('Test DLC');
+  await expect(page.locator('.list-status')).not.toContainText(LIMITED);
+});
+
+test("D2.3: once the upstream is back, the panel's Refresh details fills in what didn't answer", async ({ page }) => {
+  await mockApi(page, { states: ['upstream-down'] });
+  await asPlayer(page, ALICE);
+  await page.goto('/lists/owned');
+  await row(page, 'Hades').getByText('Hades').click();
+  const hltb = cardButton(page, 'To beat');
+  await expect(hltb).toContainText("didn't answer");
+
+  await mockApi(page); // the upstream is back: routes registered last take precedence
+  await page.locator('.btn--sm-refresh').click();
+  await expect(hltb).not.toContainText("didn't answer");
+  await expect(row(page, 'Hades').getByTitle(/HowLongToBeat didn't answer/)).toHaveCount(0);
+});
+
+// The owned list with HowLongToBeat down for two games: its failed line and that line's Retry.
+async function twoGamesFailed(page: Page, { hideHltb = false } = {}) {
+  await mockApi(page, { states: ['hltb-two-down'] });
+  await asPlayer(page, ALICE);
+  if (hideHltb) await hideHltbColumn(page);
+  await page.goto('/lists/owned');
+  await expect(rows(page)).toHaveCount(6);
+  const line = page.locator('.list-status .list-failed');
+  await expect(line).toContainText("HowLongToBeat didn't answer for 2 games");
+  return { line, retry: line.getByRole('button', { name: /^Retry/ }) };
+}
+
+// The bodies of the details streams the page asks for from now on.
+function streamBodies(page: Page): { games: { appid: number }[]; refresh?: unknown }[] {
+  const bodies: { games: { appid: number }[] }[] = [];
+  page.on('request', (req) => {
+    if (new URL(req.url()).pathname === '/api/game-details/stream') bodies.push(req.postDataJSON());
+  });
+  return bodies;
+}
+
+test('D2: Retry on the status line refetches only the failed games and clears the ⚠', async ({ page }) => {
+  const { line, retry } = await twoGamesFailed(page);
+  await expect(line).not.toContainText('Refresh details');
+  await expect(row(page, 'Hades').getByTitle(/HowLongToBeat didn't answer — Retry above the table/)).toBeVisible();
+  await mockApi(page); // HowLongToBeat is back: routes registered last take precedence
+  const bodies = streamBodies(page);
+  await retry.click();
+  await expect(page.locator('.list-status')).not.toContainText("didn't answer");
+  expect(bodies.map((b) => b.games.map((g) => g.appid).toSorted())).toEqual([HLTB_DOWN_APPIDS.toSorted()]);
+  expect(bodies[0].refresh).toBeUndefined();
+  await expect(row(page, 'Hades').getByTitle(/HowLongToBeat didn't answer/)).toHaveCount(0);
+  await expect(row(page, 'Hades')).not.toContainText('⚠');
+  await expect(row(page, 'Hades').locator('[data-col-key="hltbAll"]')).toHaveText('44.5');
+});
+
+test("D2 edge: no Retry while the list's own details stream runs", async ({ page }) => {
+  const { line, retry } = await twoGamesFailed(page);
+  // The refresh lists one more game: only its details stream, the others' rows kept.
+  await page.route('**/api/common-games*', (route) => {
+    const req = route.request();
+    const body = JSON.parse(respond(req.method(), new URL(req.url()), req.postData()).body);
+    body.games.push({ appid: 1426210, name: 'It Takes Two' });
+    return route.fulfill({ json: body });
+  });
+  const held = await gate(page, '**/api/game-details/stream');
+  await page.getByRole('button', { name: /^Updated\b/ }).click();
+  await held.requested;
+  await expect(line).toContainText("HowLongToBeat didn't answer for 2 games");
+  await expect(line.getByRole('button', { name: 'Show only these' })).toBeVisible();
+  await expect(retry).toHaveCount(0);
+  held.release();
+  await expect(retry).toBeVisible();
+});
+
+test("D2 edge: a Retry that fails again says it still didn't answer and can be tried again", async ({ page }) => {
+  const { line, retry } = await twoGamesFailed(page);
+  await retry.click();
+  await expect(line).toContainText("HowLongToBeat still didn't answer for 2 games — try again in a few minutes");
+  await expect(retry).toHaveText('Retry');
+  await expect(retry).toBeEnabled();
+});
+
+test('D2 edge: a Retry the server refuses leaves the rows as they were and says why on the line', async ({ page }) => {
+  const { line, retry } = await twoGamesFailed(page);
+  await page.route('**/api/game-details/stream', (route) =>
+    route.fulfill({ status: 429, json: { error: 'Too many requests. Please wait a minute and try again.' } }),
+  );
+  await retry.click();
+  await expect(line).toContainText('Too many requests');
+  await expect(line).toContainText("HowLongToBeat didn't answer for 2 games");
+  await expect(retry).toBeEnabled();
+  await expect(row(page, 'Hades').getByTitle(/HowLongToBeat didn't answer/)).toBeVisible();
+  // The other sources keep their values: no row reads as every source failed.
+  await expect(line).not.toContainText('Steam store');
+});
+
+test('D2 edge: reloading the list mid-Retry leaves no Retry stuck running', async ({ page }) => {
+  const { retry } = await twoGamesFailed(page);
+  const held = await gate(page, '**/api/game-details/stream');
+  await retry.click();
+  await held.requested;
+  await expect(retry).toHaveText(/^Retrying… 0 \/ 2/);
+  await expect(retry).toBeDisabled();
+  await page.getByRole('button', { name: /^Updated\b/ }).click();
+  await expect(retry).toHaveText('Retry');
+  held.release();
+  await expect(retry).toBeEnabled();
+  await expect(retry).toHaveText('Retry');
+});
+
+test('D2 edge: a Retry answered past its share drops the Retry and says so', async ({ page }) => {
+  const { line, retry } = await twoGamesFailed(page);
+  await page.route('**/api/game-details/stream', (route) => {
+    const req = route.request();
+    const reply = respond(req.method(), new URL(req.url()), req.postData(), new Set(['hltb-two-down']));
+    return route.fulfill({ ...reply, body: `data: ${JSON.stringify({ limited: LIMITED })}\n\n${reply.body}` });
+  });
+  await retry.click();
+  await expect(line).toContainText(LIMITED);
+  await expect(retry).toHaveCount(0);
+});
+
+// Owned's stored layout without HowLongToBeat's column, which it shows by default: after asPlayer's seed.
+async function hideHltbColumn(page: Page) {
+  await page.addInitScript(() => {
+    const key = 'steam.isonoe.net:prefs';
+    const prefs = JSON.parse(localStorage.getItem(key) ?? '{}');
+    if (prefs.ownedListView) return;
+    const visibleCols = ['capsule', 'name', 'steamdbRating', 'releaseDate', 'genres', 'playtime'];
+    prefs.ownedListView = { value: { visibleCols }, updatedAt: 0 };
+    localStorage.setItem(key, JSON.stringify(prefs));
+  });
+}
+
+const hltbHeader = (page: Page) => page.getByRole('columnheader', { name: /^HLTB \(h\)/ });
+
+test("D2: Show only these filters the table to the games an upstream didn't answer for", async ({ page }) => {
+  const { line, retry } = await twoGamesFailed(page, { hideHltb: true });
+  await expect(hltbHeader(page)).toHaveCount(0);
+  const show = line.getByRole('button', { name: 'Show only these' });
+  await expect(show).toHaveAttribute('aria-pressed', 'false');
+  await show.click();
+  await expect(show).toHaveAttribute('aria-pressed', 'true');
+  await expect(rows(page)).toHaveCount(2);
+  await expect(row(page, 'Hades')).toBeVisible();
+  await expect(row(page, 'Portal 2')).toBeVisible();
+  await expect(hltbHeader(page)).not.toHaveCount(0);
+  await expect(page.getByText('Unsaved changes to')).toHaveCount(0);
+
+  await mockApi(page); // HowLongToBeat is back
+  await retry.click();
+  await expect(rows(page)).toHaveCount(6);
+  await expect(show).toHaveCount(0);
+  await expect(hltbHeader(page)).toHaveCount(0);
+  await expect(page.getByText('Unsaved changes to')).toHaveCount(0);
+});
+
+test('D2 edge: a Refresh details that fixes the shown games one by one ends the filter, its panel still open', async ({
+  page,
+}) => {
+  const { line } = await twoGamesFailed(page);
+  await line.getByRole('button', { name: 'Show only these' }).click();
+  await expect(rows(page)).toHaveCount(2);
+  await mockApi(page); // HowLongToBeat is back
+  await row(page, 'Hades').getByText('Hades').click();
+  await page.locator('.btn--sm-refresh').click();
+  await expect(line).toContainText("HowLongToBeat didn't answer for 1 game");
+  await expect(rows(page)).toHaveCount(1); // one failed game left
+  await page.keyboard.press('Escape'); // the phone's panel covers the table
+  await row(page, 'Portal 2').getByText('Portal 2').click();
+  await page.locator('.btn--sm-refresh').click();
+  await expect(page.locator('.list-status')).not.toContainText("didn't answer");
+  await expect(rows(page)).toHaveCount(6);
+  await expect(page.locator('#panel-title')).toHaveText('Portal 2');
+});
+
+test("D2 edge: a layout shared while Show only these is pressed doesn't carry the filter", async ({ page }) => {
+  const { line } = await twoGamesFailed(page);
+  await line.getByRole('button', { name: 'Show only these' }).click();
+  await expect(rows(page)).toHaveCount(2);
+  await page.evaluate(() => {
+    (window as unknown as { copied: string[] }).copied = [];
+    navigator.clipboard.writeText = async (text) => void (window as unknown as { copied: string[] }).copied.push(text);
+  });
+  await page.getByRole('button', { name: /Share layout/ }).click();
+  const link = await page.evaluate(() => (window as unknown as { copied: string[] }).copied[0]);
+  expect(new URL(link).searchParams.get('tv') ?? '').not.toContain('failed');
+});
+
+test('D2 edge: Show only these with a search matching none of them shows the empty table', async ({ page }) => {
+  const { line } = await twoGamesFailed(page);
+  await line.getByRole('button', { name: 'Show only these' }).click();
+  await expect(rows(page)).toHaveCount(2);
+  await page.locator('.dt-search-input').fill('terraria');
+  await expect(line).toContainText("HowLongToBeat didn't answer for 2 games");
+  await expect(page.locator('.dt-empty')).toBeVisible();
+});
+
+// IsThereAnyDeal fails the first price lookup, then answers; `bodies` holds each lookup's request.
+async function firstPricesFail(page: Page) {
+  const bodies: { appids?: number[]; gids?: string[] }[] = [];
+  await page.route('**/api/prices**', (route) => {
+    bodies.push(route.request().postDataJSON());
+    return bodies.length === 1
+      ? route.fulfill({ status: 502, json: { error: 'IsThereAnyDeal request failed' } })
+      : route.fallback();
+  });
+  return bodies;
+}
+
+test('D2: a failed price batch retries from the list and from the Price card', async ({ page }) => {
+  await firstPricesFail(page);
+  await asPlayer(page, ALICE);
+  await page.goto('/lists/wishlist');
+  await expect(rows(page)).toHaveCount(4);
+  const line = page.locator('.price-status');
+  await expect(line).toContainText("IsThereAnyDeal didn't answer for prices of 4 games");
+  await expect(
+    row(page, 'Overcooked! 2').getByTitle(/IsThereAnyDeal didn't answer — Retry above the table/),
+  ).not.toHaveCount(0);
+
+  await row(page, 'Overcooked! 2').getByText('Overcooked! 2').click();
+  const card = await openCard(page, 'Price');
+  await expect(card).toContainText("IsThereAnyDeal didn't answer");
+  await card.getByRole('button', { name: 'Retry' }).click();
+  await expect(card).not.toContainText("didn't answer");
+  await expect(line).toContainText("IsThereAnyDeal didn't answer for prices of 3 games");
+  await page.keyboard.press('Escape');
+
+  await line.getByRole('button', { name: 'Show only these' }).click();
+  await expect(rows(page)).toHaveCount(3);
+  await line.getByRole('button', { name: 'Retry' }).click();
+  await expect(line).not.toContainText("didn't answer");
+  await expect(rows(page)).toHaveCount(4);
+  await expect(row(page, 'It Takes Two').getByTitle(/IsThereAnyDeal didn't answer/)).toHaveCount(0);
+});
+
+test("D2 edge: a Price card's Retry clicked twice asks once", async ({ page }) => {
+  await firstPricesFail(page);
+  await asPlayer(page, ALICE);
+  await page.goto('/lists/wishlist');
+  await expect(page.locator('.price-status')).toContainText("didn't answer for prices of 4 games");
+  await row(page, 'Overcooked! 2').getByText('Overcooked! 2').click();
+  const card = await openCard(page, 'Price');
+  const held = await gate(page, '**/api/prices**');
+  const retry = card.getByRole('button', { name: 'Retry' });
+  await retry.click();
+  await held.requested;
+  await retry.click();
+  held.release();
+  await expect(card).not.toContainText("didn't answer");
+  expect(held.count).toBe(1);
+});
+
+test('D2 edge: a price refresh that fails over loaded prices says so and keeps them', async ({ page }) => {
+  await asPlayer(page, ALICE);
+  await page.goto('/lists/wishlist');
+  await expect(rows(page)).toHaveCount(4);
+  const line = page.locator('.price-status');
+  await expect(row(page, 'Overcooked! 2')).toContainText('€');
+  await page.route('**/api/prices**', (route) =>
+    route.fulfill({ status: 502, json: { error: 'IsThereAnyDeal request failed' } }),
+  );
+  await page.getByTitle(/^Re-fetch current prices/).click();
+  await expect(line).toHaveText("IsThereAnyDeal didn't answer — prices shown are from an earlier lookup");
+  await expect(line).toHaveClass(/list-failed/);
+  await expect(row(page, 'Overcooked! 2')).toContainText('€');
+});
+
+test('D2 edge: a price Retry answered past its share drops every price Retry and says so', async ({ page }) => {
+  await firstPricesFail(page);
+  await asPlayer(page, ALICE);
+  await page.goto('/lists/wishlist');
+  const line = page.locator('.price-status');
+  await expect(line).toContainText("IsThereAnyDeal didn't answer for prices of 4 games");
+  await page.route('**/api/prices**', (route) => route.fulfill({ status: 429, json: { error: LIMITED } }));
+  await row(page, 'Overcooked! 2').getByText('Overcooked! 2').click();
+  const card = await openCard(page, 'Price');
+  await card.getByRole('button', { name: 'Retry' }).click();
+  await expect(card).toContainText(`Not looked up: ${LIMITED}`);
+  await expect(card.getByRole('button', { name: 'Retry' })).toHaveCount(0);
+  await expect(line).toContainText(`${LIMITED} · IsThereAnyDeal didn't answer for prices of 3 games`);
+  await expect(line.getByRole('button', { name: 'Retry' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await row(page, 'It Takes Two').getByText('It Takes Two').click();
+  const other = await openCard(page, 'Price');
+  await expect(other).toContainText("IsThereAnyDeal didn't answer");
+  await expect(other.getByRole('button', { name: 'Retry' })).toHaveCount(0);
+});
+
+test("D2 edge: a bundle's failed prices retry by its games' IsThereAnyDeal ids", async ({ page }) => {
+  const bodies = await firstPricesFail(page);
+  await asPlayer(page, ALICE);
+  await page.goto(`/lists/bundle/${BUNDLE.id}`);
+  await expect(rows(page)).toHaveCount(4);
+  const line = page.locator('.price-status');
+  await expect(line).toContainText("IsThereAnyDeal didn't answer for prices of 4 games");
+  await line.getByRole('button', { name: 'Retry' }).click();
+  await expect(line).not.toContainText("didn't answer");
+  expect(bodies.at(-1)!.gids?.toSorted()).toEqual(BUNDLE.games.flatMap((g) => (g.appid ? [g.gid] : [])).toSorted());
+});
+
+test("D2 edge: a looked-up game's Price card retries its own price", async ({ page }) => {
+  await firstPricesFail(page);
+  await asPlayer(page, ALICE);
+  await page.goto('/lists/owned?game=1426210'); // It Takes Two: not in the library
+  await expect(page.locator('#panel-title')).toHaveText('It Takes Two');
+  const card = await openCard(page, 'Price');
+  await expect(card).toContainText("IsThereAnyDeal didn't answer");
+  await card.getByRole('button', { name: 'Retry' }).click();
+  await expect(card).not.toContainText("didn't answer");
+});
+
+test('D2 edge: a failed Steam store page is marked, not shown as missing data', async ({ page }, testInfo) => {
+  await mockApi(page, { states: ['store-down'] });
+  await asPlayer(page, ALICE);
+  const metaAsked = gameMetaRequests(page);
+  await page.clock.install();
+  await page.goto('/lists/owned');
+  await expect(rows(page)).toHaveCount(6);
+  await expect(page.locator('.list-status')).toContainText("Steam store didn't answer for 6 games");
+  // The phone layout hides the store columns; the status line above still says it.
+  if (testInfo.project.name === 'desktop')
+    await expect(
+      row(page, 'Hades')
+        .getByTitle(/Steam store didn't answer/)
+        .first(),
+    ).toBeVisible();
+  // Opened, it asks for no media: they come with the store page ↻ retries.
+  await row(page, 'Hades').getByText('Hades').click();
+  await expect(page.locator('#panel-title')).toHaveText('Hades');
+  await page.clock.runFor(300);
+  expect(metaAsked).toEqual([]);
+});
+
+test(
+  'D2 edge: a refused details stream marks every game failed, not loading forever',
+  { tag: '@any-width' },
+  async ({ page }) => {
+    await page.route('**/api/game-details/stream', (route) =>
+      route.fulfill({ status: 429, json: { error: 'Too many requests. Please wait a minute and try again.' } }),
+    );
+    await asPlayer(page, ALICE);
+    await page.goto('/lists/owned');
+    await expect(rows(page)).toHaveCount(6);
+    await expect(page.locator('.list-status')).toContainText('Too many requests');
+    await expect(page.locator('.list-status')).toContainText("Steam store and Steam tags didn't answer for 6 games");
+    await expect(page.locator('.list-status')).not.toContainText('/ 6 games loaded');
+    await expect(row(page, 'Hades').getByTitle(/HowLongToBeat didn't answer/)).toBeVisible();
+  },
+);
+
+test("D2 edge: a link's screenshot of a game with no store page isn't opened on the next game", async ({ page }) => {
+  await page.route('**/api/game-details/stream', (route) => {
+    const req = route.request();
+    const full = respond(req.method(), new URL(req.url()), req.postData());
+    // Hades' store page answers with nothing: no metadata, and no failure to retry.
+    const body = full.body
+      .split('\n\n')
+      .map((line: string) => {
+        if (!line.startsWith('data: ')) return line;
+        const event = JSON.parse(line.slice(6));
+        return event.appid === 1145360 ? `data: ${JSON.stringify({ ...event, meta: null })}` : line;
+      })
+      .join('\n\n');
+    return route.fulfill({ ...full, body });
+  });
+  await asPlayer(page, ALICE);
+  const metaAsked = gameMetaRequests(page);
+  await page.clock.install();
+  await page.goto('/lists/owned?game=1145360&shot=s1');
+  await expect(rows(page)).toHaveCount(6);
+  await expect(page.locator('#panel-title')).toHaveText('Hades');
+  // No more media will come: the link opens on what there is.
+  const lightbox = page.locator('#screenshot-lightbox');
+  await expect(lightbox.locator('.lb-status')).toContainText('Cover');
+  await page.keyboard.press('Escape');
+  await expect(lightbox).not.toHaveAttribute('open');
+  // A phone's panel covers the table.
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
+  await row(page, 'Portal 2').getByText('Portal 2').click();
+  await expect(page.locator('#panel-title')).toHaveText('Portal 2');
+  await page.clock.runFor(300);
+  await expect(lightbox).not.toHaveAttribute('open');
+  expect(metaAsked).not.toContain('/api/game-meta/1145360'); // no store page, no media to ask for
+});
+
+test('D2 edge: a game with no store page keeps its CDN thumbnail and the panel says why it is empty', async ({
+  page,
+}) => {
+  await page.route('**/api/game-details/stream', (route) => {
+    const req = route.request();
+    const full = respond(req.method(), new URL(req.url()), req.postData());
+    const body = full.body
+      .split('\n\n')
+      .map((line: string) => {
+        if (!line.startsWith('data: ')) return line;
+        const event = JSON.parse(line.slice(6));
+        return event.appid === 1145360 ? `data: ${JSON.stringify({ ...event, meta: null })}` : line;
+      })
+      .join('\n\n');
+    return route.fulfill({ ...full, body });
+  });
+  // Served, else its load error swaps in the smaller capsule before the check.
+  await page.route('**/1145360/capsule_231x87.jpg', (route) =>
+    route.fulfill({
+      contentType: 'image/svg+xml',
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="231" height="87"/>',
+    }),
+  );
+  await asPlayer(page, ALICE);
+  await page.goto('/lists/owned?game=1145360');
+  await expect(row(page, 'Hades').locator('.game-thumb')).toHaveAttribute(
+    'src',
+    'https://cdn.akamai.steamstatic.com/steam/apps/1145360/capsule_231x87.jpg',
+  );
+  await expect(cardButton(page, 'About')).toHaveAccessibleName('About, Delisted: no description');
+});
+
+test(
+  'D2 edge: a looked-up game with no store page is named from its achievement schema',
+  { tag: '@any-width' },
+  async ({ page }) => {
+    await page.route('**/api/game-details/stream', (route) => {
+      const req = route.request();
+      const full = respond(req.method(), new URL(req.url()), req.postData());
+      const body = full.body
+        .split('\n\n')
+        .map((line: string) => {
+          if (!line.startsWith('data: ')) return line;
+          const event = JSON.parse(line.slice(6));
+          return event.appid === 1145360
+            ? `data: ${JSON.stringify({ ...event, meta: null, name: 'Hades Schema Name' })}`
+            : line;
+        })
+        .join('\n\n');
+      return route.fulfill({ ...full, body });
+    });
+    await page.goto('/game/1145360');
+    await expect(page.locator('#panel-title')).toHaveText('Hades Schema Name');
+    await expect(cardButton(page, 'About')).toHaveAccessibleName('About, Delisted: no description');
+  },
+);
+
+test(
+  "D2 edge: a game the details stream refused shows no age, and its link's screenshot waits for ↻",
+  { tag: '@any-width' },
+  async ({ page }) => {
+    await page.route('**/api/game-details/stream', (route) =>
+      route.fulfill({ status: 429, json: { error: 'Too many requests. Please wait a minute and try again.' } }),
+    );
+    await asPlayer(page, ALICE);
+    const metaAsked = gameMetaRequests(page);
+    await page.goto('/lists/owned?game=1145360&shot=s1');
+    await expect(page.locator('.list-status')).toContainText('Too many requests');
+    await expect(cardButton(page, 'Rating')).toContainText("didn't answer");
+    // Nothing was fetched, so nothing is "just now".
+    await expect(page.locator('.panel-refresh-age')).toHaveCount(0);
+    const lightbox = page.locator('#screenshot-lightbox');
+    await expect(lightbox).not.toHaveAttribute('open');
+    // With no age to show, ↻ still says it's working.
+    let land = () => {};
+    const landed = new Promise<void>((resolve) => (land = resolve));
+    await page.route(/\/api\/game-details\/1145360\?refresh=1$/, async (route) => {
+      await landed;
+      await route.fallback();
+    });
+    await page.getByRole('button', { name: 'Refresh details' }).click();
+    await expect(page.locator('.panel-refresh-age')).toHaveText('Refreshing…');
+    land();
+    await expect(lightbox).toHaveAttribute('open');
+    await expect(page).toHaveURL(/[?&]shot=s1\b/);
+    expect(metaAsked).not.toContain('/api/game-meta/1145360'); // ↻'s details carry the media
+  },
+);
+
+test(
+  'D2 edge: a details stream cut short marks the games it never sent failed',
+  { tag: '@any-width' },
+  async ({ page }) => {
+    await page.route('**/api/game-details/stream', (route) => {
+      const req = route.request();
+      const full = respond(req.method(), new URL(req.url()), req.postData());
+      // The first two games' events only, and no `done`: the connection dropped.
+      return route.fulfill({ ...full, body: full.body.split('\n\n').slice(0, 2).join('\n\n') + '\n\n' });
+    });
+    await asPlayer(page, ALICE);
+    await page.goto('/lists/owned');
+    await expect(rows(page)).toHaveCount(6);
+    await expect(page.locator('.list-status')).toContainText("didn't answer for 4 games");
+    await expect(page.locator('.list-status')).not.toContainText('/ 6 games loaded');
+  },
+);
+
+// The server sends an uncached game as a fast part, then a store part under Steam's store details cap.
+test(
+  "D2 edge: a game's store part, in either order or cut off, fails only the Steam store",
+  { tag: '@any-width' },
+  async ({ page }) => {
+    const BASICS = ['name', 'type', 'capsule', 'thumb', 'banner', 'description', 'releaseDate', 'comingSoon'] as const;
+    await page.route('**/api/game-details/stream', (route) => {
+      const req = route.request();
+      const full = respond(req.method(), new URL(req.url()), req.postData());
+      const lines = full.body.split('\n\n').flatMap((line: string) => {
+        if (!line.startsWith('data: ')) return [line];
+        const { meta, fetchedAts, failed, ...event } = JSON.parse(line.slice(6));
+        if (!event.appid) return [line];
+        const basics = meta && Object.fromEntries(BASICS.map((key) => [key, meta[key]]));
+        const fast = { ...event, part: 'fast', basics, failed: failed?.filter((s: string) => s !== 'meta') };
+        const store = { appid: event.appid, part: 'store', meta };
+        // Portal 2's store part first; Hades' never comes: the connection dropped before it.
+        const parts = event.appid === 1145360 ? [fast] : event.appid === 620 ? [store, fast] : [fast, store];
+        return parts.map((part) => `data: ${JSON.stringify(part)}`);
+      });
+      return route.fulfill({
+        ...full,
+        body: lines.filter((line: string) => !line.includes('"done"')).join('\n\n') + '\n\n',
+      });
+    });
+    await asPlayer(page, ALICE);
+    await page.goto('/lists/owned');
+    await expect(rows(page)).toHaveCount(6);
+    await expect(page.locator('.list-status')).toContainText("Steam store didn't answer for 1 game");
+    await expect(row(page, 'Hades').getByTitle(/HowLongToBeat didn't answer/)).toHaveCount(0);
+    await expect(row(page, 'Portal 2').getByTitle(/didn't answer/)).toHaveCount(0);
+    await row(page, 'Portal 2').getByText('Portal 2').click();
+    const rating = await openCard(page, 'Rating');
+    await expect(rating).toContainText('Metacritic');
+    await expect(rating).not.toContainText('still loading');
+  },
+);
+
+test("D2.3: a tile whose source didn't answer opens on a Retry, which fills it in once it's back", async ({ page }) => {
+  await mockApi(page, { states: ['upstream-down'] });
+  await asPlayer(page, ALICE);
+  await page.goto('/lists/owned?game=1145360');
+  const toBeat = cardButton(page, 'To beat');
+  await expect(toBeat).toHaveAccessibleName("To beat, didn't answer");
+  const body = await openCard(page, 'To beat');
+  await expect(body).toContainText("HowLongToBeat didn't answer");
+  await mockApi(page); // the upstream is back: routes registered last take precedence
+  await body.getByRole('button', { name: 'Retry' }).click();
+  await expect(toBeat).toHaveAccessibleName(/^To beat, 26\.7 h, main/);
+  await expect(body).toContainText('Main Story');
+});

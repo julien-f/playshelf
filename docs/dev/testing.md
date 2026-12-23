@@ -16,6 +16,11 @@
 
 - `npm run test:e2e` (both widths, timed by `node scripts/setup-facts.js --cost`; Playwright, `e2e/`, against a production build) runs the tests of [journeys.md](journeys.md)'s journeys at desktop (1440×900) and phone (390×844) widths.
 - A test's title maps it to a journey: `A1: …` covers A1's built steps, `A1.1,3-4: …` only those steps, `A1 edge: …` its edges; `npm run check` fails on a title naming no journey or step, or a ◇ one. `node scripts/journey-coverage.js` shows which journey steps they lock.
+- One file per group of journeys; look for a test by its title (`grep -rn '<title>' e2e/`):
+  - `accounts` (A) · `bundles` (B, O) · `compare` (C1-C7) · `presentation` (C8) · `discover` (F3, F4) · `lists` (L) · `rank` (R) · `share-sync` (S, Y) · `sources-down` (D).
+  - F1, F2, I and M split by what is under test: `search` (nav search, `/search`), `panel`, `lightbox`, `lightbox-loading` (what shows while media load), `a11y` (phone, keyboard and screen reader across pages).
+  - One component's contract, whatever the journey: `controls`, `focus`, `overlays`, `panel-contract`.
+- Import `test` and `expect` from `e2e/test.ts`, not `@playwright/test`: it mocks `/api` and fails a test on an uncaught page error; a test opening a second page pushes that one's into the `pageErrors` fixture. Helpers used by several files: `e2e/state.ts`, `e2e/rows.ts` (the table), `e2e/lightbox.ts`.
 - After an `npm install` that updates Playwright, run `npx playwright install chromium-headless-shell`: otherwise every test fails with `Executable doesn't exist at …/chrome-headless-shell`, buried under a follow-on `uncaught page errors` failure.
 - The browser renders with the committed DejaVu fonts (`e2e/fonts/`, through `FONTCONFIG_FILE`), not the machine's: layout checks measure the same locally and in CI. DejaVu is also Ubuntu's and Debian's default and wider than most, so an overflow shows up locally. Linux only (fontconfig).
   - A layout check that still fails in CI only, by a few pixels: something else drives the layout there (a glyph DejaVu lacks falling back to a system font, a Chromium version gap). Fix the CSS (size to content, set a line height), not the threshold; to find the breaking change, diff against the last green run's commit (`gh run view <id> --json headSha`), since one push can carry many.

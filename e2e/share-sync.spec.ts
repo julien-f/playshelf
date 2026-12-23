@@ -1,0 +1,372 @@
+// Links and sync (journeys S1-S3, Y1-Y3).
+import type { Page } from '@playwright/test';
+import { test, expect } from './test.ts';
+import { mockApi } from './mockApi.ts';
+import { asPlayer, cardButton, picksList, sharedUrl } from './state.ts';
+import { row, rows, rankChosen } from './rows.ts';
+import { ALICE, BOB, SIGNED_IN, SYNCED_LIST } from './fixtures.ts';
+
+test('S3 edge: an unknown path says so and links Home', { tag: '@any-width' }, async ({ page }) => {
+  await page.goto('/compare');
+  await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
+  await page.getByRole('link', { name: 'Go to Home' }).click();
+  await expect(page).toHaveURL('/');
+});
+
+test(
+  'S3 edge: a malformed game or bundle id, or a fixed list as a user list, is Page not found',
+  { tag: '@any-width' },
+  async ({ page }) => {
+    for (const path of ['/game/abc', '/lists/bundle/abc', '/lists/owned/rank', '/lists/Owned/rank', '/lists/BUNDLE']) {
+      await page.goto(path);
+      await expect(page.getByRole('heading', { name: 'Page not found' }), path).toBeVisible();
+    }
+  },
+);
+
+test(
+  'S3 edge: the page carries its own icon, so the browser asks for no favicon.ico',
+  { tag: '@any-width' },
+  async ({ page }) => {
+    await page.goto('/about');
+    await expect(page.locator('link[rel="icon"]').first()).toHaveAttribute('href', '/favicon.svg');
+    const icon = await page.request.get('/favicon.svg');
+    expect(icon.status()).toBe(200);
+    expect(icon.headers()['content-type']).toContain('image/svg+xml');
+  },
+);
+
+test('S3 edge: About names every data source, ProtonDB included', { tag: '@any-width' }, async ({ page }) => {
+  await page.goto('/about');
+  const sources = page.locator('section', { hasText: 'Data sources' });
+  for (const name of [
+    'Steam Web API',
+    'Steam Store',
+    'Steam sign-in',
+    'HowLongToBeat',
+    'ProtonDB',
+    'IsThereAnyDeal',
+    'Fanatical',
+    'Microsoft',
+  ])
+    await expect(sources.getByText(name, { exact: true })).toBeVisible();
+  const stored = page.locator('#privacy');
+  await expect(stored).toContainText('If you Sign in with Steam');
+  await expect(stored).not.toContainText('no accounts');
+});
+
+test(
+  'S3 edge: a first game link in a fresh browser lists that game under Recently Looked Up',
+  { tag: '@any-width' },
+  async ({ page }) => {
+    await page.goto('/game/620');
+    await expect(rows(page)).toHaveCount(1);
+    await expect(row(page, 'Portal 2')).toBeVisible();
+    await expect(page.getByText('No games in this list.')).toHaveCount(0);
+  },
+);
+
+test('S3 edge: a fresh browser shows the deal link, the Price card open', { tag: '@any-width' }, async ({ page }) => {
+  await page.goto('/game/1145360');
+  const price = cardButton(page, 'Price');
+  await expect(price).toHaveAccessibleName(/^Price, €\d+\.\d\d/);
+  await expect(price).toHaveAttribute('aria-expanded', 'true');
+  const deal = page.locator(`[id="${await price.getAttribute('aria-controls')}"] .panel-price-line--link`);
+  await expect(deal).toHaveAttribute('href', /^https:/);
+});
+
+test('S3 edge: a shared layout with a wrongly typed field still applies the rest of it', async ({ page }) => {
+  await asPlayer(page, ALICE);
+  // An older or hand-edited link: `filters.name` should be a list of values.
+  const tv = JSON.stringify({ sorts: [{ key: 'name', dir: 'desc' }], filters: { name: 5 } });
+  await page.goto(`/lists/owned?tv=${encodeURIComponent(tv)}`);
+  await expect(rows(page)).toHaveCount(6);
+  await expect(rows(page).first()).toContainText('Valheim');
+});
+
+test("S3 edge: editing a shared layout warns it's lost on reload unless kept", async ({ page }) => {
+  const tv = JSON.stringify({ sorts: [{ key: 'name', dir: 'desc' }] });
+  await page.goto(`/lists/compare?u=alice&u=bob&tv=${encodeURIComponent(tv)}`);
+  const banner = page.getByRole('status').filter({ hasText: 'shared' });
+  await expect(banner).toContainText('for this visit only');
+  await expect(rows(page).first()).toBeVisible();
+  const toggle = page.locator('.dt-group-row').first().locator('.dt-group-colname');
+  await toggle.click(); // collapse a group
+  await expect(banner).toContainText("You've changed this shared layout — it's lost on reload unless you keep it");
+  await expect(banner.getByRole('button', { name: 'Keep as my layout' })).toBeVisible();
+  await expect(page.getByText('Unsaved changes to')).toHaveCount(0); // one banner at a time
+  // Back to the link's own layout: nothing of the viewer's is left to lose.
+  await toggle.click();
+  await expect(banner).toContainText('for this visit only');
+  await banner.getByRole('button', { name: 'Keep as my layout' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(banner).toHaveCount(0);
+  await expect(page.getByText('Unsaved changes to')).toHaveCount(0); // kept is saved
+  await expect(page.getByRole('button', { name: 'Share layout' })).toBeFocused(); // not dropped to <body>
+});
+
+test(
+  "S3 edge: another browser's list link explains lists are local, under its own heading, and links Home",
+  {
+    tag: '@any-width',
+  },
+  async ({ page }) => {
+    await page.goto('/lists/not-in-this-browser');
+    await expect(page.getByRole('heading', { level: 1, name: 'List not found' })).toBeVisible();
+    await expect(page.getByText("This list isn't in this browser")).toBeVisible();
+    await expect(page.getByText('Share list')).toBeVisible();
+    await page.getByRole('link', { name: 'Go to Home' }).click();
+    await expect(page).toHaveURL('/');
+  },
+);
+
+test('Y1 edge: signed in, a saved table layout syncs, without page or search, and only on Save', async ({ page }) => {
+  await mockApi(page, { states: ['signed-in'] });
+  // An account with no prefs: nothing to adopt, so no reload under the typing.
+  await page.route('**/api/me', (route) => route.fulfill({ json: { steamid: SIGNED_IN.steamid, prefs: {} } }));
+  const pushed: unknown[] = [];
+  await page.route('**/api/me/prefs/bundlesBrowseView', async (route) => {
+    pushed.push(route.request().postDataJSON().value);
+    await route.fulfill({ json: { ok: true } });
+  });
+  await page.goto('/bundles');
+  await page.locator('.dt-search-input').fill('humble');
+  await page.locator('.list-stat-btn[aria-pressed="false"]').first().click();
+  const banner = page.locator('.pref-unsaved-banner');
+  await expect(banner).toContainText('Unsaved changes to your bundles layout');
+  expect(pushed).toEqual([]);
+  await banner.getByRole('button', { name: 'Save' }).click();
+  await expect.poll(() => pushed.length).toBe(1);
+  expect(pushed[0]).not.toHaveProperty('searchQuery');
+  expect(pushed[0]).not.toHaveProperty('page');
+});
+
+test("S1: share my wishlist's view; a fresh browser sees my games with my layout", async ({
+  page,
+  browser,
+  pageErrors,
+}) => {
+  await asPlayer(page, ALICE);
+  await page.goto('/lists/wishlist');
+  await expect(rows(page)).toHaveCount(4);
+  await page.locator('thead th').filter({ hasText: /^Name/ }).click();
+  await page.evaluate(() => {
+    (window as unknown as { copied: string[] }).copied = [];
+    navigator.clipboard.writeText = async (text) => void (window as unknown as { copied: string[] }).copied.push(text);
+  });
+  await page.getByRole('button', { name: /Share layout/ }).click();
+  const link = await page.evaluate(() => (window as unknown as { copied: string[] }).copied[0]);
+  expect(new URL(link).searchParams.get('u')).toBe(ALICE.steamid);
+
+  const friend = await (await browser.newContext()).newPage();
+  friend.on('pageerror', (err) => pageErrors.push(err.message));
+  await mockApi(friend);
+  await friend.goto(link);
+  await expect(friend.getByRole('heading', { name: "Alice's Wishlist" })).toBeVisible();
+  await expect(friend.getByText('This table uses a layout from a shared link')).toBeVisible();
+  await expect(rows(friend)).toHaveCount(4);
+});
+
+test('S1 edge: sharing an unchanged layout sends no layout, so no shared-layout banner', async ({ page }) => {
+  await asPlayer(page, ALICE);
+  await page.goto('/lists/wishlist');
+  await expect(rows(page)).toHaveCount(4);
+  await page.evaluate(() => {
+    (window as unknown as { copied: string[] }).copied = [];
+    navigator.clipboard.writeText = async (text) => void (window as unknown as { copied: string[] }).copied.push(text);
+  });
+  await page.getByRole('button', { name: /Share layout/ }).click();
+  const link = await page.evaluate(() => (window as unknown as { copied: string[] }).copied[0]);
+  expect(new URL(link).searchParams.has('tv')).toBe(false);
+});
+
+test("S1 edge: a comparison's shared layout survives the link's rewrite to resolved players", async ({ page }) => {
+  const tv = JSON.stringify({ sorts: [{ key: 'name', dir: 'desc' }] });
+  await page.goto(`/lists/compare?u=alice&u=bob&tv=${encodeURIComponent(tv)}`);
+  await expect(page.getByText('This table uses a layout from a shared link')).toBeVisible();
+  await expect(page).not.toHaveURL(/[?&]u=alice/);
+});
+
+test("S2 edge: copying a game's link is announced, not only shown as ✓", async ({ page }) => {
+  await asPlayer(page, ALICE);
+  await page.goto('/lists/owned?game=1145360');
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = async () => {};
+  });
+  await page.getByRole('button', { name: 'More actions' }).click();
+  await page.getByRole('button', { name: 'Copy link to this game' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Copied to clipboard' })).toHaveCount(1);
+});
+
+test("Y1.1,3: signed in on a new device, the account's lists win over this browser's newer ones", async ({ page }) => {
+  await asPlayer(page, BOB, { updatedAt: Date.now() }); // newer than the account's prefs, still not trusted
+  await mockApi(page, { states: ['signed-in'] });
+  const pushed: Record<string, string> = {}; // key → every body pushed for it
+  page.on('request', (req) => {
+    const key = new URL(req.url()).pathname.split('/').pop()!;
+    if (req.method() === 'PUT') pushed[key] = (pushed[key] ?? '') + req.postData();
+  });
+  await page.goto('/');
+
+  await expect(page.getByRole('main')).toContainText(SYNCED_LIST); // adopted, then reloaded
+  await expect(page.getByRole('banner')).toContainText('Alice');
+  expect(pushed.recentAccounts).toContain(BOB.steamid); // a key the account lacks still goes up
+  // Home may refresh Alice's slot (its vanity) and push that; never this browser's Bob.
+  expect(pushed.myAccount ?? '').not.toContain(BOB.steamid);
+  expect(pushed.currentAccount ?? '').not.toContain(BOB.steamid);
+
+  await page.getByRole('banner').getByText('Alice', { exact: true }).click();
+  await expect(page.getByText('Signed in — your accounts/lists/settings sync')).toBeVisible();
+});
+
+test("Y3 edge: a game's lists edited in one tab show in the other without a reload", async ({ page, pageErrors }) => {
+  await asPlayer(page, ALICE, { lists: [picksList([620])] });
+  await page.goto('/game/1145360');
+  const other = await page.context().newPage(); // same context: the tabs share localStorage
+  other.on('pageerror', (err) => pageErrors.push(err.message));
+  await other.goto('/game/1145360');
+  const panel = page.locator('#game-panel');
+  const otherPanel = other.locator('#game-panel');
+
+  await panel.getByRole('button', { name: 'Add to list' }).click();
+  await panel.getByRole('checkbox', { name: 'Picks' }).check();
+  await expect(otherPanel.getByRole('button', { name: 'In 1 list: add or remove' })).toBeVisible();
+
+  await otherPanel.getByRole('button', { name: 'In 1 list: add or remove' }).click();
+  await otherPanel.getByRole('checkbox', { name: 'Picks' }).uncheck();
+  await expect(panel.getByRole('button', { name: 'Add to list' })).toBeVisible();
+});
+
+test("Y3 edge: ranking one list in two tabs keeps both tabs' answers", async ({ page, pageErrors }, testInfo) => {
+  test.skip(testInfo.project.name === 'phone', 'a keyboard path');
+  await asPlayer(page, ALICE);
+  await page.goto('/lists/owned');
+  await rankChosen(page, ['Portal 2', 'Terraria', 'Hades', 'Valheim']);
+  await expect(page.locator('.rank-card-pick')).toHaveCount(2);
+  const other = await page.context().newPage(); // same context: the tabs share localStorage
+  other.on('pageerror', (err) => pageErrors.push(err.message));
+  await other.goto(page.url());
+  await expect(other.locator('.rank-card-pick')).toHaveCount(2);
+  const excluded = () =>
+    page.evaluate(() => {
+      const blob = JSON.parse(localStorage.getItem('steam.isonoe.net:prefs')!);
+      const key = Object.keys(blob).find((k) => k.startsWith('ranking:'))!;
+      return (blob[key].value.excluded as number[]).length;
+    });
+
+  // The other tab shows the details of the game both tabs ask about (Portal 2, on the right), which this tab excludes.
+  const right = (p: Page) => p.locator('.rank-card').nth(1);
+  await expect(right(page)).toContainText('Portal 2');
+  await expect(right(other)).toContainText('Portal 2');
+  await other.bringToFront();
+  await other.keyboard.press('i');
+  await other.keyboard.press('ArrowRight');
+  await expect(other.locator('#panel-title')).toHaveText('Portal 2');
+  await page.bringToFront();
+  await page.keyboard.press('x');
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(excluded).toBe(1);
+  // It follows: a new pair, and the panel on the game gone from it closes.
+  await expect(right(other)).not.toContainText('Portal 2');
+  await expect(other.locator('#panel-title')).toBeHidden();
+
+  // A pick holding focus there keeps it as the pair changes under it.
+  await other.locator('.rank-card-pick').first().focus();
+  await page.keyboard.press('x');
+  await page.keyboard.press('ArrowLeft');
+  await expect.poll(excluded).toBe(2);
+  await expect.poll(() => other.evaluate(() => document.activeElement?.className)).toContain('rank-card-pick');
+  await other.bringToFront();
+  await other.keyboard.press('x');
+  await other.keyboard.press('ArrowLeft');
+  await expect.poll(excluded).toBe(3);
+});
+
+test('Y1 edge: signing out switches the account menu back to signing in', async ({ page }) => {
+  await mockApi(page, { states: ['signed-in'] });
+  await page.route('**/auth/logout', (route) => route.fulfill({ json: { ok: true } }));
+  await page.goto('/about');
+  await page.getByRole('banner').getByText('Alice', { exact: true }).click();
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await expect(page.getByRole('link', { name: 'Sign in with Steam' })).toBeVisible();
+  await expect(page.getByText('Signed in — your accounts/lists/settings sync')).toHaveCount(0);
+});
+
+test('Y1 edge: deleting the synced copy asks first, then signs out with no expired notice', async ({ page }) => {
+  await mockApi(page, { states: ['signed-in'] });
+  const deletes: string[] = [];
+  page.on('request', (r) => {
+    if (r.method() === 'DELETE') deletes.push(new URL(r.url()).pathname);
+  });
+  await page.goto('/about');
+  await page.getByRole('banner').getByText('Alice', { exact: true }).click();
+  const deleteButton = page.getByRole('button', { name: 'Delete synced copy…' });
+
+  page.once('dialog', (dialog) => void dialog.dismiss());
+  await deleteButton.click();
+  await expect(page.getByText('Signed in — your accounts/lists/settings sync')).toBeVisible();
+
+  page.once('dialog', (dialog) => {
+    expect(dialog.message()).toContain('Every device gets signed out');
+    void dialog.accept();
+  });
+  await deleteButton.click();
+  await expect(page.getByRole('link', { name: 'Sign in with Steam' })).toBeFocused();
+  await expect(page.getByRole('status').filter({ hasText: 'Synced copy deleted.' })).toHaveCount(1);
+  await expect(page.getByText('Your Steam sign-in expired')).toHaveCount(0);
+  // Only the confirmed click sent one: the dismissed one sent nothing.
+  expect(deletes).toEqual(['/api/me']);
+});
+
+test(
+  'Y1 edge: a Steam sign-in that expired shows on the account chip until signing in again or staying signed out',
+  { tag: '@any-width' },
+  async ({ page }) => {
+    await asPlayer(page, ALICE);
+    // Signed in on this browser before: once, so Stay signed out survives the reload below.
+    await page.addInitScript((steamid) => {
+      if (sessionStorage.getItem('seeded')) return;
+      sessionStorage.setItem('seeded', '1');
+      localStorage.setItem('steam.isonoe.net:signed-in-as', steamid);
+    }, ALICE.steamid);
+    await mockApi(page);
+    await page.goto('/about');
+
+    const chip = page.getByRole('button', { name: /^Account: Alice — Steam sign-in expired/ });
+    await expect(chip).toBeVisible();
+    await chip.click();
+    await expect(page.getByText('Your Steam sign-in expired')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Sign in again' })).toHaveAttribute('href', '/auth/steam/login');
+    await expect(page.getByRole('link', { name: 'Sign in with Steam' })).toHaveCount(0);
+
+    await page.getByRole('button', { name: 'Stay signed out' }).click();
+    await expect(page.getByText('Your Steam sign-in expired')).toHaveCount(0);
+    await expect(page.getByRole('link', { name: 'Sign in with Steam' })).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole('button', { name: 'Account: Alice', exact: true })).toBeVisible();
+  },
+);
+
+test(
+  'S3 edge: a publisher\'s list link opens in a fresh browser, "/" in its name included',
+  { tag: '@any-width' },
+  async ({ page }) => {
+    await page.goto(`/lists/publisher?name=${encodeURIComponent('Feral Interactive (Mac/Linux)')}`);
+    await expect(page.locator('.list-hero-title')).toHaveText('Published by Feral Interactive (Mac/Linux)');
+    await expect(rows(page)).toHaveCount(1);
+  },
+);
+
+const FERAL = 'p:Feral%20Interactive%20%28Mac%2FLinux%29'; // as encodeListFormula escapes it
+
+test(
+  'S3 edge: a shared list with a publisher\'s name holding parens and "/" opens',
+  { tag: '@any-width' },
+  async ({ page }) => {
+    await page.goto(sharedUrl(`union:(${FERAL};r)`));
+    await expect(page.locator('.list-hero-title')).toHaveText(
+      'Published by Feral Interactive (Mac/Linux) ∪ Recently Looked Up',
+    );
+    await expect(rows(page)).toHaveCount(1);
+  },
+);
