@@ -21,6 +21,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Exploring a friend from your friends list is now a page Back leaves, returning to your own account
 - A saved list whose columns you changed by hand keeps them: turn the new Played, Group Fit and Best Deal columns on from Columns.
 - While presenting, the lightbox is a preview the room doesn't see: P or Present puts its picture or trailer on the TV; a click on the TV's picture in the remote opens the live lightbox, which the TV follows
+- Deleting a folder no longer asks nor deletes the lists inside: they move up one level, in its place, and a line says where they went
 
 ### Fixed
 
@@ -30,6 +31,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Switching account from a comparison now opens that account's Home instead of an empty comparison
 - Another site can no longer sign you out, and a busy server no longer shows your sign-in as expired
 - When your network has used its share of Steam requests, a game's achievements now say so instead of only missing their rarity
+- A list whose folder was deleted on another device shows at the top level instead of disappearing
 
 ## [0.13.0] - 2026-12-19
 

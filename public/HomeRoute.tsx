@@ -41,9 +41,11 @@ import {
   deleteList,
   moveFolder,
   moveList,
+  childrenOf,
   folderPaths,
   isDescendantFolder,
   getRanking,
+  type TreeEntry,
 } from './listsStore.ts';
 import { getListViews, type ViewKind } from './listViews.ts';
 import { Popover, type PopoverApi } from './Popover.tsx';
@@ -77,8 +79,7 @@ import { MAX_RECENT_GAMES } from './recentGames.ts';
 // account's data (see toAccountPlayer in accountData.ts) — real data, just not live — so the
 // tooltip says "as of the last refresh" rather than implying real-time presence.
 
-type TreeEntry = { type: 'folder'; item: Folder } | { type: 'list'; item: GameList };
-type TreeRow = TreeEntry & { order: number; depth: number };
+type TreeRow = TreeEntry & { depth: number };
 
 export default function HomeRoute() {
   const location = useLocation();
@@ -389,41 +390,37 @@ export default function HomeRoute() {
     return listDisplayName(list, createDefaultNaming());
   }
 
-  // A folder always goes: Cancel moves its contents up.
+  const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
+
+  // Where a deleted folder's contents went.
+  const [treeNote, setTreeNote] = createSignal('');
+
   function handleDeleteFolder(folder: Folder): void {
-    const hasChildren =
-      folders().some((f) => f.parentId === folder.id) || lists().some((l) => l.parentId === folder.id);
-    const mode = hasChildren
-      ? window.confirm(
-          `"${folder.name}" isn't empty. Delete it and everything inside? Cancel to move its contents up instead.`,
-        )
-        ? 'delete'
-        : 'promote'
-      : 'delete';
-    deleteFolder(folder.id, mode);
+    const contents = childrenOf(folder.id, folders(), lists());
+    const counts = (['list', 'folder'] as const)
+      .map((type) => plural(contents.filter((c) => c.type === type).length, type))
+      .filter((text) => !text.startsWith('0 '));
+    const parent = folderPaths(folders()).find((f) => f.id === folder.parentId);
+    deleteFolder(folder.id);
+    setTreeNote(
+      counts.length
+        ? `Deleted "${folder.name}". Moved ${counts.join(' and ')} to ${parent ? `"${parent.path}"` : 'the top level'}.`
+        : '',
+    );
     refreshTree();
   }
 
   function handleDeleteList(list: GameList): void {
     if (!window.confirm(`Delete "${listName(list)}"?`)) return;
+    setTreeNote('');
     const result = deleteList(list.id);
     if (result.softDeleted)
       window.alert(`"${listName(list)}" is still referenced by another list, so it was hidden instead of deleted.`);
     refreshTree();
   }
 
-  function childrenOf(parentId: string | null): (TreeEntry & { order: number })[] {
-    const childFolders = folders()
-      .filter((f) => f.parentId === parentId)
-      .map((f) => ({ type: 'folder' as const, item: f, order: f.order }));
-    const childLists = lists()
-      .filter((l) => l.parentId === parentId)
-      .map((l) => ({ type: 'list' as const, item: l, order: l.order }));
-    return [...childFolders, ...childLists].sort((a, b) => a.order - b.order);
-  }
-
   function collectRows(parentId: string | null, depth: number, out: TreeRow[]): void {
-    for (const child of childrenOf(parentId)) {
+    for (const child of childrenOf(parentId, folders(), lists())) {
       out.push({ ...child, depth });
       if (child.type === 'folder') collectRows(child.item.id, depth + 1, out);
     }
@@ -455,6 +452,7 @@ export default function HomeRoute() {
     const parentId = target === ROOT ? null : target;
     if (row.type === 'folder') moveFolder(row.item.id, parentId);
     else moveList(row.item.id, parentId);
+    setTreeNote('');
     refreshTree();
   }
   function MoveSelect(props: { row: TreeRow; name: string }): JSX.Element {
@@ -486,10 +484,9 @@ export default function HomeRoute() {
     return row.type === 'folder' ? row.item.name : listName(row.item);
   }
 
-  const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
   // What a row holds, from what's already in memory: no list is resolved for it.
   function rowSummary(row: TreeRow): string {
-    if (row.type === 'folder') return `Folder · ${plural(childrenOf(row.item.id).length, 'item')}`;
+    if (row.type === 'folder') return `Folder · ${plural(childrenOf(row.item.id, folders(), lists()).length, 'item')}`;
     const list = row.item;
     if (list.kind === 'manual') return `List · ${plural(list.appids?.length ?? 0, 'game')}`;
     if (list.kind === 'ranked') return `Ranking · ${getRanking(list.id).groups.flat().length} ranked`;
@@ -881,6 +878,9 @@ export default function HomeRoute() {
 
         <Show when={combineOpen()}>
           <CombineForm submitLabel="Create combined list" onSubmit={handleCreateCombine} />
+        </Show>
+        <Show when={treeNote()}>
+          <p role="status">{treeNote()}</p>
         </Show>
         <Show when={treeRows().length > 0 || newNameTarget()} fallback={<p>No lists yet — create one above.</p>}>
           <ul class="list-tree">

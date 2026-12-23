@@ -105,8 +105,9 @@ GameList { ...above..., parentId: string | null, order }
 ```
 
 - Flat arrays keyed by `parentId`: rename and move are single-item mutations. Folders and lists share one `order` numbering per `parentId`, so they interleave; a moved or new item goes last (`nextOrder`).
-- Create and rename use one inline name field in the tree (Enter or leaving it saves, Esc or an empty name cancels; clearing a dynamic or ranked list's name hands it back to its default label), delete `window.confirm` (an empty folder goes without asking); moving is a "Move to…" select in each row's ⋯ menu (`folderPaths`, leaving out a folder's own subtree, which `isDescendantFolder` also refuses). No drag-and-drop, multi-select or trash view (U236).
-- Deleting a non-empty folder asks whether to delete everything inside or move its contents up (`deleteFolder`'s `'delete'`/`'promote'`); delete applies [Soft-delete](#soft-delete) to each list inside.
+- Create and rename use one inline name field in the tree (Enter or leaving it saves, Esc or an empty name cancels; clearing a dynamic or ranked list's name hands it back to its default label), deleting a list asks (`window.confirm`); moving is a "Move to…" select in each row's ⋯ menu (`folderPaths`, leaving out a folder's own subtree, which `isDescendantFolder` also refuses). No drag-and-drop, multi-select or trash view (U236).
+- Deleting a folder never deletes a list: its contents take its place in its parent, without asking, and a line above the tree says how many moved where. An empty folder's deletion leaves `lists` unwritten, so it can't override another device's edit.
+- A folder or list whose parent is gone shows at the top level (`childrenOf`): `lists` and `folders` sync as separate keys, so another device's late `lists` write can name a folder deleted here.
 
 ### Soft-delete
 

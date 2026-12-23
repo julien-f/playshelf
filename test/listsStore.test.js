@@ -62,48 +62,104 @@ test('moveFolder: refuses to move a folder into its own descendant', () => {
   assert.throws(() => moveFolder(grandparent.id, child.id), /descendant/);
 });
 
-test('deleteFolder("promote"): moves child folders and lists up to the deleted folder\'s parent', () => {
-  const { createFolder, createList, deleteFolder, getList, getFolders } = store();
+// [name, depth] of every row in tree order, as Home shows them.
+function tree(parentId = null, depth = 0) {
+  return store()
+    .childrenOf(parentId)
+    .flatMap(({ type, item }) => [[item.name, depth], ...(type === 'folder' ? tree(item.id, depth + 1) : [])]);
+}
+
+test("deleteFolder: its contents take its place in its parent's order, nothing is lost", () => {
+  const { createFolder, createList, deleteFolder, deleteList, getList, getFolders } = store();
   const root = createFolder('Root');
+  const list = (name, parentId) => createList({ name, kind: 'manual', parentId });
+  list('Before', root.id);
   const mid = createFolder('Mid', root.id);
-  const childFolder = createFolder('ChildFolder', mid.id);
-  const childList = createList({ name: 'ChildList', kind: 'manual', parentId: mid.id });
+  list('After', root.id);
+  list('A', mid.id);
+  const nested = createFolder('Nested', mid.id);
+  list('Deep', nested.id);
+  const hidden = list('Hidden', mid.id);
+  createList({ name: 'Watcher', kind: 'dynamic', sources: [{ kind: 'user', listId: hidden.id }] });
+  deleteList(hidden.id);
+  list('B', mid.id);
 
-  deleteFolder(mid.id, 'promote');
+  deleteFolder(mid.id);
 
-  assert.equal(
-    getFolders().some((f) => f.id === mid.id),
-    false,
+  assert.deepEqual(tree(), [
+    ['Root', 0],
+    ['Before', 1],
+    ['A', 1],
+    ['Nested', 1],
+    ['Deep', 2],
+    ['B', 1],
+    ['After', 1],
+    ['Watcher', 0],
+  ]);
+  assert.ok(getList(hidden.id).deletedAt); // still hidden, still resolvable
+  assert.equal(getList(hidden.id).parentId, root.id);
+
+  // From the top level too.
+  deleteFolder(root.id);
+  assert.deepEqual(
+    tree().map(([name]) => name),
+    ['Before', 'A', 'Nested', 'Deep', 'B', 'After', 'Watcher'],
   );
-  assert.equal(getFolders().find((f) => f.id === childFolder.id).parentId, root.id);
-  assert.equal(getList(childList.id).parentId, root.id);
+  assert.deepEqual(
+    getFolders().map((f) => f.name),
+    ['Nested'],
+  );
 });
 
-test('deleteFolder("delete"): recursively deletes child folders and applies deleteList\'s soft-delete rule to child lists', () => {
-  const { createFolder, createList, deleteFolder, getFolders, getList, getLists } = store();
-  const mid = createFolder('Mid');
-  const childFolder = createFolder('ChildFolder', mid.id);
-  const plainList = createList({ name: 'PlainList', kind: 'manual', parentId: mid.id });
-  // A list still referenced by a dynamic list outside the folder must survive as soft-deleted.
-  const referenced = createList({ name: 'Referenced', kind: 'manual', parentId: mid.id });
-  createList({
-    name: 'Watcher',
-    kind: 'dynamic',
-    op: 'union',
-    sources: [{ kind: 'user', listId: referenced.id }],
+test('deleteFolder: an empty folder goes without rewriting the lists', () => {
+  const { createFolder, createList, deleteFolder, getFolders } = store();
+  const { getAllPrefEntries } = require('../public/prefs.ts');
+  const empty = createFolder('Empty');
+  createList({ name: 'L', kind: 'manual' });
+  const before = getAllPrefEntries().lists;
+  deleteFolder(empty.id);
+  assert.deepEqual(getFolders(), []);
+  assert.deepEqual(getAllPrefEntries().lists, before);
+});
+
+test('deleteFolder: readers of the tree never see it half done', async () => {
+  const { createRoot, createEffect } = await import('solid-js');
+  const { createFolder, createList, deleteFolder } = store();
+  const mid = createFolder('Mid', createFolder('Root').id);
+  createList({ name: 'L', kind: 'manual', parentId: mid.id });
+  const seen = [];
+  const dispose = createRoot((d) => {
+    createEffect(() => seen.push(tree()));
+    return d;
   });
+  deleteFolder(mid.id);
+  dispose();
+  assert.equal(seen.length, 2);
+});
 
-  deleteFolder(mid.id, 'delete');
-
-  assert.equal(
-    getFolders().some((f) => f.id === mid.id || f.id === childFolder.id),
-    false,
+test('a list or folder whose parent is gone shows at the top level, last-in goes after it', () => {
+  const { createFolder, createList, folderPaths, moveList } = store();
+  const { setPref, getPref } = require('../public/prefs.ts');
+  const gone = createFolder('Gone');
+  createFolder('Sub', gone.id);
+  createList({ name: 'Orphan', kind: 'manual', parentId: gone.id });
+  // Another device's late `lists` write, after this one deleted the folder.
+  setPref(
+    'folders',
+    getPref('folders').filter((f) => f.id !== gone.id),
   );
-  assert.equal(
-    getLists().some((l) => l.id === plainList.id),
-    false,
+  const last = createList({ name: 'Last', kind: 'manual' });
+  assert.deepEqual(tree(), [
+    ['Sub', 0],
+    ['Orphan', 0],
+    ['Last', 0],
+  ]);
+  assert.deepEqual(
+    folderPaths().map((f) => f.path),
+    ['Sub'],
   );
-  assert.equal(getList(referenced.id)?.deletedAt !== undefined, true);
+  moveList(last.id, folderPaths()[0].id);
+  assert.deepEqual(tree()[1], ['Last', 1]);
 });
 
 // ── List CRUD ────────────────────────────────────────────────────────────────────────────────

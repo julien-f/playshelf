@@ -266,6 +266,48 @@ test('L1.4: a list moves into the only folder', async ({ page }) => {
   await expect(move).toHaveValue('');
 });
 
+test('L1 edge: deleting a folder moves its lists up in its place, and says so, without a dialog', async ({ page }) => {
+  page.on('dialog', (d) => {
+    throw new Error(`unexpected ${d.type()} dialog`);
+  });
+  const list = (id: string, parentId: string | null, order: number) => ({
+    ...picksList([]),
+    id,
+    name: id,
+    parentId,
+    order,
+  });
+  await asPlayer(page, ALICE, {
+    // 'Lost' names a folder that no longer exists.
+    lists: [
+      list('First', null, 0),
+      list('One', 'f', 0),
+      list('Two', 'f', 1),
+      list('End', null, 2),
+      list('Lost', 'x', 3),
+    ],
+    folders: [
+      { id: 'f', name: 'Weekend', parentId: null, order: 1 },
+      { id: 'sub', name: 'Later', parentId: 'f', order: 2 },
+    ],
+  });
+  await page.goto('/');
+  const names = page.locator('.list-tree .tree-name');
+  await expect(names).toHaveText(['First', 'Weekend', 'One', 'Two', 'Later', 'End', 'Lost']);
+  await rowMenu(page, 'Weekend').click();
+  await page.getByRole('button', { name: 'Delete Weekend' }).click();
+  await expect(names).toHaveText(['First', 'One', 'Two', 'Later', 'End', 'Lost']);
+  const note = page.locator('.home-tree').getByRole('status');
+  await expect(note).toHaveText('Deleted "Weekend". Moved 2 lists and 1 folder to the top level.');
+  await expect(rowMenu(page, 'One')).toBeFocused();
+
+  // An empty folder has nothing to report.
+  await rowMenu(page, 'Later').click();
+  await page.getByRole('button', { name: 'Delete Later' }).click();
+  await expect(names).toHaveText(['First', 'One', 'Two', 'End', 'Lost']);
+  await expect(note).toHaveCount(0);
+});
+
 test('L1 edge: folders and lists are named in place, not in a dialog', async ({ page }) => {
   page.on('dialog', (d) => {
     throw new Error(`unexpected ${d.type()} dialog`);

@@ -48,7 +48,7 @@ UX backlog from `ux-review` runs against [journeys.md](journeys.md) and [ui-guid
   - Traps: a range filter on a key the list lacks empties the table, unless `@vates/data-table-core` ships its fix skipping filters on absent columns (on its local main 2026-12-21, unreleased) — until then strip them before applying a view. A sort, group or chip on a missing key still shows: hide a column whose terms this list kind lacks. Editor behind a `toolbarEnd` button: the library's menus have no consumer slot.
 - **U292 · minor · L1** — adding or removing games from a manual list through row selection saves at once, so changes can't be tried before keeping them, unlike a view's Save/Revert. Stage them in an in-memory draft per list with Save/Revert. Earlier attempt: `refs/archive/staged-list-edits` (952efe22).
 - **U293 · minor · F3** — no release-year range filter (first check what the Release date column's filter already allows). Earlier attempt, written before the TypeScript rewrite: `refs/archive/feat/release-year-filter` (ca08bfdd).
-- **U236 · polish · L1** — Home's folder/list tree deletes through a plain `window.confirm`, moves only through each row's "Move to…" select (no drag-and-drop), and soft-deleted lists have no trash or restore.
+- **U236 · polish · L1** — Home's folder/list tree deletes lists through a plain `window.confirm`, moves only through each row's "Move to…" select (no drag-and-drop), and soft-deleted lists have no trash or restore.
 
 ## Taste profile
 
