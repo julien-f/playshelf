@@ -1,8 +1,7 @@
 // Encodes/decodes a dynamic list's formula (op + sources: ListRef[]) into a compact,
 // human-readable URL grammar, so it can be opened by someone with none of it in their own
-// storage — the same idea /lists/compare already applies to an account-vs-account comparison
-// (urlState.ts's compareUrl/parseAccountParam), generalized to any ListRef kind and to real
-// nesting (a `user` source whose own list is itself a dynamic combine).
+// storage, with real nesting (a `user` source whose own list is itself a dynamic combine). A
+// comparison is one over players' Owned lists (playerKeys.ts's isComparison).
 //
 // Grammar:
 //   formula ::= op ":(" source (";" source)* ")"
@@ -24,6 +23,7 @@
 // only a ListResolveFetchers.getList/ListNaming.list that check this map first.
 import type { CombineOp, GameList, ListRef } from './types.ts';
 import { isCombineOp } from './combine.ts';
+import { urlWithParams } from './urlState.ts';
 
 const MAX_DEPTH = 50; // mirrors listResolve.ts's own backstop — not expected to bite in practice
 
@@ -119,7 +119,7 @@ export interface DecodedFormula {
   sources: ListRef[];
   // Every inlined `g:` group, keyed by the synthetic listId its `user` ListRef points at —
   // ListResolveFetchers.getList/ListNaming.list should check this before falling back to the
-  // real store, exactly as compareNaming() does for accounts in ListRoute.tsx.
+  // real store.
   synthetic: Map<string, GameList>;
 }
 
@@ -159,16 +159,17 @@ function parseFormula(
   makeId: () => string,
 ): { op: CombineOp; sources: ListRef[] } {
   const colon = raw.indexOf(':(');
-  if (colon === -1 || !raw.endsWith(')')) throw new Error('malformed formula');
+  if (colon === -1) throw new Error('malformed formula');
   const op = raw.slice(0, colon);
   if (!isCombineOp(op)) throw new Error('unknown op');
-  const body = raw.slice(colon + 2, -1);
+  // Some chat apps leave the last `)` out of the link.
+  const body = raw.slice(colon + 2, raw.endsWith(')') ? -1 : undefined);
   const sources = splitTopLevel(body).map((tok) => parseSource(tok, synthetic, makeId));
   if (!sources.length) throw new Error('empty formula');
   return { op, sources };
 }
 
-// A dynamic list that lives only in memory — a comparison, a shared formula, or one of its nested groups.
+// A dynamic list that lives only in memory — a shared formula, or one of its nested groups.
 export function inMemoryDynamicList(op: CombineOp, sources: ListRef[]): GameList {
   return { id: '', parentId: null, order: 0, createdAt: 0, updatedAt: 0, kind: 'dynamic', op, sources };
 }
@@ -198,4 +199,13 @@ export const SHARED_LIST_PATH = '/lists/shared';
 // escaped again; the sub-delims `:;(),` stay readable. `'` is written `%27`, as browsers re-encode it.
 export function shareListUrl(formula: string): string {
   return `${SHARED_LIST_PATH}?f=${formula.replaceAll('%', '%25').replaceAll("'", '%27')}`;
+}
+
+// A comparison's list. `keep`: a query string whose other params (a shared `tv`, an open `game`) carry over.
+export function comparisonUrl(op: CombineOp, accountIds: string[], keep = ''): string {
+  const params = new URLSearchParams(keep);
+  params.delete('u');
+  params.delete('op');
+  params.set('f', `${op}:(${accountIds.map((id) => `o:${escapeLeaf(id)}`).join(';')})`);
+  return urlWithParams(params, SHARED_LIST_PATH);
 }

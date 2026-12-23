@@ -568,8 +568,7 @@ test('A4.5-7: select friends, then compare them with the current account, which 
   expect((await list.boundingBox())!.y).toBe(listTop); // the Compare link takes the hint's place, no jump
   await page.getByRole('checkbox', { name: 'Select Carol' }).check();
   await page.getByRole('link', { name: 'Compare with Alice (2)' }).click();
-  await expect(page).toHaveURL(/\/lists\/compare\?/);
-  expect(new URL(page.url()).searchParams.getAll('u')).toHaveLength(3);
+  await expect(page).toHaveURL(/\/lists\/shared\?f=group-by-membership:\(o:\d+;o:\d+;o:\d+\)$/);
   await expect(groupRows(page).first()).toBeVisible();
   await expect(page.locator('.btn--avatar-account')).toContainText('Alice');
 

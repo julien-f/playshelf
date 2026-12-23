@@ -6,14 +6,7 @@
 // is opened the same way a live in-route lookup is (see handleOpenGameRequest/
 // openOrAddRecentGame below), not treated as a special standalone-only view.
 //
-// 'compare' (/lists/compare?u=alice&u=bob) is the odd one out: its list isn't stored anywhere,
-// it's built in memory from the URL's own player slots — one `account-owned` source per slot, fed
-// to the very same resolve/combine/label path a saved dynamic list uses. That's what makes the
-// pre-redesign Comparison page's URLs keep working and its group-per-owner-set table come back
-// (see docs/dev/lists-and-accounts.md's Combine section, and ComparePlayersForm.tsx for the entry
-// point). "Save as a list" is then just createList() with the same formula.
-//
-// **Current scope**: every kind ('owned', 'wishlist', 'bundle', 'recent', 'user', 'compare') is
+// **Current scope**: every kind ('owned', 'wishlist', 'bundle', 'recent', 'user', 'shared') is
 // wired up for real. It stays narrower than the design on a few axes though: ownership cross-referencing (in-library/on-wishlist badges — done
 // in the side panel/gameSearch.ts's dropdown via myOwnership.ts, but not surfaced as its own
 // table column here) and achievements are not ported yet (both need a second background fetch
@@ -142,8 +135,8 @@ import {
   type ViewStore,
 } from './tableViewPrefs.ts';
 import { listPosition, renderPanelNav, stepGameList } from './panelNav.ts';
-import { KIND_LAYOUTS, PICK_BUNDLE_LAYOUT, type ListKind } from './tableViewKeys.ts';
-import { listPlayers, remapPlayerKeys } from './playerKeys.ts';
+import { COMPARISON_LAYOUT, KIND_LAYOUTS, PICK_BUNDLE_LAYOUT, type ListKind } from './tableViewKeys.ts';
+import { isComparison, listPlayers, remapPlayerKeys } from './playerKeys.ts';
 import { createRowStore } from './rowStore.ts';
 import { createStaleGuard } from './staleGuard.ts';
 import { createStreamBatcher } from './streamBatcher.ts';
@@ -162,15 +155,12 @@ import {
 import {
   setPanelParam,
   withAccountParam,
-  parseUrlState,
-  normalizeSlots,
   compareUrl,
   DEFAULT_COMPARE_OP,
   absoluteUrl,
   currentAddress,
 } from './urlState.ts';
 import { SharedViewBanner } from './SharedViewBanner.tsx';
-import { SteamPrivacyLink } from './SteamPrivacyLink.tsx';
 import { UnsavedChangesBanner, ViewActions } from './TableViewControls.tsx';
 import {
   isPlayNextCandidate,
@@ -206,7 +196,6 @@ import {
   fetchAccountOverview,
   fetchAccountWishlist,
   membersFromAccountId,
-  resolveAccountSlot,
   type AccountPlayer,
   type GameOwner,
 } from './accountData.ts';
@@ -268,7 +257,7 @@ import { openPrefsPopover } from './prefsPopover.tsx';
 import { registerRouteHandlers } from './AppShell.tsx';
 import { ListHero, refreshTileValue, type HeroTile } from './ListHero.tsx';
 import Chip from './Chip.tsx';
-import { ComparePlayersForm } from './ComparePlayersForm.tsx';
+import type { CompareState } from './CompareRoute.tsx';
 import {
   describeSources,
   describeListRef,
@@ -279,7 +268,7 @@ import {
   type RefDescription,
   type ListNaming,
 } from './listLabels.ts';
-import { encodeListFormula, decodeListFormula, shareListUrl, inMemoryDynamicList } from './listShare.ts';
+import { comparisonUrl, encodeListFormula, decodeListFormula, shareListUrl, inMemoryDynamicList } from './listShare.ts';
 import { copyWithFeedback } from './clipboard.ts';
 import { setBaseTitle } from './pageTitle.ts';
 import type { AccountSlot, Game, GameList, GameMeta, CombineOp, ListRef } from './types.ts';
@@ -312,7 +301,7 @@ import {
   type ResolvedSource,
 } from './listResolve.ts';
 import { CombineForm, sourceOptions, refKey, type SourceOption } from './CombineForm.tsx';
-import { OP_LABELS, isCombineOp, type MembershipGroup } from './combine.ts';
+import { OP_LABELS, type MembershipGroup } from './combine.ts';
 import { peekMyOwnership, trackMyOwnership } from './myOwnership.ts';
 import { creatorListPath, creatorTitle, fetchCreatorGames, steamSearchUrl, type CreatorRole } from './creatorData.ts';
 import { fetchGamePass, GAME_PASS_TITLE, xboxStoreUrl, type GamePassData } from './gamePassData.ts';
@@ -407,6 +396,7 @@ export default function ListRoute() {
     id: string;
     label: string;
     avatarUrl?: string; // a Family's: its first member's
+    account?: AccountSlot; // unset for one whose Owned didn't answer
     family: boolean;
     owners: Map<number, GameOwner[]>;
   }[] = [];
@@ -982,15 +972,26 @@ export default function ListRoute() {
     void keepFocus(selectionBar, () => table?.selection.clear(), focusSelectedRow(rows.map((r) => r.appid)));
   }
   // ── kind === 'shared' ─────────────────────────────────────────────────────────────────────
-  // /lists/shared?f=<formula> — another dynamic list's formula, decoded straight from the URL
-  // (listShare.ts), same "unsaved dynamic list, built in memory" idea `compare` below already
-  // uses. It's parked in the same `compareList` signal (below) rather than a sibling one: both
-  // are "the unsaved dynamic list currently on screen", and everything reading combineList()
-  // already treats them identically. What listShare.ts's decode step inlined as synthetic
-  // GameLists (any `user` source in the shared formula) is kept only long enough to resolve/name
-  // them and to reconstruct real saved lists on "Save as a list" — see sharedGetList/
-  // sharedNaming/handleSaveShared below.
+  // /lists/shared?f=<formula> — an unsaved dynamic list decoded from the URL (listShare.ts), its nested formulas kept
+  // as synthetic lists to resolve, name and save them. Apart from `userList`, which keys every store-backed behavior.
+  const [sharedList, setSharedList] = createSignal<GameList | null>(null);
   const [sharedSynthetic, setSharedSynthetic] = createSignal<Map<string, GameList>>(new Map());
+  // A comparison: players' Owned lists alone. Its page reads as one, and its players are changed in CompareRoute.tsx.
+  const comparison = (): GameList | null => {
+    const list = sharedList();
+    return list && isComparison(list.sources ?? []) ? list : null;
+  };
+  function editPlayersUrl(list: GameList, keep = ''): string {
+    return compareUrl(listPlayers(list).map(membersFromAccountId), list.op, keep);
+  }
+  // A comparison's players as it names them ("Alice vs. Bob"), by id until known here; a Subtract isn't symmetrical.
+  function sharedTitle(list: GameList): string {
+    if (!comparison()) return listDisplayName(list, sharedNaming());
+    const named = (id: string) => players.find((p) => p.id === id)?.label ?? sharedNaming().account(id)?.label ?? id;
+    return listPlayers(list)
+      .map(named)
+      .join(list.op === 'subtract' ? ` ${OP_SYMBOLS.subtract} ` : ' vs. ');
+  }
   // The formula's bundle sources as last fetched, for a link back to each.
   const [sharedBundles, setSharedBundles] = createSignal<{ id: string; title: string }[]>([]);
   // A memo, so the load effect re-runs on a new formula only — not on Back dropping `?game=`
@@ -1020,10 +1021,9 @@ export default function ListRoute() {
   }
   // Turns a decoded formula's synthetic GameLists into real saved ones, bottom-up: each `g:`
   // group has to become a real listId before the list depending on it can be saved with a
-  // `{ kind: 'user', listId }` source pointing at it — same reason handleSaveComparison saves in
-  // one call, just generalized from one flat op to a tree.
+  // `{ kind: 'user', listId }` source pointing at it. A comparison keeps its title, once it names its players.
   function handleSaveShared(): void {
-    const list = compareList();
+    const list = sharedList();
     if (!list) return;
     // eslint-disable-next-line solid/reactivity -- false positive: read within this click. Remove once https://github.com/solidjs/eslint-plugin-solid/issues/268 is fixed
     const synthetic = sharedSynthetic();
@@ -1038,33 +1038,13 @@ export default function ListRoute() {
       resolved.set(ref.listId, saved.id);
       return { kind: 'user', listId: saved.id };
     }
-    const saved = createList({ kind: 'dynamic', op: list.op, sources: (list.sources ?? []).map(saveRef) });
+    const name = comparison() && players.length ? heroTitle() : undefined;
+    const saved = createList({ kind: 'dynamic', name, op: list.op, sources: (list.sources ?? []).map(saveRef) });
+    // Players are rarely stored accounts; without this the saved list names them by steam64 id.
+    for (const { account } of players) if (account) keepAccountForLists(account);
     openSavedList(saved.id);
   }
-  // ── kind === 'compare' ────────────────────────────────────────────────────────────────────
-  // A comparison is a dynamic list that was never saved: the `?u=` slots ARE its formula (one
-  // `account-owned` source per player), so it resolves, groups and explains itself through the
-  // very same listResolve.ts/combine.ts/listLabels.ts path a stored dynamic list does — this
-  // route just builds the GameList in memory instead of reading it from listsStore.ts. Kept in
-  // its own signal rather than in `userList` above, which every store-backed behavior keys off
-  // (per-list view persistence, "remove from this list", the Folder/Edited tiles): a list with no
-  // id has no business reaching any of them.
-  const [compareList, setCompareList] = createSignal<GameList | null>(null);
   let editSourcesBtn: HTMLButtonElement | undefined;
-  const [compareAccounts, setCompareAccounts] = createSignal<AccountSlot[]>([]);
-  const [editingPlayers, setEditingPlayers] = createSignal(false);
-  // Players the last comparison couldn't resolve, with why — the rest still compare (U14).
-  // `label`: the player's name once known (a private profile), else as typed.
-  const [compareFailures, setCompareFailures] = createSignal<
-    { identifiers: string[]; label: string; message: string; isPrivate: boolean }[]
-  >([]);
-  function othersCompareUrl(): string {
-    const failed = new Set(compareFailures().map((f) => f.identifiers.join(',')));
-    return compareUrl(
-      compareSlots().filter((slot) => !failed.has(slot.join(','))),
-      compareOp(),
-    );
-  }
   // kind === 'user', dynamic lists only — the hero's "Edit sources" action reopens the same
   // combine form used at creation, pre-filled from the list's own op/sources.
   const [editingSources, setEditingSources] = createSignal(false);
@@ -1103,30 +1083,7 @@ export default function ListRoute() {
   }
   // Whichever of the two is on screen — everything that reads a *formula* (the op chip, the
   // sources/groups tiles, the hero's formula line) applies identically to both.
-  const combineList = (): GameList | null => userList() ?? compareList();
-  // The comparison currently in the URL. Read reactively (not captured), so editing the players
-  // re-runs the load effect below without a remount.
-  const compareSlots = (): string[][] => normalizeSlots(parseUrlState(routerLocation.search).slots);
-  // Gates the hero's Edit players, and with it whether a comparison has anything for its ⋯ to fold.
-  const canEditPlayers = (): boolean => compareSlots().length >= 2;
-  function compareOp(): CombineOp {
-    const raw = new URLSearchParams(routerLocation.search).get('op');
-    return raw && isCombineOp(raw) ? raw : DEFAULT_COMPARE_OP;
-  }
-  // The comparison a load has already done, in both spellings of it — see load()'s own guard.
-  let loadedCompareKeys = new Set<string>();
-  function compareKey(op = compareOp(), slots = compareSlots()): string {
-    return `${op}|${slots.map((slot) => slot.join(',')).join('|')}`;
-  }
-  // Named as its page was ("Alice vs. Bob"): the formula's own label reads differently.
-  function handleSaveComparison(): void {
-    const list = compareList();
-    if (!list) return;
-    const saved = createList({ kind: 'dynamic', name: heroTitle() || undefined, op: list.op, sources: list.sources });
-    // Players are rarely stored accounts; without this the saved list names them by steam64 id.
-    compareAccounts().forEach(keepAccountForLists);
-    openSavedList(saved.id);
-  }
+  const combineList = (): GameList | null => userList() ?? sharedList();
   // A saved list's account may be stored nowhere (saved before its players were kept, from a shared
   // link, a `?u=` one, or dropped by another device's sync): store it, else refresh its name.
   function nameListAccount(accountId: string, players: AccountPlayer[]): void {
@@ -1156,6 +1113,7 @@ export default function ListRoute() {
             return {
               id,
               label: account ? accountDisplayLabel(account) : (naming.account(id)?.label ?? id),
+              account,
               avatarUrl: account?.avatarUrl ?? account?.members.map((m) => account.memberAvatars?.[m]).find(Boolean),
               family: membersFromAccountId(id).length > 1,
               owners: owners.get(id) ?? new Map(),
@@ -1164,18 +1122,6 @@ export default function ListRoute() {
           if (players.length) notifyOwnersChanged();
           return toSources(sources);
         },
-    };
-  }
-  // Names this comparison's own accounts in the formula/group headings: resolved from the URL, they're
-  // typically in no store until the comparison is saved.
-  function compareNaming(): ListNaming {
-    const base = createDefaultNaming();
-    return {
-      ...base,
-      account: (id) => {
-        const match = compareAccounts().find((a) => a.id === id);
-        return match ? { label: accountDisplayLabel(match), identifiers: match.members } : base.account(id);
-      },
     };
   }
   // True once load() has built the table, false while loading. Gates the "🔗 Share layout"/"Default
@@ -1327,7 +1273,6 @@ export default function ListRoute() {
   function randomQueueKey(): string {
     if (kind === 'bundle') return `list-route:bundle:${params.bundleId}`;
     if (kind === 'user') return `list-route:user:${params.listId}`;
-    if (kind === 'compare') return `list-route:compare:${compareKey()}`;
     if (kind === 'shared') return `list-route:shared:${sharedFormulaParam() ?? ''}`;
     if (kind === 'creator') return `list-route:creator:${creatorRole}:${creatorName()}`;
     return `list-route:${kind}`;
@@ -2004,7 +1949,11 @@ export default function ListRoute() {
   );
 
   const kindLayout = () =>
-    kind === 'bundle' && bundleMeta()?.model === 'pick' ? PICK_BUNDLE_LAYOUT : KIND_LAYOUTS[kind];
+    kind === 'bundle' && bundleMeta()?.model === 'pick'
+      ? PICK_BUNDLE_LAYOUT
+      : comparison()
+        ? COMPARISON_LAYOUT
+        : KIND_LAYOUTS[kind];
   // Owned/Wishlist's saved view (listViews.ts) in `?view=`, for whichever account is current.
   const viewKind = kind === 'owned' || kind === 'wishlist' ? kind : null;
   const viewId = createMemo(() => (viewKind ? new URLSearchParams(routerLocation.search).get('view') : null));
@@ -2032,13 +1981,8 @@ export default function ListRoute() {
       };
     const key = untrack(kindLayout).prefKey;
     // A comparison's draft stays with its players: tonight's filter shouldn't open the next group's.
-    const players =
-      kind === 'compare'
-        ? `:${untrack(compareAccounts)
-            .map((a) => a.id)
-            .sort()
-            .join('|')}`
-        : '';
+    const compared = untrack(comparison);
+    const players = compared ? `:${listPlayers(compared).sort().join('|')}` : '';
     return { id: key + account + players, store: prefViewStore(key) };
   }
   // The columns New or a line's Show only these showed: hidden again when it's turned off.
@@ -2094,7 +2038,7 @@ export default function ListRoute() {
   // "🔗 Share layout"/"Reset layout" — see tableViewPrefs.ts for the share-on-demand-only reasoning
   // (a link written to the live URL goes stale the moment the table changes again).
 
-  // The saved, shared or compared list on screen, with the lookup its sources resolve through.
+  // The saved or shared list on screen, with the lookup its sources resolve through.
   function definedList(): { list: GameList; get: (id: string) => GameList | undefined } | null {
     const list = combineList();
     return list ? { list, get: kind === 'shared' ? sharedGetList : getList } : null;
@@ -2298,13 +2242,6 @@ export default function ListRoute() {
       else if (focusAppid == null && isPanelOpen()) panelClose();
       return;
     }
-    // A comparison rewrites its own URL to server-resolved steam64 ids once it has them (below),
-    // which re-runs the load effect; both spellings name the same comparison, so without this the
-    // rewrite would resolve every account and re-stream every game a second time. Explicitly
-    // *not* a general "already loaded this" cache — the set is rebuilt by each real load, so
-    // editing the players back to a previous pair still reloads.
-    if (kind === 'compare' && !refresh && loadedCompareKeys.has(compareKey())) return;
-
     const gen = loadGuard.next();
     startLoadTiming();
     const onFetchedAt = (at: number | null) => loadGuard.isStale(gen) || noteFetchedAt(at);
@@ -2391,7 +2328,7 @@ export default function ListRoute() {
     // tile strip — including the Updated tile the refresh was just clicked on.
     if (!refresh) {
       setUserList(null);
-      setCompareList(null);
+      setSharedList(null);
       setRankedSource(null);
       setRankingState(null);
       setEditingSources(false);
@@ -2414,7 +2351,15 @@ export default function ListRoute() {
         const appids = flattenCombineResult(result);
         return { appids, rows: [...appids].map((appid) => ({ appid, name: '', loading: true, details: null })) };
       } catch (err) {
-        if (!loadGuard.isStale(gen)) setStatusText(`Error: ${(err as Error).message}`);
+        if (loadGuard.isStale(gen)) return null;
+        const compared = !refresh && comparison();
+        if (!compared) setStatusText(`Error: ${(err as Error).message}`);
+        // CompareRoute.tsx says which player can't be read.
+        else
+          navigate(editPlayersUrl(compared, currentAddress().search), {
+            replace: true,
+            state: { inOrder: true } satisfies CompareState,
+          });
         return null;
       }
     };
@@ -2434,113 +2379,14 @@ export default function ListRoute() {
         const described = describeSources(list, naming);
         return sources.map((source, i) => ({
           ...source,
-          desc: described[i],
+          // Every source in a comparison is a player's Owned list: "Alice", not "Alice — Owned" over and over.
+          desc: { ...described[i], label: (comparison() && playerSourceLabel(i)) || described[i].label },
           leftOut: leftOutOf(list, i),
           capped: cappedOf(list, i),
         }));
       };
 
-    if (kind === 'compare') {
-      const slots = compareSlots();
-      loadedCompareKeys = new Set([compareKey()]);
-      setCompareFailures([]);
-      if (!refresh) setEditingPlayers(false);
-      // Under two players there's nothing to compare — the players form renders in place of the
-      // table (see the JSX below), so this is an empty state, not an error.
-      if (slots.length < 2) {
-        setListTitle('Compare libraries');
-        return;
-      }
-
-      setListTitle(slots.map((slot) => slot.join(' + ')).join(' vs. '));
-      setStatusText('Resolving accounts…');
-      const settled = await Promise.allSettled(slots.map((identifiers) => resolveAccountSlot(identifiers)));
-      if (loadGuard.isStale(gen)) return;
-      const failures = settled.flatMap((r, i) => {
-        if (r.status === 'fulfilled') return [];
-        const accounts = r.reason instanceof ApiError ? r.reason.accounts : undefined;
-        // A Family slot keeps its typed label: the message names the member.
-        const named = slots[i].length === 1 && accounts?.length === 1 ? accounts[0].name : undefined;
-        const label = named ?? slots[i].join(' + ');
-        return [{ identifiers: slots[i], label, message: (r.reason as Error).message, isPrivate: !!accounts }];
-      });
-      if (failures.length) {
-        // Named as far as known: a resolved player by name, a failed one as typed.
-        const failedLabel = new Map(failures.map((f) => [f.identifiers, f.label]));
-        setListTitle(
-          settled
-            .map((r, i) => (r.status === 'fulfilled' ? accountDisplayLabel(r.value) : failedLabel.get(slots[i])))
-            .join(' vs. '),
-        );
-        setCompareFailures(failures);
-        setStatusText('');
-        return;
-      }
-      const accounts = settled.map((r) => (r as PromiseFulfilledResult<AccountSlot>).value);
-      // Ordered by the same rule the canonical URL below sorts on (an accountId *is* its members'
-      // sorted steam64 ids), so the title, the formula line and the group headings read in the
-      // order the address bar names the players in — not in whatever order they were typed. Those
-      // two orders disagreeing would make one URL render two ways: as typed on the way in, and
-      // re-sorted for anyone opening the link afterwards.
-      accounts.sort((a, b) => a.id.localeCompare(b.id, undefined, { sensitivity: 'base' }));
-      // The same player twice compares nothing; said rather than shown as a one-player "comparison".
-      const twice = accounts.find((a, i) => accounts.findIndex((b) => b.id === a.id) !== i);
-      if (twice) {
-        setListTitle('Compare libraries');
-        setStatusText(`${accountDisplayLabel(twice)} is in two player boxes — compare two different players.`);
-        setEditingPlayers(true);
-        return;
-      }
-      // The URL stays sorted (one address per comparison), but the viewer's own ★ account reads first.
-      const myId = getMyAccount()?.id;
-      const shown = [...accounts].sort((a, b) => Number(b.id === myId) - Number(a.id === myId));
-      setCompareAccounts(shown);
-      setListTitle(shown.map(accountDisplayLabel).join(' vs. '));
-      // Canonicalize the address to the resolved ids, exactly as the old Comparison page did: a
-      // link built from vanity names would otherwise point somewhere else the day one of them is
-      // changed, and two spellings of one comparison would be two history entries. Never stored
-      // in `recentAccounts` — comparing someone isn't picking them as your account, the same rule
-      // a `?u=` override follows (see docs/dev/lists-and-accounts.md).
-      const canonicalSlots = normalizeSlots(accounts.map((a) => a.members));
-      const here = untrack(currentAddress);
-      const canonical = compareUrl(canonicalSlots, compareOp(), here.search);
-      loadedCompareKeys.add(compareKey(compareOp(), canonicalSlots));
-      if (canonical !== here.pathname + here.search) navigate(canonical, { replace: true });
-
-      const list = inMemoryDynamicList(
-        compareOp(),
-        shown.map((account) => ({ kind: 'account-owned' as const, accountId: account.id })),
-      );
-      setCompareList(list);
-      setStatusText('Comparing libraries…');
-      const ownersByAccount = new Map<string, Map<number, GameOwner[]>>();
-      const fetchers = createDefaultFetchers({
-        refresh,
-        onFetchedAt,
-        onOwners: (byAppid, accountId) => ownersByAccount.set(accountId, byAppid),
-      });
-      const resolved = await resolveRows(list, fetchers, (sources) => {
-        players = shown.map((account) => ({
-          id: account.id,
-          label: accountDisplayLabel(account),
-          avatarUrl: account.avatarUrl ?? account.members.map((id) => account.memberAvatars?.[id]).find(Boolean),
-          family: account.members.length > 1,
-          owners: ownersByAccount.get(account.id) ?? new Map(),
-        }));
-        notifyOwnersChanged();
-        const described = describeSources(list, compareNaming());
-        return sources.map((source, i) => ({
-          ...source,
-          // Every source in a comparison is the same thing — a player's Owned list — so the
-          // shared label's "— Owned" half is pure noise once it's repeated across every group
-          // heading. "Alice + Bob", not "Alice — Owned + Bob — Owned"; the link still points at
-          // that player's own library.
-          desc: { ...described[i], label: accountDisplayLabel(shown[i]) },
-        }));
-      });
-      if (!resolved) return;
-      initialRows = resolved.rows;
-    } else if (kind === 'user') {
+    if (kind === 'user') {
       // A manual list, or a dynamic one using any op other than group-by-membership, renders as
       // one flat table (flattened via flattenCombineResult, same as when it's resolved as
       // someone *else's* combine source). group-by-membership instead keeps its raw
@@ -2584,10 +2430,7 @@ export default function ListRoute() {
         initialRows = rows.map((row) => ({ ...row, rank: rankOf.get(row.appid) ?? null }));
       }
     } else if (kind === 'shared') {
-      // Another dynamic list's formula, decoded straight from ?f= (listShare.ts) — same "resolve
-      // an in-memory dynamic list through the normal listResolve.ts/listLabels.ts path" idea
-      // `compare` above uses, just built from a URL-encoded formula instead of account slots. See
-      // this file's own header comment on the sharedSynthetic/sharedGetList/sharedNaming trio.
+      // Another dynamic list's formula, decoded straight from ?f= (listShare.ts): see sharedSynthetic above.
       const decoded = decodeListFormula(sharedFormulaParam() ?? '');
       if (!decoded) {
         setStatusText("This link isn't a valid shared list.");
@@ -2596,9 +2439,9 @@ export default function ListRoute() {
       setSharedSynthetic(decoded.synthetic);
       if (!refresh) setSharedBundles([]);
       const list = inMemoryDynamicList(decoded.op, decoded.sources);
-      setCompareList(list);
-      setListTitle(listDisplayName(list, sharedNaming()));
-      setStatusText('Resolving shared list…');
+      setSharedList(list);
+      setListTitle(sharedTitle(list));
+      setStatusText(comparison() ? 'Comparing libraries…' : 'Resolving shared list…');
       const collect = playerCollector(sharedNaming());
       const resolved = await resolveRows(
         list,
@@ -2619,6 +2462,7 @@ export default function ListRoute() {
         collect.describing(describeWithLeftOut(list, sharedNaming())),
       );
       if (!resolved) return;
+      if (comparison()) setListTitle(sharedTitle(list)); // its players are named now
       tiered = resolved.rows.some((row) => tiers.has(row.appid));
       initialRows = resolved.rows.map((row) => ({ ...row, ...tiers.get(row.appid) }));
     } else if (kind === 'recent') {
@@ -3434,10 +3278,6 @@ export default function ListRoute() {
 
   function heroTiles(): HeroTile[] {
     if (kind === 'bundle') return bundleHeroTiles();
-    // A comparison that hasn't resolved yet (its empty state, or a player who couldn't be
-    // resolved) has no facts to state — a lone "Games 0" tile reads as a result, not as a
-    // form waiting to be filled in.
-    if (kind === 'compare' && !compareList()) return [];
     if (needsAccount()) return [];
     const tiles: HeroTile[] = [{ label: 'Games', value: rowsStore.length }];
     // Kept while its filter is on even at zero, so Mark as seen doesn't take its own control away.
@@ -3491,7 +3331,7 @@ export default function ListRoute() {
       if (list.kind === 'dynamic') {
         // A comparison names its sources "Players" — they're people, and calling them sources
         // would be the data model talking rather than the screen.
-        tiles.push({ label: kind === 'compare' ? 'Players' : 'Sources', value: (list.sources ?? []).length });
+        tiles.push({ label: comparison() ? 'Players' : 'Sources', value: (list.sources ?? []).length });
         if (groupCount() > 0) tiles.push({ label: 'Groups', value: groupCount() });
       }
       const p = list.kind === 'ranked' ? rankingProgress() : null;
@@ -3542,7 +3382,7 @@ export default function ListRoute() {
   function heroKindLabel(): string | null {
     const list = combineList();
     // A comparison's mode select, right beside the title, already says it.
-    if (!list || kind === 'compare') return null;
+    if (!list || comparison()) return null;
     if (list.kind === 'ranked') return 'Ranked list';
     return list.kind === 'manual' ? 'Manual list' : opLabel(list.op);
   }
@@ -3808,12 +3648,16 @@ export default function ListRoute() {
           fallback={
             <p class="list-players-switch">
               Comparing the players' tastes needs their whole libraries.
-              {/* A saved or shared list's mode is changed from Edit sources, not by a link. */}
-              <Show when={kind === 'compare'}>
-                {' '}
-                <A class="btn" href={compareUrl(compareSlots(), DEFAULT_COMPARE_OP)}>
-                  Switch to {OP_LABELS[DEFAULT_COMPARE_OP]}
-                </A>
+              {/* A saved list's mode is changed from Edit sources, not by a link. */}
+              <Show when={comparison()}>
+                {(list) => (
+                  <>
+                    {' '}
+                    <A class="btn" href={comparisonUrl(DEFAULT_COMPARE_OP, listPlayers(list()))}>
+                      Switch to {OP_LABELS[DEFAULT_COMPARE_OP]}
+                    </A>
+                  </>
+                )}
               </Show>
             </p>
           }
@@ -4152,8 +3996,7 @@ export default function ListRoute() {
           >
             Edit sources
           </button>
-          {/* Not offered on a `compare`/`shared` list — a comparison is already shareable via its
-            own URL, and a shared link re-shared would just point back at the same page. */}
+          {/* Not offered on a shared list, a comparison included: its own address is that link. */}
           <button
             type="button"
             class="btn"
@@ -4220,12 +4063,39 @@ export default function ListRoute() {
             <RankMenu />
           </Show>
         </Show>
+        <Show when={comparison()}>
+          {(list) => (
+            <>
+              <button
+                type="button"
+                class="btn hero-secondary"
+                onClick={() => navigate(editPlayersUrl(list()), { state: { edit: true } satisfies CompareState })}
+              >
+                Edit players
+              </button>
+              {/* Changing how the comparison is combined is a navigation, not local state: the op is
+                part of the URL, so a "just the games everyone owns" view is as shareable as the
+                grouped one it came from. */}
+              <select
+                value={list().op}
+                title="How to combine these players' libraries"
+                aria-label="How to combine these players' libraries"
+                onChange={(e) => navigate(comparisonUrl(e.currentTarget.value as CombineOp, listPlayers(list())))}
+              >
+                <For each={Object.keys(OP_LABELS) as CombineOp[]}>
+                  {(op) => <option value={op}>{OP_LABELS[op]}</option>}
+                </For>
+              </select>
+            </>
+          )}
+        </Show>
         {kind === 'shared' && (
-          <Show when={compareList()}>
+          <Show when={sharedList()}>
             <button
               type="button"
               class="btn"
-              title="Keep this shared list as one of your own"
+              classList={{ 'hero-secondary': !!comparison() }}
+              title={`Keep this ${comparison() ? 'comparison as a list' : 'shared list as one'} of your own`}
               onClick={handleSaveShared}
             >
               Save as a list
@@ -4240,40 +4110,6 @@ export default function ListRoute() {
               </A>
             )}
           </For>
-        )}
-        {kind === 'compare' && (
-          <>
-            {/* Gated on the players in the URL, not on the ones that resolved: a comparison naming
-              a private or misspelled profile is exactly when editing them has to be reachable. */}
-            <Show when={canEditPlayers()}>
-              <button type="button" class="btn hero-secondary" onClick={() => setEditingPlayers((v) => !v)}>
-                {editingPlayers() ? 'Cancel' : 'Edit players'}
-              </button>
-            </Show>
-            <Show when={compareList()}>
-              {/* Changing how the comparison is combined is a navigation, not local state: the op is
-                part of the URL, so a "just the games everyone owns" view is as shareable as the
-                grouped one it came from. */}
-              <select
-                value={compareOp()}
-                title="How to combine these players' libraries"
-                aria-label="How to combine these players' libraries"
-                onChange={(e) => navigate(compareUrl(compareSlots(), e.currentTarget.value))}
-              >
-                <For each={Object.keys(OP_LABELS) as CombineOp[]}>
-                  {(op) => <option value={op}>{OP_LABELS[op]}</option>}
-                </For>
-              </select>
-              <button
-                type="button"
-                class="btn hero-secondary"
-                title="Keep this comparison as a list of your own"
-                onClick={handleSaveComparison}
-              >
-                Save as a list
-              </button>
-            </Show>
-          </>
         )}
         {kind === 'bundle' && (
           <>
@@ -4357,8 +4193,7 @@ export default function ListRoute() {
           ? players.map((player) => ({ label: player.label, owners: player.owners.get(appid) ?? [] }))
           : null,
       isOwnedList: kind === 'owned',
-      // A comparison has players before its accounts resolve; a saved or shared list from its formula.
-      hasOwners: () => kind === 'compare' || hasPlayers(),
+      hasOwners: hasPlayers,
       similarTo,
       setSimilarTo,
     });
@@ -4402,11 +4237,7 @@ export default function ListRoute() {
     params.listId;
     params.appid;
     if (kind === 'owned' || kind === 'wishlist') accountKey();
-    // A comparison lives entirely in the query string, not the path, so *that* is what has to be
-    // read here for editing the players (or the op) to reload without a remount. load()'s own
-    // guard is what keeps the canonicalizing rewrite from counting as a change.
-    if (kind === 'compare') compareKey();
-    // Same reasoning — a shared link's formula lives entirely in ?f=, not the path, so navigating
+    // A shared link's formula lives entirely in ?f=, not the path, so navigating
     // from one shared link to another (no param change, since /lists/shared has none) has to be
     // read here too, or this component instance would just keep showing the first one.
     if (kind === 'shared') sharedFormulaParam();
@@ -4455,8 +4286,7 @@ export default function ListRoute() {
         <ListHero
           title={heroTitle()}
           lead={heroLead}
-          // Save only shows with a result, which needs the players Edit players is gated on.
-          secondaryActions={kind === 'bundle' || (kind === 'compare' && canEditPlayers())}
+          secondaryActions={kind === 'bundle' || !!comparison()}
           chips={
             <>
               {kind === 'bundle' && (
@@ -4521,49 +4351,6 @@ export default function ListRoute() {
         />
       </Show>
       <Show when={viewKind}>{(k) => <ViewTabs kind={k()} activeId={activeView()?.id ?? null} />}</Show>
-      {/* The players form is this route's empty state (fewer than two players in the URL) and its
-          edit affordance (the hero's "Edit players"), never a third thing — see
-          ComparePlayersForm.tsx on why it lives here rather than on Home. Keyed on the URL's own
-          slots so reopening it after a change starts from what's actually on screen. */}
-      <Show when={kind === 'compare' && compareFailures().length > 0 && !editingPlayers()}>
-        <div class="compare-failures" role="alert">
-          <For each={compareFailures()}>
-            {(f) => (
-              <p>
-                <TriangleAlert /> <strong>{f.label}</strong> — {f.message}
-                <Show when={f.isPrivate}>
-                  {' '}
-                  <SteamPrivacyLink />
-                </Show>
-              </p>
-            )}
-          </For>
-          <div class="compare-failures-actions">
-            <Show when={compareSlots().length - compareFailures().length >= 2}>
-              <A class="btn btn-primary" href={othersCompareUrl()}>
-                Compare the other {compareSlots().length - compareFailures().length}
-              </A>
-            </Show>
-            <button type="button" class="btn" onClick={() => setEditingPlayers(true)}>
-              Edit players
-            </button>
-          </div>
-        </div>
-      </Show>
-      <Show when={kind === 'compare' && (compareSlots().length < 2 || editingPlayers())}>
-        {/* `initialSlots` seeds the form's own draft state and is deliberately not a live
-            mirror of the URL — it's an editing buffer. */}
-        <ComparePlayersForm
-          initialSlots={compareSlots()}
-          invalid={compareFailures().flatMap((f) => f.identifiers)}
-          submitLabel={compareSlots().length < 2 ? 'Compare libraries' : 'Compare'}
-          onCancel={editingPlayers() ? () => setEditingPlayers(false) : undefined}
-          onSubmit={(slots) => {
-            setEditingPlayers(false);
-            navigate(compareUrl(slots, compareOp()));
-          }}
-        />
-      </Show>
       {/* The hero's "Edit sources" action reopens the same combine form used at creation
           (HomeRoute.tsx), pre-filled from this list's own op/sources, saving in place via
           updateDynamicList (same id/folder position — see docs/dev/lists-and-accounts.md). Name

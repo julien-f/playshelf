@@ -1,7 +1,7 @@
 // A list's players and their per-player column keys, apart from listTable.ts so listsStore.ts can remap a
 // stored layout without loading the table's columns (which import listsStore.ts).
 import type { TableViewState } from '@vates/data-table-solid';
-import type { GameList } from './types.ts';
+import type { GameList, ListRef } from './types.ts';
 
 // Keyed by position, not account, so a comparison's shared layout fits the next one compared.
 export const playedByKey = (i: number) => `playtime:${i}`;
@@ -17,6 +17,12 @@ export function listPlayers(list: GameList | null): string[] {
     ),
   ];
   return ids.length >= 2 ? ids : [];
+}
+
+// A comparison: a formula over players' Owned lists alone.
+export function isComparison(sources: readonly ListRef[]): boolean {
+  const ids = sources.map((ref) => ref.kind === 'account-owned' && ref.accountId);
+  return ids.every(Boolean) && new Set(ids).size >= 2;
 }
 
 const isEmpty = (value: unknown) =>

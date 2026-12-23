@@ -1,4 +1,4 @@
-// The "who is being compared" form for /lists/compare (ListRoute.tsx's 'compare' kind) — one row
+// The "who is being compared" form for /lists/compare (CompareRoute.tsx) — one row
 // per player slot, each slot a token input: chips for who's in it, plus a combobox that offers the
 // accounts the app already knows and accepts a raw identifier for anyone it doesn't. Ported in
 // shape from the pre-redesign Comparison page's own player inputs, which is the whole point:

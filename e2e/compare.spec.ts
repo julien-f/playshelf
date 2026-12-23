@@ -2,19 +2,31 @@
 import type { Locator, Page } from '@playwright/test';
 import { test, expect } from './test.ts';
 import { LIMITED, mockApi, respond } from './mockApi.ts';
-import { asPlayer, cardButton, gate, openCard, visibleBox, PRIVATE_LIBRARY, unfoldHeroActions } from './state.ts';
+import {
+  asPlayer,
+  sharedUrl,
+  cardButton,
+  gate,
+  openCard,
+  visibleBox,
+  PRIVATE_LIBRARY,
+  unfoldHeroActions,
+} from './state.ts';
 import { row, rows, groupRows, filterColumn } from './rows.ts';
-import { ALICE, BOB, BUNDLE, CAROL, DAVE, ERIN, SIGNED_IN, signedInPrefs, type Player } from './fixtures.ts';
+import { ALICE, BOB, BUNDLE, CAROL, DAVE, ERIN, FRANK, SIGNED_IN, signedInPrefs, type Player } from './fixtures.ts';
 
-test('C1 edge: a switch from a comparison lands on Home as that account, not on an empty comparison', async ({
-  page,
-}) => {
+// The address of the comparison of these players, in this order.
+const comparison = (op: string, ...players: Player[]) =>
+  `/lists/shared?f=${op}:(${players.map((p) => `o:${p.steamid}`).join(';')})`;
+
+test('C1 edge: switching account from a comparison keeps the comparison open', async ({ page }) => {
   await asPlayer(page, ALICE, { otherAccounts: ['Dana'] });
   await page.goto('/lists/compare?u=alice&u=bob');
   await page.locator('.btn--avatar-account').click();
   await page.locator('#account-chip-panel').getByRole('link', { name: /Dana/ }).click();
   await expect(page.locator('.btn--avatar-account')).toHaveAccessibleName(/Dana/);
-  await expect(page).toHaveURL('/');
+  await expect(page).toHaveURL(comparison('group-by-membership', ALICE, BOB));
+  await expect(groupRows(page)).toHaveCount(3);
 });
 
 test(
@@ -387,7 +399,7 @@ test(
     await page.goto('/lists/compare?u=dave&u=erin&op=intersect');
     await expect(rows(page)).toHaveCount(3);
     const switchBack = page.getByRole('link', { name: 'Switch to Grouped by membership' });
-    await expect(switchBack).toHaveAttribute('href', /^\/lists\/compare\?u=[^&]+&u=[^&]+$/);
+    await expect(switchBack).toHaveAttribute('href', comparison('group-by-membership', DAVE, ERIN));
     await switchBack.click();
     await expect(page.locator('.list-players summary')).toHaveText(
       'Players · Dave & Erin share 2 of their top 10 tags',
@@ -432,7 +444,7 @@ test("C1 edge: an unsaved change stays with its comparison, not the next group's
   await expect(groupRows(page).first()).toBeVisible();
   await expect(banner).toHaveCount(0);
 
-  await page.goto('/lists/compare?u=alice&u=bob&u=carol');
+  await page.goto(comparison('group-by-membership', CAROL, BOB, ALICE)); // whoever comes first
   await expect(banner).toContainText('Unsaved changes to your comparison layout (Sort)');
 });
 
@@ -587,6 +599,145 @@ test('C3 edge: a saved Intersect of players has no Players, and says why with no
   const why = page.locator('.list-players-switch');
   await expect(why).toHaveText("Comparing the players' tastes needs their whole libraries.");
   await expect(why.getByRole('link')).toHaveCount(0);
+});
+
+const mode = (page: Page) => page.getByLabel("How to combine these players' libraries");
+
+test('C1 edge: an old link opens its comparison, in its mode, on its game', { tag: '@any-width' }, async ({ page }) => {
+  await asPlayer(page, ALICE);
+  for (const [op, title] of [
+    ['union', 'Alice vs. Bob'],
+    ['intersect', 'Alice vs. Bob'],
+    ['subtract', 'Alice − Bob'],
+    ['group-by-membership', 'Alice vs. Bob'],
+  ]) {
+    await page.goto(`/lists/compare?u=bob&u=alice&op=${op}`);
+    await expect(page).toHaveURL(comparison(op, ALICE, BOB));
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(title);
+    await expect(mode(page)).toHaveValue(op);
+  }
+  await page.goto('/lists/compare?u=alice&u=bob&op=constructor&game=1145360&shot=1');
+  await expect(page).toHaveURL(`${comparison('group-by-membership', ALICE, BOB)}&game=1145360&shot=1`);
+  await expect(page.locator('#panel-title')).toHaveText('Hades');
+  await expect(page.getByRole('dialog', { name: 'Hades media viewer' })).toBeVisible();
+});
+
+test("C1 edge: a comparison's mode is in its address, Back returning to the one before, then to the form", async ({
+  page,
+}) => {
+  await asPlayer(page, ALICE);
+  await page.goto('/lists/compare');
+  const nav = page.getByRole('navigation', { name: 'Main', exact: true }).getByRole('link', { name: 'Compare' });
+  const box = page.locator('.compare-form').getByRole('combobox').nth(1);
+  await box.fill('bob');
+  await page.getByRole('button', { name: 'Compare libraries' }).click();
+  await expect(groupRows(page)).toHaveCount(3);
+  await expect(nav).toHaveClass(/(^| )active/);
+  await mode(page).selectOption('intersect');
+  await expect(page).toHaveURL(comparison('intersect', ALICE, BOB));
+  await expect(rows(page)).toHaveCount(2);
+  await page.goBack();
+  await expect(page).toHaveURL(comparison('group-by-membership', ALICE, BOB));
+  await expect(groupRows(page)).toHaveCount(3);
+  await page.goBack();
+  await expect(page).toHaveURL('/lists/compare');
+  await expect(page.locator('.compare-form')).toBeVisible();
+});
+
+test("C1 edge: a Subtract's link means the same to whoever opens it", async ({ page }) => {
+  await asPlayer(page, BOB);
+  await page.goto(comparison('subtract', ALICE, BOB));
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Alice − Bob');
+  await expect(rows(page)).toHaveCount(4);
+  await expect(row(page, 'Hades')).toBeVisible(); // Alice's, not Bob's
+
+  // Also when it first fails, then loads on being asked again.
+  let failed = false;
+  await page.route('**/api/common-games', (route) => {
+    if (failed || !route.request().postData()?.includes(ALICE.steamid)) return route.fallback();
+    failed = true;
+    return route.fulfill({ status: 502, json: { error: 'Steam request failed' } });
+  });
+  await page.reload();
+  await expect(rows(page)).toHaveCount(4);
+  expect(failed).toBe(true);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Alice − Bob');
+});
+
+test("C1 edge: Edit players starts from the comparison's own, Cancel and Back returning to it", async ({ page }) => {
+  await asPlayer(page, ALICE);
+  await page.goto(comparison('intersect', ALICE, BOB));
+  const edit = async () => {
+    await expect(rows(page)).toHaveCount(2);
+    await unfoldHeroActions(page);
+    await page.getByRole('button', { name: 'Edit players' }).click();
+    await expect(page.locator('.compare-token')).toHaveCount(2);
+  };
+  await edit();
+  await page.locator('.compare-form').getByRole('button', { name: 'Cancel' }).click();
+  await expect(page).toHaveURL(comparison('intersect', ALICE, BOB));
+  await edit();
+  await page.getByRole('button', { name: 'Add player' }).click();
+  await page.locator('.compare-form').getByRole('combobox').nth(2).fill('carol');
+  await page.getByRole('button', { name: 'Compare', exact: true }).click();
+  await expect(page).toHaveURL(comparison('intersect', ALICE, BOB, CAROL));
+  await page.goBack();
+  await expect(page).toHaveURL(comparison('intersect', ALICE, BOB));
+  await expect(rows(page)).toHaveCount(2);
+});
+
+test('C1 edge: a comparison link with a player gone private says who, and Back leaves', async ({ page }) => {
+  await asPlayer(page, ALICE);
+  await page.goto('/about');
+  const frank = FRANK.steamid;
+  await page.goto(sharedUrl(`union:(o:${BOB.steamid};o:${ALICE.steamid};o:${frank})`));
+  await expect(page.locator('.compare-failures strong')).toHaveText('Frank');
+  await expect(page.locator('.compare-failures')).toContainText(PRIVATE_LIBRARY);
+  await page.goBack();
+  await expect(page).toHaveURL('/about');
+  await page.goForward();
+  await page.getByRole('link', { name: 'Compare the other 2' }).click();
+  await expect(page).toHaveURL(comparison('union', BOB, ALICE));
+});
+
+test('C1 edge: a link naming one player opens the form with them in', { tag: '@any-width' }, async ({ page }) => {
+  await asPlayer(page, ALICE);
+  await page.goto('/lists/compare?u=bob');
+  await expect(page.locator('.compare-token')).toHaveText(['bob']);
+  await expect(page.locator('.compare-form-actions').getByText('Add a second player')).toBeVisible();
+});
+
+for (const [when, url] of [
+  ['its players resolve', '/lists/compare?u=alice&u=bob'],
+  ['its list loads', comparison('union', ALICE, FRANK)],
+])
+  test(`C1 edge: leaving a comparison while ${when} is not undone once they answer`, async ({ page }) => {
+    await asPlayer(page, ALICE);
+    const players = await gate(page, '**/api/common-games');
+    await page.goto(url);
+    await players.requested;
+    await page.getByRole('navigation', { name: 'Main', exact: true }).getByRole('link', { name: 'Bundles' }).click();
+    await expect(page).toHaveURL('/bundles');
+    let answers = 0;
+    page.on('requestfinished', (req) => void (req.url().endsWith('/api/common-games') && answers++));
+    players.release();
+    await expect.poll(() => answers === players.count).toBe(true); // Bundles asks for my library too
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    await expect(page.getByRole('heading', { level: 1, name: /undles/ })).toBeVisible();
+    await expect(page).toHaveURL('/bundles');
+  });
+
+test('C3 edge: a comparison link in a fresh browser names its players, and so does the list saved from it', async ({
+  page,
+}) => {
+  await page.goto(comparison('group-by-membership', ERIN, DAVE));
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Erin vs. Dave');
+  await expect(page.locator('.list-formula-source').first()).toHaveText(/^Erin\s*\d+$/);
+  await unfoldHeroActions(page);
+  await page.getByRole('button', { name: 'Save as a list' }).click();
+  await expect(page).toHaveURL(/\/lists\/[0-9a-f-]{36}$/);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Erin vs. Dave');
+  await expect(page.locator('.list-formula')).toContainText('Dave — Owned');
 });
 
 test("C3 edge: a shared link to a comparison keeps each player's Played and Players", async ({ page }) => {
@@ -995,12 +1146,8 @@ test('C1 edge: the player boxes suggest the friends Home fetched, below the stor
   await page.getByRole('button', { name: 'Compare libraries' }).click();
   await expect(page.getByRole('heading', { name: 'Alice vs. Carol' })).toBeVisible();
   await unfoldHeroActions(page);
-  // Read in the click's own task: named from the first render, never by Steam ID.
-  const chips = await page.getByRole('button', { name: 'Edit players' }).evaluate((button: HTMLElement) => {
-    button.click();
-    return [...document.querySelectorAll('.compare-token')].map((chip) => chip.textContent);
-  });
-  expect(chips).toEqual(['Alice', 'Carol']);
+  await page.getByRole('button', { name: 'Edit players' }).click();
+  await expect(page.locator('.compare-token')).toHaveText(['Alice', 'Carol']); // named, never by Steam ID
   expect(extraRequests()).toBe(0);
 
   await page.goto('/lists/compare'); // a fresh load has fetched no friends: none suggested, none fetched
@@ -1076,11 +1223,12 @@ test('C1 edge: an unknown player is named, and the others still compare', { tag:
 
 test('C1 edge: the bare Compare link after an unknown player starts clean', { tag: '@any-width' }, async ({ page }) => {
   await page.goto('/lists/compare?u=alice&u=nobody-here');
-  await expect(page.getByRole('alert')).toContainText('nobody-here');
+  await page.getByRole('alert').getByRole('button', { name: 'Edit players' }).click();
+  await expect(page.locator('.compare-token.is-invalid')).toHaveText(/nobody-here/);
   await page.getByRole('navigation', { name: 'Main', exact: true }).getByRole('link', { name: 'Compare' }).click();
   await expect(page.locator('.compare-form')).toBeVisible();
   await expect(page.getByRole('alert')).toHaveCount(0);
-  await expect(page.locator('.compare-token.is-invalid')).toHaveCount(0);
+  await expect(page.locator('.compare-token')).toHaveCount(0);
 });
 
 test('C4 edge: a comparison link in a fresh browser shows the Owned by tile', async ({ page }) => {
@@ -1100,17 +1248,17 @@ test("C4 edge: a game looked up while a comparison loads shows Owned by loading,
   page,
 }) => {
   await asPlayer(page, ALICE);
-  // Carol's held: the comparison's players can't resolve meanwhile.
+  // Carol's held: the comparison can't load meanwhile.
   let release!: () => void;
   const released = new Promise<void>((resolve) => (release = resolve));
   await page.route('**/api/common-games', async (route) => {
-    if (route.request().postData()?.includes(CAROL.vanity)) await released;
+    if (route.request().postData()?.includes(CAROL.steamid)) await released;
     await route.fallback();
   });
   const alicesLibrary = page.waitForResponse(
     (res) => res.url().endsWith('/api/common-games') && !!res.request().postData()?.includes(ALICE.steamid),
   );
-  await page.goto('/lists/compare?u=bob&u=carol');
+  await page.goto(comparison('group-by-membership', BOB, CAROL));
   await page.keyboard.press('/');
   await page.keyboard.type('hollow');
   await page.getByRole('option', { name: /Hollow Knight/ }).click();

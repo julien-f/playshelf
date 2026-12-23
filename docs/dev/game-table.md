@@ -25,7 +25,7 @@ Every list of games renders through the same `@vates/data-table-solid` table ove
 
 ### A list's traits and columns
 
-`listTable.ts` decides a table from what the list is, never from the page that opened it: `listTraits(kind, list, get)` reads the kind's own source or the formula on screen (a saved list's, a shared link's, a comparison's built in memory), and `listTable(traits, inputs)` returns the columns, default-visible keys, sort and grouping. A comparison, the list it's saved as and its shared link render alike; the route kind keeps only loading, the URL, the layout key and the hero.
+`listTable.ts` decides a table from what the list is, never from the page that opened it: `listTraits(kind, list, get)` reads the kind's own source or the formula on screen (a saved list's or a shared link's, a comparison included), and `listTable(traits, inputs)` returns the columns, default-visible keys, sort and grouping. A comparison, the list it's saved as and its shared link render alike; the route kind keeps only loading, the URL, the layout key and the hero.
 
 - **source** — the one source a page is: Owned, Wishlist, Recently Looked Up, a bundle, a developer or publisher (`creator`), PC Game Pass; null for a formula.
 - **stored** — a saved list (`/lists/<id>`): the current account's own columns, below. The same formula shared doesn't get them.
@@ -176,10 +176,14 @@ The bundle page's hero: Ends (with a countdown), Games, the price tile, Publishe
 
 ### Comparison
 
-A comparison is an unsaved dynamic list built from the URL: one `account-owned` source per `?u=` slot, combined with `?op=` (default `group-by-membership`), resolved and labeled through the same `listResolve.ts`/`combine.ts`/`listLabels.ts` path as a stored one, so "Save as a list" is `createList()` with the same formula.
+A comparison is a formula over players' Owned lists alone, two or more different ones (`playerKeys.ts`'s `isComparison`), at `/lists/shared?f=<op>:(o:…;o:…)`: loaded, labeled and saved as any shared list. What it has of its own:
 
-- It resolves each slot itself (`resolveAccountSlot`), never touching `recentAccounts` ([why](lists-and-accounts.md#combine)); the form's account chips write nothing back either.
-- It rewrites the address to the resolved steam64 ids in canonical order, and orders sources by the same rule, so one URL renders one way.
+- **`/lists/compare`** (`CompareRoute.tsx`) is the way in: its form, a friends list's Compare and old links name players by `?u=`, which it resolves (`resolveAccountSlot`), never touching `recentAccounts` ([why](lists-and-accounts.md#combine)). It then replaces itself with the list's address, keeping `tv`, `game` and `shot`, so Back never lands on the redirect. It writes the ★ account first, the others by id.
+- `/lists/shared` never reorders, so a Subtract's link means the same to everyone.
+- **A player who can't be read** sends the first load back to `/lists/compare`, which names them and offers to compare the others; its router state (`CompareState`) keeps the order. A failed ↻ keeps the rows instead.
+- Edit players opens that form, Cancel and a new comparison taking its place in the history.
+- Its hero has the mode select, which rewrites `f`; its title is "Alice vs. Bob", or "Alice − Bob" for a Subtract, which Save keeps as the list's name.
+- Its layout is `compareListView`, whoever made the link.
 - Sources are labeled by the player alone, not "⟨player⟩ — Owned", which would repeat in every group heading.
 - Its columns, Players, Group Fit and prices come from its formula's [traits](#a-lists-traits-and-columns), so the list it's saved as and its shared link keep them.
 
