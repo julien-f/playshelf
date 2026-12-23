@@ -3,7 +3,7 @@ import { test, expect } from './test.ts';
 import { mockApi } from './mockApi.ts';
 import { asPlayer, visibleBox } from './state.ts';
 import { row, rows } from './rows.ts';
-import { stillShown, reachForControls, fakePlayback, holdTerrariaMedia } from './lightbox.ts';
+import { stillShown, reachForControls, fakePlayback, holdTerrariaMedia, finger, type Point } from './lightbox.ts';
 import { ALICE } from './fixtures.ts';
 
 test(
@@ -203,12 +203,8 @@ test('M1 edge: on a phone, a double-tap zoom leaves the controls as they were', 
   const lb = page.locator('#screenshot-lightbox');
   await expect(lb).not.toHaveClass(/lb-idle/);
   const box = await visibleBox(page.locator('#screenshot-lightbox .lb-img'));
-  const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-  const cdp = await page.context().newCDPSession(page);
-  for (let i = 0; i < 2; i++) {
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-  }
+  const { tap } = await finger(page);
+  await tap([box.x + box.width / 2, box.y + box.height / 2], 2);
   await expect(page.locator('#screenshot-lightbox .lb-img')).toHaveAttribute('style', /scale\(2\)/);
   await page.clock.runFor(500); // past the single tap's wait
   await expect(lb).not.toHaveClass(/lb-idle/);
@@ -235,17 +231,11 @@ test('F1 edge: on a phone, a double-tap zooms a screenshot and another zooms bac
   const img = page.locator('#screenshot-lightbox .lb-img');
   await expect(img).toBeVisible();
   const box = await visibleBox(img);
-  const cdp = await page.context().newCDPSession(page);
-  const doubleTap = async () => {
-    for (let i = 0; i < 2; i++) {
-      const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
-      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-    }
-  };
-  await doubleTap();
+  const { tap } = await finger(page);
+  const middle: Point = [box.x + box.width / 2, box.y + box.height / 2];
+  await tap(middle, 2);
   await expect(img).toHaveAttribute('style', /scale\(2\)/);
-  await doubleTap();
+  await tap(middle, 2);
   await expect(img).not.toHaveAttribute('style', /scale/);
 });
 
@@ -549,41 +539,28 @@ test('F1 edge: on a phone, a swipe past the last media or game slides in with th
   await page.goto('/game/1145360?shot=s3');
   await expect(page.locator('.lb-status')).toContainText('Screenshot 3 of 3');
   const img = page.locator('#screenshot-lightbox .lb-img');
-  const cdp = await page.context().newCDPSession(page);
-  const swipe = async (points: [number, number][]) => {
+  const { swipe } = await finger(page);
+  const recordAnims = async () => {
     await img.evaluate((el) => {
       const w = window as unknown as { lbAnims: string[] };
       w.lbAnims = [];
       new MutationObserver(() => w.lbAnims.push(el.className)).observe(el, { attributeFilter: ['class'] });
     });
-    const [[x0, y0], ...moves] = points;
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x0, y: y0 }] });
-    for (const [x, y] of moves)
-      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y }] });
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   };
   const anims = () => page.evaluate(() => (window as unknown as { lbAnims: string[] }).lbAnims);
   const box = await visibleBox(img);
   const cx = box.x + box.width / 2,
     cy = box.y + box.height / 2;
   // Left, past the last screenshot: the Cover comes in from the right, under the finger.
-  await swipe([
-    [cx + 80, cy],
-    [cx + 40, cy],
-    [cx - 20, cy],
-    [cx - 100, cy],
-  ]);
+  await recordAnims();
+  await swipe([cx + 80, cy], [cx + 40, cy], [cx - 20, cy], [cx - 100, cy]);
   await expect(page.locator('.lb-status')).toContainText('Cover');
   expect(await anims()).toContain('lb-img lb-anim-right');
   await page.keyboard.press('ArrowDown');
   await expect(page.locator('.lb-caption-pos')).toHaveText('game 3 / 3');
   // Up, past the last game: game 1 comes in from the bottom.
-  await swipe([
-    [cx, cy + 60],
-    [cx, cy + 30],
-    [cx, cy - 20],
-    [cx, cy - 100],
-  ]);
+  await recordAnims();
+  await swipe([cx, cy + 60], [cx, cy + 30], [cx, cy - 20], [cx, cy - 100]);
   await expect(page.locator('.lb-caption-pos')).toHaveText('game 1 / 3');
   expect(await anims()).toContain('lb-img lb-anim-bottom');
 });
@@ -665,17 +642,13 @@ test('F1 edge: on a phone, a swipe steps without bringing the controls back, and
   const lb = page.locator('#screenshot-lightbox');
   const box = await visibleBox(page.locator('#screenshot-lightbox .lb-img'));
   const y = box.y + box.height / 2;
-  const cdp = await page.context().newCDPSession(page);
+  const { swipe, tap } = await finger(page);
   await page.clock.runFor(3500);
   await expect(lb).toHaveClass(/lb-idle/);
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 300, y }] });
-  for (const x of [260, 200, 120])
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y }] });
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await swipe([300, y], [260, y], [200, y], [120, y]);
   await expect(page.locator('.lb-status')).toContainText('Screenshot 2 of 3');
   expect(await lb.getAttribute('class')).toMatch(/lb-idle/); // read once, as above
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 195, y }] });
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await tap([195, y]);
   await expect(lb).not.toHaveClass(/lb-idle/);
 });
 
@@ -688,11 +661,8 @@ test("F1 edge: on a phone, a swipe past the panel's last item stays on it", asyn
   await expect(current).toHaveAccessibleName('Screenshot 3 of 3');
   const box = await visibleBox(page.locator('#panel-hero .panel-hero-img'));
   const y = box.y + box.height / 2;
-  const cdp = await page.context().newCDPSession(page);
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 300, y }] });
-  for (const x of [260, 200, 120])
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y }] });
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  const { swipe } = await finger(page);
+  await swipe([300, y], [260, y], [200, y], [120, y]);
   await expect(current).toHaveAccessibleName('Screenshot 3 of 3');
   await page.getByRole('button', { name: 'Previous', exact: true }).click();
   await expect(current).toHaveAccessibleName('Screenshot 2 of 3');
@@ -984,11 +954,8 @@ test('F1 edge: on a phone, swiping off a playing trailer leaves hidden controls 
   await expect(lb).toHaveClass(/lb-idle/);
   const box = await visibleBox(page.locator('#screenshot-lightbox .lb-video'));
   const y = box.y + box.height / 2;
-  const cdp = await page.context().newCDPSession(page);
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 300, y }] });
-  for (const x of [260, 200, 120])
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y }] });
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  const { swipe } = await finger(page);
+  await swipe([300, y], [260, y], [200, y], [120, y]);
   await expect(page.locator('.lb-status')).toContainText('Screenshot 1 of 3');
   expect(await lb.getAttribute('class')).toMatch(/lb-idle/); // read once, as above
 });
@@ -1123,20 +1090,14 @@ test('M3 edge: on a phone, a double-tap seek leaves the trailer playing', async 
   // Paused, so a slow tap under load still lands within the double-tap's 300 ms.
   await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
   const box = await visibleBox(page.locator('.lb-video'));
-  const point = { x: box.x + box.width * 0.85, y: box.y + box.height / 2 };
-  const cdp = await page.context().newCDPSession(page);
-  const tap = async (times: number) => {
-    for (let i = 0; i < times; i++) {
-      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] });
-      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-    }
-  };
+  const side: Point = [box.x + box.width * 0.85, box.y + box.height / 2];
+  const { tap } = await finger(page);
   const time = () => page.locator('.lb-video').evaluate((v: HTMLVideoElement) => v.currentTime);
-  await tap(2);
+  await tap(side, 2);
   await expect(page.locator('.lb-seek-flash-right')).toHaveClass(/lb-seek-flash--show/);
   expect(await time()).toBe(10);
   // Each further tap on that side adds 10 s more, as YouTube's do.
-  await tap(1);
+  await tap(side);
   await expect(page.locator('.lb-seek-flash-right')).toHaveText('20s');
   expect(await time()).toBe(20);
   await page.clock.runFor(1000);
@@ -1154,13 +1115,11 @@ test('F1 edge: on a phone, a sideways swipe drags the next media in beside the o
   await stillShown(page, 'Screenshot 1 of 3');
   await panelSettled;
   const peek = page.locator('.lb-peek');
-  const cdp = await page.context().newCDPSession(page);
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 300, y: 420 }] });
-  for (let x = 280; x >= 200; x -= 20)
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: 420 }] });
+  const { drag, lift } = await finger(page);
+  await drag([300, 420], [280, 420], [260, 420], [240, 420], [220, 420], [200, 420]);
   await expect(peek).toBeVisible();
   await expect(peek).toHaveAttribute('src', /Screenshot%202/);
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await lift();
   await expect(peek).toBeHidden();
   await expect(page.locator('.lb-status')).toContainText('Screenshot 2 of 3');
 });
@@ -1199,11 +1158,8 @@ test('M1 edge: on a phone, swiping down closes a lightbox with no list of games 
   await page.goto('/lists/wishlist?game=1145360&shot=s1'); // Hades isn't on the wishlist: no game to page to
   const lb = page.locator('#screenshot-lightbox');
   await expect(lb).toHaveAttribute('open');
-  const cdp = await page.context().newCDPSession(page);
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 195, y: 350 }] });
-  for (let y = 360; y <= 500; y += 20)
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 195, y }] });
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  const { swipe } = await finger(page);
+  await swipe([195, 350], [195, 360], [195, 400], [195, 440], [195, 500]);
   await expect(lb).not.toHaveAttribute('open');
   await expect(page.locator('#panel-title')).toHaveText('Hades');
 });
@@ -1443,11 +1399,8 @@ test.describe('with motion on', () => {
     });
     const box = await visibleBox(img);
     const y = box.y + box.height / 2;
-    const cdp = await page.context().newCDPSession(page);
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 300, y }] });
-    for (const x of [260, 200, 120])
-      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y }] });
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    const { swipe } = await finger(page);
+    await swipe([300, y], [260, y], [200, y], [120, y]);
     await expect(page.locator('.lb-status')).toContainText('Screenshot 2 of 3');
     const ghost = await page.evaluate(() => (window as unknown as { ghost: { animation: string; to: string } }).ghost);
     const enterFrom = await img.evaluate((el) => el.style.getPropertyValue('--lb-enter-from'));

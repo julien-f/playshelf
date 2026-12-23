@@ -1,7 +1,7 @@
 // Lists, their table and views (journeys L1-L6).
 import type { Locator, Page } from '@playwright/test';
 import { test, expect } from './test.ts';
-import { mockApi, respond } from './mockApi.ts';
+import { mockApi, respond, patchJson } from './mockApi.ts';
 import { asPlayer, gate, rowMenu, picksList } from './state.ts';
 import { row, rows } from './rows.ts';
 import { ALICE, BOB, CAROL, CATALOG } from './fixtures.ts';
@@ -1150,16 +1150,13 @@ const newTile = (page: Page) => page.locator('.list-stat', { hasText: /^New/ });
 // Owned as the server dates it: every game from `firstRead`, Stardew Valley arriving on `bought.at` once set (UTC days).
 async function datedLibrary(page: Page, firstRead: string) {
   const bought = { at: '' };
-  await page.route(/\/api\/common-games(\?refresh=1)?$/, (route) => {
-    const req = route.request();
-    const body = JSON.parse(respond(req.method(), new URL(req.url()), req.postData()).body);
+  await patchJson(page, /\/api\/common-games(\?refresh=1)?$/, (body) => {
     body.arrivals = { since: firstRead, at: {} };
     if (bought.at) {
       body.games.push({ appid: 413150, name: 'Stardew Valley' });
       body.playtime[413150] = { [body.players[0].steamid]: 0 };
       body.arrivals.at[413150] = [bought.at, firstRead];
     }
-    return route.fulfill({ json: body });
   });
   return bought;
 }
@@ -1233,20 +1230,18 @@ test('L6 edge: a slow sign-in check holds neither the rows nor a seen time my ac
   // Alice's account last looked 10 days ago, on another device: both mock arrivals came after.
   const seen = { at: new Date(Date.now() - 10 * 86400_000).toISOString() };
   await asPlayer(page, ALICE);
-  let release!: () => void;
-  const released = new Promise<void>((resolve) => (release = resolve));
-  await page.route('**/api/me', async (route) => {
-    await released;
-    await route.fulfill({
+  await page.route('**/api/me', (route) =>
+    route.fulfill({
       json: { steamid: ALICE.steamid, prefs: { [key]: { value: seen, updatedAt: Date.now() - 86400_000 } } },
-    });
-  });
+    }),
+  );
+  const signIn = await gate(page, '**/api/me');
   await page.route('**/api/me/prefs/**', (route) => route.fulfill({ json: { ok: true } }));
   await page.goto('/lists/owned');
   await expect(rows(page)).toHaveCount(ALICE.owned.length);
   await expect(newTile(page)).toHaveCount(0);
   expect(await seenPrefs(page)).toEqual({});
-  release();
+  signIn.release();
   await expect(newTile(page)).toContainText('2');
   // Polled: adopting the account's prefs reloads the page.
   await expect.poll(() => seenPrefs(page).catch(() => null)).toEqual({ [key]: seen });
@@ -1320,13 +1315,10 @@ test("L6 edge: a friend's Wishlist counts what they added after my last look, th
   await page.clock.install({ time: new Date('2026-11-03T10:00:00Z') });
   await asPlayer(page, ALICE, { current: BOB });
   let added = false;
-  await page.route(/\/api\/wishlist(\?refresh=1)?$/, (route) => {
-    const req = route.request();
-    const body = JSON.parse(respond(req.method(), new URL(req.url()), req.postData()).body);
+  await patchJson(page, /\/api\/wishlist(\?refresh=1)?$/, (body) => {
     // Steam dates a wishlisted game by its UTC day only: one there at my first look, one added after it.
     body.items.push({ appid: 892970, priority: 0, dateAdded: '2026-11-03' });
     if (added) body.items.push({ appid: 105600, priority: 0, dateAdded: '2026-11-03' });
-    return route.fulfill({ json: body });
   });
   await page.goto('/lists/wishlist');
   await expect(rows(page)).toHaveCount(BOB.wishlist!.length + 1);
@@ -1344,11 +1336,8 @@ test("L6 edge: a friend's Wishlist opened from a `?u=` link counts New too", asy
   await page.clock.install({ time: new Date('2026-11-03T10:00:00Z') });
   await asPlayer(page, ALICE);
   let added = false;
-  await page.route(/\/api\/wishlist(\?refresh=1)?$/, (route) => {
-    const req = route.request();
-    const body = JSON.parse(respond(req.method(), new URL(req.url()), req.postData()).body);
+  await patchJson(page, /\/api\/wishlist(\?refresh=1)?$/, (body) => {
     if (added) body.items.push({ appid: 105600, priority: 0, dateAdded: '2026-11-04' });
-    return route.fulfill({ json: body });
   });
   await page.goto('/lists/wishlist?u=bob');
   await expect(rows(page)).toHaveCount(BOB.wishlist!.length);

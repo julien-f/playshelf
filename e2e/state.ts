@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page, type Request } from '@playwright/test';
 import { game, type Player } from './fixtures.ts';
 
 // Seeds `player` as both my ★ account and the current one, once per tab: later reloads keep
@@ -62,14 +62,16 @@ export async function asPlayer(
   }, JSON.stringify(prefs));
 }
 
-// Holds every request to `url` until `release()`, then lets the mock answer it: register before the
-// page asks. `requested` settles on the first; `count` says how many came. The page closing releases it.
-export async function gate(page: Page, url: string | RegExp) {
+// Holds every request to `url` (those passing `when`) until `release()`, then lets the mock, or a route registered
+// before this one, answer it: register before the page asks. `requested` settles on the first; `count` says how many
+// came. The page closing releases it.
+export async function gate(page: Page, url: string | RegExp, when: (req: Request) => boolean = () => true) {
   let release!: () => void;
   const released = new Promise<void>((resolve) => (release = resolve));
   let hit!: () => void;
   const held = { requested: new Promise<void>((resolve) => (hit = resolve)), count: 0, release };
   await page.route(url, async (route) => {
+    if (!when(route.request())) return route.fallback();
     held.count++;
     hit();
     await released;

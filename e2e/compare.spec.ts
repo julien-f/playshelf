@@ -1,7 +1,7 @@
 // Comparing libraries (journeys C1-C7), saved comparisons included.
 import type { Locator, Page } from '@playwright/test';
 import { test, expect } from './test.ts';
-import { LIMITED, mockApi, respond } from './mockApi.ts';
+import { LIMITED, mockApi, respond, patchJson, playTenHoursEach } from './mockApi.ts';
 import {
   asPlayer,
   sharedUrl,
@@ -185,13 +185,7 @@ test(
   async ({ page }) => {
     await asPlayer(page, ALICE);
     // 10 h on every game: Alice gets a profile; Bob's 4 games stay too few for one.
-    await page.route('**/api/common-games', (route) => {
-      const req = route.request();
-      const body = JSON.parse(respond(req.method(), new URL(req.url()), req.postData()).body);
-      for (const perPlayer of Object.values(body.playtime) as Record<string, number>[])
-        for (const id of Object.keys(perPlayer)) perPlayer[id] = 600;
-      return route.fulfill({ json: body });
-    });
+    await patchJson(page, '**/api/common-games', playTenHoursEach);
     await page.goto('/lists/compare?u=alice&u=bob');
     await expect(page.getByRole('columnheader', { name: /Group Fit/ })).toBeVisible();
     const fit = row(page, 'Valheim').locator('span[title^="Alice "]');
@@ -917,14 +911,15 @@ test("C2 edge: on a comparison, a refused price request asks no further one; Ref
   await mockApi(page, { states: ['big-library'] });
   await asPlayer(page, ALICE, { lists: [savedOver('pair', 'union', ALICE, BOB)] });
   // Only Alice owns the 1,200 synthetic games, so of 1,208 games 1,206 are lacked (both own 2): 3 requests' worth.
-  await page.route('**/api/common-games', async (route) => {
-    const req = route.request();
-    const reply = respond(req.method(), new URL(req.url()), req.postData(), new Set(['big-library']));
-    const body = JSON.parse(reply.body);
-    if (req.postDataJSON().members?.join() === BOB.steamid)
-      body.games = body.games.filter((g: { appid: number }) => BOB.owned.includes(g.appid));
-    await route.fulfill({ status: reply.status, contentType: reply.contentType, json: body });
-  });
+  await patchJson(
+    page,
+    '**/api/common-games',
+    (body, req) => {
+      if (req.postDataJSON().members?.join() === BOB.steamid)
+        body.games = body.games.filter((g: { appid: number }) => BOB.owned.includes(g.appid));
+    },
+    ['big-library'],
+  );
   const asked = pricesAsked(page);
   const { refused } = await refuseSecondPrices(page);
   await page.goto('/lists/pair');
@@ -1258,12 +1253,7 @@ test("C4 edge: a game looked up while a comparison loads shows Owned by loading,
 }) => {
   await asPlayer(page, ALICE);
   // Carol's held: the comparison can't load meanwhile.
-  let release!: () => void;
-  const released = new Promise<void>((resolve) => (release = resolve));
-  await page.route('**/api/common-games', async (route) => {
-    if (route.request().postData()?.includes(CAROL.steamid)) await released;
-    await route.fallback();
-  });
+  const carols = await gate(page, '**/api/common-games', (req) => !!req.postData()?.includes(CAROL.steamid));
   const alicesLibrary = page.waitForResponse(
     (res) => res.url().endsWith('/api/common-games') && !!res.request().postData()?.includes(ALICE.steamid),
   );
@@ -1274,7 +1264,7 @@ test("C4 edge: a game looked up while a comparison loads shows Owned by loading,
   await expect(page.locator('#panel-title')).toHaveText('Hollow Knight');
   await alicesLibrary; // what the account's owners would come from
   await expect(cardButton(page, 'Owned by')).toHaveAccessibleName('Owned by, loading');
-  release();
+  carols.release();
   await expect(cardButton(page, 'Owned by')).toHaveAccessibleName('Owned by, 0 / 2, not owned');
 });
 

@@ -1,5 +1,6 @@
 // The nav search box and /search (journeys F1, F2).
 import { test, expect } from './test.ts';
+import { svgImage } from './mockApi.ts';
 import { asPlayer, cardButton, gate, openCard, gameMetaRequests } from './state.ts';
 import { row, rows } from './rows.ts';
 import { ALICE } from './fixtures.ts';
@@ -95,12 +96,10 @@ test(
   "F2 edge: on /search, a DLC's panel keeps its way back once its details land",
   { tag: '@any-width' },
   async ({ page }) => {
-    let landDetails = () => {};
-    const landed = new Promise<void>((resolve) => (landDetails = resolve));
-    await page.route(/\/api\/game-details\/9000\d\d$/, async (route) => {
-      await landed;
-      await route.fulfill({ json: { appid: 900001, meta: null, failed: ['meta'] } });
-    });
+    await page.route(/\/api\/game-details\/9000\d\d$/, (route) =>
+      route.fulfill({ json: { appid: 900001, meta: null, failed: ['meta'] } }),
+    );
+    const details = await gate(page, /\/api\/game-details\/9000\d\d$/);
     await page.goto('/search?q=hades');
     await expect(page.locator('#panel-title')).toHaveText('Hades');
     const card = await openCard(page, 'DLC');
@@ -108,7 +107,7 @@ test(
     const back = page.getByRole('button', { name: 'Back to Hades', exact: true });
     await expect(back).toBeVisible();
     const lookup = page.waitForResponse(/\/api\/game-details\/9000\d\d$/);
-    landDetails();
+    details.release();
     await lookup;
     // The page applies them right after the body parses: two frames is past that.
     await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
@@ -275,18 +274,13 @@ test(
   { tag: '@any-width' },
   async ({ page }) => {
     await asPlayer(page, ALICE, { recentGames: [728880] }); // Overcooked! 2: Bob's, not Alice's
-    let release!: () => void;
-    const held = new Promise<void>((resolve) => (release = resolve));
-    await page.route('**/api/common-games', async (route) => {
-      if (route.request().postData()?.includes('bob')) await held;
-      await route.fallback();
-    });
+    const bobs = await gate(page, '**/api/common-games', (req) => !!req.postData()?.includes('bob'));
     await page.goto('/about?u=bob');
     await page.getByPlaceholder('Look up any game…').focus();
     const option = page.getByRole('option', { name: /Overcooked! 2/ });
     await expect(option).toBeVisible();
     await expect(option.locator('.status-mark.owned')).toHaveCount(0);
-    release();
+    bobs.release();
     await expect(option.locator('.status-mark.owned')).toBeVisible();
   },
 );
@@ -451,12 +445,7 @@ test('F1 edge: Esc closes a nav popover or the search dropdown, not the open gam
 
 test('F1 edge: a recently looked-up game recorded without a thumbnail shows its Steam capsule', async ({ page }) => {
   // Served, else its load error swaps in the letter placeholder before the check.
-  await page.route('**/620/capsule_sm_120.jpg', (route) =>
-    route.fulfill({
-      contentType: 'image/svg+xml',
-      body: '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="45"/>',
-    }),
-  );
+  await page.route('**/620/capsule_sm_120.jpg', (route) => route.fulfill(svgImage(120, 45)));
   await asPlayer(page, ALICE, { recentGames: [620] }); // seeded with no tinyImage, as older entries were
   await page.goto('/lists/owned');
   await expect(rows(page)).toHaveCount(6);

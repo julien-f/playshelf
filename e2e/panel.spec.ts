@@ -1,7 +1,7 @@
 // The game panel (F1 and I2): its cards, hero, menus and what closes it. What every page's panel shares: panel-contract.spec.ts.
 import type { Locator, Page } from '@playwright/test';
 import { test, expect } from './test.ts';
-import { DEMO_OF, mockApi, respond } from './mockApi.ts';
+import { DEMO_OF, mockApi, patchJson, svgImage } from './mockApi.ts';
 import { asPlayer, cardButton, gate, openCard, visibleBox } from './state.ts';
 import { row, rows } from './rows.ts';
 import { ALICE, BUNDLE, PICK_BUNDLE } from './fixtures.ts';
@@ -61,12 +61,9 @@ test(
   { tag: '@any-width' },
   async ({ page }) => {
     await asPlayer(page, ALICE);
-    await page.route('**/api/prices?country=US', async (route) => {
-      const req = route.request();
-      const json = JSON.parse(respond(req.method(), new URL(req.url()), req.postData()).body);
-      for (const info of Object.values<Record<string, { currency: string }>>(json.prices))
+    await patchJson(page, '**/api/prices?country=US', (body) => {
+      for (const info of Object.values<Record<string, { currency: string }>>(body.prices))
         for (const field of Object.values(info)) if (field && typeof field === 'object') field.currency = 'USD';
-      await route.fulfill({ json });
     });
     await page.goto('/lists/owned?game=892970');
     const amount = page.locator('#game-panel .panel-price-amount');
@@ -519,12 +516,7 @@ for (const failing of ['health', 'prices']) {
 }
 
 test("F1 edge: a DLC's capsule that fails to load draws its initial, keeping its box", async ({ page }) => {
-  await page.route('**/900001/capsule_231x87.jpg', (route) =>
-    route.fulfill({
-      contentType: 'image/svg+xml',
-      body: '<svg xmlns="http://www.w3.org/2000/svg" width="231" height="87"/>',
-    }),
-  );
+  await page.route('**/900001/capsule_231x87.jpg', (route) => route.fulfill(svgImage(231, 87)));
   await asPlayer(page, ALICE);
   await page.goto('/lists/owned?game=1145360');
   const card = await openCard(page, 'DLC');
@@ -633,12 +625,7 @@ test("F1 edge: the panel's hero never shows the previous item while the next one
 
 test("F1 edge: a broken hero cover shows the row's capsule, not the browser's broken image", async ({ page }) => {
   await page.route('**/steam/apps/1145360/header.jpg', (route) => route.fulfill({ status: 404 }));
-  await page.route('**/capsule_231x87.jpg', (route) =>
-    route.fulfill({
-      contentType: 'image/svg+xml',
-      body: '<svg xmlns="http://www.w3.org/2000/svg" width="231" height="87"><rect width="231" height="87" fill="#d22"/></svg>',
-    }),
-  );
+  await page.route('**/capsule_231x87.jpg', (route) => route.fulfill(svgImage(231, 87, '#d22')));
   await asPlayer(page, ALICE);
   await page.goto('/lists/owned?game=1145360');
   const main = page.locator('#panel-hero .panel-hero-main');
@@ -856,10 +843,7 @@ test("F1 edge: the panel's ground isn't sampled under the lightbox's game steps,
   const capsules: string[] = [];
   await page.route(/steamstatic\.com\/.*capsule/, (route) => {
     capsules.push(route.request().url());
-    return route.fulfill({
-      contentType: 'image/svg+xml',
-      body: '<svg xmlns="http://www.w3.org/2000/svg" width="231" height="87"><rect width="231" height="87" fill="#d22"/></svg>',
-    });
+    return route.fulfill(svgImage(231, 87, '#d22'));
   });
   await page.goto('/lists/owned?game=1145360&shot=s1');
   await expect(page.locator('.lb-caption-text')).toHaveText('Hades');
@@ -887,12 +871,7 @@ test("I2 edge: the panel's ground takes a trace of the game's art, and stays neu
   const neutral = await panel.evaluate((el) => getComputedStyle(el).backgroundColor);
   expect(await panel.evaluate((el) => el.style.getPropertyValue('--panel-tint'))).toBe('');
   // A red capsule: the ground turns faintly red, dark enough to keep its text's contrast.
-  await page.route(/steamstatic\.com/, (route) =>
-    route.fulfill({
-      contentType: 'image/svg+xml',
-      body: '<svg xmlns="http://www.w3.org/2000/svg" width="231" height="87"><rect width="231" height="87" fill="#d22"/></svg>',
-    }),
-  );
+  await page.route(/steamstatic\.com/, (route) => route.fulfill(svgImage(231, 87, '#d22')));
   await page.reload();
   await expect(panel).toHaveAttribute('style', /--panel-tint: oklch\(0\.17 0\.040 /);
   await expect(panel).not.toHaveCSS('background-color', neutral);
@@ -1096,12 +1075,9 @@ test('I2 edge: a game outside the list shows the age of its details', { tag: '@a
 });
 
 test('I2 edge: a hidden achievement is revealed by Enter, and by Space, keeping focus on it', async ({ page }) => {
-  await page.route('**/api/achievements/**', (route) => {
-    const req = route.request();
-    const body = JSON.parse(respond(req.method(), new URL(req.url()), req.postData()).body);
+  await patchJson(page, '**/api/achievements/**', (body) => {
     for (const a of body.achievements) Object.assign(a, { hidden: true, achieved: false, unlocktime: null });
     body.unlocked = 0;
-    return route.fulfill({ json: body });
   });
   await asPlayer(page, ALICE);
   await page.goto('/lists/owned?game=1145360');
