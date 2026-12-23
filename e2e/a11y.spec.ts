@@ -240,8 +240,11 @@ const TAP_CASES: { name: string; url: string; player?: null; scope?: string; act
   {
     name: 'home-friends',
     url: '/',
-    scope: '.account-friends-meta',
-    act: (page) => page.locator('.account-friends summary').click(),
+    scope: '.account-friends',
+    act: async (page) => {
+      await page.locator('.account-friends summary').click();
+      await expect(page.locator('.account-friends-list').getByRole('link', { name: 'Bob ↗' })).toBeVisible();
+    },
   },
   {
     name: 'home-family-lookup',
