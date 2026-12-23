@@ -15,6 +15,7 @@ const { makeMemoryLocalStorage } = require('./memoryStorage.js');
 
 global.localStorage = makeMemoryLocalStorage();
 const { listTable, listTraits, rowsToPrice, PRICE_KEYS } = require('../public/listTable.ts');
+const { PICK_OWNERSHIP_COLUMN } = require('../public/gameColumns.ts');
 const { priceChunks } = require('../public/priceLoading.ts');
 const { inMemoryDynamicList } = require('../public/listShare.ts');
 const { setStoredRegion } = require('../public/region.ts');
@@ -236,6 +237,73 @@ const CASES = [
     columns: `capsule name ownershipStatus ${RATINGS} playtime:0 playtime:1 playtime:2 recentPlaytime:0 recentPlaytime:1 recentPlaytime:2 groupFit releaseDate failedLookup ${DETAILS}`,
     defaultVisible: 'capsule name steamdbRating hltbAll releaseDate genres playtime:0 playtime:1 playtime:2 groupFit',
   },
+  {
+    name: 'priced comparison: Best Deal alone visible',
+    inputs: {
+      kind: 'compare',
+      list: formula('union', owned('a'), owned('b')),
+      players: [player('Alice'), player('Bob')],
+      itad: true,
+    },
+    columns: `capsule name ownershipStatus ${PRICES} ${RATINGS} playtime:0 playtime:1 recentPlaytime:0 recentPlaytime:1 groupFit releaseDate failedLookup ${DETAILS}`,
+    defaultVisible:
+      'capsule name steamdbRating hltbAll releaseDate genres playtime:0 playtime:1 groupFit bestDealPrice',
+  },
+  {
+    name: 'players and a bundle',
+    inputs: {
+      kind: 'shared',
+      list: formula('union', owned('a'), owned('b'), BUNDLE),
+      loaded: { tiered: true },
+      players: [player('Alice'), player('Bob')],
+      itad: true,
+    },
+    columns: `capsule name ownershipStatus tierPrice ${PRICES} ${RATINGS} playtime:0 playtime:1 recentPlaytime:0 recentPlaytime:1 groupFit releaseDate failedLookup ${DETAILS}`,
+    defaultVisible:
+      'capsule name steamdbRating hltbAll releaseDate genres playtime:0 playtime:1 groupFit bestDealPrice',
+  },
+  {
+    // Whether the current account is one of the players or not, they replace its Played and Last Played.
+    name: 'saved comparison',
+    inputs: {
+      kind: 'user',
+      list: saved(formula('union', owned('me'), owned('b'))),
+      players: [player('Alice'), player('Bob')],
+    },
+    columns: `capsule name ownershipStatus ${RATINGS} playtime:0 playtime:1 recentPlaytime:0 recentPlaytime:1 groupFit status releaseDate failedLookup ${DETAILS}`,
+    defaultVisible: 'capsule name steamdbRating hltbAll releaseDate genres playtime:0 playtime:1 groupFit',
+  },
+  {
+    name: 'saved comparison, priced',
+    inputs: {
+      kind: 'user',
+      list: saved(formula('union', owned('me'), owned('b'))),
+      players: [player('Alice'), player('Bob')],
+      itad: true,
+    },
+    columns: `capsule name ownershipStatus ${PRICES} ${RATINGS} playtime:0 playtime:1 recentPlaytime:0 recentPlaytime:1 groupFit status releaseDate failedLookup ${DETAILS}`,
+    defaultVisible:
+      'capsule name steamdbRating hltbAll releaseDate genres playtime:0 playtime:1 groupFit bestDealPrice',
+  },
+  {
+    name: 'ranked list over a bundle: no Tier Price',
+    inputs: { kind: 'user', list: ranked(BUNDLE), loaded: { tiered: true }, itad: true },
+    columns: `capsule rank name ownershipStatus ${PRICES} ${RATINGS} playtime lastPlayed status releaseDate failedLookup ${DETAILS}`,
+    defaultVisible: 'rank capsule name steamdbRating hltbAll releaseDate genres bestDealPrice bestDealCut',
+    sort: [{ key: 'rank', dir: 'asc' }],
+  },
+  {
+    name: 'tiered list without IsThereAnyDeal: no prices',
+    inputs: { kind: 'user', list: saved(formula('union', BUNDLE)), loaded: { tiered: true } },
+    columns: `capsule name ownershipStatus ${RATINGS} playtime lastPlayed status releaseDate failedLookup ${DETAILS}`,
+    defaultVisible: 'capsule name steamdbRating hltbAll releaseDate genres',
+  },
+  {
+    name: 'Game Pass with arrivals and New',
+    inputs: { kind: 'game-pass', arrivals: true, newSource: true },
+    columns: `capsule name ownershipStatus ${RATINGS} releaseDate arrivalNew failedLookup arrived ${DETAILS}`,
+    defaultVisible: 'capsule name steamdbRating hltbAll releaseDate genres tasteFit',
+  },
 ];
 
 for (const c of CASES)
@@ -256,6 +324,17 @@ test('listTable: a comparison labels its per-player columns and its membership c
   assert.equal(label('playtime:1'), 'Played (h) · Bob');
   assert.equal(label('recentPlaytime:0'), 'Last 2 weeks (h) · Alice');
   assert.equal(label('membership'), 'Owned by');
+});
+
+test('listTable: a bundle page swaps in its own tier and ownership columns', () => {
+  const column = (name, key) => {
+    const { inputs } = CASES.find((c) => c.name === name);
+    return table(inputs).columns.find((col) => col.key === key);
+  };
+  // Under tier headers the price would repeat them.
+  assert.equal(column('tiered bundle', 'tierPrice').keepVisibleWhenGrouped, false);
+  assert.equal(column('pick-and-mix bundle', 'tierPrice').label, 'Per pick');
+  assert.equal(column('pick-and-mix bundle', 'ownershipStatus'), PICK_OWNERSHIP_COLUMN);
 });
 
 const TRAIT_CASES = [
@@ -336,41 +415,6 @@ test('listTraits: a route kind without a formula is its one source', () => {
   });
   assert.equal(traitsOf({ kind: 'bundle' }).priced, false);
   assert.equal(traitsOf({ kind: 'user', list: MANUAL }).stored, true);
-});
-
-// listTable never reads the current account: whether it's one of the players or not, players replace its columns.
-test("listTable: a saved comparison shows each player's Played, not the current account's", () => {
-  const t = table({
-    kind: 'user',
-    list: saved(formula('union', owned('me'), owned('b'))),
-    players: [player('Me'), player('Bob')],
-  });
-  const keys = t.columns.map((c) => c.key);
-  assert.ok(!keys.includes('playtime') && !keys.includes('lastPlayed'));
-  assert.deepEqual(keys.slice(keys.indexOf('hltbCompletionist') + 1, keys.indexOf('releaseDate')), [
-    'playtime:0',
-    'playtime:1',
-    'recentPlaytime:0',
-    'recentPlaytime:1',
-    'groupFit',
-    'status',
-  ]);
-  assert.deepEqual(t.defaultVisible.slice(-3), ['playtime:0', 'playtime:1', 'groupFit']);
-});
-
-test('listTable: with players, Best Deal is the only default-visible price column', () => {
-  const t = table({
-    kind: 'shared',
-    list: formula('union', owned('a'), owned('b'), wishlist('a')),
-    players: [player('Alice'), player('Bob')],
-    itad: true,
-  });
-  const keys = t.columns.map((c) => c.key);
-  assert.ok(keys.includes('bestDealPrice') && keys.includes('bestDealCut'));
-  assert.deepEqual(
-    t.defaultVisible.filter((key) => PRICE_KEYS.has(key)),
-    ['bestDealPrice'],
-  );
 });
 
 // A price column's group total, as the table's group header shows it, for `rows`.
