@@ -1290,6 +1290,25 @@ test("C1 edge: a comparison keeps its players' names while it refreshes, and whe
   await expect(title).toHaveText('Bob vs. Carol');
 });
 
+test("C4 edge: saving a comparison's sources shows an open game's Owned by loading, never the account's owners", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name === 'phone', 'the open panel covers Edit sources on a phone');
+  await asPlayer(page, ALICE, {
+    lists: [savedOver('pair', 'union', ALICE, BOB), { ...savedOver('carol', 'union', CAROL), name: 'Hers' }],
+  });
+  await page.goto('/lists/pair?game=620');
+  await expect(cardButton(page, 'Owned by')).toHaveAccessibleName(/^Owned by, 2 \/ 2/);
+  const held = await gate(page, '**/api/common-games');
+  await page.getByRole('button', { name: 'Edit sources' }).click();
+  await page.locator('.combine-sources label', { hasText: 'Hers' }).getByRole('checkbox').check();
+  await page.getByRole('button', { name: 'Save sources' }).click();
+  await held.requested;
+  await expect(cardButton(page, 'Owned by')).toHaveAccessibleName('Owned by, loading');
+  held.release();
+  await expect(cardButton(page, 'Owned by')).toHaveAccessibleName(/^Owned by, 2 \/ 2/);
+});
+
 test("C1 edge: the wishlist's mark is a heart, so ☆ only ever says a deal's 3-month low", async ({ page }) => {
   await asPlayer(page, ALICE);
   await page.goto(`/lists/bundle/${BUNDLE.id}`);

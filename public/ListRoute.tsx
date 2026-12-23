@@ -286,7 +286,6 @@ export default function ListRoute() {
   const bundleInfo = createMemo(() => identity().bundle);
   const fetchedAt = createMemo(() => loaded()?.fetchedAt);
   const players = createMemo(() => loaded()?.players ?? NO_PLAYERS);
-  createEffect(on(players, () => notifyOwnersChanged(), { defer: true })); // the panel's Owned by, see getOwners
   // Games whose Steam lookup errored: neither in the table nor under "not on Steam".
   const failedCount = () => loaded()?.failed ?? 0;
   const offSteamGames = () => loaded()?.notOnSteam ?? [];
@@ -1749,7 +1748,9 @@ export default function ListRoute() {
   // What the list on screen is, from its formula alone (listTable.ts).
   const traits = (asLoaded?: Parameters<typeof listTraits>[3]): ListTraits =>
     listTraits(kind, combineList(), getFormulaList, asLoaded);
-  const hasPlayers = (): boolean => traits().players.length > 0;
+  const hasPlayers = createMemo(() => traits().players.length > 0);
+  // The panel's Owned by, see getOwners. hasPlayers too: a reload clears both, then knows its formula before its players.
+  createEffect(on([players, hasPlayers], () => notifyOwnersChanged(), { defer: true }));
   // Prices by appid: a priced source (Wishlist, bundle, developer/publisher, Game Pass) or players (listTraits).
   function hasPrices(): boolean {
     return traits().priced;
