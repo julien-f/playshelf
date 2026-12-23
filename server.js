@@ -1907,15 +1907,29 @@ function accountListPreview(query, kind) {
   };
 }
 
-function comparePreview(query) {
-  const slots = parseSlots(query);
+// A comparison's page title, from its formula or an old link's `u=` (bots don't run that one's redirect).
+function comparePreview(slots, op) {
   const players = slots.length >= 2 && cachedPlayers(slots);
   if (!players) return {};
   const names = players.map(slotName);
   return {
-    title: capTitle(names.join(' vs. ')),
+    title: capTitle(names.join(op === 'subtract' ? ' − ' : ' vs. ')),
     description: `The Steam games ${names.slice(0, -1).join(', ')} and ${names.at(-1)} own, together and apart.`,
   };
+}
+
+// A shared formula (public/listShare.ts) over players' Owned lists alone; any other gets the site's card.
+function sharedPreview(query) {
+  const formula = /^(union|intersect|subtract|group-by-membership):\((o:[^;()]+(?:;o:[^;()]+)*)\)?$/;
+  const [, op, sources] = formula.exec(query.get('f') ?? '') ?? [];
+  if (!op) return {};
+  try {
+    const ids = new Set(sources.split(';').map((source) => decodeURIComponent(source.slice(2))));
+    const slots = [...ids].map((id) => id.split('+').filter(Boolean)); // a Family's members (membersFromAccountId)
+    return slots.every((slot) => slot.length) ? comparePreview(slots, op) : {};
+  } catch {
+    return {}; // a malformed escape
+  }
 }
 
 // public/creatorData.ts's creatorTitle wording.
@@ -1964,7 +1978,8 @@ async function linkPreview(req) {
   if (appid) return gamePreview(appid);
   if (pathname === '/lists/owned') return accountListPreview(query, 'owned');
   if (pathname === '/lists/wishlist') return accountListPreview(query, 'wishlist');
-  if (pathname === '/lists/compare') return comparePreview(query);
+  if (pathname === '/lists/compare') return comparePreview(parseSlots(query));
+  if (pathname === '/lists/shared') return sharedPreview(query);
   if (pathname === '/lists/developer') return creatorPreview(query, 'developer');
   if (pathname === '/lists/publisher') return creatorPreview(query, 'publisher');
   return FIXED_PREVIEWS[pathname] ?? {};
