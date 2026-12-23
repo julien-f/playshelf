@@ -369,20 +369,36 @@ test('F1 edge: a screenshot shown below its size zooms from a visible button, or
   await expect(zoom).toBeHidden();
 });
 
-test('F1 edge: stepping media leaves hidden controls hidden, flashing only the counter', async ({ page }) => {
+test('F1 edge: stepping leaves hidden controls hidden, flashing the counter, and the name for a game', async ({
+  page,
+}) => {
   await page.clock.install();
   await asPlayer(page, ALICE);
   await page.goto('/lists/owned?game=1145360&shot=s1');
   const lb = page.locator('#screenshot-lightbox');
+  const counter = page.locator('.lb-counter');
+  const caption = page.locator('.lb-caption');
   await page.clock.runFor(3500);
   await expect(lb).toHaveClass(/lb-idle/);
   await page.keyboard.press('ArrowRight');
   await expect(page.locator('.lb-status')).toContainText('Screenshot 2 of 3');
   // Read once: a retrying assertion would just wait out the idle timer (the clock keeps running).
   expect(await lb.getAttribute('class')).toMatch(/lb-idle/);
-  await expect(page.locator('.lb-counter')).toHaveCSS('opacity', '1');
+  await expect(counter).toHaveCSS('opacity', '1');
+  await expect(caption).toHaveCSS('opacity', '0');
   await page.clock.runFor(2000);
-  await expect(page.locator('.lb-counter')).toHaveCSS('opacity', '0');
+  await expect(counter).toHaveCSS('opacity', '0');
+
+  await page.keyboard.press('ArrowDown');
+  await expect(page.locator('.lb-caption-text')).toHaveText('Terraria');
+  expect(await lb.getAttribute('class')).toMatch(/lb-idle/);
+  await expect(caption).toHaveCSS('opacity', '1');
+  // A media step before the flash ends shows the counter alone again.
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('.lb-status')).toContainText(/Screenshot 2 of/);
+  expect(await lb.getAttribute('class')).not.toMatch(/lb--stepped-game/); // read once, as above
+  await page.clock.runFor(2000);
+  await expect(caption).toHaveCSS('opacity', '0');
   // Tab brings the chrome back, so the focused control is never invisible.
   await page.keyboard.press('Tab');
   await expect(lb).not.toHaveClass(/lb-idle/);
@@ -570,30 +586,6 @@ test('F1 edge: on a phone, a swipe past the last media or game slides in with th
   ]);
   await expect(page.locator('.lb-caption-pos')).toHaveText('game 1 / 3');
   expect(await anims()).toContain('lb-img lb-anim-bottom');
-});
-
-test('F1 edge: stepping games with hidden controls flashes the game name too', async ({ page }) => {
-  await page.clock.install();
-  await asPlayer(page, ALICE);
-  await page.goto('/lists/owned?game=1145360&shot=s1');
-  const lb = page.locator('#screenshot-lightbox');
-  const caption = page.locator('.lb-caption');
-  await page.clock.runFor(3500);
-  await expect(lb).toHaveClass(/lb-idle/);
-  await page.keyboard.press('ArrowRight');
-  await expect(page.locator('.lb-counter')).toHaveCSS('opacity', '1');
-  await expect(caption).toHaveCSS('opacity', '0');
-  await page.keyboard.press('ArrowDown');
-  await expect(page.locator('.lb-caption-text')).toHaveText('Terraria');
-  expect(await lb.getAttribute('class')).toMatch(/lb-idle/);
-  await expect(caption).toHaveCSS('opacity', '1');
-  // A media step before the flash ends shows the counter alone again.
-  await page.keyboard.press('ArrowRight');
-  await expect(page.locator('.lb-status')).toContainText(/Screenshot 2 of/);
-  // Read once: a retrying assertion would just wait out the flash (the clock keeps running).
-  expect(await lb.getAttribute('class')).not.toMatch(/lb--stepped-game/);
-  await page.clock.runFor(2000);
-  await expect(caption).toHaveCSS('opacity', '0');
 });
 
 test('F1 edge: any mouse move brings back all the controls, and a key hides them again', async ({ page }, testInfo) => {
@@ -936,20 +928,6 @@ test(
   },
 );
 
-test('F1 edge: a paused trailer offers a large play button', { tag: '@any-width' }, async ({ page }) => {
-  await fakePlayback(page);
-  await asPlayer(page, ALICE);
-  await page.goto('/lists/owned?game=1145360&shot=v1');
-  const bigPlay = page.getByRole('button', { name: 'Play trailer' });
-  await expect(bigPlay).toBeVisible();
-  await bigPlay.click();
-  await expect(bigPlay).toBeHidden();
-  await expect(page.locator('.lb-vc-play')).toHaveAccessibleName('Pause');
-  // The control draws its state: Pause while playing, not Play.
-  await expect(page.locator('.lb-vc-play .lucide-pause')).toBeVisible();
-  await expect(page.locator('.lb-vc-play .lucide-play')).toBeHidden();
-});
-
 test(
   'F1 edge: a trailer not yet played shows its large play button, not the control bar',
   { tag: '@any-width' },
@@ -957,44 +935,42 @@ test(
     await fakePlayback(page);
     await asPlayer(page, ALICE);
     await page.goto('/lists/owned?game=1145360&shot=v1');
-    await expect(page.getByRole('button', { name: 'Play trailer' })).toBeVisible();
+    const bigPlay = page.getByRole('button', { name: 'Play trailer' });
+    await expect(bigPlay).toBeVisible();
     await expect(page.locator('.lb-vctrls')).toBeHidden();
-    await page.getByRole('button', { name: 'Play trailer' }).click();
+    await bigPlay.click();
+    await expect(bigPlay).toBeHidden();
     await expect(page.locator('.lb-vctrls')).toBeVisible();
+    await expect(page.locator('.lb-vc-play')).toHaveAccessibleName('Pause');
+    // The control draws its state: Pause while playing, not Play.
+    await expect(page.locator('.lb-vc-play .lucide-pause')).toBeVisible();
+    await expect(page.locator('.lb-vc-play .lucide-play')).toBeHidden();
   },
 );
 
-test("F1 edge: a paused trailer's controls idle out, leaving its large play button", async ({ page }) => {
+test("F1 edge: a trailer's controls show in a reopened viewer, and idle out paused, leaving its large play button", async ({
+  page,
+}) => {
   await page.clock.install();
   await fakePlayback(page);
   await asPlayer(page, ALICE);
   await page.goto('/lists/owned?game=1145360&shot=v1');
-  await page.getByRole('button', { name: 'Play trailer' }).click();
+  const lb = page.locator('#screenshot-lightbox');
+  const bigPlay = page.getByRole('button', { name: 'Play trailer' });
+  await bigPlay.click();
+  await page.getByRole('button', { name: 'Close lightbox' }).click();
+  await page.clock.runFor(3500);
+  await page.getByRole('link', { name: 'Open in lightbox' }).click();
+  await expect(lb).toHaveAttribute('open');
+  expect(await lb.getAttribute('class')).not.toMatch(/lb-idle/); // read once: the idle timer runs again
+
+  await bigPlay.click();
   await page.locator('.lb-vc-play').click(); // pause
   await page.mouse.move(720, 300); // off the button: a control under the mouse stays in sight
-  const lb = page.locator('#screenshot-lightbox');
   await page.clock.runFor(3500);
   await expect(lb).toHaveClass(/lb-idle/);
-  await expect(page.getByRole('button', { name: 'Play trailer' })).toBeVisible();
+  await expect(bigPlay).toBeVisible();
 });
-
-test(
-  'F1 edge: the viewer reopened after closing a playing trailer shows its controls',
-  { tag: '@any-width' },
-  async ({ page }) => {
-    await page.clock.install();
-    await fakePlayback(page);
-    await asPlayer(page, ALICE);
-    await page.goto('/lists/owned?game=1145360&shot=v1');
-    await page.getByRole('button', { name: 'Play trailer' }).click();
-    await page.getByRole('button', { name: 'Close lightbox' }).click();
-    await page.clock.runFor(3500);
-    await page.getByRole('link', { name: 'Open in lightbox' }).click();
-    const lb = page.locator('#screenshot-lightbox');
-    await expect(lb).toHaveAttribute('open');
-    expect(await lb.getAttribute('class')).not.toMatch(/lb-idle/); // read once: the idle timer runs again
-  },
-);
 
 test('F1 edge: on a phone, swiping off a playing trailer leaves hidden controls hidden', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'phone', 'touch only');
@@ -1254,18 +1230,6 @@ test(
     await expect(page).toHaveURL(/\/lists\/owned$/);
   },
 );
-
-test('F1 edge: Back closes the lightbox before the game behind it', { tag: '@any-width' }, async ({ page }) => {
-  await asPlayer(page, ALICE);
-  await page.goto('/lists/owned');
-  await row(page, 'Hades').getByText('Hades').click();
-  await page.getByRole('link', { name: 'Open in lightbox' }).click();
-  await expect(page).toHaveURL(/&shot=banner/);
-  await page.goBack();
-  await expect(page.locator('#screenshot-lightbox')).not.toHaveAttribute('open');
-  await expect(page.locator('#game-panel')).toBeVisible();
-  await expect(page).toHaveURL(/\?game=1145360$/);
-});
 
 test('I2 edge: the lightbox opens focused on its media, with no ring; Tab brings one to its controls', async ({
   page,

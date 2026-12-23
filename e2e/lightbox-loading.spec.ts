@@ -636,6 +636,8 @@ test('F1 edge: a refresh tries a picture that failed again', { tag: '@any-width'
   await expect(page.locator('#screenshot-lightbox .lb-img')).toHaveAttribute('src', /ss_1\.1920x1080/);
 });
 
+const MEDIA_FAILED = /Screenshots and trailers: the Steam store didn't answer/;
+
 test("M1 edge: a link's screenshot opens once its game's media are in", { tag: '@any-width' }, async ({ page }) => {
   await asPlayer(page, ALICE);
   const hadesMedia = await gate(page, '**/api/game-meta/1145360');
@@ -648,9 +650,13 @@ test("M1 edge: a link's screenshot opens once its game's media are in", { tag: '
   await expect(lightbox.locator('.lb-status')).toContainText('Screenshot 2 of 3');
   await expect(page).toHaveURL(/[?&]shot=s2\b/);
   expect(hadesMedia.count).toBe(1);
+  // Loaded, nothing says they didn't.
+  await expect(lightbox.locator('.lb-status')).not.toContainText(MEDIA_FAILED);
+  await page.keyboard.press('Home');
+  await expect(lightbox.locator('.lb-status')).toContainText('Cover');
+  await expect(lightbox.locator('.lb-status')).not.toContainText(MEDIA_FAILED);
+  await expect(page.locator('#panel-hero').getByText(MEDIA_FAILED)).toHaveCount(0);
 });
-
-const MEDIA_FAILED = /Screenshots and trailers: the Steam store didn't answer/;
 
 test("M1 edge: media that don't load leave the Cover, say so, and opening the game again retries", async ({ page }) => {
   await asPlayer(page, ALICE);
@@ -673,18 +679,6 @@ test("M1 edge: media that don't load leave the Cover, say so, and opening the ga
   await row(page, 'Hades').getByText('Hades').click();
   await expect(page.getByRole('button', { name: 'Screenshot 1 of 3' })).toBeVisible();
   await expect(panelLine).toHaveCount(0);
-});
-
-test("M1 edge: a game whose media load doesn't say they didn't", { tag: '@any-width' }, async ({ page }) => {
-  await asPlayer(page, ALICE);
-  await page.goto('/lists/owned?game=1145360&shot=s2');
-  const lightbox = page.locator('#screenshot-lightbox');
-  await expect(lightbox.locator('.lb-status')).toContainText('Screenshot 2 of 3');
-  await expect(lightbox.locator('.lb-status')).not.toContainText(MEDIA_FAILED);
-  await page.keyboard.press('Home');
-  await expect(lightbox.locator('.lb-status')).toContainText('Cover');
-  await expect(lightbox.locator('.lb-status')).not.toContainText(MEDIA_FAILED);
-  await expect(page.locator('#panel-hero').getByText(MEDIA_FAILED)).toHaveCount(0);
 });
 
 test('F1 edge: a lightbox closed mid-burst fetches nothing more', async ({ page }) => {
