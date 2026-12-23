@@ -112,9 +112,7 @@ export async function resolveRef(
 
 // What each of a dynamic list's own sources contributed, in `sources[]` order — its combine.ts
 // key (so a MembershipGroup's keys can be mapped back to the ref that produced them) and how
-// many appids it resolved to. Computed by every resolve anyway; it used to be thrown away with
-// the intermediate LabeledSet[], so "63 ∩ 41 → 12" cost nothing to report but was unavailable
-// to anything but the combine itself. Empty for a manual list.
+// many appids it resolved to. Empty for a manual list.
 export interface ResolvedSource {
   key: string;
   count: number;
@@ -186,7 +184,7 @@ export function flattenCombineResult(result: CombineResult): Set<number> {
 
 // `refresh` forces every account fetch this resolve makes past the server's cache — a
 // comparison and a dynamic list are built out of the same cached libraries /lists/owned can
-// re-fetch, and had no way to say so. `onFetchedAt` reports how old each of those copies was
+// re-fetch. `onFetchedAt` reports how old each of those copies was
 // (null = fetched fresh for this very request), once per account source, so the route can show
 // one age for the whole list.
 //

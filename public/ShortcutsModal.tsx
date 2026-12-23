@@ -1,8 +1,5 @@
 // The `?` keyboard-shortcuts dialog. Rendered once by AppShell (not per route), so every route
-// gets it for free — the deleted pages each carried their own static copy of this markup in
-// their own .html file plus imperative classList toggling, which is why it vanished entirely
-// with them even though `panelKeyboard.ts` kept supporting the `shortcuts` option that drives
-// it. The `.shortcuts-*`/`kbd` CSS it uses survived untouched in style.css.
+// gets it for free.
 //
 // Open state lives in AppShell (it has to reach bindPanelKeyboardShortcuts' `shortcuts` option
 // and the `?` key handler), so this component is pure presentation plus its close paths.

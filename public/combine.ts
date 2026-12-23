@@ -56,10 +56,7 @@ export function subtract(sets: Set<number>[]): Set<number> {
   return result;
 }
 
-// Groups games by which exact combination of sources they belong to — generalizes the old
-// Comparison page's "group by exact owner set" table (see docs/dev/architecture.md's Request flow section):
-// an N-way combine of account-Owned lists in this mode reproduces it. Groups are ordered most-
-// sources-first ("most owners to fewest"), matching that page's own group ordering.
+// Groups games by which exact combination of sources they belong to, most sources first ("most owners to fewest").
 export function groupByMembership(sources: LabeledSet[]): MembershipGroup[] {
   const membership = new Map<number, string[]>(); // appid -> keys it belongs to, in source order
   for (const { key, appids } of sources) {

@@ -627,15 +627,7 @@ function getFocusable(lb: HTMLElement): HTMLElement[] {
 }
 
 // ── DOM creation ───────────────────────────────────────────────────────────
-// A real Solid component now (was a hand-built innerHTML template assigned once to a
-// lazily-created singleton element). Mounted exactly once via `mountLightboxDom` below
-// (called from `initLightbox`, same "once per page" lifetime the old lazy-singleton getter
-// amounted to in practice — nothing about creating this ~20-node tree eagerly instead of on
-// first open is expensive enough to matter). Every class/id is preserved verbatim, so
-// `style.css` and every `document.getElementById('screenshot-lightbox')`/`.lb-*` selector
-// used throughout the rest of this file (the wiring functions below, all of which are
-// unchanged) keeps working exactly as before — this conversion only touches how the markup
-// itself is produced and mounted, not how the rest of the file finds or manipulates it.
+// Mounted exactly once via `mountLightboxDom` below (called from `initLightbox`).
 function LightboxDom() {
   return (
     // A modal <dialog>: the page behind is inert. Fullscreen goes on `.lb-surface`, as a dialog can't be fullscreen.
@@ -802,11 +794,8 @@ function LightboxDom() {
 }
 
 // ── Event wiring ───────────────────────────────────────────────────────────
-// Unchanged from the original file (still plain imperative addEventListener wiring against
-// `lb.querySelector(...)`, not JSX event props) — these bind once, to a singleton element
-// that (like the original) never gets torn down/rebuilt, so there's no fine-grained-vs-coarse
-// reactivity question to answer here the way panel.tsx had for its own repeatedly-rebuilt
-// body: the actual per-shot update logic lives in `drawLbItem` and `syncLbList` below (run by a
+// Plain imperative addEventListener wiring, not JSX event props: these bind once, to a singleton element that
+// is never rebuilt. The per-shot update logic lives in `drawLbItem` and `syncLbList` below (run by a
 // `createEffect` over the signals above), not in these handlers.
 
 function wireButtons() {
@@ -968,12 +957,8 @@ function wireRemotePress() {
 }
 
 // ── Mount ────────────────────────────────────────────────────────────────
-// Replaces the original lazy-singleton `getLightbox()` — mounted eagerly, once, from
-// `initLightbox` (called once for the whole app, from AppShell.tsx's own `onMount` — see
-// docs/dev/panel-and-lightbox.md), same "exists exactly once for the app's whole lifetime" shape
-// the lazy getter amounted to in practice (nothing else ever unmounts it), just created up front
-// instead of on first open — negligible cost for a
-// ~20-node static tree, and `dom` then holds its parts for good.
+// Mounted eagerly, once for the whole app, by `initLightbox` (from AppShell.tsx's own `onMount` — see
+// docs/dev/panel-and-lightbox.md); `dom` then holds its parts for good.
 function mountLightboxDom(): () => void {
   const dispose = render(() => <LightboxDom />, document.body);
   mountParts(document.getElementById('screenshot-lightbox') as HTMLDialogElement);
@@ -1037,7 +1022,7 @@ export function openLightbox(game: ReadonlyGame, idxOrShotId: number | string, {
 // Re-points an already-open lightbox at another game — ↑/↓ and R, via AppShell's `onGameNav`/
 // `onGameRandom`. Separate from `openLightbox` because the shot to land on depends on the one
 // being left, which only this module knows: paging through a list is a browse, so it lands on
-// real media rather than on the banner `openLightbox(game, 0)` used to pick (see
+// real media rather than on the banner (see
 // `preferredShotIndex`).
 // A game paged back to lands on the item the viewer picked there, for the session.
 const lbLastShot = new Map<number, string>();
@@ -1063,8 +1048,7 @@ export function repointLightboxGame(game: ReadonlyGame) {
   const target = landingIndex(game.appid, next, leaving);
   // A lone banner means this row's media are still loading — there is nothing else to show
   // *yet*. Latch the intent so the first real media to arrive is taken (see the effect at the
-  // foot of this file); without it the banner would simply stay up, which is the whole reason
-  // paging through a list used to be unrewarding.
+  // foot of this file); without it the banner would simply stay up.
   batch(() => {
     setAwaitingMedia(next.length === 1 ? leaving : null);
     setLbGame(game);
@@ -1125,7 +1109,7 @@ function gotoLightbox(target: number) {
 }
 
 // The caption, rendered on its own rather than as part of `syncLbList` below. It carries
-// the game/shot identity that used to exist only as invisible alt text (see `label` there), so
+// the game/shot identity, so
 // switching games while the lightbox stays open (↑/↓, R) is visibly confirmed even when the new
 // shot looks much like the old one — plus the position in the *list*, which the `Screenshot 1 of 12` media
 // counter says nothing about. Split out because it's the one part reading the host's list

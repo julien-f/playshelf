@@ -243,9 +243,7 @@ test('search limiter: counts cache misses but never counts cache hits (common-ga
 
 // Regression test for the bug reported live: reloading the Bundles page a handful of times (or
 // re-opening the same deep-linked bundle) used to burn the whole per-minute budget on requests
-// that never made an upstream call, since bundlesLimit's original skip() was just
-// rateLimitBypassed() — every request counted, cache hit or not (unlike every other limiter in
-// this file). GET /api/bundles/:id (bundlesByIdLimit) has no skip of its own — see its own
+// that never made an upstream call. GET /api/bundles/:id (bundlesByIdLimit) has no skip of its own — see its own
 // comment in server.js — so it isn't covered here.
 test('bundles list limiter: counts cache misses but never counts cache hits', async (t) => {
   _reset();

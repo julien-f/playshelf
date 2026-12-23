@@ -1,6 +1,5 @@
 // SPA entry point — mounts @solidjs/router's <Router> (with AppShell as its persistent `root`,
-// see AppShell.tsx) into #app, replacing the four separate HTML entries' per-page bootstrap
-// (see docs/dev/frontend.md).
+// see AppShell.tsx) into #app (see docs/dev/frontend.md).
 //
 // Route order matters: /lists/owned, /lists/wishlist, /lists/compare, /lists/shared and
 // /lists/bundle/:bundleId are registered before the generic /lists/:listId — @solidjs/router
@@ -11,8 +10,7 @@
 // Their names aren't user list ids (FIXED_LISTS): a new one goes there and in server.js's copy.
 //
 // /game/:appid? (note the optional param) is the "Recently Looked Up" system list's own
-// address, not a separate standalone-lookup page — GameRoute.tsx (which used to back it, no
-// table/nav beside the panel at all) is gone; ListRoute renders it as kind 'recent' the same way
+// address, not a separate standalone-lookup page: ListRoute renders it as kind 'recent' the same way
 // it renders /lists/owned etc., just with `params.appid` acting as an initial focus rather than
 // nothing. `/game` bare (no id) is the plain "browse recents" entry point Home links to.
 import { lazy } from 'solid-js';

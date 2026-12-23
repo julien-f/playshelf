@@ -1,8 +1,6 @@
 // Bundle fetch/flatten/resolve pipeline — the ITAD-backed data layer behind a bundle's games
-// (see docs/dev/frontend.md), extracted from
-// bundles.tsx's own inline logic so it's usable both by the new BundlesBrowseRoute/ListRoute
-// (bundle kind) and by listResolve.ts's `bundle` ListRef case, decoupled from bundles.tsx's
-// bespoke table UI, which went away with that page.
+// (see docs/dev/frontend.md), for BundlesBrowseRoute/ListRoute (bundle kind) and listResolve.ts's
+// `bundle` ListRef case.
 
 import type { BundleListItem } from './bundleRows.ts';
 import { ApiError, fetchJson, postJson, safeHref } from './utils.ts';
@@ -26,9 +24,7 @@ export interface FlatGame {
 export type ResolvedGame = FlatGame & { appid: number };
 
 // One bundle as ITAD's /bundles/v1 (via GET /api/bundles or GET /api/bundles/:id) returns it —
-// only the fields read here. `publish`/`note` were passed through by the server all along but
-// weren't declared, so nothing could reach them; the bundle detail card (ListRoute.tsx) shows
-// both. `isMature` is deliberately still not declared: the app no longer filters on it (see
+// only the fields read here. `isMature` is deliberately not declared: the app doesn't filter on it (see
 // getBundles in lib/itad.js) and doesn't label with it either — the flag proved inaccurate on the
 // very bundle it was hiding, so surfacing it would spread that inaccuracy rather than inform.
 export interface Bundle extends BundleListItem {
@@ -179,10 +175,9 @@ export async function resolveBundleAppids(
   return { appids: data.appids, failed: data.failed ?? [] };
 }
 
-// Flattens + resolves + de-dupes-by-appid a whole bundle in one call — the same steps
-// bundles.tsx's own openBundle does inline today. A second, distinct ITAD game id occasionally
+// Flattens + resolves + de-dupes-by-appid a whole bundle in one call. A second, distinct ITAD game id occasionally
 // resolves to the same Steam appid (an observed ITAD data-quality case) — kept first-occurrence
-// (already cheapest-tier-first, from flattenBundleGames), same rule bundles.tsx applies. A gid
+// (already cheapest-tier-first, from flattenBundleGames). A gid
 // that resolved to more than one appid (a Steam "sub"/"bundle" spanning several apps) becomes
 // one row per appid, sharing the rest of that gid's metadata (tier price included — the price
 // buys the whole package, not just one of its rows). Each such row starts nameless in

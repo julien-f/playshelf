@@ -2,28 +2,22 @@
 // (the ownership badge under a game's title, which links back to /lists/owned or
 // /lists/wishlist) and gameSearch.ts (a small owned/wishlisted marker on each dropdown result),
 // so both show the same status regardless of which route/list opened the game (see
-// docs/dev/lists-and-accounts.md — this was one of the "genuine follow-up polish" items left
-// open when the redesign first went functionally complete).
+// docs/dev/lists-and-accounts.md).
 //
-// Keyed off `currentAccount` (accountsStore.ts), not `myAccount` — this used to be the other way
-// around (a badge answering "do *I* own this" no matter which account's list was on screen), but
-// that made the panel's own "In library"/"On wishlist" badge unlinkable to anything: `myAccount`
+// Keyed off `currentAccount` (accountsStore.ts), not `myAccount`: `myAccount`
 // and `currentAccount` can be two different accounts entirely (e.g. checking a friend's
-// wishlist), so a badge based on `myAccount` had no single correct `/lists/owned`/
+// wishlist), so a badge based on `myAccount` would have no single correct `/lists/owned`/
 // `/lists/wishlist` destination to send a click to. `currentAccount` is exactly "whichever
 // account's list is actually on screen" — the same account those two routes themselves read —
 // so a status based on it always has one unambiguous place to link to, and it's shown at all
 // only when it's actually true for what's currently loaded, matching the plain (no "your"/"my")
-// wording those routes and this badge already use. `myAccount`/"★ star as mine" (accountsStore.ts
-// /HomeRoute.tsx) is no longer read by this file — left in place unused rather than removed,
-// in case it's wanted for something else later.
+// wording those routes and this badge already use.
 //
 // Read via getEffectiveCurrentAccount(), so a `?u=` link being explored is what these badges
 // answer for (see accountsStore.ts's own `?u=` section) — "whichever account's list is on
 // screen" is exactly what that override changes — and the badges' own /lists/owned and
 // /lists/wishlist links carry the param along (panel.tsx) so clicking one stays on that account.
-// Returns `null` throughout when no account is loaded at all — same as the legacy page's
-// own "no badge at all" behavior.
+// Returns `null` throughout when no account is loaded at all.
 import { createMemo, getListener, untrack } from 'solid-js';
 import { getEffectiveCurrentAccount } from './accountsStore.ts';
 import {

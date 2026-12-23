@@ -45,8 +45,7 @@ import type { ListKind } from './tableViewKeys.ts';
 import { listPlayers, playedByKey, recentPlayedByKey } from './playerKeys.ts';
 import type { Game, GameList } from './types.ts';
 
-// ── Columns — ported verbatim from library.tsx's own (see its comments for the full reasoning
-// behind each column's grouping/format/category choices) ──────────────────────────────────────
+// ── Columns ──────────────────────────────────────────────────────────────────────────────────
 
 const PLAYTIME_COLUMN: ColumnDef<Record<string, any>> = {
   key: 'playtime',

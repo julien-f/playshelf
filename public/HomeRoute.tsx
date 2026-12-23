@@ -87,10 +87,6 @@ import X from 'lucide-solid/icons/x';
 import type { AccountSlot, Folder, GameList, ListRef, CombineOp } from './types.ts';
 import { MAX_RECENT_GAMES } from './recentGames.ts';
 
-// `personastate`/`gameextrainfo` ride on the same 6h library cache tier as the rest of an
-// account's data (see toAccountPlayer in accountData.ts) — real data, just not live — so the
-// tooltip says "as of the last refresh" rather than implying real-time presence.
-
 type TreeRow = TreeEntry & { depth: number };
 
 export default function HomeRoute() {
@@ -115,7 +111,7 @@ export default function HomeRoute() {
     wishlist: null,
   });
   // The current account's member accounts as Steam itself describes them (persona name, profile
-  // URL, presence, profile visibility, per-member game count) — see the counts effect below for
+  // URL, profile visibility, per-member game count) — see the counts effect below for
   // why this rides along on the same fetch rather than being stored on AccountSlot.
   const [players, setPlayers] = createSignal<AccountPlayer[]>([]);
   // How old the server's cached copy of the current account's data is (epoch ms, null = fetched
@@ -198,7 +194,7 @@ export default function HomeRoute() {
   // it hasn't resolved yet / failed) — what the "Exploring …" note and its adopt button read.
   const overrideAccount = createMemo(() => (overrideState().state === 'ready' ? getAccountOverride() : null));
 
-  // Only meaningful for a single-account slot — a Steam Family has no one persona/presence/
+  // Only meaningful for a single-account slot — a Steam Family has no one persona or
   // profile to speak for the whole slot, so its members are listed individually instead (see the
   // Account card below).
   const solePlayer = createMemo(() => (players().length === 1 ? players()[0] : null));
@@ -211,17 +207,15 @@ export default function HomeRoute() {
   }
 
   // document.title's per-route "base" layer (see pageTitle.ts) — whichever account is currently
-  // loaded, same fallback-to-bare-app-name-when-none convention the old comparison page's own
-  // updateTitle() used. The side panel's own game-open title takes over on top of this when a
+  // loaded, the bare app name when none. The side panel's own game-open title takes over on top of this when a
   // game is opened from here, same as every other route.
   useBaseTitle(() => {
     const account = currentAccount();
     return account ? accountDisplayLabel(account) : null;
   });
 
-  // An old Comparison-page link — `/?u=alice&u=bob`, several slots — used to land here and be
-  // explained away ("showing the first"). It has a real address again, so it's forwarded to it
-  // instead. Replace, not push: the visitor never chose to be on Home.
+  // An old Comparison-page link — `/?u=alice&u=bob`, several slots — is forwarded to the comparison's own
+  // address. Replace, not push: the visitor never chose to be on Home.
   createEffect(() => {
     const slots = parseUrlState(location.search).slots;
     if (slots.length > 1) navigate(compareUrl(slots), { replace: true });
@@ -594,11 +588,11 @@ export default function HomeRoute() {
             </Show>
           </div>
         </Show>
-        {/* The header speaks for the slot as a whole — one avatar/name/presence for a plain
+        {/* The header speaks for the slot as a whole — one avatar and name for a plain
             single account, or just the joined label plus a per-member list below for a Steam
-            Family, where no single persona/profile/presence describes the whole thing. Everything
+            Family, where no single persona or profile describes the whole thing. Everything
             beyond the label/avatar comes from `players()` (fetched live, see the effect above),
-            not from the stored AccountSlot, so it can't show a stale persona or presence. */}
+            not from the stored AccountSlot, so it can't show a stale persona. */}
         <Show
           when={currentAccount()}
           fallback={

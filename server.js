@@ -247,13 +247,8 @@ function oldestOf(timestamps) {
   return oldest;
 }
 
-// Shared by every route's catch block below. Used to only log isUpstream/TimeoutError
-// errors — anything else (including a genuine bug: a TypeError,
-// etc.) fell through unlogged, because a plain, unmarked Error was indistinguishable from
-// one of lib/steam.js's deliberately-thrown, expected client-facing errors (bad Steam id,
-// private profile — see clientError() there). Those are still skipped here since they're
-// normal and frequent, not worth a log line, but now that they're explicitly marked
-// (isClientError), everything unmarked is logged too, on the assumption that an error
+// Shared by every route's catch block below. Expected client-facing errors (bad Steam id, private
+// profile: isClientError) aren't logged; everything unmarked is, on the assumption that an error
 // nobody bothered to mark expected is probably a bug worth being able to find later. Logs
 // the full stack, not just the message, since a bug needs its source line to be traceable.
 function routeErrorStatus(route, err, unreadable) {
@@ -347,8 +342,8 @@ app.use(express.json());
 app.use((req, _res, next) => (rateLimitBypassed() ? next() : runAsClient(clientKey(req), next)));
 
 // Serves the real Vite production build (`npm run build`) once one exists, and falls back to
-// serving public/ directly otherwise — but that fallback no longer serves a working frontend
-// on its own: public/'s entry points are TypeScript (`<script type="module" src="/app.ts">`
+// serving public/ directly otherwise — but that fallback doesn't serve a working frontend
+// on its own: public/'s entry points are TypeScript (`<script type="module" src="/AppRoot.tsx">`
 // etc.), which a plain express.static + browser can't execute, so a fresh clone needs
 // `npm run build` before `npm start` actually works (see README.md). This still exists
 // so `npm start` needs no special-casing depending on whether dist/ has been built yet, and so
@@ -429,7 +424,7 @@ const resolveSteamIds = async (raw) => [...new Set(await Promise.all(raw.map(res
 // rule detailsLimit/gameSearchLimit/etc. already apply — a re-search for accounts already
 // sitting fully in cache (resolve/player/games/wishlist) makes no upstream call at all, so it
 // shouldn't spend this tighter budget the way a genuinely new/stale search does. Switching
-// between a handful of already-loaded accounts used to burn the whole per-minute budget on
+// between a handful of already-loaded accounts would burn the whole per-minute budget on
 // requests that never touched Steam.
 const searchLimit = namedRateLimit('search', {
   max: SEARCH_RATE_LIMIT_MAX,
@@ -630,7 +625,7 @@ app.get('/api/metrics', (_req, res) => {
 // Browsing the bundle list, resolving games to/from Steam appids, and pricing them — each
 // distinct combination of params/ids only ever costs one upstream call (repeats hit the
 // cache), same reasoning as gameSearchLimit above. Unlike gameSearchLimit's single shared
-// limiter, this is 5 separate rateLimit() instances (one per route below) each with a `skip`
+// limiter, these are separate rateLimit() instances (one per route below) each with a `skip`
 // tailored to that route's own cache-key shape — mirroring detailsLimit/achievementsLimit's own
 // "cache hits don't count" skip, not just a shared always-counts limiter. Without this, simply
 // reloading the Bundles page a handful of times (every reload re-requests the list, and
@@ -815,7 +810,7 @@ app.post(
 );
 
 // Wishlist has no "family" concept in Steam itself — this just unions the
-// wishlists of whichever accounts the Library Explorer page has loaded,
+// wishlists of whichever accounts are loaded,
 // same as it unions their owned-game libraries.
 app.post(
   '/api/wishlist',
@@ -846,8 +841,7 @@ app.post(
       dateAdded: item.date_added ? new Date(item.date_added * 1000).toISOString().slice(0, 10) : null,
     }));
 
-    // Player summaries + per-account wishlist size, same shape/purpose as /api/common-games'
-    // `players` — lets the frontend show an accounts bar on the Wishlist tab too.
+    // Player summaries + per-account wishlist size, same shape as /api/common-games' `players`.
     const players = playerList.map((player, i) => ({
       ...player,
       itemCount: lists[i].length,
@@ -1049,7 +1043,7 @@ async function fetchGameDetails(appid, options) {
   };
 }
 
-// Backs the "look up any game" search box (both pages) — resolves a typed name to a short
+// Backs the "look up any game" search box — resolves a typed name to a short
 // list of candidate appids, independent of anyone's library/wishlist. See lib/steam.js's
 // searchStoreGames for the upstream endpoint and docs/dev/integrations.md's trust tiers.
 app.get(
@@ -1118,7 +1112,7 @@ app.get(
   }),
 );
 
-// Backs the Bundles page's `?bundle=<id>` deep link. There's no single-bundle-fetch endpoint
+// Backs /lists/bundle/:id. There's no single-bundle-fetch endpoint
 // upstream (see findBundleById's own comment in lib/itad.js) — this pages through the same
 // GET /bundles/v1 the list above uses, active bundles first then expired, up to a bounded
 // number of pages, and 404s rather than searching indefinitely if the id never turns up (very
@@ -1156,7 +1150,7 @@ app.get(
 );
 
 // Resolves a bundle's ITAD game ids (uuids, off tiers[].games[].id) to their Steam appid(s), so
-// the Bundles page can feed the resolved subset into the same GET /api/game-details/:appid /
+// a bundle's list can feed the resolved subset into the same GET /api/game-details/:appid /
 // POST /api/game-details/stream pipeline every other page already uses. A gid resolves to a
 // plain number (the common case), an array of numbers (a Steam "sub"/"bundle" spanning several
 // apps — see lib/itad.js's resolveSteamAppIds), or null for a gid with no Steam listing at all
@@ -1200,7 +1194,7 @@ app.get(
 // since the actual pricing operation is identical either way and only the identifier space the
 // caller already has differs:
 //   - Bundles already has ITAD gids (off a bundle's own tiers[].games[].id) — pass `gids`.
-//   - The Library Explorer's Wishlist tab only has Steam appids — pass `appids`; they're
+//   - Every other list only has Steam appids — pass `appids`; they're
 //     resolved to gids internally first (resolveItadIds, the reverse of resolveSteamAppIds
 //     above) before the identical price lookup runs. That reverse resolution isn't exposed as
 //     its own route the way /api/bundles/resolve's gid→appid mapping is — nothing needs the raw
@@ -1229,7 +1223,7 @@ app.post(
       return res.status(400).json({ error: `Too many games — maximum is ${MAX_PRICE_LOOKUP_GAMES}` });
     }
     const country = parseCountry(req);
-    // ?refresh=1 backs the page-level "↻ Refresh prices" button (bundles.js/library.js) — force
+    // ?refresh=1 backs the page-level "↻ Refresh prices" button — force
     // only the price lookup itself, not the appid↔gid resolution above: that's an identity
     // mapping, not price data, and near-permanent in practice (same reasoning as the panel's own
     // ↻ Refresh never touching `resolve:` — see docs/dev/data.md), so refreshing
@@ -1330,7 +1324,7 @@ app.get(
   }),
 );
 
-// Backs the Library Explorer side panel's "Achievements" section — schema (names/icons,
+// Backs the side panel's "Achievements" section — schema (names/icons,
 // shared regardless of who's asking) plus per-account unlock state for every account
 // currently loaded (`steamids`, comma-separated; raw identifiers, resolved here same as
 // everywhere else — never trusted as already-Steam64 even though the client always does
@@ -2003,9 +1997,7 @@ app.get('/about.html', (_req, res) => res.redirect(301, '/about'));
 
 // SPA fallback: any GET that isn't an /api/* call and doesn't look like a static-asset request
 // (no dot-extension in its path) falls through to the app shell, letting the client-side
-// router (see public/App.tsx) render the right view from the URL — needed once navigation
-// between what used to be separate pages (Comparison/Library Explorer/Bundles/About) became
-// client-side routing instead of real page loads (see docs/dev/architecture.md). Placed
+// router (see public/AppRoot.tsx) render the right view from the URL (see docs/dev/architecture.md). Placed
 // after every route above and after the static-file middleware (`express.static` above) so real API calls
 // and real asset files are still served first; a path that looks like an asset (has a file
 // extension) but genuinely doesn't exist still 404s via Express's default handler instead of

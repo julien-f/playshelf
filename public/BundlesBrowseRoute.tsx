@@ -1,19 +1,12 @@
 // /bundles — browse/discover current Steam bundles via IsThereAnyDeal (see
 // docs/dev/frontend.md). Opening a bundle
 // here always navigates to /lists/bundle/:bundleId (ListRoute.tsx's `bundle` kind) rather than
-// rendering the resolved game table inline the way the legacy bundles.tsx page did — this route
+// rendering the resolved game table inline — this route
 // is only ever the "which bundle do you want" picker, not the bundle detail view too.
 //
 // The bundle list itself is a real @vates/data-table-solid table, the same viewer every list of
-// games in the app already goes through — it replaced a hand-rolled row-of-flexbox-<button>s list
-// ported from bundles.tsx, which had three problems this fixes wholesale: it was capped at a
-// 260px scroll box (a legacy holdover from when the list sat *above* the opened bundle's own game
-// table on one page — on this route the list *is* the page, with nothing below it to protect),
-// its columns couldn't align across rows (each row being its own independent flex container, the
-// leftover space its proportional title/shop items divided up differed per row depending on how
-// wide that row's price/count/expiry text happened to be), and it had no filtering at all — only
-// the server-side sort/"include expired" controls. Sorting is now the table's own, so the sort
-// <select> is gone too; only "include expired" still round-trips to the server (see load()).
+// games in the app already goes through. Sorting and filtering are the table's own; only "include
+// expired" round-trips to the server (see load()).
 //
 // A bundle row is not a Game, so this route has its own small column set rather than anything
 // from gameColumns.ts — but it reuses that file's generic bucket/compare helpers (price tiers,
@@ -255,8 +248,7 @@ const COLUMNS: ColumnDef<BundleRow>[] = [
   // toggles. A `value()` accessor rather than a field on BundleRow,
   // deliberately against this file's flatten-at-fetch rule: the tier is clock-relative, so it has
   // to be recomputed on each pass rather than frozen at the moment the row was fetched. Its
-  // `Ended` bucket is also how Active and Expired rows are told apart under "Include expired" —
-  // the hidden Status column that used to be the way to do that said nothing this doesn't.
+  // `Ended` bucket is also how Active and Expired rows are told apart under "Include expired".
   {
     key: 'endsIn',
     label: 'Ends in',
@@ -665,8 +657,7 @@ export default function BundlesBrowseRoute() {
           title: tile.active ? 'Showing only these — click to clear' : tile.title,
         });
     };
-    // Always rendered, unlike the other tiles: this one *is* the ↻ Refresh control now (the
-    // button that used to sit in the actions row did exactly what clicking it does), so it has to
+    // Always rendered, unlike the other tiles: this one *is* the ↻ Refresh control, so it has to
     // be there on the paths that have no age to report — mid-load, and after a load that failed
     // before it ever fetched, which is precisely when a retry is wanted.
     tiles.push({

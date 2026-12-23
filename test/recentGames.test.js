@@ -3,9 +3,7 @@
 const { test, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 
-// Same localStorage-stub convention as prefs.test.js — recentGames.ts is now backed by
-// prefs.ts's shared blob rather than its own standalone localStorage key (see
-// docs/dev/lists-and-accounts.md).
+// Same localStorage-stub convention as prefs.test.js: recentGames.ts is backed by prefs.ts's shared blob.
 const { makeMemoryLocalStorage } = require('./memoryStorage.js');
 
 const NOW = Date.UTC(2026, 10, 5, 12);

@@ -28,8 +28,8 @@ export function buildMediaItems(
   // game is still `loading`, so `details` itself is absent), guess the conventional CDN
   // path as a placeholder; it's replaced by the real one as soon as metadata arrives, same
   // as every other placeholder in the panel. Guessing here unconditionally (regardless of
-  // whether the real header image happens to exist at that path) used to mean a game
-  // without one showed a permanently broken hero image no matter how many times the panel
+  // whether the real header image happens to exist at that path) would leave a game
+  // without one with a permanently broken hero image no matter how many times the panel
   // was reopened, since the guessed URL never changes.
   const bannerUrl = details?.banner || steamAppAsset(appid, 'header.jpg');
   const movies = details?.movies || [];

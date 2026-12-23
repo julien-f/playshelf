@@ -1,6 +1,4 @@
-// Shared "cancel a superseded async call" guard — the same generation-counter idiom
-// app.tsx's own `runId`/`thisRun` already used, extracted so bundles.tsx/library.tsx don't each
-// hand-roll their own copy under a different name (bundles.tsx's was `openBundleGen`/`gen`).
+// Shared "cancel a superseded async call" guard: a generation counter.
 //
 // Usage: call `next()` at the start of the async operation to get this call's own generation
 // number, then check `isStale(gen)` at every point afterward where a superseded call must stop

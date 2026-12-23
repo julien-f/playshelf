@@ -1,16 +1,14 @@
 // What the side panel fetches for itself, as plain fetch-and-cache functions; panelResources.ts keys them on the open game.
 //
 // Each result is cached for CLIENT_CACHE_MAX_AGE_MS, keyed by appid (plus the account, where the result is
-// account-specific), so reopening a game already seen doesn't refetch — the same guarantee the
-// old `game.news !== undefined` row-field guards gave, just held here instead of on the row.
+// account-specific), so reopening a game already seen doesn't refetch.
 // A cached value is returned *synchronously* (see sessionCached): createResource resolves a
 // non-promise return with no pending state at all, so a reopen paints the real card immediately
 // instead of flashing its loading skeleton again.
 //
 // The cache is written as soon as a fetch resolves, even for a game the panel has since moved on
 // from — a createResource discards a superseded result, but the request was already paid for, so
-// the next open of that game should still be instant. This is also what replaces the old
-// `if (panelGame() === game)` staleness guards: nothing here can render anything, so a late
+// the next open of that game should still be instant. Nothing here can render anything, so a late
 // resolve has nothing to race with.
 //
 // A factory plus a default instance, same shape (and same testability reasoning) as
@@ -325,7 +323,7 @@ export function createPanelDataCache() {
   // card is actually expanded, and then covers only the entries it shows (DLC_PAGE at a time, see
   // panelResources.ts). Each DLC costs one store-metadata lookup (GET /api/game-meta), at most
   // DLC_CONCURRENCY at once, kept for the session: a game can have hundreds of DLC, and resolving
-  // full game details for each used to send hundreds of rating/HLTB/tags/ProtonDB lookups too.
+  // full game details for each would send hundreds of rating/HLTB/tags/ProtonDB lookups too.
   // A DLC the store has no entry for is left out; one that failed (rate-limited, offline) is
   // tried again on the next call rather than remembered.
   //

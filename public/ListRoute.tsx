@@ -858,7 +858,7 @@ export default function ListRoute() {
   // doesn't exist yet.
   const [tableReady, setTableReady] = createSignal(false);
 
-  // ── Row-selection-based add/remove-to-list (see this file's own header comment) ────────────
+  // ── Row-selection-based add/remove-to-list ────────────
   const [selectedRows, setSelectedRows] = createSignal<Game[]>([]);
   // getLists reads a tracked pref: a list made in the panel or synced in is offered at once.
   const manualLists = createMemo(() => getLists().filter((l) => l.kind === 'manual'));
@@ -962,9 +962,8 @@ export default function ListRoute() {
   // its rating/HLTB/etc. happened to stream in again — that would bump its recency/order on
   // every visit to /game, not only when it's the one actually just looked up.
   let pendingRecentFocus: number | null = null;
-  // Guards a standalone-in-place lookup (openStandaloneInPlace) the same way GameRoute.tsx's own
-  // `currentToken` used to — a slower earlier lookup resolving after a faster later one started
-  // must not clobber it.
+  // Guards a standalone-in-place lookup (openStandaloneInPlace): a slower earlier lookup resolving after
+  // a faster later one started must not clobber it.
   let standaloneLookupToken = 0;
 
   const isListed = (r: Game): boolean => !r.loading;
@@ -991,9 +990,9 @@ export default function ListRoute() {
   }
 
   // ‹/› bundle-to-bundle nav (kind === 'bundle' only) — steps through whatever's currently in
-  // bundleBrowseStore.ts (the last-loaded /bundles list), same "no auto-load-more, no wraparound,
+  // bundleBrowseStore.ts (the last-loaded /bundles list): no auto-load-more, no wraparound,
   // disable at either end or when the open bundle isn't part of that list at all (e.g. a fresh
-  // deep link)" behavior bundles.tsx's own renderBundleNav had. Re-reads the store fresh on every
+  // deep link). Re-reads the store fresh on every
   // call rather than caching the index, so it stays correct as the store itself changes (a
   // "Load more" on /bundles while this route is open elsewhere) — cheap, a bundle list is never
   // more than a few hundred entries.
@@ -1012,10 +1011,7 @@ export default function ListRoute() {
 
   // Progress only. A finished list says nothing here: its hero card's Games tile carries the
   // count (and, for a bundle, the "N of M on Steam" split — a bundle's table only holds the games
-  // that resolved to a Steam listing). Two lines of gray text one under the other, saying the same
-  // thing about the same subject, was most of why the old flat facts line read as noise; that
-  // reasoning was already applied to bundles when they got a hero card, and now applies to every
-  // kind for the same reason. `.list-status:empty` is display:none, so this collapses rather than
+  // that resolved to a Steam listing). `.list-status:empty` is display:none, so this collapses rather than
   // leaving a gap.
   function clearTable(): void {
     setTableReady(false);
@@ -1116,8 +1112,8 @@ export default function ListRoute() {
     // row" case. No-ops harmlessly for a standalone lookup not in `table`'s own data. Under the lightbox, on its close.
     if (isLightboxOpen()) revealOnClose = true;
     else table?.focus.moveTo(resolved);
-    // 'recent' is the one kind whose address IS the focused game (see this file's own header
-    // comment) — a row click/prev-next/random pick here updates the path, not a `?game=` query
+    // 'recent' is the one kind whose address IS the focused game
+    // (/game/:appid): a row click/prev-next/random pick here updates the path, not a `?game=` query
     // param, so the address bar always matches whatever the panel is actually showing. This
     // re-triggers load()'s own createEffect, but harmlessly: the panel is already open by the
     // time this runs (right above), and load()'s fast path (see its own comment) checks the
@@ -1167,7 +1163,7 @@ export default function ListRoute() {
     return true;
   }
 
-  // Panel tag/genre/category/developer/publisher pills (panel.tsx's TagCloud) — click adds that
+  // Panel tag/genre/category/developer/publisher pills — click adds that
   // value to the table's own include filter for the matching column, re-clicking removes it.
   // `setValues` rather than `cycleValue` so a pill click only ever adds/removes from the include
   // set and never reaches the table filter dropdown's separate exclude state.
@@ -1182,16 +1178,13 @@ export default function ListRoute() {
 
   // Opens `appid` as a standalone panel docked to *this* route, without adding it to the route's
   // own table — used when a game looked up from here (nav search, a DLC/base-game link inside
-  // the open panel) isn't one of this list's own rows. Ported from GameRoute.tsx's own
-  // single-game fetch (this route is its only remaining caller now that a lookup with no route
-  // of its own falls through to /game instead — see AppShell.tsx's openGameGlobally); `openGame`
+  // the open panel) isn't one of this list's own rows. `openGame`
   // already resolves `rowStore.getRow(appid) ?? game` and no-ops the nav bar for
   // `game.standalone` (panelNav.ts), so there's no extra plumbing needed here beyond that.
   // A `&shot=<id>` deep link, captured at load time and applied once the open game actually has
   // media to index into. Two steps, because opening the panel is what *clears* `shot` from the
   // live URL (setPanelParam) and because a row's screenshots only exist once its media have
-  // loaded — so the value is read up front and replayed afterwards, the same shape the
-  // deleted pages' own restorePanelFromUrl used.
+  // loaded — so the value is read up front and replayed afterwards.
   let pendingShot: { appid: number; shot: string } | null = null;
   function restorePendingShot(): void {
     if (!pendingShot) return;
@@ -1345,7 +1338,7 @@ export default function ListRoute() {
   // no game/list context at all (Home, Bundles browse, About — see AppShell.tsx's own comment).
   function handleOpenGameRequest(appid: number): boolean {
     // 'recent' is the one kind whose address IS the focused game (/game/:appid, not a query
-    // param — see this file's own header comment) — navigating (rather than calling
+    // param) — navigating (rather than calling
     // openOrAddRecentGame directly) is what keeps the URL correct; load()'s own fast path below
     // is what keeps that navigation cheap; it re-runs load() but, once already
     // mounted on this kind, that just calls straight back into openOrAddRecentGame instead of
@@ -1392,8 +1385,7 @@ export default function ListRoute() {
       if (isPanelOpen() && getPanelGame()?.appid === row.appid) {
         // A `&shot=` deep link waits on *this* row's media, not the whole stream: replaying it
         // only once every game in the list had finished meant a 115-game wishlist sat for ~20
-        // seconds with the panel open and the screenshot the link pointed at still closed
-        // (measured live before this call existed).
+        // seconds with the panel open and the screenshot the link pointed at still closed.
         restorePendingShot();
       }
     },
@@ -2051,7 +2043,7 @@ export default function ListRoute() {
         };
         const state = createTableState<Game>(tableData, allColumns, {
           initialViewState: tableDefaults,
-          // The old per-group tables showed every game; a collapsed group would hide them.
+          // A collapsed group would hide its games.
           defaultGroupsCollapsed: false,
           getRowId: (row) => row.appid,
         });
@@ -2203,10 +2195,8 @@ export default function ListRoute() {
       value: regionLabel(regionCode()),
       title: 'Prices are shown for this region — click to change it in Preferences',
       onClick: openPrefsPopover,
-      // The tile's second control, and what replaced the actions row's own "↻ Refresh prices":
-      // prices are a different fetch from the list itself, so they keep their own age and their
-      // own refresh — but here, next to the age, rather than as a button at the other end of the
-      // card. Offered even before anything has priced, so a failed first price load has a retry.
+      // The tile's second control: prices are a different fetch from the list itself, so they keep their own age
+      // and refresh, here beside it. Offered even before anything has priced, so a failed first load has a retry.
       sub: refreshingPrices()
         ? refreshTileValue('Refreshing prices…')
         : priceLoad().fetchedAt === undefined
@@ -2571,7 +2561,7 @@ export default function ListRoute() {
         active: newOnly(),
       });
     // Owned/wishlist state their own fetch's age; a comparison or a dynamic list states the
-    // oldest of the account fetches it was built from (noteFetchedAt), which is why this is
+    // oldest of the account fetches it was built from, which is why this is
     // gated on there *being* an age rather than on the kind — a manual list is assembled from
     // stored appids and has none, and neither does the recent list. A list built from account
     // fetches keeps it without one too: a first load that failed is when a retry is wanted.
@@ -2596,7 +2586,7 @@ export default function ListRoute() {
               : kind === 'game-pass'
                 ? "How old the server's copy of the PC Game Pass catalog is — click to fetch it again"
                 : 'How old the oldest source this list was built from is — click to re-fetch them all',
-        // This tile *is* the ↻ Refresh the actions row used to carry: the staleness is stated
+        // This tile *is* the list's ↻ Refresh: the staleness is stated
         // here, so this is where the reader already is when they decide to do something about it.
         // Prices keep their own age and refresh (a different fetch) on the Prices tile's own
         // sub-line, not here.
@@ -3171,7 +3161,7 @@ export default function ListRoute() {
   // than remounting it. params.bundleId/params.listId/params.appid are read reactively inside
   // load() itself (via the outer `params` object) — referencing them here is what makes this
   // effect re-run on a param-only navigation; 'owned'/'wishlist' have no such param and so only
-  // ever run once, identically to the old onMount-based call.
+  // ever run once.
   // Owned/Wishlist reload on another account, or a `?u=` link failing to resolve; no other kind depends on it.
   const accountKey = createMemo(() => `${getEffectiveCurrentAccount()?.id ?? ''}:${getAccountOverrideState().state}`);
   const accountId = createMemo(() => getEffectiveCurrentAccount()?.id);
@@ -3209,10 +3199,7 @@ export default function ListRoute() {
     <div class="list-route">
       {/* One card per list, whatever kind it is (ListHero.tsx) — identity + actions on top, then
           the facts this kind has as labelled tiles. Everything in it rides on fetches the route
-          already makes; none of it costs a request. Before it existed only bundles had one, and
-          every other kind opened with two or three unlabelled gray lines ("Updated 3h ago", "104
-          games", the region readout) that never even said which list — or, for Owned/Wishlist,
-          whose account — was on screen. */}
+          already makes; none of it costs a request. */}
       <Show when={identity().dead === 'list'}>
         <ListHero title="List not found" />
         <p>
@@ -3263,7 +3250,7 @@ export default function ListRoute() {
                       )}
                     </Show>
                     {/* /profiles/<steam64> rather than the vanity URL Steam itself returns: the
-                        AccountSlot carries no profile URL (see setHeroAccount's own comment), and
+                        AccountSlot carries no profile URL, and
                         this form resolves for every account either way. A Family has no one
                         profile to link to, so it stays plain text with a merge count instead. */}
                     <Show

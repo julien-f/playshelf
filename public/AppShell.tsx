@@ -4,10 +4,7 @@
 // The persistent app shell — nav bar, ⚙ Preferences popover, global "look up any game" search,
 // the shared side panel + lightbox (mounted once, not per-route) — passed as @solidjs/router's
 // `root` (see AppRoot.tsx) so it wraps every route instead of remounting on each navigation.
-// This is the app's one nav bar/shell now that the legacy pages (app.tsx/library.tsx/
-// bundles.tsx) and the two modules that existed purely to bootstrap them per-page
-// (pageShell.ts's `initPageShell`, and nav.tsx's own `initNav`/cross-page `<nav>`) are all
-// deleted (see docs/dev/frontend.md). The ⚙ Preferences popover is a <Popover> (Popover.tsx),
+// This is the app's one nav bar/shell (see docs/dev/frontend.md). The ⚙ Preferences popover is a <Popover> (Popover.tsx),
 // like the account chip's (AccountChip.tsx).
 import {
   onMount,
@@ -183,7 +180,7 @@ export function AppShell(props: RouteSectionProps): JSX.Element {
   onCleanup(bindRouter(location, isRouting));
 
   // Scroll to the top on navigation. The router does this itself (`window.scrollTo(0, 0)` on
-  // every non-hash navigation), which no longer reaches the desktop layout's own scroller — so
+  // every non-hash navigation), which doesn't reach the desktop layout's own scroller — so
   // without this a route change would land wherever the previous one was scrolled to.
   // Keyed on the path alone: the panel's `?game=`/`&shot=` params are raw `history.replaceState`
   // writes (urlState.ts), which never scrolled the window either.
@@ -280,9 +277,7 @@ export function AppShell(props: RouteSectionProps): JSX.Element {
 
     const disposeLightbox = initLightbox({
       // `&shot=<id>` deep links: the lightbox reports every open/step/close, and this writes it
-      // next to the panel's own `?game=`. Wiring this back is what makes a copied link reopen the
-      // exact screenshot again — `setLightboxParam` had no caller at all since the redesign, so
-      // the param was parsed and ordered but never written.
+      // next to the panel's own `?game=`, so a copied link reopens the exact screenshot.
       onParamChange: (shot) => setLightboxParam(shot),
       // ↑/↓ and R inside the lightbox step to another game in whatever list is on screen, using
       // the same handlers the panel's own ↑/↓/R use. Re-pointing the lightbox at that game is

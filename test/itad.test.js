@@ -116,8 +116,8 @@ test('findBundleById: walks past a full page holding a mistyped bundle (C269)', 
 });
 
 // ITAD's `mature` is an *include* switch, not an "only mature" filter, and this app never hides a
-// bundle from whoever's browsing — see getBundles' own comment for what the old `mature=false`
-// default actually cost (measured live: 33 of 35 active bundles, one of them an ordinary Humble
+// bundle from whoever's browsing — see getBundles' own comment for what `mature=false`
+// actually costs (measured live: 33 of 35 active bundles, one of them an ordinary Humble
 // narrative-games bundle). Asserted on the outgoing request rather than the response, since the
 // filtering happens upstream.
 test('getBundles: always asks ITAD to include mature-flagged bundles', async (t) => {
@@ -161,8 +161,7 @@ test('findBundleById: pages through active bundles before falling back to expire
 });
 
 // The deep-link path inherits getBundles' mature handling — a link to a mature-flagged bundle has
-// to resolve, not 404 (it used to, and the old comment defending that was circular: the app's own
-// UI couldn't link to one only because the list was hiding them too).
+// to resolve, not 404.
 test('findBundleById: includes mature-flagged bundles in its search', async (t) => {
   const requested = [];
   const pager = makeBundlesPager({ active: [{ id: 42, title: 'Found Me' }] });

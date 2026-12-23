@@ -73,7 +73,7 @@ const AA_PRICE_CENTS = 2000; // $20+ launch price — the AA/premium-indie overl
 const AA_REVIEW_THRESHOLD = 20000; // needed (alongside AA-band price) to clear "just an expensive indie game"
 const FREE_AAA_REVIEW_THRESHOLD = 200000; // the only lever available for F2P titles, which have no price signal at all
 // Steam's appdetails `type` field, values other than 'game' — see the `type` comment in
-// lib/steam.js's extractAppDetails. Shared with public/library.js's Type column so the two
+// lib/steam.js's extractAppDetails. Shared with gameColumns.ts's Type column so the two
 // don't drift into disagreeing about what counts as "not really a game".
 const NON_GAME_TYPES = new Set([
   'dlc',
@@ -187,11 +187,8 @@ export function scoreColor(n: number | null): string {
   return 'var(--bad)';
 }
 
-// Shared money formatter — imported by public/gameColumns.js's price-column renderers (same as
-// scoreColor/dealRecordTier above) and by panel.js's Price card directly. Lives here rather than
-// alongside the rest of the price-column logic in gameColumns.js specifically so panel.js can
-// import it without also pulling in gameColumns.js's `@vates/data-table-core` dependency,
-// meaningless for a plain side panel. `currency` falsy (not yet known/loaded) falls back
+// Shared money formatter, for gameColumns.ts's price columns and PanelPrice.tsx's Price card: here so the
+// panel can import it without gameColumns.ts's `@vates/data-table-solid`. `currency` falsy (not yet known/loaded) falls back
 // to USD rather than throwing; an invalid/unrecognized currency code falls back to a plain
 // "12.34 XYZ" string rather than letting Intl.NumberFormat's own error propagate.
 export function formatMoney(v: number, currency?: string | null): string {
@@ -204,10 +201,7 @@ export function formatMoney(v: number, currency?: string | null): string {
 
 // Single source of truth for "is this price a historical record, and how should it look" —
 // shared by renderBestDeal (gameColumns.ts), PanelPrice.tsx's Price card, and the
-// Price Status column (PRICE_STATUS_TIERS/computePriceStatus, gameColumns.ts), all of
-// which used to hand-roll their own copy of this exact tier logic. A 3-month-low tier was once
-// added to the Price Status column before anyone remembered to add it to the other three places
-// too — this function exists specifically so that can't happen again: change the tier list once,
+// Price Status column (PRICE_STATUS_TIERS/computePriceStatus, gameColumns.ts): change the tier list once,
 // here, and every caller picks it up.
 //
 // Ordered rarest/best record first — a price only ever matches the first (rarest) tier it
@@ -217,9 +211,8 @@ export function formatMoney(v: number, currency?: string | null): string {
 // from a filled 🔥 to a filled ★ to an outline ☆, reading as "still a record, just a
 // lesser/older one" for the shortest window.
 // statusLabel/tooltipLabel spell out "Year"/"Month" in full — matching the wording of the
-// lowY1/lowM3 columns themselves ("1-Year Low"/"3-Month Low", gameColumns.js) — rather than the
-// abbreviated "1yr"/"3mo" this used to carry, which drifted from those column labels the moment
-// they were spelled out. tooltipLabel is the same wording lowercased to read inline in a
+// lowY1/lowM3 columns themselves ("1-Year Low"/"3-Month Low", gameColumns.ts). tooltipLabel is the same
+// wording lowercased to read inline in a
 // sentence ("Fanatical — 1-year low"); statusLabel is the title-cased standalone form shown as
 // the Price Status column's own cell value.
 export interface DealRecordTier {
@@ -291,9 +284,7 @@ export function dealRecordTier(
 // already treats as the reference price throughout — every row's Discount ends up answering the
 // same "vs. buying it on Steam" question. Best Deal is defined as the cheapest price across
 // *every* shop including Steam, so `bestDealAmt <= steamRegularAmt` always holds — this can't go
-// negative in practice. Lives here (not gameColumns.js, where the rest of the price-column logic
-// sits) for the same reason dealRecordTier/formatMoney do — panel.js's Price card needs it too,
-// without pulling in gameColumns.js's @vates/data-table-core dependency.
+// negative in practice.
 export function discountPct(
   bestDealAmt: number | null | undefined,
   steamRegularAmt: number | null | undefined,
@@ -390,8 +381,8 @@ export function esc(s: unknown): string {
 
 // Whether focus is somewhere that genuinely swallows a plain letter or arrow key, and so must
 // suppress the page's own keyboard shortcuts (see panelKeyboard.ts). Deliberately *not* "any
-// <input>", which is what this replaced: the game table puts a selection checkbox on every row,
-// and treating one of those as text entry silently killed every shortcut on the page — R, ↑/↓,
+// <input>": the game table puts a selection checkbox on every row,
+// and treating one of those as text entry would silently kill every shortcut on the page — R, ↑/↓,
 // `/`, `?` — for as long as focus stayed on it, with nothing on screen to say why. A checkbox,
 // radio or button swallows none of those keys. A <select> does (a letter types ahead through its
 // options, arrows change the value), so it stays blocked.
