@@ -1146,8 +1146,17 @@ test('C1 edge: the player boxes suggest the friends Home fetched, below the stor
   await page.getByRole('button', { name: 'Compare libraries' }).click();
   await expect(page.getByRole('heading', { name: 'Alice vs. Carol' })).toBeVisible();
   await unfoldHeroActions(page);
+  // Every text the chips take from the click on: named from the first render, never by Steam ID.
+  await page.evaluate(() => {
+    const seen = ((window as unknown as { chips: string[] }).chips = [] as string[]);
+    new MutationObserver(() => {
+      for (const chip of document.querySelectorAll('.compare-token')) seen.push(chip.textContent!);
+    }).observe(document.body, { childList: true, characterData: true, subtree: true });
+  });
   await page.getByRole('button', { name: 'Edit players' }).click();
-  await expect(page.locator('.compare-token')).toHaveText(['Alice', 'Carol']); // named, never by Steam ID
+  await expect(page.locator('.compare-token')).toHaveText(['Alice', 'Carol']);
+  const seen = await page.evaluate(() => (window as unknown as { chips: string[] }).chips);
+  expect([...new Set(seen)]).toEqual(['Alice', 'Carol']);
   expect(extraRequests()).toBe(0);
 
   await page.goto('/lists/compare'); // a fresh load has fetched no friends: none suggested, none fetched
