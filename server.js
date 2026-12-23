@@ -556,6 +556,12 @@ const parseSteamIdsQuery = (req) =>
     .map((s) => s.trim())
     .filter(Boolean);
 
+// A schema cached empty before the store page listed achievements: Steam added them since.
+const isSchemaOutdated = (appid) =>
+  getCached(schemaCacheKey(appid), { record: false })?.achievements.length === 0 &&
+  getCached(appDetailsCacheKey(appid), { record: false })?.achievements?.total > 0 &&
+  getCachedAt(schemaCacheKey(appid)) < getCachedAt(appDetailsCacheKey(appid));
+
 const achievementsLimit = namedRateLimit('achievements', {
   max: ACHIEVEMENTS_RATE_LIMIT_MAX,
   skip: (req) => {
@@ -563,6 +569,8 @@ const achievementsLimit = namedRateLimit('achievements', {
     // A forced player's progress always refetches (the library tier), so it counts.
     const cached = (key) => isAnsweredFromCache(key, { force: isForceRefresh(req) });
     if (!cached(schemaCacheKey(appid))) return false;
+    // The route reads the store page first, then asks an outdated schema again.
+    if (!isCached(appDetailsCacheKey(appid)) || isSchemaOutdated(appid)) return false;
     if (!cached(achievementRarityCacheKey(appid))) return false;
     const ids = parseSteamIdsQuery(req);
     // No steamids at all (a standalone lookup with no player loaded) only ever needed
@@ -1365,13 +1373,8 @@ app.get(
     // zero (meta missing/failed, or achievementCount unknown), don't fire rarity/per-player
     // calls until schema itself confirms there's something to annotate.
     let schema = (await getGameSchema(appid, { force })).achievements;
-    // Cached empty before the store page listed achievements: Steam added them since. Asked once, being newer after.
-    if (
-      schema.length === 0 &&
-      meta?.achievementCount > 0 &&
-      getCachedAt(schemaCacheKey(appid)) < getCachedAt(appDetailsCacheKey(appid))
-    )
-      schema = (await getGameSchema(appid, { force: true })).achievements;
+    // Asked once, being newer after.
+    if (isSchemaOutdated(appid)) schema = (await getGameSchema(appid, { force: true })).achievements;
     if (schema.length === 0) {
       return res.json(none);
     }
@@ -1382,7 +1385,9 @@ app.get(
       // failure here shouldn't take down the whole achievements panel the way a genuine
       // schema/player-achievements failure does, so it degrades (flagged as rarityFailed)
       // instead of rejecting the whole Promise.all.
+      // A client past its share is told so (429), as its players' calls would.
       getGlobalAchievementPercentages(appid, { force }).catch((err) => {
+        if (err.isClientBudgetExhausted) throw err;
         if (!err.isBudgetExhausted) console.warn(`[achievements] rarity (appid ${appid}):`, err.message);
         rarityFailed = true;
         return null;

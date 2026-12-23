@@ -15,7 +15,7 @@ const assert = require('node:assert/strict');
 const supertest = require('supertest');
 const { until } = require('./until');
 const { app } = require('../server');
-const { _reset, getCached, setCache } = require('../lib/cache');
+const { _reset, deleteCache, getCached, setCache } = require('../lib/cache');
 const { createTrackedFetch, getMetrics, runAsClient, _reset: _resetMetrics } = require('../lib/metrics');
 const { createSemaphore } = require('../lib/upstream');
 const { createDedup } = require('../lib/dedup');
@@ -333,6 +333,20 @@ test('a refused rarity lookup logs no [achievements] line', async (t) => {
     warn.mock.calls.map((c) => c.arguments[0]).filter((l) => /\[achievements\]/.test(l)),
     [],
   );
+});
+
+test('a rarity lookup past the client’s share answers 429, as the players’ lookups do', async (t) => {
+  setup(t, steamApi);
+  const as = (id) => api.get(`/api/achievements/${id}`).set('X-Forwarded-For', '203.0.113.5');
+  for (const appid of [12, 13, 14]) {
+    cacheAchievementGame(appid);
+    deleteCache(`achrarity:${appid}`);
+  }
+  assert.equal((await as(12)).status, 200);
+  assert.equal((await as(13)).status, 200);
+  const res = await as(14);
+  assert.equal(res.status, 429);
+  assert.match(res.body.error, /your network/);
 });
 
 // Answers every upstream a game's details reach; `gate`, when given, holds ProtonDB until it resolves.

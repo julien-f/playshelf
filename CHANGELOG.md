@@ -29,6 +29,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - A bundle's pressed tier now names its price with the currency in the filter chip
 - Switching account from a comparison now opens that account's Home instead of an empty comparison
 - Another site can no longer sign you out, and a busy server no longer shows your sign-in as expired
+- When your network has used its share of Steam requests, a game's achievements now say so instead of only missing their rarity
 
 ## [0.13.0] - 2026-12-19
 
