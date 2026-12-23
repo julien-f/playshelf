@@ -981,6 +981,7 @@ test.describe('with motion on', () => {
     { tag: '@any-width' },
     async ({ page }) => {
       await asPlayer(page, ALICE);
+      await gate(page, '**/api/game-meta/**'); // a DLC landing after the click would grow the drawer past the slide's end
       await page.goto('/lists/owned?game=1145360');
       const toggle = cardButton(page, 'DLC');
       const body = page.locator('#panel-card-dlc-body');

@@ -35,6 +35,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Another site can no longer sign you out, and a busy server no longer shows your sign-in as expired
 - When your network has used its share of Steam requests, a game's achievements now say so instead of only missing their rarity
 - A list whose folder was deleted on another device shows at the top level instead of disappearing
+- Changing the computer's clock while presenting no longer announces the presentation window as closed
 
 ## [0.13.0] - 2026-12-19
 
