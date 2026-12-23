@@ -14,7 +14,13 @@
 // answer" principle.
 import type { GameList, ListRef, CombineOp } from './types.ts';
 import { combine, type LabeledSet, type CombineResult } from './combine.ts';
-import { fetchAccountOwnedData, fetchAccountWishlistData, type AccountPlayer, type GameOwner } from './accountData.ts';
+import {
+  fetchAccountOverview,
+  fetchAccountWishlist,
+  membersFromAccountId,
+  type AccountPlayer,
+  type GameOwner,
+} from './accountData.ts';
 import { fetchBundleContents, BundleNotFoundError, type Bundle, type ResolvedGame } from './bundleData.ts';
 import { currentRegion } from './region.ts';
 import { loadRecentGames } from './recentGames.ts';
@@ -226,14 +232,16 @@ export function createDefaultFetchers({
 }: DefaultFetchersOptions = {}): ListResolveFetchers {
   return {
     accountOwned: async (accountId) => {
-      const { games, owners, players, fetchedAt } = await fetchAccountOwnedData(accountId, { refresh });
+      const { gamesById, owners, players, fetchedAt } = await fetchAccountOverview(membersFromAccountId(accountId), {
+        refresh,
+      });
       onFetchedAt?.(fetchedAt);
       onOwners?.(owners, accountId);
       onPlayers?.(accountId, players);
-      return new Set(games.keys());
+      return new Set(gamesById.keys());
     },
     accountWishlist: async (accountId) => {
-      const { appids, fetchedAt } = await fetchAccountWishlistData(accountId, { refresh });
+      const { appids, fetchedAt } = await fetchAccountWishlist(membersFromAccountId(accountId), { refresh });
       onFetchedAt?.(fetchedAt);
       return appids;
     },

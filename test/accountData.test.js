@@ -5,14 +5,12 @@ const assert = require('node:assert/strict');
 const {
   membersFromAccountId,
   fetchAccountWishlist,
-  fetchAccountWishlistData,
   resolveAccountSlot,
   accountSlotFrom,
   fetchAccountOverview,
   toAccountPlayer,
   accountInfoFrom,
   fetchAccountFriends,
-  fetchAccountOwnedData,
   accountDataVersion,
   cachedAccountFriends,
   clearAccountDataCache,
@@ -98,18 +96,6 @@ test('fetchAccountWishlist: sends { members }, returns items as-is', async (t) =
 test('fetchAccountWishlist: throws with the server error message on a non-2xx response', async (t) => {
   withFetch(t, async () => ({ ok: false, json: async () => ({ error: 'private profile' }) }));
   await assert.rejects(() => fetchAccountWishlist(['1']), /private profile/);
-});
-
-test('fetchAccountWishlistData: resolves an accountId straight to a flat appid Set', async (t) => {
-  let seenBody;
-  withFetch(t, async (url, opts) => {
-    seenBody = JSON.parse(opts.body);
-    return { ok: true, json: async () => ({ items: [{ appid: 620, priority: 1, dateAdded: null }] }) };
-  });
-
-  const { appids } = await fetchAccountWishlistData('1+2');
-  assert.deepEqual(seenBody.members, ['1', '2']);
-  assert.deepEqual(appids, new Set([620]));
 });
 
 // ── resolveAccountSlot ────────────────────────────────────────────────────────────────────
@@ -547,8 +533,7 @@ function countingFetch(t, state) {
 test('account cache: one request per kind and account, whatever the member order', async (t) => {
   const urls = countingFetch(t, { games: [440] });
   await Promise.all([fetchAccountOverview(['1', '2']), fetchAccountOverview(['2', '1'])]);
-  await fetchAccountOwnedData('1+2');
-  await Promise.all([fetchAccountWishlist(['1', '2']), fetchAccountWishlistData('1+2')]);
+  await Promise.all([fetchAccountWishlist(['1', '2']), fetchAccountWishlist(['2', '1'])]);
   await Promise.all([fetchAccountFriends(['1', '2']), fetchAccountFriends(['1', '2'])]);
   assert.deepEqual(urls, ['/api/common-games', '/api/wishlist', '/api/friends']);
 });
