@@ -2002,131 +2002,129 @@ export default function ListRoute() {
     });
     if (list.newSource) seedSeen(list.newSource, gen, rows);
     if (kind === 'bundle' && !rows.length) return; // the status says why; no table
-    {
-      const tasteAccount = getEffectiveCurrentAccount();
-      const tasteSource: TasteSource = {
-        label: tasteAccount && accountDisplayLabel(tasteAccount),
-        taste: tasteAccount && loadTaste(tasteAccount.id),
-        linked:
-          !!getAccountOverride() &&
-          tasteAccount?.id !== getCurrentAccount()?.id &&
-          tasteAccount?.id !== getMyAccount()?.id,
-      };
-      setTasteFitSource(tasteSource);
-      const {
-        columns: allColumns,
-        defaultVisible,
-        sort,
-        groupBy,
-      } = listTable(traits({ tiered: list.tiered, pickBundle: bundleInfo()?.model === 'pick' }), {
-        itad,
-        bundleMeta: bundleInfo() ?? null,
-        bundleGames: list.bundleGames ?? [],
-        arrivals: !!list.arrivals,
-        newSource: !!list.newSource,
-        tastePresent: !!tasteSource.taste,
-        groups: list.groups ?? null,
-        sourceNames: new Map((list.sources ?? []).map((source) => [source.key, source.groupName])),
-        players: list.players ?? NO_PLAYERS,
-        tierValues: tierValueMap,
-        groupFits,
-        newGames,
-        selectedTags: () => filterTable()?.filter.include().tags,
-        allTags: () => filterTable()?.filter.modes().tags === 'and',
-        similarityScores,
-        tasteFitSource,
-      });
-      // Set once the stored view is restored, so restoring a tag filter keeps its saved sort.
-      let leadSortArmed = false;
+    const tasteAccount = getEffectiveCurrentAccount();
+    const tasteSource: TasteSource = {
+      label: tasteAccount && accountDisplayLabel(tasteAccount),
+      taste: tasteAccount && loadTaste(tasteAccount.id),
+      linked:
+        !!getAccountOverride() &&
+        tasteAccount?.id !== getCurrentAccount()?.id &&
+        tasteAccount?.id !== getMyAccount()?.id,
+    };
+    setTasteFitSource(tasteSource);
+    const {
+      columns: allColumns,
+      defaultVisible,
+      sort,
+      groupBy,
+    } = listTable(traits({ tiered: list.tiered, pickBundle: bundleInfo()?.model === 'pick' }), {
+      itad,
+      bundleMeta: bundleInfo() ?? null,
+      bundleGames: list.bundleGames ?? [],
+      arrivals: !!list.arrivals,
+      newSource: !!list.newSource,
+      tastePresent: !!tasteSource.taste,
+      groups: list.groups ?? null,
+      sourceNames: new Map((list.sources ?? []).map((source) => [source.key, source.groupName])),
+      players: list.players ?? NO_PLAYERS,
+      tierValues: tierValueMap,
+      groupFits,
+      newGames,
+      selectedTags: () => filterTable()?.filter.include().tags,
+      allTags: () => filterTable()?.filter.modes().tags === 'and',
+      similarityScores,
+      tasteFitSource,
+    });
+    // Set once the stored view is restored, so restoring a tag filter keeps its saved sort.
+    let leadSortArmed = false;
 
-      let disposeTableState!: () => void;
-      const ts = createRoot((dispose) => {
-        disposeTableState = dispose;
-        tableDefaults = {
-          pageSize: 50,
-          visibleCols: defaultVisible,
-          sorts: sort,
-          ...(groupBy ? { groupBy } : {}),
-        };
-        const state = createTableState<Game>(tableData, allColumns, {
-          initialViewState: tableDefaults,
-          // The old per-group tables showed every game; a collapsed group would hide them.
-          defaultGroupsCollapsed: false,
-          getRowId: (row) => row.appid,
-        });
-        createEffect(
-          on(
-            () => !!state.filter.include().tags?.size,
-            (active) => leadSortArmed && syncLeadColumn(state, TAG_MATCH_KEY, active),
-            { defer: true },
-          ),
-        );
-        createEffect(
-          on(similarTo, (appid) => leadSortArmed && syncLeadColumn(state, SIMILARITY_KEY, appid != null), {
-            defer: true,
-          }),
-        );
-        // Mirrors this table's own selection into a component-level signal so the JSX selection
-        // toolbar below stays correct regardless of which load() constructed the table it's
-        // currently reading from — disposed alongside the table itself (same createRoot), so a
-        // later reload's own fresh table doesn't fight this effect over who last wrote the signal.
-        // A bundle's package rows are bought together, so they're selected together too.
-        let prevSelection = new Set<Game>();
-        createEffect(
-          on(state.selection.rows, (rows) => {
-            const whole = wholePackages(prevSelection, rows, tableData(), (r) => r.bundlePackage?.gid);
-            if (whole) return state.selection.setAll(whole);
-            prevSelection = new Set(rows);
-            setSelectedRows(rows);
-          }),
-        );
-        if (!refresh)
-          cascadeFirstRows(
-            () => state.processedData().length,
-            () => tableContainer,
-          );
-        slideRowsOnViewChange(state, () => tableContainer);
-        return state;
-      });
-      table = ts;
-      setFilterTable(ts);
-      const disposeView = render(
-        () =>
-          DataTableView<Game>({
-            table: ts,
-            selectable: true,
-            onRowClick: (row) => openGame(rowStore.getRow(row.appid) ?? row),
-            get currentRow() {
-              const appid = getPanelGame()?.appid;
-              return appid == null ? null : (rowStore.getRow(appid) ?? null);
-            },
-            // In the toolbar's own line rather than a row above it, so a phone's table starts higher.
-            toolbarEnd: viewActions(),
-          }),
-        tableContainer,
-      );
-      disposeTable = () => {
-        disposeView();
-        disposeTableState();
+    let disposeTableState!: () => void;
+    const ts = createRoot((dispose) => {
+      disposeTableState = dispose;
+      tableDefaults = {
+        pageSize: 50,
+        visibleCols: defaultVisible,
+        sorts: sort,
+        ...(groupBy ? { groupBy } : {}),
       };
-      measureLoadStep('list:rows');
-      bindLayout();
-      // A tier filter (a max alone) restored from another bundle's draft or view, matching none of this one's tiers, goes.
-      const tierRange = table.filter.ranges().tierPrice;
-      if (
-        traits().source === 'bundle' &&
-        tierRange?.min === '' &&
-        tierRange.max !== '' &&
-        activeTierPrice(tierRange, bundleInfo()?.tiers ?? []) == null
-      )
-        table.filter.clearColumn('tierPrice', 'range');
-      // A similarity sort isn't kept: its target was this table's predecessor's.
-      setSimilarTo(null);
-      syncLeadColumn(table, SIMILARITY_KEY, false);
-      leadSortArmed = true;
-      if (keptSelection.size) table.selection.setAll(tableData().filter((row) => keptSelection.has(row.appid)));
-      setTableReady(true);
-    }
+      const state = createTableState<Game>(tableData, allColumns, {
+        initialViewState: tableDefaults,
+        // The old per-group tables showed every game; a collapsed group would hide them.
+        defaultGroupsCollapsed: false,
+        getRowId: (row) => row.appid,
+      });
+      createEffect(
+        on(
+          () => !!state.filter.include().tags?.size,
+          (active) => leadSortArmed && syncLeadColumn(state, TAG_MATCH_KEY, active),
+          { defer: true },
+        ),
+      );
+      createEffect(
+        on(similarTo, (appid) => leadSortArmed && syncLeadColumn(state, SIMILARITY_KEY, appid != null), {
+          defer: true,
+        }),
+      );
+      // Mirrors this table's own selection into a component-level signal so the JSX selection
+      // toolbar below stays correct regardless of which load() constructed the table it's
+      // currently reading from — disposed alongside the table itself (same createRoot), so a
+      // later reload's own fresh table doesn't fight this effect over who last wrote the signal.
+      // A bundle's package rows are bought together, so they're selected together too.
+      let prevSelection = new Set<Game>();
+      createEffect(
+        on(state.selection.rows, (rows) => {
+          const whole = wholePackages(prevSelection, rows, tableData(), (r) => r.bundlePackage?.gid);
+          if (whole) return state.selection.setAll(whole);
+          prevSelection = new Set(rows);
+          setSelectedRows(rows);
+        }),
+      );
+      if (!refresh)
+        cascadeFirstRows(
+          () => state.processedData().length,
+          () => tableContainer,
+        );
+      slideRowsOnViewChange(state, () => tableContainer);
+      return state;
+    });
+    table = ts;
+    setFilterTable(ts);
+    const disposeView = render(
+      () =>
+        DataTableView<Game>({
+          table: ts,
+          selectable: true,
+          onRowClick: (row) => openGame(rowStore.getRow(row.appid) ?? row),
+          get currentRow() {
+            const appid = getPanelGame()?.appid;
+            return appid == null ? null : (rowStore.getRow(appid) ?? null);
+          },
+          // In the toolbar's own line rather than a row above it, so a phone's table starts higher.
+          toolbarEnd: viewActions(),
+        }),
+      tableContainer,
+    );
+    disposeTable = () => {
+      disposeView();
+      disposeTableState();
+    };
+    measureLoadStep('list:rows');
+    bindLayout();
+    // A tier filter (a max alone) restored from another bundle's draft or view, matching none of this one's tiers, goes.
+    const tierRange = table.filter.ranges().tierPrice;
+    if (
+      traits().source === 'bundle' &&
+      tierRange?.min === '' &&
+      tierRange.max !== '' &&
+      activeTierPrice(tierRange, bundleInfo()?.tiers ?? []) == null
+    )
+      table.filter.clearColumn('tierPrice', 'range');
+    // A similarity sort isn't kept: its target was this table's predecessor's.
+    setSimilarTo(null);
+    syncLeadColumn(table, SIMILARITY_KEY, false);
+    leadSortArmed = true;
+    if (keptSelection.size) table.selection.setAll(tableData().filter((row) => keptSelection.has(row.appid)));
+    setTableReady(true);
 
     updateStatus();
 
