@@ -1390,6 +1390,18 @@ test('B5 edge: the catalog down says so, and Updated retries it', { tag: '@any-w
   await expect(rows(page)).toHaveCount(4);
 });
 
+test("B5 edge: a failed refresh keeps the catalog's games, note and games not on Steam", async ({ page }) => {
+  await asPlayer(page, ALICE);
+  await page.goto('/lists/game-pass');
+  await expect(rows(page)).toHaveCount(4);
+  await mockApi(page, { states: ['upstream-down'] });
+  await page.getByRole('button', { name: /^Updated\b/ }).click();
+  await expect(page.locator('.list-status')).toContainText("The PC Game Pass catalog didn't answer");
+  await expect(rows(page)).toHaveCount(4);
+  await expect(page.getByRole('link', { name: 'PC Game Pass on Xbox' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /more in PC Game Pass, not on Steam/ })).toBeVisible();
+});
+
 test(
   'B5 edge: without an IsThereAnyDeal key, PC Game Pass says why it is unavailable',
   { tag: '@any-width' },

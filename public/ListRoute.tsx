@@ -180,7 +180,7 @@ import {
   keepAccountForLists,
   refreshAccountInfo,
 } from './accountsStore.ts';
-import { arrivedFieldsOf, getSeen, getSeenAt, markSeen, newAppids, seenOf, type ArrivalDates } from './arrivals.ts';
+import { arrivedFieldsOf, getSeen, getSeenAt, markSeen, newAppids, seenOf } from './arrivals.ts';
 import { whenPrefsSynced } from './authStore.ts';
 import { getAccountOverrideState, accountOverrideStatusText } from './accountOverride.ts';
 import {
@@ -200,7 +200,6 @@ import {
   loadErrorText,
   resolveBundleGames,
   type ResolvedGame,
-  type FlatGame,
 } from './bundleData.ts';
 import {
   activeTierPrice,
@@ -281,23 +280,15 @@ import {
   listHasRefreshableSource,
   listHasBundleSource,
   rankingsOf,
-  listDeps,
 } from './listsStore.ts';
 import { ranks, progress, pendingFocus, rerank, exclude, type RankingState, type RankingProgress } from './ranking.ts';
 import type { RankState } from './RankRoute.tsx';
-import {
-  resolveListWithSources,
-  flattenCombineResult,
-  createDefaultFetchers,
-  type DefaultFetchersOptions,
-  type ListResolveFetchers,
-  type ResolvedSource,
-} from './listResolve.ts';
+import { resolveListWithSources, flattenCombineResult, createDefaultFetchers } from './listResolve.ts';
 import { CombineForm, sourceOptions, refKey, type SourceOption } from './CombineForm.tsx';
 import { OP_LABELS, type MembershipGroup } from './combine.ts';
 import { peekMyOwnership, trackMyOwnership } from './myOwnership.ts';
 import { creatorListPath, creatorTitle, fetchCreatorGames, steamSearchUrl, type CreatorRole } from './creatorData.ts';
-import { fetchGamePass, GAME_PASS_TITLE, xboxStoreUrl, type GamePassData } from './gamePassData.ts';
+import { fetchGamePass, GAME_PASS_TITLE, xboxStoreUrl } from './gamePassData.ts';
 import ArrowLeft from 'lucide-solid/icons/arrow-left';
 import Check from 'lucide-solid/icons/check';
 import ChevronDown from 'lucide-solid/icons/chevron-down';
@@ -352,6 +343,366 @@ function bundleTierFields(
   );
 }
 
+interface BundleInfo {
+  details: string | null; // ITAD's own page
+  url: string | null; // the shop link, as ITAD returned it (docs/dev/bundles-and-prices.md says why)
+  fanaticalNames: Record<string, string> | null; // gid -> Fanatical's name, pick-and-mix only
+  shop: string | null;
+  publish: string | null;
+  expiry: string | null;
+  note: string | null;
+  itadCount: number | null; // ITAD's own game count, not the table's row count
+  tiers: BundleTierSummary[];
+  model: BundlePricingModel;
+  picks: PickTier[]; // Fanatical pick-and-mix tiers, when known
+  fetchedAt: number | null;
+}
+
+// Which list this is, set as soon as known, before its games are in.
+interface ListIdentity {
+  title: string; // the hero's and the document's; empty: no hero
+  dead?: 'list' | 'bundle'; // a link to a list this browser doesn't have, or a bundle the server can't find
+  account?: AccountSlot; // Owned and Wishlist
+  needsAccount?: boolean; // Owned and Wishlist with no account at all
+  list?: GameList; // a saved list, or a shared formula's in-memory one
+  nested?: Map<string, GameList>; // a shared formula's own nested formulas, as synthetic lists
+  bundle?: BundleInfo;
+}
+
+interface ListPlayer {
+  id: string;
+  label: string;
+  avatarUrl?: string; // a Family's: its first member's
+  account?: AccountSlot; // unset for one whose Owned didn't answer
+  family: boolean;
+  owners: Map<number, GameOwner[]>;
+}
+
+interface ListSource {
+  key: string; // combine.ts's, which a membership group's own keys map back to
+  count: number;
+  desc: RefDescription;
+  groupName: string; // a player's Owned source is named as the player
+  leftOut?: number; // a bundle's or PC Game Pass's games with no Steam listing, which no list can hold
+  capped?: number; // a developer/publisher source holding only Steam's first page: its total
+}
+
+// What a load produced beside its rows, replaced whole when the next one lands.
+interface LoadedList {
+  fetchedAt?: number | null; // null: fetched fresh; undefined: no server-cached data. The oldest source's.
+  players?: ListPlayer[]; // in the formula's order (listTable.ts' traits)
+  sources?: ListSource[];
+  groups?: MembershipGroup[];
+  tiered?: boolean; // rows carry a bundle source's Tier Price
+  sourceBundles?: { id: string; title: string }[]; // for a link back to each
+  bundleGames?: ResolvedGame[]; // a bundle's games on Steam
+  notOnSteam?: { title: string; href: string; type?: string }[];
+  failed?: number; // games whose Steam lookup errored: neither listed nor "not on Steam"
+  creator?: { total: number; capped: boolean };
+  arrivals?: boolean; // the server dates its games' arrival
+  newSource?: string; // where its New count reads from (arrivals.ts)
+}
+
+interface LoadRun {
+  refresh: boolean;
+  isStale: () => boolean; // a newer load took over: identify and setStatus then do nothing
+  identify: (identity: ListIdentity) => void;
+  setStatus: (text: string) => void;
+}
+
+// null: nothing to show, which the identity or the status says. A failure throws (loadFailureText).
+type LoadResult = { rows: Game[]; list: LoadedList } | null;
+
+const placeholder = (appid: number): Game => ({ appid, name: '', loading: true, details: null });
+
+function loadFailureText(kind: ListKind, err: unknown): string {
+  const { message } = err as Error;
+  if (kind === 'creator') return `Steam's store search didn't answer (${message}). Click Updated to retry.`;
+  if (kind === 'game-pass')
+    return err instanceof ApiError && err.status === 503
+      ? "PC Game Pass isn't available on this instance: it isn't connected to IsThereAnyDeal."
+      : `The PC Game Pass catalog didn't answer (${message}). Click Updated to retry.`;
+  return loadErrorText(err);
+}
+
+// A shared formula's nested ones read as an unnamed stored list does, parenthesized.
+function sharedNaming(nested: Map<string, GameList>): ListNaming {
+  const base = createDefaultNaming();
+  const naming: ListNaming = {
+    ...base,
+    list: (id) => {
+      const list = nested.get(id);
+      return list ? { name: `(${listDisplayName(list, naming)})`, deleted: false } : base.list(id);
+    },
+  };
+  return naming;
+}
+
+// A saved list's account may be stored nowhere (saved before its players were kept, from a shared
+// link, a `?u=` one, or dropped by another device's sync): store it, else refresh its name.
+function nameListAccount(accountId: string, players: AccountPlayer[]): void {
+  if (!keepAccountForLists(accountSlotFrom(players, membersFromAccountId(accountId))))
+    refreshAccountInfo(accountId, accountInfoFrom(players));
+}
+
+// A saved or shared list's games, with what its sources reported on the way. `compared`: a comparison's
+// sources are all players' Owned lists, so each reads "Alice", not "Alice — Owned" over and over.
+async function resolveFormula(
+  { refresh }: LoadRun,
+  list: GameList,
+  opts: {
+    naming: ListNaming;
+    get: (id: string) => GameList | undefined;
+    compared?: boolean;
+    onPlayers?: (accountId: string, players: AccountPlayer[]) => void;
+  },
+): Promise<{ rows: Game[]; list: LoadedList }> {
+  let fetchedAt: number | undefined;
+  const owners = new Map<string, Map<number, GameOwner[]>>();
+  const members = new Map<string, AccountPlayer[]>();
+  const tiers: ReturnType<typeof bundleTierFields> = new Map();
+  const sourceBundles = new Map<string, string>();
+  // By source key, as listResolve.ts makes them.
+  const leftOut = new Map<string, number>();
+  const capped = new Map<string, number>();
+  const { result, sources } = await resolveListWithSources(list, {
+    ...createDefaultFetchers({
+      refresh,
+      onFetchedAt: (at) => (fetchedAt = oldestFetchedAt(fetchedAt, at)),
+      onOwners: (byAppid, accountId) => owners.set(accountId, byAppid),
+      onPlayers: (accountId, named) => {
+        members.set(accountId, named);
+        opts.onPlayers?.(accountId, named);
+      },
+      onBundleGames: (bundleId, bundle, games) => {
+        sourceBundles.set(bundleId, bundle.title);
+        // No picks: a pick-and-mix rate hangs on a pick count only the bundle page's selection gives.
+        for (const [appid, f] of bundleTierFields(games, [])) if (!tiers.has(appid)) tiers.set(appid, f);
+      },
+      onBundleLeftOut: (bundleId, n) => leftOut.set(`bundle:${bundleId}`, n),
+      onGamePassLeftOut: (n) => leftOut.set('game-pass', n),
+      onCreatorCapped: (role, name, total) => capped.set(`${role}:${name}`, total),
+    }),
+    getList: opts.get,
+  });
+
+  const players = listPlayers(list).map((id): ListPlayer => {
+    const named = members.get(id);
+    const account = named && accountSlotFrom(named, membersFromAccountId(id));
+    return {
+      id,
+      label: account ? accountDisplayLabel(account) : (opts.naming.account(id)?.label ?? id),
+      account,
+      avatarUrl: account?.avatarUrl ?? account?.members.map((m) => account.memberAvatars?.[m]).find(Boolean),
+      family: membersFromAccountId(id).length > 1,
+      owners: owners.get(id) ?? new Map(),
+    };
+  });
+  const described = describeSources(list, opts.naming);
+
+  const ranked = list.kind === 'ranked';
+  const appids = flattenCombineResult(result);
+  const rankOf = ranked ? ranks(getRanking(list.id), appids) : null;
+  const groups = Array.isArray(result) ? result : undefined;
+  const groupOf = new Map(groups?.flatMap((g) => g.appids.map((appid) => [appid, membershipKey(g)] as const)));
+  return {
+    rows: [...appids].map((appid) => ({
+      ...placeholder(appid),
+      ...(rankOf ? { rank: rankOf.get(appid) ?? null } : tiers.get(appid)),
+      ...(groups && { membership: groupOf.get(appid) }),
+    })),
+    list: {
+      fetchedAt,
+      players,
+      sources: sources.map((source, i) => {
+        const ref = list.sources?.[i];
+        const player = ref?.kind === 'account-owned' ? players.find((p) => p.id === ref.accountId)?.label : undefined;
+        const { label } = described[i];
+        return {
+          ...source,
+          desc: { ...described[i], label: (opts.compared && player) || label },
+          groupName: player ?? label,
+          leftOut: leftOut.get(source.key),
+          capped: capped.get(source.key),
+        };
+      }),
+      groups,
+      tiered: !ranked && [...appids].some((appid) => tiers.has(appid)),
+      sourceBundles: [...sourceBundles].map(([id, title]) => ({ id, title })),
+    },
+  };
+}
+
+async function loadSavedList(run: LoadRun, listId: string): Promise<LoadResult> {
+  const list = getList(listId);
+  if (!list) {
+    // Also what a /lists/<id> link from someone else's browser lands on.
+    run.identify({ title: '', dead: 'list' });
+    return null;
+  }
+  const naming = createDefaultNaming();
+  const identify = () => run.identify({ title: listDisplayName(list, naming), list });
+  identify();
+  run.setStatus('Resolving list…');
+  const result = await resolveFormula(run, list, { naming, get: getList, onPlayers: nameListAccount });
+  identify(); // an unnamed list is titled by its formula, whose accounts may just have been named
+  return result;
+}
+
+// `formula`: another dynamic list's, straight from ?f= (listShare.ts).
+async function loadSharedList(run: LoadRun, formula: string): Promise<LoadResult> {
+  const decoded = decodeListFormula(formula);
+  if (!decoded) {
+    run.setStatus("This link isn't a valid shared list.");
+    return null;
+  }
+  const nested = decoded.synthetic;
+  const list = inMemoryDynamicList(decoded.op, decoded.sources);
+  const naming = sharedNaming(nested);
+  const compared = isComparison(decoded.sources);
+  // A comparison is titled by its players ("Alice vs. Bob"), by id until known here; a Subtract isn't symmetrical.
+  const identify = (players: ListPlayer[] = []) => {
+    const named = (id: string) => players.find((p) => p.id === id)?.label ?? naming.account(id)?.label ?? id;
+    const versus = list.op === 'subtract' ? ` ${OP_SYMBOLS.subtract} ` : ' vs. ';
+    const title = compared ? listPlayers(list).map(named).join(versus) : listDisplayName(list, naming);
+    run.identify({ title, list, nested });
+  };
+  identify();
+  run.setStatus(compared ? 'Comparing libraries…' : 'Resolving shared list…');
+  const get = (id: string) => nested.get(id) ?? getList(id);
+  const result = await resolveFormula(run, list, { naming, get, compared });
+  if (compared) identify(result.list.players);
+  return result;
+}
+
+async function loadRecentList(run: LoadRun): Promise<LoadResult> {
+  run.identify({ title: 'Recently Looked Up' });
+  return {
+    // A game looked up by appid or store URL has no name yet: left empty, so its details can fill it in.
+    rows: loadRecentGames().map((g) => ({
+      ...placeholder(g.appid),
+      lookedUp: lookedUpValue(g),
+      name: g.name,
+      capsule: g.tinyImage || undefined,
+    })),
+    list: {},
+  };
+}
+
+async function loadCreatorList(run: LoadRun, role: CreatorRole, name: string): Promise<LoadResult> {
+  run.identify({ title: creatorTitle(role, name) });
+  if (!name) {
+    run.setStatus('This link names no developer or publisher.');
+    return null;
+  }
+  run.setStatus(`Searching Steam for games by ${name}…`);
+  const { appids, total, capped, fetchedAt } = await fetchCreatorGames(role, name, { refresh: run.refresh });
+  return { rows: appids.map(placeholder), list: { fetchedAt, creator: { total, capped } } };
+}
+
+async function loadGamePassList(run: LoadRun): Promise<LoadResult> {
+  run.identify({ title: GAME_PASS_TITLE });
+  run.setStatus('Reading the PC Game Pass catalog…');
+  const region = currentRegion();
+  const data = await fetchGamePass(region, { refresh: run.refresh });
+  const arrivedFields = arrivedFieldsOf(data.arrivals);
+  return {
+    rows: data.appids.map((appid) => ({ ...placeholder(appid), ...arrivedFields(appid) })),
+    list: {
+      fetchedAt: data.fetchedAt,
+      notOnSteam: data.notOnSteam.map((g) => ({ title: g.title ?? g.id, href: xboxStoreUrl(g.id) })),
+      failed: data.failed,
+      arrivals: !!data.arrivals,
+      newSource: data.arrivals && `game-pass:${region}`,
+    },
+  };
+}
+
+// `from`: the /bundles page its link came from, where the server looks first.
+async function loadBundleList(run: LoadRun, bundleId: number, from: string | null): Promise<LoadResult> {
+  run.setStatus('Resolving games to Steam…');
+  const { bundle, fetchedAt } = await fetchBundleById(bundleId, { country: currentRegion(), from });
+  if (run.isStale()) return null; // spares its games' lookup
+  const picks = pickTiers(bundle.pickAndMix, regionCurrency());
+  const tiers = bundleTierSummary(bundle, regionCurrency());
+  run.identify({
+    title: bundle.title,
+    bundle: {
+      details: bundle.details,
+      url: bundle.url,
+      fanaticalNames: bundle.pickAndMixNames ?? null,
+      shop: bundle.page?.name || null,
+      publish: bundle.publish,
+      expiry: bundle.expiry,
+      note: bundle.note,
+      itadCount: bundle.counts?.games ?? null,
+      tiers,
+      model: bundlePricingModel(tiers),
+      picks,
+      fetchedAt,
+    },
+  });
+  const { resolved, unresolved, failed } = await resolveBundleGames(bundle);
+  if (!resolved.length)
+    run.setStatus(failed.length ? '' : 'No games in this bundle could be matched to a Steam listing.');
+  const fields = bundleTierFields(resolved, picks);
+  return {
+    rows: resolved.map((g) => {
+      const tier = fields.get(g.appid)!;
+      // A package's rows share ITAD's package title; each takes its own Steam name instead.
+      return { ...placeholder(g.appid), name: tier.bundlePackage ? '' : g.title, ...tier };
+    }),
+    list: {
+      bundleGames: resolved,
+      notOnSteam: unresolved.map((g) => ({
+        title: g.title,
+        href: `https://isthereanydeal.com/game/${g.slug}/info/`,
+        type: g.type,
+      })),
+      failed: failed.length,
+    },
+  };
+}
+
+async function loadAccountList(run: LoadRun, kind: 'owned' | 'wishlist'): Promise<LoadResult> {
+  const label = kind === 'wishlist' ? 'Wishlist' : 'Library';
+  // A `?u=` link is authoritative: while it resolves, or once it failed, the stored account isn't loaded in its
+  // place, which would show someone else's library under a URL naming a specific account.
+  const override = getAccountOverrideState();
+  const linkPending = override.state === 'resolving' || override.state === 'error';
+  const account = linkPending ? null : getEffectiveCurrentAccount();
+  if (!account) {
+    const overrideText = accountOverrideStatusText(override);
+    run.identify({ title: label, needsAccount: !overrideText });
+    run.setStatus(overrideText ?? '');
+    return null;
+  }
+  run.identify({ title: `${accountDisplayLabel(account)}'s ${label}`, account });
+  run.setStatus(kind === 'wishlist' ? 'Fetching wishlist…' : 'Fetching library…');
+  const { refresh } = run;
+  if (kind === 'owned') {
+    const { games, fetchedAt, arrivals } = await fetchAccountOverview(account.members, { refresh });
+    const arrivedFields = arrivedFieldsOf(arrivals);
+    return {
+      rows: games.map((g) => ({
+        ...placeholder(g.appid),
+        ...arrivedFields(g.appid),
+        name: g.name,
+        playtime: hoursFromMinutes(g.playtimeMinutes),
+        lastPlayed: fmtLastPlayed(g.lastPlayedUnix),
+      })),
+      list: { fetchedAt, arrivals: !!arrivals, newSource: arrivals && `account-owned:${account.id}` },
+    };
+  }
+  const { items, fetchedAt } = await fetchAccountWishlist(account.members, { refresh });
+  // A friend's Wishlist counts New from Steam's Added dates: the ★ account's own would list what you just added.
+  const countsNew = items.length > 0 && account.id !== getMyAccount()?.id;
+  return {
+    rows: items.map(({ appid, priority, dateAdded }) => ({ ...placeholder(appid), priority, dateAdded })),
+    list: { fetchedAt, newSource: countsNew ? `account-wishlist:${account.id}` : undefined },
+  };
+}
+
 const PLAYS_MOSTLY_SHOWN = 6;
 const PLAYER_TAGS_SHOWN = 3;
 const LATELY_SHOWN = 3; // a Players card's Playing lately games
@@ -374,6 +725,26 @@ function syncLeadColumn(t: TableState<Game>, key: string, active: boolean): void
   }
 }
 
+interface PriceLoad {
+  text: string;
+  fetchedAt?: number; // the oldest price write time seen; unset until a lookup answers
+  limited?: boolean; // refused for this client's spent share: retrying would be refused too
+}
+const NO_PRICES: PriceLoad = { text: '' };
+
+// How far a list's details stream is: games with each part in (the store part trails, under Steam's cap) and with both.
+const newProgress = () => ({
+  total: 0,
+  done: 0,
+  fast: 0,
+  store: 0,
+  samples: [] as LoadSample[],
+  samplePart: 'fast' as 'fast' | 'store',
+  slow: false,
+});
+
+const NO_PLAYERS: ListPlayer[] = [];
+
 export default function ListRoute() {
   const params = useParams();
   const routerLocation = useLocation();
@@ -383,43 +754,29 @@ export default function ListRoute() {
   const kind = routeInfo.kind as ListKind;
 
   let tableContainer!: HTMLDivElement;
-  // The list's players (listTable.ts' traits), each with its label and owned games, in the formula's order
-  // (also the panel's Owned by, see getOwners). Collected by load() as their Owned sources answer.
-  let players: {
-    id: string;
-    label: string;
-    avatarUrl?: string; // a Family's: its first member's
-    account?: AccountSlot; // unset for one whose Owned didn't answer
-    family: boolean;
-    owners: Map<number, GameOwner[]>;
-  }[] = [];
+  // Which list this is, set as soon as known, and what its last load produced, replaced whole when one lands: a refresh
+  // keeps both until then.
+  const [identity, setIdentity] = createSignal<ListIdentity>({ title: '' });
+  const [loaded, setLoaded] = createSignal<LoadedList | null>(null);
+  const heroTitle = createMemo(() => identity().title);
+  const heroAccount = createMemo(() => identity().account);
+  // The saved or shared list on screen: what reads its formula applies to both.
+  const combineList = createMemo(() => identity().list ?? null);
+  // The saved one, which keys every store-backed behavior.
+  const userList = (): GameList | null => (kind === 'user' ? combineList() : null);
+  const sharedList = (): GameList | null => (kind === 'shared' ? combineList() : null);
+  const getFormulaList = (id: string): GameList | undefined => identity().nested?.get(id) ?? getList(id);
+  const bundleInfo = createMemo(() => identity().bundle);
+  const fetchedAt = createMemo(() => loaded()?.fetchedAt);
+  const players = createMemo(() => loaded()?.players ?? NO_PLAYERS);
+  createEffect(on(players, () => notifyOwnersChanged(), { defer: true })); // the panel's Owned by, see getOwners
+  // Games whose Steam lookup errored: neither in the table nor under "not on Steam".
+  const failedCount = () => loaded()?.failed ?? 0;
+  const offSteamGames = () => loaded()?.notOnSteam ?? [];
   const [statusText, setStatusText] = createSignal('');
-  const [priceStatusText, setPriceStatusText] = createSignal('');
-  // A price lookup was refused for this client's spent share: retrying would be refused too.
-  const [pricesLimited, setPricesLimited] = createSignal(false);
+  const [priceLoad, setPriceLoad] = createSignal(NO_PRICES);
   // The details stream's `{ limited }` message: this client spent its share, said once for the load.
   const [detailsLimited, setDetailsLimited] = createSignal('');
-  // kind === 'bundle' only: the currently open bundle's Steam-resolved games, kept at component
-  // scope (not load()-local) so the Prices tile's own refresh can re-price exactly what's loaded without
-  // re-resolving the bundle. Reset by load() itself on every (re)load.
-  let resolvedBundleGames: ResolvedGame[] | null = null;
-  let tieredLoaded: boolean | undefined; // the last finished load's rows carry a Tier Price; undefined mid-load
-  // Owned/wishlist kinds only: how old the server's cached copy of this account's list is (epoch
-  // ms, null = fetched fresh), and whether a forced re-fetch is in flight — the hero's Updated
-  // tile, which is also the control that forces one (see heroTiles). Steam data is cached server-side for weeks (default.env's
-  // LIBRARY_CACHE_TTL_MINUTES), so the age of what's on screen is stated rather than guessed at,
-  // and forcing past it is one click from the list itself instead of only from Home.
-  // `undefined` = this list has no server-cached data age to state at all (nothing loaded yet,
-  // a manual list, the recent list) — which is not the same as `null`, "fetched fresh just now".
-  const [fetchedAt, setFetchedAt] = createSignal<number | null | undefined>(undefined);
-  // A comparison/dynamic list is built from several account fetches, each with its own age.
-  // A refresh keeps the previous age on screen until its first fetch replaces it.
-  let replaceFetchedAt = false;
-  function noteFetchedAt(at: number | null): void {
-    const replace = replaceFetchedAt;
-    replaceFetchedAt = false;
-    setFetchedAt((prev) => oldestFetchedAt(replace ? undefined : prev, at));
-  }
   const [refreshing, setRefreshing] = createSignal(false);
   // The Prices tile's own refresh (wishlist/bundle kinds). Deliberately one control
   // for the whole list rather than per-game: pricing is fetched as a single batched ITAD call
@@ -430,15 +787,8 @@ export default function ListRoute() {
   // is the one place it's changed (a second control would be a second thing to keep in sync);
   // this just says which one is in effect, since the currency alone doesn't identify it.
   const regionCode = createMemo(currentRegion);
-  // Oldest price write time seen across this load's price calls (a wishlist chunks into several).
-  // `undefined` = nothing loaded yet, which renders no readout at all rather than a premature "just now".
-  const [priceFetchedAt, setPriceFetchedAt] = createSignal<number | undefined>(undefined);
-  function notePriceFetchedAt(at: number | null): void {
-    setPriceFetchedAt((prev) => oldestFetchedAt(prev, at));
-  }
   async function handleRefreshPrices(): Promise<void> {
     setRefreshingPrices(true);
-    setPriceFetchedAt(undefined);
     try {
       const targets = priceTargets();
       if (targets) await loadPrices(targets, loadGuard.current(), true);
@@ -450,7 +800,7 @@ export default function ListRoute() {
   const [retryingPrices, setRetryingPrices] = createSignal(false);
   async function retryFailedPrices(): Promise<void> {
     const targets = priceTargets();
-    if (!targets || retryingPrices() || pricesLimited()) return;
+    if (!targets || retryingPrices() || priceLoad().limited) return;
     const failed = targets.filter((t) => rowStore.getRow(t.appid)?.pricesFailed); // a bundle's keep their gid
     if (!failed.length) return;
     setRetryingPrices(true);
@@ -464,7 +814,7 @@ export default function ListRoute() {
   const retryingPrice = new Set<number>();
   async function retryPrice(game: Game): Promise<void> {
     const target = priceTargets()?.find((t) => t.appid === game.appid);
-    if (!target || retryingPrice.has(target.appid) || pricesLimited()) return;
+    if (!target || retryingPrice.has(target.appid) || priceLoad().limited) return;
     retryingPrice.add(target.appid);
     try {
       await loadPrices([target], loadGuard.current(), false, true);
@@ -474,13 +824,14 @@ export default function ListRoute() {
   }
   // A bundle's games are priced by their resolved ITAD gid, a priced list's rows by appid; with players, what one lacks.
   function priceTargets(): readonly { appid: number; gid?: string }[] | null {
-    if (resolvedBundleGames) return resolvedBundleGames;
+    const games = loaded()?.bundleGames;
+    if (games) return games;
     const t = traits();
     if (!t.priced) return null;
     if (!t.pricedByPlayers) return rowsStore;
     return rowsToPrice(
       rowsStore,
-      t.players.map((id) => players.find((p) => p.id === id)?.owners),
+      t.players.map((id) => players().find((p) => p.id === id)?.owners),
     );
   }
   // The rows priceTargets leaves out say so rather than wait for a price.
@@ -503,84 +854,36 @@ export default function ListRoute() {
       setRefreshing(false);
     }
   }
-  // The list's own name — the hero card's <h1> (see ListHero.tsx) *and* the document title, set
-  // through one function since they were always the same string; before the card existed, only
-  // <title> ever received it, so a loaded list said its own name nowhere on screen. Empty means
-  // nothing has been named yet (a load that failed before resolving one — a deleted user list,
-  // an account-less Owned route), which renders no card at all rather than an unnamed one.
-  const [heroTitle, setHeroTitle] = createSignal('');
-  function setListTitle(title: string): void {
-    setHeroTitle(title);
-    setBaseTitle(title);
-  }
-  // Owned/wishlist kinds only — whose account is on screen, for the hero's account chip. Read off
-  // the AccountSlot's own cached label/avatar (accountsStore.ts) rather than the fetch: a wishlist
-  // response carries no player data at all, so anything richer (presence, the 🔒 Private badge
-  // Home's account card shows) would be available on one of these two kinds and not the other.
-  const [heroAccount, setHeroAccount] = createSignal<AccountSlot | null>(null);
-  // Said where the table would be, for a list that loaded and has no games.
-  const [emptyText, setEmptyText] = createSignal('');
-  // A link to a list this browser doesn't have, or a bundle the server can't find: a page of its own, as Page not found.
-  const [deadLink, setDeadLink] = createSignal<'list' | 'bundle' | null>(null);
-  function showDeadLink(dead: 'list' | 'bundle'): void {
-    // A refresh keeps the hero and rows until its own load lands; a dead link replaces them.
-    setHeroTitle('');
-    setHeroAccount(null);
-    clearTable();
-    setLoadedRows(null);
+  function identify(next: ListIdentity): void {
+    setIdentity(next);
+    setBaseTitle(next.dead ? `${next.dead === 'list' ? 'List' : 'Bundle'} not found` : next.title);
+    if (!next.dead) return;
+    dropList(); // a refresh kept it until here
     setStatusText('');
-    setDeadLink(dead);
-    setBaseTitle(dead === 'list' ? 'List not found' : 'Bundle not found');
   }
-  // kind === 'bundle' only, alongside bundleTitle above — ITAD's own page for this bundle
-  // (`details`) and the real shop/affiliate purchase link exactly as ITAD returned it (`url`,
-  // never rewritten or stripped of tracking params — see docs/dev/bundles-and-prices.md on why), and the
-  // gid -> Fanatical name map "Buy on Fanatical" needs (pick-and-mix bundles only).
-  const [bundleLinks, setBundleLinks] = createSignal<{
-    details: string | null;
-    url: string | null;
-    fanaticalNames: Record<string, string> | null;
-  }>({
-    details: null,
-    url: null,
-    fanaticalNames: null,
-  });
-  // kind === 'bundle' only — everything else the bundle response already carries, for the detail
-  // card below the header. All of it rides on the one fetch the route already makes; none of it
-  // costs a request. `itadCount` is ITAD's own game count for the bundle, which is NOT the same as
-  // the table's row count (see unresolvedGames below), so the card shows both rather than letting
-  // the smaller number pass itself off as the whole bundle.
-  const [bundleMeta, setBundleMeta] = createSignal<{
-    shop: string | null;
-    publish: string | null;
-    expiry: string | null;
-    note: string | null;
-    itadCount: number | null;
-    tiers: BundleTierSummary[];
-    model: BundlePricingModel;
-    picks: PickTier[]; // Fanatical pick-and-mix tiers, when known
-  } | null>(null);
-  // The bundle's games that have no Steam listing at all (a course, an asset pack, a shop-exclusive
-  // key). resolveBundleGames has always returned these; this route used to drop them on the floor,
-  // so a 13-game bundle could render as a 3-row table with nothing saying where the rest went.
-  const [unresolvedGames, setUnresolvedGames] = createSignal<FlatGame[]>([]);
+  // Nothing on screen until the next load lands.
+  function dropList(): void {
+    batch(() => {
+      clearTable();
+      setLoaded(null);
+      setLoadedRows(null);
+      setSelectedRows([]);
+      setPriceLoad(NO_PRICES);
+    });
+  }
+  // Said where the table would be, for a list that loaded and has no games.
+  function emptyText(): string {
+    if (!tableReady() || rowsStore.length) return '';
+    const account = heroAccount();
+    const whose = account ? `${accountDisplayLabel(account)}'s` : "This account's";
+    // Steam answers a private wishlist or library with an empty one, so the two read the same here.
+    if (kind === 'wishlist') return `${whose} wishlist is empty, or private on Steam.`;
+    if (kind === 'owned') return `${whose} library is empty, or private on Steam.`;
+    if (kind === 'creator') return `Steam's store has no games under the exact ${creatorRole} name "${creatorName()}".`;
+    if (kind === 'game-pass') return 'None of the games in this PC Game Pass catalog are on Steam.';
+    return 'No games in this list.';
+  }
   const [unresolvedOpen, setUnresolvedOpen] = createSignal(false);
-  // The "not on Steam" list under the table: a bundle's, or PC Game Pass's (titled when Microsoft's catalog answered).
-  const offSteamGames = (): { title: string; href: string; type?: string | null }[] =>
-    kind === 'game-pass'
-      ? (gamePass()?.notOnSteam ?? []).map((g) => ({ title: g.title ?? g.id, href: xboxStoreUrl(g.id) }))
-      : kind === 'bundle'
-        ? unresolvedGames().map((g) => ({
-            title: g.title,
-            href: `https://isthereanydeal.com/game/${g.slug}/info/`,
-            type: g.type,
-          }))
-        : [];
-  // How many of the bundle's games made it into the table. `total` (the plain counter updateStatus
-  // reads) is the same number, but it isn't reactive — the hero card's Games tile needs a signal.
-  const [bundleResolvedCount, setBundleResolvedCount] = createSignal(0);
-  // The bundle's games whose Steam lookup errored: neither in the table nor "not on Steam".
-  const [bundleFailedCount, setBundleFailedCount] = createSignal(0);
 
   const [rowsStore, setRowsStore] = createStore<Game[]>([]);
   // The rows once every one's details are in, unwrapped (updateStatus): what's computed from them reads
@@ -643,13 +946,12 @@ export default function ListRoute() {
   let table: TableState<Game> | null = null;
   let disposeTable: (() => void) | null = null;
   let unsyncView: (() => void) | null = null;
-  let tableGrouped = false;
   // Every view applied goes through this, so a grouped table stays grouped and a flat one flat.
   function applyView(view: object): void {
     if (!table) return;
     table.setViewState(view);
     const applied = table.getViewState();
-    const adjusted = tableGrouped ? withMembershipGrouping(applied) : withoutMembershipGrouping(applied);
+    const adjusted = untrack(loaded)?.groups ? withMembershipGrouping(applied) : withoutMembershipGrouping(applied);
     if (adjusted !== applied) table.setViewState(adjusted);
   }
   const viewTable = { setViewState: applyView, getViewState: () => table?.getViewState() ?? {} };
@@ -668,26 +970,11 @@ export default function ListRoute() {
     for (const r of rows) if (!scores.has(r.appid) && r.details?.tagWeights) scores.set(r.appid, 0);
     return scores;
   });
-  // Set only for kind === 'user' — its own per-list tableView, not a shared pref key. A signal
-  // (not a plain variable, unlike most of this component's other imperative state) specifically
-  // because the selection toolbar's JSX reads it reactively: /lists/:listId is one route
-  // *definition* shared across every list id (see the createEffect at the bottom of this file),
-  // so navigating between two user lists reuses this component instance without a remount —
-  // a plain `let` wouldn't tell the already-mounted JSX that "the list being viewed" changed.
-  const [userList, setUserList] = createSignal<GameList | null>(null);
-  // kind === 'user', dynamic lists only — one entry per source in the list's own `sources[]`
-  // order: how it reads (describeSources), how many appids it contributed, and its combine.ts key
-  // (which is how a group-by-membership group's own keys map back to a readable name). Backs the
-  // hero's formula line and the per-group table headings; empty until the resolve lands, which is
-  // what keeps a half-built "A ∪ = 0" off the screen in the meantime.
-  // `leftOut`: a bundle source's games with no Steam listing, which no list can hold.
-  // `capped`: a developer/publisher source holding only Steam's first page of results.
-  const [listSources, setListSources] = createSignal<
-    { key: string; count: number; desc: RefDescription; leftOut?: number; capped?: number }[]
-  >([]);
-  // kind === 'user', ranked lists only — its resolved source and stored ranking, backing the Rank
+  // kind === 'user', ranked lists only — its source's games and stored ranking, backing the Rank
   // column, the Ranked tile and the Re-rank/Exclude row actions.
-  const [rankedSource, setRankedSource] = createSignal<Set<number> | null>(null);
+  const rankedSource = createMemo(() =>
+    userList()?.kind === 'ranked' ? new Set(rowsStore.map((r) => r.appid)) : null,
+  );
   const [ranking, setRankingState] = createSignal<RankingState | null>(null);
   function rankingProgress(): RankingProgress | null {
     const source = rankedSource();
@@ -965,10 +1252,6 @@ export default function ListRoute() {
     void keepFocus(selectionBar, () => table?.selection.clear(), focusSelectedRow(rows.map((r) => r.appid)));
   }
   // ── kind === 'shared' ─────────────────────────────────────────────────────────────────────
-  // /lists/shared?f=<formula> — an unsaved dynamic list decoded from the URL (listShare.ts), its nested formulas kept
-  // as synthetic lists to resolve, name and save them. Apart from `userList`, which keys every store-backed behavior.
-  const [sharedList, setSharedList] = createSignal<GameList | null>(null);
-  const [sharedSynthetic, setSharedSynthetic] = createSignal<Map<string, GameList>>(new Map());
   // A comparison: players' Owned lists alone. Its page reads as one, and its players are changed in CompareRoute.tsx.
   const comparison = (): GameList | null => {
     const list = sharedList();
@@ -977,16 +1260,6 @@ export default function ListRoute() {
   function editPlayersUrl(list: GameList, keep = ''): string {
     return compareUrl(listPlayers(list).map(membersFromAccountId), list.op, keep);
   }
-  // A comparison's players as it names them ("Alice vs. Bob"), by id until known here; a Subtract isn't symmetrical.
-  function sharedTitle(list: GameList): string {
-    if (!comparison()) return listDisplayName(list, sharedNaming());
-    const named = (id: string) => players.find((p) => p.id === id)?.label ?? sharedNaming().account(id)?.label ?? id;
-    return listPlayers(list)
-      .map(named)
-      .join(list.op === 'subtract' ? ` ${OP_SYMBOLS.subtract} ` : ' vs. ');
-  }
-  // The formula's bundle sources as last fetched, for a link back to each.
-  const [sharedBundles, setSharedBundles] = createSignal<{ id: string; title: string }[]>([]);
   // A memo, so the load effect re-runs on a new formula only — not on Back dropping `?game=`
   // (overlayHistory.ts), which changes the rest of the query string.
   const sharedFormulaParam = createMemo(() => new URLSearchParams(routerLocation.search).get('f'));
@@ -995,23 +1268,6 @@ export default function ListRoute() {
   // The name rides in ?name=, not the path: the SPA fallback 404s on a path like "indie.io".
   const creatorRole = routeInfo.role as CreatorRole;
   const creatorName = createMemo(() => (new URLSearchParams(routerLocation.search).get('name') ?? '').trim());
-  const [creatorResult, setCreatorResult] = createSignal<{ total: number; capped: boolean } | null>(null);
-  // kind === 'game-pass': the last catalog read, for its note, its games not on Steam and its failures.
-  const [gamePass, setGamePass] = createSignal<GamePassData | null>(null);
-  const sharedGetList = (id: string): GameList | undefined => sharedSynthetic().get(id) ?? getList(id);
-  function sharedNaming(): ListNaming {
-    const base = createDefaultNaming();
-    return {
-      ...base,
-      list: (id) => {
-        const synth = sharedSynthetic().get(id);
-        // Same "(unnamed nested formula)" parenthesizing createDefaultNaming applies to a real
-        // stored list nested one level deep — a synthetic group is always unnamed, so it always
-        // takes this form rather than ever reading as a plain name.
-        return synth ? { name: `(${listDisplayName(synth, sharedNaming())})`, deleted: false } : base.list(id);
-      },
-    };
-  }
   // Turns a decoded formula's synthetic GameLists into real saved ones, bottom-up: each `g:`
   // group has to become a real listId before the list depending on it can be saved with a
   // `{ kind: 'user', listId }` source pointing at it. A comparison keeps its title, once it names its players.
@@ -1019,22 +1275,22 @@ export default function ListRoute() {
     const list = sharedList();
     if (!list) return;
     // eslint-disable-next-line solid/reactivity -- false positive: read within this click. Remove once https://github.com/solidjs/eslint-plugin-solid/issues/268 is fixed
-    const synthetic = sharedSynthetic();
+    const synthetic = identity().nested;
     const resolved = new Map<string, string>(); // synthetic id → real saved id
     function saveRef(ref: ListRef): ListRef {
       if (ref.kind !== 'user' || !ref.listId) return ref;
       const already = resolved.get(ref.listId);
       if (already) return { kind: 'user', listId: already };
-      const group = synthetic.get(ref.listId);
+      const group = synthetic?.get(ref.listId);
       if (!group) return ref; // not one of ours to reconstruct — leave as-is
       const saved = createList({ kind: 'dynamic', op: group.op, sources: (group.sources ?? []).map(saveRef) });
       resolved.set(ref.listId, saved.id);
       return { kind: 'user', listId: saved.id };
     }
-    const name = comparison() && players.length ? heroTitle() : undefined;
+    const name = comparison() && players().length ? heroTitle() : undefined;
     const saved = createList({ kind: 'dynamic', name, op: list.op, sources: (list.sources ?? []).map(saveRef) });
     // Players are rarely stored accounts; without this the saved list names them by steam64 id.
-    for (const { account } of players) if (account) keepAccountForLists(account);
+    for (const { account } of players()) if (account) keepAccountForLists(account);
     openSavedList(saved.id);
   }
   let editSourcesBtn: HTMLButtonElement | undefined;
@@ -1074,55 +1330,16 @@ export default function ListRoute() {
     if (!result.ok) return; // heroActions disables the button in this case — see shareFailure
     copyWithFeedback(btn, absoluteUrl(shareListUrl(result.formula)));
   }
-  // Whichever of the two is on screen — everything that reads a *formula* (the op chip, the
-  // sources/groups tiles, the hero's formula line) applies identically to both.
-  const combineList = (): GameList | null => userList() ?? sharedList();
-  // A saved list's account may be stored nowhere (saved before its players were kept, from a shared
-  // link, a `?u=` one, or dropped by another device's sync): store it, else refresh its name.
-  function nameListAccount(accountId: string, players: AccountPlayer[]): void {
-    if (!keepAccountForLists(accountSlotFrom(players, membersFromAccountId(accountId))))
-      refreshAccountInfo(accountId, accountInfoFrom(players));
-  }
   // The Save button is gone on the saved list's page: focus would otherwise drop to <body>.
   function openSavedList(id: string): void {
     navigate(`/lists/${id}`);
     document.querySelector<HTMLElement>('main')?.focus();
   }
 
-  // A saved or shared list's players (traits().players), from what its Owned sources report and named as a
-  // comparison names them; set before the sources are described, so before any price is asked.
-  function playerCollector(naming: ListNaming) {
-    const owners = new Map<string, Map<number, GameOwner[]>>();
-    const members = new Map<string, AccountPlayer[]>();
-    return {
-      onOwners: (byAppid: Map<number, GameOwner[]>, accountId: string) => void owners.set(accountId, byAppid),
-      onPlayers: (accountId: string, named: AccountPlayer[]) => void members.set(accountId, named),
-      describing:
-        <T,>(toSources: (sources: ResolvedSource[]) => T) =>
-        (sources: ResolvedSource[]): T => {
-          players = traits().players.map((id) => {
-            const named = members.get(id);
-            const account = named && accountSlotFrom(named, membersFromAccountId(id));
-            return {
-              id,
-              label: account ? accountDisplayLabel(account) : (naming.account(id)?.label ?? id),
-              account,
-              avatarUrl: account?.avatarUrl ?? account?.members.map((m) => account.memberAvatars?.[m]).find(Boolean),
-              family: membersFromAccountId(id).length > 1,
-              owners: owners.get(id) ?? new Map(),
-            };
-          });
-          if (players.length) notifyOwnersChanged();
-          return toSources(sources);
-        },
-    };
-  }
   // True once load() has built the table, false while loading. Gates the "🔗 Share layout"/"Default
   // view" toolbar's own <Show> rather than leaving it visible-but-broken against a `table` that
   // doesn't exist yet.
   const [tableReady, setTableReady] = createSignal(false);
-  // How many membership groups a group-by-membership list has (0 for every other kind/op).
-  const [groupCount, setGroupCount] = createSignal(0);
 
   // ── Row-selection-based add/remove-to-list (see this file's own header comment) ────────────
   const [selectedRows, setSelectedRows] = createSignal<Game[]>([]);
@@ -1214,15 +1431,7 @@ export default function ListRoute() {
     );
     showSelectionStatus(`Removed ${appids.length} game${appids.length === 1 ? '' : 's'} from "${list.name}".`);
   }
-  let total = 0;
-  let loaded = 0; // games with both stream parts in
-  // Games with each part in: the store part trails, under Steam's store details cap.
-  const answered = { fast: 0, store: 0 };
-  let loadSamples: LoadSample[] = [];
-  let samplePart: 'fast' | 'store' = 'fast';
-  // Owned/Wishlist with no account at all: the status links to Home, and there's no "Games 0".
-  const [needsAccount, setNeedsAccount] = createSignal(false);
-  let slowLoad = false;
+  let loadProgress = newProgress();
   // 0–1 while a list's game details stream in, null otherwise — the status line's progress bar.
   const [loadFraction, setLoadFraction] = createSignal<number | null>(null);
   // Set by a load or a stream; cleared once loadedRows is scheduled, so a later empty flush retakes nothing.
@@ -1236,15 +1445,6 @@ export default function ListRoute() {
   // its rating/HLTB/etc. happened to stream in again — that would bump its recency/order on
   // every visit to /game, not only when it's the one actually just looked up.
   let pendingRecentFocus: number | null = null;
-  // kind === 'recent' only: whether load()'s full rebuild (below) has already run once for this
-  // mount. /game/:appid? is one route *definition* shared across every appid (see the
-  // createEffect at the bottom of this file), so navigating from /game/440 to /game/620 re-runs
-  // load() without remounting the component — without this flag, that would re-fetch and
-  // re-stream the *entire* recents list from scratch just to focus one more game already sitting
-  // right there in rowsStore. Only 'recent' needs this: every other kind's own path/query
-  // segment that can change without a remount (bundleId, listId) genuinely does warrant a full
-  // reload (a different bundle/list is different data), unlike a same-list appid focus change.
-  let hasLoadedOnce = false;
   // Guards a standalone-in-place lookup (openStandaloneInPlace) the same way GameRoute.tsx's own
   // `currentToken` used to — a slower earlier lookup resolving after a faster later one started
   // must not clobber it.
@@ -1307,7 +1507,6 @@ export default function ListRoute() {
     unsyncView?.();
     unsyncView = null;
     table = null;
-    setGroupCount(0);
     setRowsStore([]);
     rowStore.reset();
     tableContainer.innerHTML = '';
@@ -1326,19 +1525,20 @@ export default function ListRoute() {
   function updateStatus(): void {
     // A Retry's rows land through the same flushes; the load's progress and status are not its.
     if (detailsRetry()) return;
-    if (total > 0 && loaded < total) {
+    const { total } = loadProgress;
+    if (loadProgress.done < total) {
       const now = Date.now();
       // Rows fill with the fast part; once all are in, what's left is the store part's columns.
-      const part = answered.fast < total ? 'fast' : 'store';
-      if (part !== samplePart) [samplePart, loadSamples] = [part, []];
-      const done = answered[part];
-      loadSamples = [...loadSamples.filter((s) => s.t >= now - 30_000), { t: now, loaded: done }];
-      const eta = etaSeconds(loadSamples, total);
+      const part = loadProgress.fast < total ? 'fast' : 'store';
+      if (part !== loadProgress.samplePart) [loadProgress.samplePart, loadProgress.samples] = [part, []];
+      const done = loadProgress[part];
+      loadProgress.samples = [...loadProgress.samples.filter((s) => s.t >= now - 30_000), { t: now, loaded: done }];
+      const eta = etaSeconds(loadProgress.samples, total);
       const etaText = eta != null ? ` · ${formatEta(eta)}` : '…';
       if (part === 'fast') {
         // Past a minute, say why — and keep saying it for this load, rather than flicker at 60 s.
-        if (eta != null && eta >= 60) slowLoad = true;
-        const why = slowLoad ? ' — details for games not seen before are fetched a few at a time' : '';
+        if (eta != null && eta >= 60) loadProgress.slow = true;
+        const why = loadProgress.slow ? ' — details for games not seen before are fetched a few at a time' : '';
         setStatusText(`${done} / ${total} games loaded${etaText}${why}`);
       } else
         setStatusText(
@@ -1609,7 +1809,7 @@ export default function ListRoute() {
     setRowsStore(rows);
     rowStore.load(rows);
     restampLookedUp();
-    total++;
+    loadProgress.total++;
     updateStatus();
     pendingRecentFocus = appid;
     openGame(rowStore.getRow(appid)!);
@@ -1628,7 +1828,7 @@ export default function ListRoute() {
     // 'recent' is the one kind whose address IS the focused game (/game/:appid, not a query
     // param — see this file's own header comment) — navigating (rather than calling
     // openOrAddRecentGame directly) is what keeps the URL correct; load()'s own fast path below
-    // (hasLoadedOnce) is what keeps that navigation cheap; it re-runs load() but, once already
+    // is what keeps that navigation cheap; it re-runs load() but, once already
     // mounted on this kind, that just calls straight back into openOrAddRecentGame instead of
     // refetching the whole recents list.
     if (kind === 'recent') {
@@ -1700,6 +1900,7 @@ export default function ListRoute() {
     let failure: string | null = null;
     let limited = false;
     let retried = 0;
+    const counts = loadProgress; // this load's: a newer one starts its own
     if (!retry) setListStreams((n) => n + 1);
     try {
       const resp = await fetch('/api/game-details/stream', {
@@ -1741,13 +1942,13 @@ export default function ListRoute() {
           }
           const parts = event.part ? [event.part] : (['fast', 'store'] as const);
           const wasLoading = unanswered.fast.has(event.appid) || unanswered.store.has(event.appid);
-          for (const part of parts) if (unanswered[part].delete(event.appid) && !retry) answered[part]++;
+          for (const part of parts) if (unanswered[part].delete(event.appid) && !retry) counts[part]++;
           // On receipt, not at a status update: one flush can bring the last fast and store parts together.
-          if (!retry && answered.fast === total) measureLoadStep('list:listed');
+          if (!retry && counts.fast === counts.total) measureLoadStep('list:listed');
           detailBatcher.push(event, gen);
           if (wasLoading && !unanswered.fast.has(event.appid) && !unanswered.store.has(event.appid)) {
             if (retry) retry.onDone(++retried);
-            else loaded++;
+            else counts.done++;
           }
         }
       }
@@ -1769,10 +1970,10 @@ export default function ListRoute() {
       const store = unanswered.store.has(appid);
       const failed = [...(fast ? FAST_DETAIL_SOURCES : []), ...(store ? STORE_DETAIL_SOURCES : [])];
       const part = fast && store ? undefined : fast ? 'fast' : 'store';
-      if (fast) answered.fast++;
-      if (store) answered.store++;
+      if (fast) counts.fast++;
+      if (store) counts.store++;
       detailBatcher.push({ appid, ...NO_DETAILS, basics: null, part, failed }, gen);
-      loaded++;
+      counts.done++;
     }
     detailBatcher.flushNow();
     if (failure) setStatusText(`Details stream failed: ${failure}`);
@@ -1820,14 +2021,12 @@ export default function ListRoute() {
     refresh = false,
     retry = false,
   ): Promise<void> {
-    if (!retry) {
-      setPriceStatusText('');
-      setPricesLimited(false);
-    }
+    if (!retry) setPriceLoad(NO_PRICES);
+    const say = (text: string) => setPriceLoad((prev) => ({ ...prev, text }));
     const configured = await itadConfiguredPromise;
     if (loadGuard.isStale(gen)) return;
     if (!configured) {
-      setPriceStatusText(PRICES_UNAVAILABLE); // its columns are hidden, see load()
+      say(PRICES_UNAVAILABLE); // its columns are hidden, see load()
       return;
     }
 
@@ -1842,10 +2041,10 @@ export default function ListRoute() {
             ? { gids: chunk.map((g) => g.gid!), country, refresh }
             : { appids: chunk.map((g) => g.appid), country, refresh },
         );
+        if (loadGuard.isStale(gen)) return;
         // A wishlist is chunked across several calls, so the readout takes the oldest of them —
         // same "never claim data is fresher than its stalest part" rule as the account routes'.
-        notePriceFetchedAt(at);
-        if (loadGuard.isStale(gen)) return;
+        setPriceLoad((prev) => ({ ...prev, fetchedAt: oldestFetchedAt(prev.fetchedAt, at) }));
         batch(() => {
           for (const g of chunk) {
             const info = prices[byGid ? g.gid! : g.appid];
@@ -1869,10 +2068,9 @@ export default function ListRoute() {
               if (!nullMissingPriceFields(draft, { refused: !!refusal })) kept = true;
             });
         });
-        if (kept && !refusal) setPriceStatusText(PRICES_KEPT);
+        if (kept && !refusal) say(PRICES_KEPT);
         if (refusal) {
-          setPriceStatusText(refusal);
-          setPricesLimited(true);
+          setPriceLoad((prev) => ({ ...prev, text: refusal, limited: true }));
           return;
         }
       }
@@ -1942,7 +2140,7 @@ export default function ListRoute() {
   );
 
   const kindLayout = () =>
-    kind === 'bundle' && bundleMeta()?.model === 'pick'
+    kind === 'bundle' && bundleInfo()?.model === 'pick'
       ? PICK_BUNDLE_LAYOUT
       : comparison()
         ? COMPARISON_LAYOUT
@@ -2031,22 +2229,10 @@ export default function ListRoute() {
   // "🔗 Share layout"/"Reset layout" — see tableViewPrefs.ts for the share-on-demand-only reasoning
   // (a link written to the live URL goes stale the moment the table changes again).
 
-  // The saved or shared list on screen, with the lookup its sources resolve through.
-  function definedList(): { list: GameList; get: (id: string) => GameList | undefined } | null {
-    const list = combineList();
-    return list ? { list, get: kind === 'shared' ? sharedGetList : getList } : null;
-  }
   // What the list on screen is, from its formula alone (listTable.ts).
-  function traits(loaded?: Parameters<typeof listTraits>[3]): ListTraits {
-    const defined = definedList();
-    return listTraits(kind, defined?.list ?? null, defined?.get ?? getList, loaded);
-  }
+  const traits = (asLoaded?: Parameters<typeof listTraits>[3]): ListTraits =>
+    listTraits(kind, combineList(), getFormulaList, asLoaded);
   const hasPlayers = (): boolean => traits().players.length > 0;
-  // A player's Owned source is named as the player, as a comparison's are ("Alice + Bob").
-  function playerSourceLabel(i: number): string | undefined {
-    const ref = combineList()?.sources?.[i];
-    return ref?.kind === 'account-owned' ? players.find((p) => p.id === ref.accountId)?.label : undefined;
-  }
   // Prices by appid: a priced source (Wishlist, bundle, developer/publisher, Game Pass) or players (listTraits).
   function hasPrices(): boolean {
     return traits().priced;
@@ -2054,13 +2240,10 @@ export default function ListRoute() {
   // Mid-load, from the definition alone: a region change then must still reload the Tier Price.
   function showsTierPrice(): boolean {
     if (traits().source === 'bundle') return true;
-    const defined = definedList();
-    return (
-      tieredLoaded !== false &&
-      !!defined &&
-      defined.list.kind !== 'ranked' &&
-      listHasBundleSource(defined.list, defined.get)
-    );
+    const list = combineList();
+    // Until a load says its rows carry none, a bundle source may bring one.
+    const mayBeTiered = refreshing() || loaded()?.tiered !== false;
+    return mayBeTiered && !!list && list.kind !== 'ranked' && listHasBundleSource(list, getFormulaList);
   }
   // The PC Game Pass catalog differs per region, so a list built from it reloads on a region change.
   function showsGamePass(): boolean {
@@ -2115,19 +2298,11 @@ export default function ListRoute() {
     );
   }
 
-  // The last load's server arrival dates (Owned, PC Game Pass), when it has them: gate the Arrived column, feed New.
-  const [arrivalDates, setArrivalDates] = createSignal<ArrivalDates | undefined>();
-  const ownedArrivalsSource = (account: AccountSlot): string => `account-owned:${account.id}`;
-  // A friend's Wishlist counts New from Steam's Added dates: the ★ account's own would list what you just added.
-  function wishlistNewSource(account: AccountSlot): string | null {
-    if (account.id === getMyAccount()?.id) return null;
-    return `account-wishlist:${account.id}`;
-  }
   // The UTC day New counts a row from: Steam's Added on a Wishlist, else when the server saw it arrive.
   type NewDated = { appid: number; dateAdded?: string | null; arrived?: string | null };
   const newDayOf = (r: NewDated) => (kind === 'wishlist' ? r.dateAdded : r.arrived);
   // Where this list's New count reads from (arrivals.ts), once its load set one.
-  const [newSource, setNewSource] = createSignal<string | null>(null);
+  const newSource = () => loaded()?.newSource;
   const newGames = createMemo((): Set<number> | null => {
     const source = newSource();
     if (!source) return null;
@@ -2223,463 +2398,92 @@ export default function ListRoute() {
     }
   }
 
+  function fetchList(run: LoadRun): Promise<LoadResult> {
+    if (kind === 'user') return loadSavedList(run, params.listId!);
+    if (kind === 'shared') return loadSharedList(run, sharedFormulaParam() ?? '');
+    if (kind === 'recent') return loadRecentList(run);
+    if (kind === 'creator') return loadCreatorList(run, creatorRole, creatorName());
+    if (kind === 'game-pass') return loadGamePassList(run);
+    if (kind === 'bundle')
+      return loadBundleList(run, Number(params.bundleId), new URLSearchParams(routerLocation.search).get('from'));
+    return loadAccountList(run, kind);
+  }
+
   async function loadList({ refresh = false }: { refresh?: boolean } = {}): Promise<void> {
-    if (kind === 'recent' && hasLoadedOnce) {
-      // Guarded by "is this appid already the open panel's game" — openGame() above navigates
-      // here too (to keep the address bar in sync with a row click/prev-next/random pick made
-      // *within* this already-loaded list), which re-runs this same effect right after the panel
-      // was already opened; without this check that re-entry would call openOrAddRecentGame a
-      // second time for a game that's already showing.
+    // /game/:appid? is one route for every appid: a list already built only opens the one it names, unless openGame,
+    // which navigates here too, already did.
+    if (kind === 'recent' && tableReady()) {
       const focusAppid = params.appid ? Number(params.appid) : null;
       if (focusAppid != null && getPanelGame()?.appid !== focusAppid) openOrAddRecentGame(focusAppid);
       else if (focusAppid == null && isPanelOpen()) panelClose();
       return;
     }
     const gen = loadGuard.next();
+    const isStale = () => loadGuard.isStale(gen);
     startLoadTiming();
-    const onFetchedAt = (at: number | null) => loadGuard.isStale(gen) || noteFetchedAt(at);
-
-    // A ↻ refresh keeps the table, its rows' details and the selection on screen until the new
-    // list is in, then only streams the games new to it.
-    const kept = refresh ? new Map(rowsStore.map((r) => [r.appid, r])) : null;
-    const keptSelection = refresh ? new Set(selectedRows().map((r) => r.appid)) : null;
-    if (!kept) {
-      clearTable();
-      // A refresh keeps the previous load's until its own, so the profile doesn't blink.
-      setLoadedRows(null);
-      // The panel's Owned by falls back to the account's until this list's players are in; a refresh keeps them with its rows.
-      if (players.length) {
-        players = [];
-        notifyOwnersChanged();
-      }
+    // A ↻ refresh keeps the list on screen until the new one is in; a failed one leaves it there.
+    if (!refresh) {
+      batch(() => {
+        dropList();
+        setIdentity({ title: '' }); // <title> keeps naming the last list until the next one is known
+        setRankingState(null);
+        setUnresolvedOpen(false);
+        setEditingSources(false);
+        setEditingRankedSource(false);
+      });
     }
-    setEmptyText('');
-    setDeadLink(null);
-    total = 0;
-    loaded = 0;
-    answered.fast = answered.store = 0;
+    loadProgress = newProgress();
     loadedRowsDue = true;
-    loadSamples = [];
-    slowLoad = false;
+    setLoadFraction(null);
     setDetailsLimited('');
     resetLimitMessage();
     retryToken++;
     setDetailsRetry(null);
     setRetryOutcome(null);
-    setLoadFraction(null);
-    // Prices are re-fetched for whatever this load lists; the previous list's age and error don't apply.
-    setPriceFetchedAt(undefined);
-    setPriceStatusText('');
-    setPricesLimited(false);
-    // Bundle-detail state belongs to the bundle being left — stepping ‹/› to the next one reuses
-    // this component instance, so a stale card/"not on Steam" list would otherwise sit there
-    // describing the previous bundle until the new fetch resolved.
-    setBundleMeta(null);
-    setUnresolvedGames([]);
-    setUnresolvedOpen(false);
-    setBundleResolvedCount(0);
-    setBundleFailedCount(0);
-    // Same reasoning one kind over: the hero describes the list being left until the new one has
-    // resolved its own name/account, so it's cleared rather than left standing (setBaseTitle is
-    // deliberately untouched — <title> keeps naming the last real list until the next one loads,
-    // rather than flashing back to the bare app name on every ‹/› step).
-    // …but not on a ↻ Refresh of the list already on screen: it re-resolves to the very same
-    // name, and blanking it tears the whole card down (`<Show when={heroTitle()}>`) — taking with
-    // it the Updated tile that is itself one of the ways to ask for this refresh, mid-click.
-    if (!refresh) {
-      setHeroTitle('');
-      setHeroAccount(null);
-    }
-    bundleLeftOut = new Map();
-    gamePassLeftOut = undefined;
-    creatorCapped = new Map();
-    // Every kind that has one re-reports it during this load; a kind that doesn't (manual list,
-    // recents) must not keep showing the previous list's. A refresh keeps both until replaced, so
-    // a failed one leaves the Updated tile and the formula line to try again from.
-    replaceFetchedAt = refresh;
-    if (!refresh) {
-      setListSources([]);
-      setFetchedAt(undefined);
-    }
-
-    let initialRows: Game[];
-    setArrivalDates(undefined);
-    setControlShown({});
-    setNewSource(null);
-    let tiered = false; // rows carry a bundle source's Tier Price
-    const tiers: ReturnType<typeof bundleTierFields> = new Map();
-    const collectTiers = (games: ResolvedGame[]) => {
-      // No picks: a pick-and-mix rate hangs on a pick count only the bundle page's selection gives.
-      for (const [appid, f] of bundleTierFields(games, [])) if (!tiers.has(appid)) tiers.set(appid, f);
-    };
-    resolvedBundleGames = null;
-    tieredLoaded = undefined;
-    // Cast, not annotated: resolveRows sets it, which flow narrowing from `= null` would miss.
-    let pendingGroups = null as MembershipGroup[] | null;
-    // Not cleared on a ↻ Refresh of the list already on screen, for the same reason heroTitle
-    // isn't (above): these back the hero's own tiles, and emptying them mid-refresh unmounts the
-    // tile strip — including the Updated tile the refresh was just clicked on.
-    if (!refresh) {
-      setUserList(null);
-      setSharedList(null);
-      setRankedSource(null);
-      setRankingState(null);
-      setEditingSources(false);
-      setEditingRankedSource(false);
-    }
-    if (!kept) setSelectedRows([]); // a fresh load means a fresh table — nothing carries a prior selection over
     setSelectionActionStatus(null);
 
-    // null once stale, or failed (the status line says so); a group-by-membership result keeps its groups.
-    const resolveRows = async (
-      list: GameList,
-      fetchers: ListResolveFetchers,
-      toSources: (sources: ResolvedSource[]) => ReturnType<typeof listSources>,
-    ): Promise<{ appids: Set<number>; rows: Game[] } | null> => {
-      try {
-        const { result, sources } = await resolveListWithSources(list, fetchers);
-        if (loadGuard.isStale(gen)) return null;
-        setListSources(toSources(sources));
-        pendingGroups = Array.isArray(result) ? result : null;
-        const appids = flattenCombineResult(result);
-        return { appids, rows: [...appids].map((appid) => ({ appid, name: '', loading: true, details: null })) };
-      } catch (err) {
-        if (loadGuard.isStale(gen)) return null;
-        const compared = !refresh && comparison();
-        if (!compared) setStatusText(`Error: ${(err as Error).message}`);
-        // CompareRoute.tsx says which player can't be read.
-        else
-          navigate(editPlayersUrl(compared, currentAddress().search), {
-            replace: true,
-            state: { inOrder: true } satisfies CompareState,
-          });
-        return null;
-      }
-    };
-    // A saved or shared formula's sources report what they left out, and a bundle's its Tier Price.
-    const formulaFetchers = (extra: Pick<DefaultFetchersOptions, 'onBundleGames' | 'onOwners' | 'onPlayers'>) =>
-      createDefaultFetchers({
+    let result: LoadResult;
+    try {
+      result = await fetchList({
         refresh,
-        onFetchedAt,
-        onBundleLeftOut: noteLeftOut,
-        onGamePassLeftOut: (n) => (gamePassLeftOut = n),
-        onCreatorCapped: noteCapped,
-        ...extra,
+        isStale,
+        identify: (next) => isStale() || identify(next),
+        setStatus: (text) => isStale() || setStatusText(text),
       });
-    const describeWithLeftOut =
-      (list: GameList, naming: ListNaming) =>
-      (sources: ResolvedSource[]): ReturnType<typeof listSources> => {
-        const described = describeSources(list, naming);
-        return sources.map((source, i) => ({
-          ...source,
-          // Every source in a comparison is a player's Owned list: "Alice", not "Alice — Owned" over and over.
-          desc: { ...described[i], label: (comparison() && playerSourceLabel(i)) || described[i].label },
-          leftOut: leftOutOf(list, i),
-          capped: cappedOf(list, i),
-        }));
-      };
-
-    if (kind === 'user') {
-      // A manual list, or a dynamic one using any op other than group-by-membership, renders as
-      // one flat table (flattened via flattenCombineResult, same as when it's resolved as
-      // someone *else's* combine source). group-by-membership instead keeps its raw
-      // MembershipGroup[] result (stashed in pendingGroups): each row gets its group's key, and
-      // the one table is grouped by it (membershipColumn.ts).
-      const list = getList(params.listId!);
-      if (!list) {
-        // Also what a /lists/<id> link from someone else's browser lands on.
-        showDeadLink('list');
-        return;
-      }
-      setUserList(list);
-      setListTitle(listDisplayName(list, createDefaultNaming()));
-      setStatusText('Resolving list…');
-      const collect = playerCollector(createDefaultNaming());
-      const resolved = await resolveRows(
-        list,
-        formulaFetchers({
-          onBundleGames: (_bundleId, _bundle, games) => {
-            if (!loadGuard.isStale(gen)) collectTiers(games);
-          },
-          onOwners: collect.onOwners,
-          onPlayers: (accountId, members) => {
-            nameListAccount(accountId, members);
-            collect.onPlayers(accountId, members);
-          },
-        }),
-        collect.describing(describeWithLeftOut(list, createDefaultNaming())),
-      );
-      if (!resolved) return;
-      // An unnamed list is titled by its formula, which onPlayers may just have named.
-      setListTitle(listDisplayName(list, createDefaultNaming()));
-      const { appids, rows } = resolved;
-      tiered = list.kind !== 'ranked' && rows.some((row) => tiers.has(row.appid));
-      initialRows = rows.map((row) => ({ ...row, ...tiers.get(row.appid) }));
-      if (list.kind === 'ranked') {
-        const state = getRanking(list.id);
-        setRankedSource(appids);
-        setRankingState(state);
-        const rankOf = ranks(state, appids);
-        initialRows = rows.map((row) => ({ ...row, rank: rankOf.get(row.appid) ?? null }));
-      }
-    } else if (kind === 'shared') {
-      // Another dynamic list's formula, decoded straight from ?f= (listShare.ts): see sharedSynthetic above.
-      const decoded = decodeListFormula(sharedFormulaParam() ?? '');
-      if (!decoded) {
-        setStatusText("This link isn't a valid shared list.");
-        return;
-      }
-      setSharedSynthetic(decoded.synthetic);
-      if (!refresh) setSharedBundles([]);
-      const list = inMemoryDynamicList(decoded.op, decoded.sources);
-      setSharedList(list);
-      setListTitle(sharedTitle(list));
-      setStatusText(comparison() ? 'Comparing libraries…' : 'Resolving shared list…');
-      const collect = playerCollector(sharedNaming());
-      const resolved = await resolveRows(
-        list,
-        {
-          ...formulaFetchers({
-            onBundleGames: (bundleId, bundle, games) => {
-              if (loadGuard.isStale(gen)) return;
-              setSharedBundles((prev) =>
-                prev.some((b) => b.id === bundleId) ? prev : [...prev, { id: bundleId, title: bundle.title }],
-              );
-              collectTiers(games);
-            },
-            onOwners: collect.onOwners,
-            onPlayers: collect.onPlayers,
-          }),
-          getList: sharedGetList,
-        },
-        collect.describing(describeWithLeftOut(list, sharedNaming())),
-      );
-      if (!resolved) return;
-      if (comparison()) setListTitle(sharedTitle(list)); // its players are named now
-      tiered = resolved.rows.some((row) => tiers.has(row.appid));
-      initialRows = resolved.rows.map((row) => ({ ...row, ...tiers.get(row.appid) }));
-    } else if (kind === 'recent') {
-      setListTitle('Recently Looked Up');
-      const recents = loadRecentGames();
-      // `g.name` verbatim, *not* `g.name || \`App ${g.appid}\``: a game looked up by bare appid or
-      // store URL is recorded with no name at all (nothing client-side knows one yet), and baking
-      // the placeholder in here made it look like a real name to applyDetailsEvent's own
-      // `if (!row.name)` guard — so the row kept reading "App 108600" forever, even once store
-      // metadata had streamed in with the real title. The placeholder is presentational only now
-      // (panel.tsx's title falls back to it); a still-nameless row is `loading` and filtered out
-      // of the table anyway until its details event lands.
-      initialRows = recents.map((g) => ({
-        appid: g.appid,
-        lookedUp: lookedUpValue(g),
-        name: g.name,
-        capsule: g.tinyImage || undefined,
-        loading: true,
-        details: null,
-      }));
-    } else if (kind === 'creator') {
-      const name = creatorName();
-      setCreatorResult(null);
-      setListTitle(creatorTitle(creatorRole, name));
-      if (!name) {
-        setStatusText('This link names no developer or publisher.');
-        return;
-      }
-      setStatusText(`Searching Steam for games by ${name}…`);
-      try {
-        const data = await fetchCreatorGames(creatorRole, name, { refresh });
-        if (loadGuard.isStale(gen)) return;
-        noteFetchedAt(data.fetchedAt);
-        setCreatorResult({ total: data.total, capped: data.capped });
-        initialRows = data.appids.map((appid) => ({ appid, name: '', loading: true, details: null }));
-      } catch (err) {
-        if (loadGuard.isStale(gen)) return;
-        setStatusText(`Steam's store search didn't answer (${(err as Error).message}). Click Updated to retry.`);
-        return;
-      }
-    } else if (kind === 'game-pass') {
-      setGamePass(null);
-      setListTitle(GAME_PASS_TITLE);
-      setStatusText('Reading the PC Game Pass catalog…');
-      try {
-        const region = currentRegion();
-        const data = await fetchGamePass(region, { refresh });
-        if (loadGuard.isStale(gen)) return;
-        noteFetchedAt(data.fetchedAt);
-        setGamePass(data);
-        setArrivalDates(data.arrivals);
-        const arrivedFields = arrivedFieldsOf(data.arrivals);
-        initialRows = data.appids.map((appid) => ({
-          appid,
-          ...arrivedFields(appid),
-          name: '',
-          loading: true,
-          details: null,
-        }));
-        if (data.arrivals) {
-          const source = `game-pass:${region}`;
-          setNewSource(source);
-          seedSeen(source, gen, initialRows);
-        }
-      } catch (err) {
-        if (loadGuard.isStale(gen)) return;
-        setStatusText(
-          err instanceof ApiError && err.status === 503
-            ? "PC Game Pass isn't available on this instance: it isn't connected to IsThereAnyDeal."
-            : `The PC Game Pass catalog didn't answer (${(err as Error).message}). Click Updated to retry.`,
-        );
-        return;
-      }
-    } else if (kind === 'bundle') {
-      setStatusText('Resolving games to Steam…');
-      try {
-        const { bundle, fetchedAt: bundleFetchedAt } = await fetchBundleById(Number(params.bundleId), {
-          country: currentRegion(),
-          from: new URLSearchParams(routerLocation.search).get('from'),
+    } catch (err) {
+      if (isStale()) return;
+      const compared = !refresh && comparison();
+      // CompareRoute.tsx says which player can't be read.
+      if (compared)
+        navigate(editPlayersUrl(compared, currentAddress().search), {
+          replace: true,
+          state: { inOrder: true } satisfies CompareState,
         });
-        if (loadGuard.isStale(gen)) return;
-        // Stated, not actionable — the single-bundle endpoint has no force path (see
-        // fetchBundleById). Still worth saying: a bundle's tiers and end date are read here.
-        noteFetchedAt(bundleFetchedAt);
-        setListTitle(bundle.title);
-        setBundleLinks({ details: bundle.details, url: bundle.url, fanaticalNames: bundle.pickAndMixNames ?? null });
-        const regionCur = regionCurrency();
-        const picks = pickTiers(bundle.pickAndMix, regionCur);
-        const tierSummary = bundleTierSummary(bundle, regionCur);
-        setBundleMeta({
-          shop: bundle.page?.name || null,
-          publish: bundle.publish,
-          expiry: bundle.expiry,
-          note: bundle.note,
-          itadCount: bundle.counts?.games ?? null,
-          tiers: tierSummary,
-          model: bundlePricingModel(tierSummary),
-          picks,
-        });
-        const { resolved, unresolved, failed } = await resolveBundleGames(bundle);
-        if (loadGuard.isStale(gen)) return;
-        setUnresolvedGames(unresolved);
-        setBundleResolvedCount(resolved.length);
-        setBundleFailedCount(failed.length);
-        if (resolved.length === 0) {
-          setStatusText(failed.length ? '' : 'No games in this bundle could be matched to a Steam listing.');
-          return;
-        }
-        resolvedBundleGames = resolved;
-        const tiers = bundleTierFields(resolved, picks);
-        initialRows = resolved.map((g) => {
-          const fields = tiers.get(g.appid)!;
-          return {
-            appid: g.appid,
-            // A package's rows share ITAD's package title; each takes its own Steam name instead.
-            name: fields.bundlePackage ? '' : g.title,
-            ...fields,
-            loading: true,
-            details: null,
-          };
-        });
-      } catch (err) {
-        if (loadGuard.isStale(gen)) return;
-        if (err instanceof BundleNotFoundError) showDeadLink('bundle');
-        else setStatusText(loadErrorText(err));
-        return;
-      }
-    } else {
-      // The *effective* account — a `?u=` link's override when one is being explored, the
-      // stored currentAccount otherwise (see accountsStore.ts's own `?u=` section).
-      //
-      // A `?u=` link is authoritative for these two lists, so while it's still resolving — and
-      // if it fails outright — the stored account is deliberately NOT loaded in its place. That
-      // matters both ways: a cold visit to /lists/owned?u=alice would otherwise fetch and stream
-      // the *stored* account's whole library first (this route's own load effect runs right
-      // after AppShell.tsx's has only just started the resolve) and throw it away moments later
-      // when the override landed and reloaded; and on a failure — a private or unknown profile,
-      // confirmed live — it would quietly show someone else's library under a URL that names a
-      // specific account. Either way there's nothing here yet, and the override's own status
-      // text says which of the two it is; only a genuinely account-less app points at Home.
-      const overrideState = getAccountOverrideState();
-      const linkPending = overrideState.state === 'resolving' || overrideState.state === 'error';
-      const account = linkPending ? null : getEffectiveCurrentAccount();
-      // Named before the account is known, so an account-less (or still-resolving-a-`?u=`-link)
-      // route still says which list you're on rather than rendering no hero at all; refined to
-      // "<account>'s Library" just below once there is one.
-      const listLabel = kind === 'wishlist' ? 'Wishlist' : 'Library';
-      setListTitle(listLabel);
-      const overrideText = accountOverrideStatusText(overrideState);
-      setNeedsAccount(!account && !overrideText);
-      if (!account) {
-        setStatusText(overrideText ?? '');
-        return;
-      }
-      setHeroAccount(account);
-      setListTitle(`${accountDisplayLabel(account)}'s ${listLabel}`);
-      setStatusText(kind === 'wishlist' ? 'Fetching wishlist…' : 'Fetching library…');
-      try {
-        if (kind === 'owned') {
-          const { games, fetchedAt: at, arrivals } = await fetchAccountOverview(account.members, { refresh });
-          if (loadGuard.isStale(gen)) return;
-          setFetchedAt(at);
-          setArrivalDates(arrivals);
-          const arrivedFields = arrivedFieldsOf(arrivals);
-          initialRows = games.map((g) => ({
-            ...arrivedFields(g.appid),
-            appid: g.appid,
-            name: g.name,
-            playtime: hoursFromMinutes(g.playtimeMinutes),
-            lastPlayed: fmtLastPlayed(g.lastPlayedUnix),
-            loading: true,
-            details: null,
-          }));
-          if (arrivals) {
-            const source = ownedArrivalsSource(account);
-            setNewSource(source);
-            seedSeen(source, gen, initialRows);
-          }
-        } else {
-          const { items, fetchedAt: at } = await fetchAccountWishlist(account.members, { refresh });
-          if (loadGuard.isStale(gen)) return;
-          setFetchedAt(at);
-          const source = wishlistNewSource(account);
-          if (source && items.length) {
-            // The first visit is the baseline: nothing reads as new until something is added after it.
-            setNewSource(source);
-            seedSeen(source, gen, items);
-          }
-          initialRows = items.map((item) => ({
-            appid: item.appid,
-            name: '',
-            priority: item.priority,
-            dateAdded: item.dateAdded,
-            loading: true,
-            details: null,
-          }));
-        }
-      } catch (err) {
-        if (loadGuard.isStale(gen)) return;
-        setStatusText(`Error: ${(err as Error).message}`);
-        return;
-      }
+      else if (err instanceof BundleNotFoundError) identify({ title: '', dead: 'bundle' });
+      else setStatusText(loadFailureText(kind, err));
+      return;
     }
-
-    if (pendingGroups) {
-      const byAppid = new Map(
-        pendingGroups.flatMap((g) => g.appids.map((appid) => [appid, membershipKey(g)] as const)),
-      );
-      initialRows = initialRows.map((row) => ({ ...row, membership: byAppid.get(row.appid) }));
-      setGroupCount(pendingGroups.length);
-    }
-    if (kept) {
-      clearTable();
-      initialRows = initialRows.map((row) => withKept(row, kept.get(row.appid)));
-      loaded = answered.fast = answered.store = initialRows.filter((row) => kept.has(row.appid)).length;
-    }
-    setRowsStore(initialRows);
-    rowStore.load(initialRows);
-    total = initialRows.length;
-
     // Without IsThereAnyDeal, no price columns at all rather than a column of "—" (the status line says why).
-    const itad = hasPrices() && (await itadConfiguredPromise);
-    if (loadGuard.isStale(gen)) return;
-    tieredLoaded = tiered;
+    const itad = !!result && hasPrices() && (await itadConfiguredPromise);
+    if (isStale() || !result) return;
+
+    // A refresh keeps its rows' details and the selection, and streams only the games new to it.
+    const { rows, list } = result;
+    const kept = new Map(refresh ? rowsStore.map((r) => [r.appid, r]) : []);
+    const keptSelection = new Set(refresh ? selectedRows().map((r) => r.appid) : []);
+    const initialRows = rows.map((row) => withKept(row, kept.get(row.appid)));
+    loadProgress.total = rows.length;
+    loadProgress.done = loadProgress.fast = loadProgress.store = rows.filter((row) => kept.has(row.appid)).length;
+    batch(() => {
+      clearTable();
+      setLoaded(list);
+      const saved = userList();
+      setRankingState(saved?.kind === 'ranked' ? getRanking(saved.id) : null);
+      setRowsStore(initialRows);
+      rowStore.load(initialRows);
+    });
+    if (list.newSource) seedSeen(list.newSource, gen, rows);
+    if (kind === 'bundle' && !rows.length) return; // the status says why; no table
     {
       const tasteAccount = getEffectiveCurrentAccount();
       const tasteSource: TasteSource = {
@@ -2691,22 +2495,21 @@ export default function ListRoute() {
           tasteAccount?.id !== getMyAccount()?.id,
       };
       setTasteFitSource(tasteSource);
-      const groups = pendingGroups;
       const {
         columns: allColumns,
         defaultVisible,
         sort,
         groupBy,
-      } = listTable(traits({ tiered, pickBundle: untrack(bundleMeta)?.model === 'pick' }), {
+      } = listTable(traits({ tiered: list.tiered, pickBundle: bundleInfo()?.model === 'pick' }), {
         itad,
-        bundleMeta: untrack(bundleMeta) ?? null,
-        bundleGames: resolvedBundleGames ?? [],
-        arrivals: !!untrack(arrivalDates),
-        newSource: !!untrack(newSource),
+        bundleMeta: bundleInfo() ?? null,
+        bundleGames: list.bundleGames ?? [],
+        arrivals: !!list.arrivals,
+        newSource: !!list.newSource,
         tastePresent: !!tasteSource.taste,
-        groups,
-        sourceNames: new Map(listSources().map((source, i) => [source.key, playerSourceLabel(i) ?? source.desc.label])),
-        players: players,
+        groups: list.groups ?? null,
+        sourceNames: new Map((list.sources ?? []).map((source) => [source.key, source.groupName])),
+        players: list.players ?? NO_PLAYERS,
         tierValues: tierValueMap,
         groupFits,
         newGames,
@@ -2759,7 +2562,7 @@ export default function ListRoute() {
             setSelectedRows(rows);
           }),
         );
-        if (!kept)
+        if (!refresh)
           cascadeFirstRows(
             () => state.processedData().length,
             () => tableContainer,
@@ -2769,7 +2572,6 @@ export default function ListRoute() {
       });
       table = ts;
       setFilterTable(ts);
-      tableGrouped = !!groups;
       const disposeView = render(
         () =>
           DataTableView<Game>({
@@ -2797,19 +2599,18 @@ export default function ListRoute() {
         traits().source === 'bundle' &&
         tierRange?.min === '' &&
         tierRange.max !== '' &&
-        activeTierPrice(tierRange, untrack(bundleMeta)?.tiers ?? []) == null
+        activeTierPrice(tierRange, bundleInfo()?.tiers ?? []) == null
       )
         table.filter.clearColumn('tierPrice', 'range');
       // A similarity sort isn't kept: its target was this table's predecessor's.
       setSimilarTo(null);
       syncLeadColumn(table, SIMILARITY_KEY, false);
       leadSortArmed = true;
-      if (keptSelection?.size) table.selection.setAll(tableData().filter((row) => keptSelection.has(row.appid)));
+      if (keptSelection.size) table.selection.setAll(tableData().filter((row) => keptSelection.has(row.appid)));
       setTableReady(true);
     }
 
     updateStatus();
-    hasLoadedOnce = true;
 
     // Opens whatever this load's own URL says should be open — params.appid (a /game/:appid
     // navigation) for 'recent', or a route-local ?game= query param for every other kind (see
@@ -2837,39 +2638,15 @@ export default function ListRoute() {
       if (gameParam) handleOpenGameRequest(Number(gameParam));
     }
 
-    // An empty result set was practically unreachable before row-selection-based remove-from-
-    // list existed (a bundle already early-returns its own "no games matched" message above;
-    // every other kind just happened to always have at least one row) — now that "Remove from
-    // this list" can genuinely empty a manual list out from under the route currently viewing
-    // it, streamGameDetails needs its own guard too: the server 400s a `games: []` stream
-    // request outright ("Provide at least one game"), confirmed live the first time this path
-    // was actually reachable through the UI.
-    // rowsStore, not initialRows: a first /game/:appid lookup just added its row above.
-    if (rowsStore.length === 0) {
-      setStatusText('');
-      const account = heroAccount();
-      const whose = account ? `${accountDisplayLabel(account)}'s` : "This account's";
-      // Steam answers a private wishlist or library with an empty one, so the two read the same here.
-      setEmptyText(
-        kind === 'wishlist'
-          ? `${whose} wishlist is empty, or private on Steam.`
-          : kind === 'owned'
-            ? `${whose} library is empty, or private on Steam.`
-            : kind === 'creator'
-              ? `Steam's store has no games under the exact ${creatorRole} name "${creatorName()}".`
-              : kind === 'game-pass'
-                ? 'None of the games in this PC Game Pass catalog are on Steam.'
-                : 'No games in this list.',
-      );
-      return;
-    }
+    // rowsStore, not rows: a first /game/:appid lookup just added its row above. The server refuses an empty stream.
+    if (!rowsStore.length) return;
 
     const targets = priceTargets();
     // Only a load changes the rows or the players' owners; Refresh, Retry and a region change re-price the same targets.
     if (targets && traits().pricedByPlayers) markUnasked(targets);
     if (targets) loadPrices(targets, gen); // runs concurrently, not awaited
     if (stampsOwnership) stampMyOwnership(); // a reload can keep the row count
-    const toStream = kept ? initialRows.filter((row) => !kept.has(row.appid)) : initialRows;
+    const toStream = rows.filter((row) => !kept.has(row.appid));
     if (toStream.length) await streamGameDetails(toStream, gen);
     if (loadGuard.isStale(gen)) return;
     restorePendingShot(); // now that the open game's details have arrived (its media, if any, replay it too)
@@ -2914,26 +2691,18 @@ export default function ListRoute() {
       // card. Offered even before anything has priced, so a failed first price load has a retry.
       sub: refreshingPrices()
         ? refreshTileValue('Refreshing prices…')
-        : priceFetchedAt() === undefined
+        : priceLoad().fetchedAt === undefined
           ? refreshTileValue('Refresh prices')
-          : refreshTileValue(`Updated ${fmtAge(priceFetchedAt())}`),
+          : refreshTileValue(`Updated ${fmtAge(priceLoad().fetchedAt)}`),
       subTitle: `Re-fetch current prices and historical lows for ${traits().pricedByPlayers ? "the games a player here doesn't own" : 'every game in this list'}`,
       subOnClick: handleRefreshPrices,
       subDisabled: refreshingPrices(),
     };
   }
 
-  // The open bundle's appid -> ITAD gid, rebuilt only when load() replaces its games.
-  let gidMapFor: ResolvedGame[] | null | undefined;
-  let gidMap = new Map<number, string>();
-  function gidOf(appid: number): string | undefined {
-    if (gidMapFor !== resolvedBundleGames) {
-      gidMapFor = resolvedBundleGames;
-      gidMap = new Map((resolvedBundleGames ?? []).map((g) => [g.appid, g.gid]));
-    }
-    return gidMap.get(appid);
-  }
-  const gameKey = (r: Game) => gidOf(r.appid) ?? r.appid;
+  // The open bundle's appid -> ITAD gid.
+  const gids = createMemo(() => new Map((loaded()?.bundleGames ?? []).map((g) => [g.appid, g.gid])));
+  const gameKey = (r: Game) => gids().get(r.appid) ?? r.appid;
   // How many picks the selection takes in a pick-and-mix bundle — one per ITAD game, so a Steam
   // package spanning several rows counts once — and the cheapest way to buy them.
   function onePerGid(rows: readonly Game[]): Game[] {
@@ -2941,7 +2710,7 @@ export default function ListRoute() {
   }
   // What each tier's step buys for the current account, for its group header; once ownership is known.
   const tierValueMap = createMemo(() => {
-    const meta = bundleMeta();
+    const meta = bundleInfo();
     if (kind !== 'bundle' || !meta || meta.model === 'pick' || !getEffectiveCurrentAccount()) return null;
     if (!rowsStore.length || rowsStore.some((r) => r.inLibrary == null)) return null;
     return tierValues(rowsStore, meta.tiers, gameKey);
@@ -2950,13 +2719,13 @@ export default function ListRoute() {
     return onePerGid(selectedRows()).length;
   }
   function pickPlan(): PickPlan | null {
-    const picks = bundleMeta()?.picks;
+    const picks = bundleInfo()?.picks;
     return kind === 'bundle' && picks?.length ? selectionPicks(picks, selectedPickCount()) : null;
   }
   createEffect(
     on(
       () => {
-        const picks = bundleMeta()?.picks;
+        const picks = bundleInfo()?.picks;
         return kind === 'bundle' && picks?.length ? pickRate(picks, selectedPickCount())?.amount : undefined;
       },
       (rate) => {
@@ -2980,12 +2749,12 @@ export default function ListRoute() {
   // The selection under the names Fanatical's page shows, for "Buy on Fanatical"; `byHand` are the
   // picks matchPickAndMix couldn't name.
   function fanaticalPicks(): { url: string; names: string[]; byHand: string[] } | null {
-    const { url, fanaticalNames } = bundleLinks();
+    const { url, fanaticalNames } = bundleInfo() ?? {};
     if (!url || !fanaticalNames || !pickPlan()) return null;
     const names: string[] = [];
     const byHand: string[] = [];
     for (const r of onePerGid(selectedRows())) {
-      const name = fanaticalNames[gidOf(r.appid) ?? ''];
+      const name = fanaticalNames[gids().get(r.appid) ?? ''];
       if (name) names.push(name);
       else byHand.push(r.bundlePackage?.title || r.name);
     }
@@ -3017,20 +2786,20 @@ export default function ListRoute() {
   // The pressed tier, read back from the filter so the table's own Clear filters unpresses it; a
   // memo, so another column's range doesn't rebuild the hero.
   const activeTier = createMemo(() => {
-    const meta = bundleMeta();
+    const meta = bundleInfo();
     const t = tableReady() ? filterTable() : null;
     return meta && t ? activeTierPrice(t.filter.ranges().tierPrice, meta.tiers) : null;
   });
   // The account's wishlisted games here not owned, against their 1-year lows; the whole bundle, whatever tier is pressed.
   // 'pending' while ownership loads; 'unknown' once a game or the ownership failed; null for no tile.
   const wishlistLows = createMemo((): WishlistLows | 'pending' | 'unknown' | null => {
-    const meta = bundleMeta();
+    const meta = bundleInfo();
     if (kind !== 'bundle' || !meta || itadOff() || !rowsStore.length) return null;
-    if (bundleFailedCount() > 0) return 'unknown';
+    if (failedCount() > 0) return 'unknown';
     const appidsByGid = new Map<string, number[]>();
     const byAppid = new Map<number, Game>();
     for (const r of rowsStore) {
-      const gid = gidOf(r.appid);
+      const gid = gids().get(r.appid);
       if (!gid) continue;
       appidsByGid.set(gid, [...(appidsByGid.get(gid) ?? []), r.appid]);
       byAppid.set(r.appid, r);
@@ -3043,7 +2812,7 @@ export default function ListRoute() {
     if (wanted === undefined) return 'pending';
     if (!wanted) return 'unknown';
     const games = rowsStore.flatMap((r) => {
-      const gid = gidOf(r.appid);
+      const gid = gids().get(r.appid);
       return gid
         ? [
             {
@@ -3076,12 +2845,12 @@ export default function ListRoute() {
       return {
         label,
         value: '—',
-        sub: `${scope}Steam didn't answer for ${bundleFailedCount() > 0 ? "some of this bundle's games" : 'the library or wishlist'}`,
+        sub: `${scope}Steam didn't answer for ${failedCount() > 0 ? "some of this bundle's games" : 'the library or wishlist'}`,
         title,
       };
     if (v.state === 'loading') return { label, value: '…', sub: `${scope}loading 1-year lows`, title };
-    if (v.state === 'failed' && pricesLimited())
-      return { label, value: '—', sub: `${scope}1-year lows not looked up`, title: priceStatusText() };
+    if (v.state === 'failed' && priceLoad().limited)
+      return { label, value: '—', sub: `${scope}1-year lows not looked up`, title: priceLoad().text };
     if (v.state === 'failed')
       return {
         label,
@@ -3114,7 +2883,7 @@ export default function ListRoute() {
     };
   }
   function bundleHeroTiles(): HeroTile[] {
-    const meta = bundleMeta();
+    const meta = bundleInfo();
     if (!meta) return [];
     const tiles: HeroTile[] = [];
     // Until this bundle's table is ready, a chip would act on the previous one's (or none).
@@ -3240,12 +3009,12 @@ export default function ListRoute() {
     // dedupes a game listed in several tiers, and resolveBundleGames drops a second game mapping
     // to an appid already seen. ITAD's own number is the tile's tooltip rather than a second
     // visible count competing with this one.
-    if (bundleResolvedCount() > 0) {
-      const unresolved = unresolvedGames().length;
+    const onSteam = loaded()?.bundleGames?.length ?? 0;
+    if (onSteam > 0) {
+      const unresolved = offSteamGames().length;
       tiles.push({
         label: 'Games',
-        value:
-          unresolved > 0 ? `${bundleResolvedCount()} of ${bundleResolvedCount() + unresolved}` : bundleResolvedCount(),
+        value: unresolved > 0 ? `${onSteam} of ${onSteam + unresolved}` : onSteam,
         sub: unresolved > 0 ? 'on Steam' : undefined,
         title: meta.itadCount != null ? `IsThereAnyDeal lists ${meta.itadCount} in this bundle` : undefined,
       });
@@ -3257,21 +3026,19 @@ export default function ListRoute() {
     // by walking several cached list pages, so there is no force path to hang on it (see
     // bundleData.ts's fetchBundleById). Stated anyway — the tiers and the end date above are
     // read off this copy — with the tooltip naming what *can* be re-fetched here.
-    if (fetchedAt() !== undefined) {
-      tiles.push({
-        label: 'Updated',
-        value: fmtAge(fetchedAt()),
-        title:
-          "How old the server's cached copy of this bundle is. It can't be forced from here — but each game's own details can (the panel's Refresh details), and so can the prices",
-      });
-    }
+    tiles.push({
+      label: 'Updated',
+      value: fmtAge(meta.fetchedAt),
+      title:
+        "How old the server's cached copy of this bundle is. It can't be forced from here — but each game's own details can (the panel's Refresh details), and so can the prices",
+    });
     tiles.push(priceTile());
     return tiles;
   }
 
   function heroTiles(): HeroTile[] {
     if (kind === 'bundle') return bundleHeroTiles();
-    if (needsAccount()) return [];
+    if (identity().needsAccount) return [];
     const tiles: HeroTile[] = [{ label: 'Games', value: rowsStore.length }];
     // Kept while its filter is on even at zero, so Mark as seen doesn't take its own control away.
     const fresh = newGames()?.size ?? 0;
@@ -3298,7 +3065,7 @@ export default function ListRoute() {
       kind === 'wishlist' ||
       kind === 'creator' ||
       kind === 'game-pass' ||
-      (!!list && listHasRefreshableSource(list, sharedGetList))
+      (!!list && listHasRefreshableSource(list, getFormulaList))
     ) {
       tiles.push({
         label: 'Updated',
@@ -3325,7 +3092,8 @@ export default function ListRoute() {
         // A comparison names its sources "Players" — they're people, and calling them sources
         // would be the data model talking rather than the screen.
         tiles.push({ label: comparison() ? 'Players' : 'Sources', value: (list.sources ?? []).length });
-        if (groupCount() > 0) tiles.push({ label: 'Groups', value: groupCount() });
+        const groups = loaded()?.groups;
+        if (groups?.length) tiles.push({ label: 'Groups', value: groups.length });
       }
       const p = list.kind === 'ranked' ? rankingProgress() : null;
       if (p) {
@@ -3385,31 +3153,8 @@ export default function ListRoute() {
   // in the app says what a dynamic list is made of: its contents are recomputed on every open, so
   // a page showing 458 rows under a name someone chose months ago was otherwise unexplainable
   // without going back to Home and reading the combine form.
-  // Per load: each bundle source's games with no Steam listing (createDefaultFetchers' onBundleLeftOut).
-  let bundleLeftOut = new Map<string, number>();
-  function noteLeftOut(bundleId: string, notOnSteam: number): void {
-    bundleLeftOut.set(bundleId, notOnSteam);
-  }
-  // Per load: PC Game Pass's games with no Steam listing (createDefaultFetchers' onGamePassLeftOut).
-  let gamePassLeftOut: number | undefined;
-  function leftOutOf(list: GameList, i: number): number | undefined {
-    const ref = listDeps(list)[i];
-    if (ref?.kind === 'game-pass') return gamePassLeftOut;
-    return ref?.kind === 'bundle' && ref.bundleId ? bundleLeftOut.get(ref.bundleId) : undefined;
-  }
-  // Per load: each capped developer/publisher source's total on Steam (createDefaultFetchers' onCreatorCapped).
-  let creatorCapped = new Map<string, number>();
-  function noteCapped(role: CreatorRole, name: string, total: number): void {
-    creatorCapped.set(`${role}:${name}`, total);
-  }
-  function cappedOf(list: GameList, i: number): number | undefined {
-    const ref = listDeps(list)[i];
-    return ref?.kind === 'developer' || ref?.kind === 'publisher'
-      ? creatorCapped.get(`${ref.kind}:${ref.name}`)
-      : undefined;
-  }
   function formulaNote(list: GameList): JSX.Element | undefined {
-    const sources = listSources();
+    const sources = loaded()?.sources ?? [];
     if (!sources.length) return undefined;
     const symbol = OP_SYMBOLS[list.op ?? 'union'];
     const problems = sources.filter((source) => source.desc.problem);
@@ -3474,7 +3219,7 @@ export default function ListRoute() {
   function heroNote(): JSX.Element | undefined {
     // ITAD's own editorial note ("Keys expire. Please redeem before …") — often the most human
     // thing on the page.
-    if (kind === 'bundle') return bundleMeta()?.note || undefined;
+    if (kind === 'bundle') return bundleInfo()?.note || undefined;
     // Recently Looked Up is the viewer's own search history (recentGames.ts) — worth saying outright,
     // since every other list here is either someone's Steam data or a list they built on purpose.
     if (kind === 'recent')
@@ -3489,7 +3234,7 @@ export default function ListRoute() {
   }
 
   function gamePassNote(): JSX.Element | undefined {
-    if (!gamePass()) return undefined;
+    if (!loaded()) return undefined;
     return (
       <>
         The Steam games in PC Game Pass's catalog for {regionLabel(regionCode())}. Game Pass plays them through the Xbox
@@ -3502,7 +3247,7 @@ export default function ListRoute() {
   }
 
   function creatorNote(): JSX.Element | undefined {
-    const result = creatorResult();
+    const result = loaded()?.creator;
     if (!result) return undefined;
     const name = creatorName();
     if (!result.total) {
@@ -3529,21 +3274,21 @@ export default function ListRoute() {
   }
 
   // A comparison player's hours on a game, summed over a Family's members.
-  const playerHours = (player: (typeof players)[number]) => (appid: number) => {
+  const playerHours = (player: ListPlayer) => (appid: number) => {
     const minutes = playedMinutes(player.owners.get(appid));
     return minutes ? minutes / 60 : 0;
   };
   // Once every row's details are in, like Plays mostly.
   const groupFits = createMemo(() => {
     const rows = hasPlayers() && loadedRows();
-    return rows ? playerFits(rows, players.map(playerHours)) : null;
+    return rows ? playerFits(rows, players().map(playerHours)) : null;
   });
   // Profiles need every player's whole library among the rows: Intersect and Subtract drop some.
   const profilesShown = () => combineList()?.op === 'group-by-membership' || combineList()?.op === 'union';
   const playerProfiles = createMemo(() => {
     const rows = hasPlayers() && profilesShown() && loadedRows();
     if (!rows) return null;
-    const cards = players.map((player) => {
+    const cards = players().map((player) => {
       const hours = playerHours(player);
       const ofRow = (g: { appid: number }) => hours(g.appid);
       const style = playStyle(rows, ofRow);
@@ -3560,7 +3305,7 @@ export default function ListRoute() {
           .slice(0, LATELY_SHOWN),
       };
     });
-    const compared = players.map((player): ComparedPlayer => ({
+    const compared = players().map((player): ComparedPlayer => ({
       owns: (appid) => player.owners.has(appid),
       hours: playerHours(player),
     }));
@@ -3574,7 +3319,7 @@ export default function ListRoute() {
     if (chosen != null) return chosen;
     const me = [getMyAccount()?.id, getCurrentAccount()?.id];
     const profiled = (i: number) => !!playerProfiles()?.players[i].tags.length;
-    const first = (ok: (i: number) => boolean) => players.findIndex((p, i) => ok(i) && !me.includes(p.id));
+    const first = (ok: (i: number) => boolean) => players().findIndex((p, i) => ok(i) && !me.includes(p.id));
     return [first(profiled), first(() => true)].find((i) => i >= 0) ?? 0;
   };
   const suggestions = createMemo(() => {
@@ -3808,7 +3553,9 @@ export default function ListRoute() {
     // An open Players says who has no profile; folded (a phone's default), nothing would.
     if (hasPlayers() && visible?.has(GROUP_FIT_KEY) && loadedRows() && !(playerProfiles() && playersOpen())) {
       const fits = groupFits();
-      const left = players.filter((_, i) => !fits?.profiled[i]).map((p) => p.label);
+      const left = players()
+        .filter((_, i) => !fits?.profiled[i])
+        .map((p) => p.label);
       if (left.length) notes.push(`Group Fit leaves out ${left.join(', ')}: too few games played here`);
     }
     return notes;
@@ -4096,7 +3843,7 @@ export default function ListRoute() {
           </Show>
         )}
         {kind === 'shared' && (
-          <For each={sharedBundles()}>
+          <For each={loaded()?.sourceBundles}>
             {(b) => (
               <A class="btn" href={withAccountParam(`/lists/bundle/${b.id}`, routerLocation.search)}>
                 <ArrowLeft /> {b.title}
@@ -4106,14 +3853,14 @@ export default function ListRoute() {
         )}
         {kind === 'bundle' && (
           <>
-            <Show when={bundleLinks().details}>
+            <Show when={bundleInfo()?.details}>
               {(details) => (
                 <a class="btn hero-secondary" href={details()} target="_blank" rel="noopener">
                   View on IsThereAnyDeal ↗
                 </a>
               )}
             </Show>
-            <Show when={bundleLinks().url}>
+            <Show when={bundleInfo()?.url}>
               {(url) => (
                 <a
                   class="btn"
@@ -4129,7 +3876,7 @@ export default function ListRoute() {
                 </a>
               )}
             </Show>
-            <Show when={bundleResolvedCount() > 0 && notOwnedHref({ kind: 'bundle', bundleId: params.bundleId })}>
+            <Show when={!!loaded()?.bundleGames?.length && notOwnedHref({ kind: 'bundle', bundleId: params.bundleId })}>
               {(href) => (
                 <A
                   class="btn"
@@ -4139,7 +3886,7 @@ export default function ListRoute() {
                     rememberBundle(
                       params.bundleId!,
                       heroTitle(),
-                      (resolvedBundleGames ?? []).map((g) => g.appid),
+                      (loaded()?.bundleGames ?? []).map((g) => g.appid),
                     )
                   }
                 >
@@ -4150,7 +3897,7 @@ export default function ListRoute() {
           </>
         )}
         {kind === 'creator' && (
-          <Show when={!!creatorResult()?.total && notOwnedHref({ kind: creatorRole, name: creatorName() })}>
+          <Show when={!!loaded()?.creator?.total && notOwnedHref({ kind: creatorRole, name: creatorName() })}>
             {(href) => (
               <A
                 class="btn"
@@ -4174,7 +3921,7 @@ export default function ListRoute() {
       onGameClose: handleGameClose,
       refreshGame,
       retryPrice,
-      canRetryPrice: () => !pricesLimited(),
+      canRetryPrice: () => !priceLoad().limited,
       // The panel changed this list's games: rows come from its stored appids, read at load.
       onListChanged: (listId) => {
         if (untrack(userList)?.id === listId) void load();
@@ -4182,8 +3929,8 @@ export default function ListRoute() {
       onTagClick,
       isTagActive,
       getOwners: (appid) =>
-        players.length
-          ? players.map((player) => ({ label: player.label, owners: player.owners.get(appid) ?? [] }))
+        players().length
+          ? players().map((player) => ({ label: player.label, owners: player.owners.get(appid) ?? [] }))
           : null,
       isOwnedList: kind === 'owned',
       hasOwners: hasPlayers,
@@ -4192,7 +3939,7 @@ export default function ListRoute() {
     });
     onCleanup(() => {
       unregister();
-      if (players.length) notifyOwnersChanged();
+      if (players().length) notifyOwnersChanged();
     });
   });
 
@@ -4201,7 +3948,6 @@ export default function ListRoute() {
     on(
       regionCode,
       () => {
-        setPriceFetchedAt(undefined);
         if (showsTierPrice() || showsGamePass()) void load();
         else {
           const targets = priceTargets();
@@ -4260,7 +4006,7 @@ export default function ListRoute() {
           every other kind opened with two or three unlabelled gray lines ("Updated 3h ago", "104
           games", the region readout) that never even said which list — or, for Owned/Wishlist,
           whose account — was on screen. */}
-      <Show when={deadLink() === 'list'}>
+      <Show when={identity().dead === 'list'}>
         <ListHero title="List not found" />
         <p>
           This list isn't in this browser: it was deleted, or it was made in another one — lists live in the browser
@@ -4268,7 +4014,7 @@ export default function ListRoute() {
           <A href="/">Go to Home</A>.
         </p>
       </Show>
-      <Show when={deadLink() === 'bundle'}>
+      <Show when={identity().dead === 'bundle'}>
         <ListHero title="Bundle not found" />
         <p>
           It may be older than what we search, or already fully expired.{' '}
@@ -4283,7 +4029,7 @@ export default function ListRoute() {
           chips={
             <>
               {kind === 'bundle' && (
-                <Show when={bundleMeta()?.shop}>
+                <Show when={bundleInfo()?.shop}>
                   {/* The browse table's own shop chip, so a bundle reads the same here as in the picker. */}
                   {(shop) => (
                     <Chip kind="label" class="chip--label-shop">
@@ -4379,7 +4125,10 @@ export default function ListRoute() {
         </div>
       </Show>
       <div class="list-status">
-        <Show when={needsAccount()} fallback={<Show when={statusText()}>{(text) => <span>{text()}</span>}</Show>}>
+        <Show
+          when={identity().needsAccount}
+          fallback={<Show when={statusText()}>{(text) => <span>{text()}</span>}</Show>}
+        >
           No account selected — <A href="/">pick one on Home</A>.
         </Show>
         <Show when={loadFraction()}>
@@ -4418,14 +4167,12 @@ export default function ListRoute() {
           )}
         </Show>
         <For each={scoreNotes()}>{(note) => <span class="list-score-note">{note}</span>}</For>
-        <Show when={bundleFailedCount()}>
+        <Show when={failedCount()}>
           {(n) => (
-            <span class="list-failed">Steam didn't answer for {n()} of this bundle's games — reload to retry</span>
-          )}
-        </Show>
-        <Show when={gamePass()?.failed}>
-          {(n) => (
-            <span class="list-failed">Steam didn't answer for {n()} of PC Game Pass's games — reload to retry</span>
+            <span class="list-failed">
+              Steam didn't answer for {n()} of {kind === 'bundle' ? "this bundle's" : "PC Game Pass's"} games — reload
+              to retry
+            </span>
           )}
         </Show>
       </div>
@@ -4433,17 +4180,17 @@ export default function ListRoute() {
         <div
           class="price-status"
           classList={{
-            'list-failed': (!!priceStatusText() && priceStatusText() !== PRICES_UNAVAILABLE) || priceFailedCount() > 0,
+            'list-failed': (!!priceLoad().text && priceLoad().text !== PRICES_UNAVAILABLE) || priceFailedCount() > 0,
           }}
         >
-          {priceStatusText()}
+          {priceLoad().text}
           <Show when={priceFailedCount()}>
             {(n) => (
               <>
-                {priceStatusText() ? ' · ' : ''}
+                {priceLoad().text ? ' · ' : ''}
                 {pricesFailedText(n())}{' '}
                 <span class="list-failed-actions">
-                  <Show when={!pricesLimited()}>
+                  <Show when={!priceLoad().limited}>
                     <button
                       type="button"
                       class="btn--sm"
@@ -4570,7 +4317,7 @@ export default function ListRoute() {
                     {formatWithEstimate(plan().cost, plan().currency, regionCurrency())}
                   </output>
                   <span class="selection-pick-detail">
-                    {pickPlanDetail(bundleMeta()?.picks ?? [], selectedPickCount())}
+                    {pickPlanDetail(bundleInfo()?.picks ?? [], selectedPickCount())}
                   </span>
                 </span>
                 <Show when={pickSaving(plan())}>
