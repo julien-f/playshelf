@@ -21,6 +21,7 @@ import { Router, Route } from '@solidjs/router';
 import { AppShell } from './AppShell.tsx';
 import HomeRoute from './HomeRoute.tsx';
 import RankRoute from './RankRoute.tsx';
+import CompareRoute from './CompareRoute.tsx';
 import AboutRoute from './AboutRoute.tsx';
 import NotFoundRoute from './NotFoundRoute.tsx';
 
@@ -41,7 +42,7 @@ render(
       <Route path="/" component={HomeRoute} />
       <Route path="/lists/owned" component={ListRoute} info={{ kind: 'owned' }} />
       <Route path="/lists/wishlist" component={ListRoute} info={{ kind: 'wishlist' }} />
-      <Route path="/lists/compare" component={ListRoute} info={{ kind: 'compare' }} />
+      <Route path="/lists/compare" component={CompareRoute} />
       <Route path="/lists/shared" component={ListRoute} info={{ kind: 'shared' }} />
       <Route path="/lists/developer" component={ListRoute} info={{ kind: 'creator', role: 'developer' }} />
       <Route path="/lists/publisher" component={ListRoute} info={{ kind: 'creator', role: 'publisher' }} />

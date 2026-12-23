@@ -3,7 +3,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 
-const { listPlayers, remapPlayerKeys } = require('../public/playerKeys.ts');
+const { isComparison, listPlayers, remapPlayerKeys } = require('../public/playerKeys.ts');
 
 const owned = (accountId) => ({ kind: 'account-owned', accountId });
 const dynamic = (...sources) => ({ id: 'l1', kind: 'dynamic', op: 'union', sources });
@@ -105,4 +105,16 @@ test('listPlayers: a Family is one player; a nested list or a duplicate account 
   );
   assert.deepEqual(after, before);
   assert.equal(remapPlayerKeys(VIEW, before, after), VIEW);
+});
+
+test("isComparison: only players' Owned lists, two different ones at least", () => {
+  assert.equal(isComparison([owned('a'), owned('b+c')]), true);
+  for (const sources of [
+    [],
+    [owned('a')],
+    [owned('a'), owned('a')],
+    [owned('a'), owned('b'), { kind: 'account-wishlist', accountId: 'a' }],
+    [owned('a'), owned('b'), owned('')],
+  ])
+    assert.equal(isComparison(sources), false);
 });

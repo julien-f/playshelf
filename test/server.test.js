@@ -567,6 +567,34 @@ test('GET /lists/compare?u=&u=: names every cached player, as the page does', as
   assert.equal(fetchMock.mock.callCount(), 0);
 });
 
+test('GET /lists/shared?f=: a comparison names its cached players, a Family as one, from the cache alone', async (t) => {
+  const fetchMock = t.mock.method(globalThis, 'fetch', async () => assert.fail('no upstream request'));
+  seedPlayers();
+  const titleOf = async (f) =>
+    /property="og:title" content="([^"]*)"/.exec((await api.get(`/lists/shared?f=${encodeURIComponent(f)}`)).text)[1];
+  const [a, b] = [`o:${ALICE}`, `o:${BOB}`];
+  const members = (n) => Array.from({ length: n - 1 }, () => ALICE).join('%2B');
+  assert.equal(await titleOf(`group-by-membership:(${b};${a})`), 'Bob vs. Alice');
+  assert.equal(await titleOf(`union:(${a};${b}`), 'Alice vs. Bob'); // its `)` lost by a chat app
+  assert.equal(await titleOf(`subtract:(${b};${a})`), 'Bob − Alice');
+  assert.equal(await titleOf(`union:(o:${ALICE}%2B${BOB};${b})`), 'Alice + Bob vs. Bob');
+  assert.match(await titleOf(`union:(o:${members(8)};${b})`), / vs\. Bob$/);
+  for (const f of [
+    `union:(o:${members(9)};${b})`, // past the cache reads a link may cost
+    `union:(${a};o:76561197960287999)`, // not cached
+    `union:(${a})`,
+    `union:(${a};${a})`,
+    `union:(${a};${b};w:${ALICE})`,
+    `bogus:(${a};${b})`,
+    `union:(${a};o:%E0%A4%A)`,
+    `union:(${a};o:%2B)`,
+    'union:(',
+    '',
+  ])
+    assert.equal(await titleOf(f), 'Playshelf', f);
+  assert.equal(fetchMock.mock.callCount(), 0);
+});
+
 test('GET /lists/developer|publisher?name= and fixed pages: titled from the URL alone', async () => {
   const dev = await api.get('/lists/developer?name=Valve%20%26%20co');
   assert.match(dev.text, /<meta property="og:title" content="Games by Valve &amp; co" \/>/);

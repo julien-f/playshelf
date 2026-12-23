@@ -9,7 +9,18 @@
 // (pageShell.ts's `initPageShell`, and nav.tsx's own `initNav`/cross-page `<nav>`) are all
 // deleted (see docs/dev/frontend.md). The ⚙ Preferences popover is a <Popover> (Popover.tsx),
 // like the account chip's (AccountChip.tsx).
-import { onMount, onCleanup, createEffect, createRoot, createSignal, on, For, Show, type JSX } from 'solid-js';
+import {
+  onMount,
+  onCleanup,
+  createEffect,
+  createMemo,
+  createRoot,
+  createSignal,
+  on,
+  For,
+  Show,
+  type JSX,
+} from 'solid-js';
 import { A, useNavigate, useLocation, useIsRouting, type RouteSectionProps } from '@solidjs/router';
 import { PREFS_PANEL_ID, PrefsPanel } from './prefsPopover.tsx';
 import { Popover } from './Popover.tsx';
@@ -22,6 +33,8 @@ import { initGameSearch } from './gameSearch.ts';
 import { addRecentGame, loadRecentGames } from './recentGames.ts';
 import type { OwnerPlayer } from './panelSummaries.ts';
 import { setPanelParam, setLightboxParam, withAccountParam, bindRouter, COMPARE_PATH } from './urlState.ts';
+import { decodeListFormula } from './listShare.ts';
+import { isComparison } from './playerKeys.ts';
 import { overlayClosesPage } from './overlayHistory.ts';
 import { syncAccountOverrideFromUrl } from './accountOverride.ts';
 import type { Game, ReadonlyGame } from './types.ts';
@@ -163,6 +176,10 @@ export function AppShell(props: RouteSectionProps): JSX.Element {
   // so an unrelated param write (a panel `?game=`, a lightbox `&shot=`) costs nothing.
   createEffect(() => syncAccountOverrideFromUrl(location.search));
   const isRouting = useIsRouting();
+  // A comparison's list is part of Compare, whose link is then the current one.
+  const onComparison = createMemo(() =>
+    isComparison(decodeListFormula(new URLSearchParams(location.search).get('f') ?? '')?.sources ?? []),
+  );
   onCleanup(bindRouter(location, isRouting));
 
   // Scroll to the top on navigation. The router does this itself (`window.scrollTo(0, 0)` on
@@ -386,6 +403,7 @@ export function AppShell(props: RouteSectionProps): JSX.Element {
                   end={link.end}
                   class="site-nav-link"
                   activeClass="active"
+                  classList={link.href === COMPARE_PATH && onComparison() ? { active: true, inactive: false } : {}}
                 >
                   {link.label}
                 </A>

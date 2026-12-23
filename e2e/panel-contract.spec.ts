@@ -42,14 +42,13 @@ const listHost = (name: string, path: string, game: string, appid: number, extra
   opener: (page) => row(page, game),
   game,
   openUrl: new RegExp(`[?&]game=${appid}(&|$)`),
-  closedUrl: new RegExp(`${path.replace(/[?]/g, '\\?')}$`),
+  closedUrl: new RegExp(`${path.replace(/[?()]/g, '\\$&')}$`),
   hasList: true,
 });
 
 const HOSTS: Host[] = [
   listHost('Owned', '/lists/owned', 'Hades', 1145360),
-  // Resolved players: the page rewrites a link's names to ids.
-  listHost('Compare', `/lists/compare?u=${ALICE.steamid}&u=${BOB.steamid}`, 'Portal 2', 620),
+  listHost('Compare', `/lists/shared?f=group-by-membership:(o:${ALICE.steamid};o:${BOB.steamid})`, 'Portal 2', 620),
   listHost('Bundle', `/lists/bundle/${BUNDLE.id}`, 'Hades', 1145360),
   listHost('custom list', `/lists/${PICKS.id}`, 'Hades', 1145360, { lists: [PICKS] }),
   {

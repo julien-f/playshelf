@@ -25,13 +25,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - A game panel's Add to list and More actions menus open lined up with their button's right edge, and scroll when you have many lists
 - Deleting a folder no longer asks nor deletes the lists inside: they move up one level, in its place, and a line says where they went
 - Home's lists and folders follow an edit made in another tab, without a reload
+- Whoever opens your comparison's link sees its players in your order, so "Alice − Bob" means the same to everyone; older links still work
+- A shared link of players' libraries opens as a comparison: its title, mode menu, Edit players and your comparison layout
 
 ### Fixed
 
 - A view tab opened from another page's link now leads to this list, not back to the page left
 - Closing a game with Back no longer leaves it in the view tabs' links
 - A bundle's pressed tier now names its price with the currency in the filter chip
-- Switching account from a comparison now opens that account's Home instead of an empty comparison
+- Switching account from a comparison keeps the comparison open, instead of emptying it
+- A combined list's link still opens when a chat app cuts its last parenthesis
 - Another site can no longer sign you out, and a busy server no longer shows your sign-in as expired
 - When your network has used its share of Steam requests, a game's achievements now say so instead of only missing their rarity
 - A list whose folder was deleted on another device shows at the top level instead of disappearing

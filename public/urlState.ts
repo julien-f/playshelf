@@ -223,36 +223,21 @@ export function parseUrlState(search: string): UrlState {
   };
 }
 
-// ── `/lists/compare?u=…&u=…` — the comparison address ────────────────────────────────────────
+// ── `/lists/compare?u=…&u=…` — the way into a comparison (CompareRoute.tsx) ────────────────────
 
-// A comparison is spelled exactly the way the pre-redesign Comparison page spelled it: one `u=`
-// per player slot, comma-joined identifiers within a slot for a Steam Family. That's not
-// nostalgia — those links are out in the wild (the app is deployed), and this is the one shape
-// they can keep working in. `parseUrlState`'s own `slots` is the reader; the functions here are
-// the writer.
+// One `u=` per player slot, comma-joined identifiers within it for a Steam Family: the pre-redesign
+// Comparison page's own spelling, whose links are still out there.
 export const COMPARE_PATH = '/lists/compare';
 
-// Grouping by which exact combination of players owns each game is what the old page did, and
-// what a comparison means by default; the other ops are reachable from the same URL.
+// Grouping by which players own each game is what a comparison means by default.
 export const DEFAULT_COMPARE_OP = 'group-by-membership';
 
-// Sorts members within each slot, then slots by their first member — so one comparison always
-// serializes to one URL regardless of the order its players happened to be typed in, and two
-// visits to "alice vs. bob" are one history entry rather than two. Ported from the old page,
-// which normalized for exactly this reason (plus deduping its own recent searches).
-export function normalizeSlots(slots: string[][]): string[][] {
-  const cmp = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'base' });
-  return slots.map((slot) => [...slot].sort(cmp)).sort((a, b) => cmp(a[0], b[0]));
-}
-
-// `op` is this app's own addition, not part of the old convention — omitted for the default, so
-// a URL from the old page and a URL this app writes for the same comparison are the same string.
-// `keep`: a query string whose other params (a shared `tv`, an open `game`) carry over.
+// `op` is omitted for the default. `keep`: a query string whose other params (a shared `tv`, an open
+// `game`) carry over, but the ones naming a list.
 export function compareUrl(slots: string[][], op?: string, keep = ''): string {
   const params = new URLSearchParams(keep);
-  params.delete('u');
-  params.delete('op');
-  for (const slot of normalizeSlots(slots)) params.append('u', slot.join(','));
+  for (const name of ['u', 'op', 'f']) params.delete(name);
+  for (const slot of slots) params.append('u', slot.join(','));
   if (op && op !== DEFAULT_COMPARE_OP) params.set('op', op);
   return urlWithParams(params, COMPARE_PATH);
 }

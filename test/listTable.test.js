@@ -214,7 +214,7 @@ const CASES = [
   {
     name: 'comparison of 2, grouped by membership',
     inputs: {
-      kind: 'compare',
+      kind: 'shared',
       list: formula('group-by-membership', owned('a'), owned('b')),
       players: [player('Alice'), player('Bob')],
       groups: [{ keys: ['a', 'b'], appids: [1] }],
@@ -230,7 +230,7 @@ const CASES = [
   {
     name: 'comparison of 3',
     inputs: {
-      kind: 'compare',
+      kind: 'shared',
       list: formula('union', owned('a'), owned('b'), owned('c')),
       players: [player('Alice'), player('Bob'), player('Carol')],
     },
@@ -240,7 +240,7 @@ const CASES = [
   {
     name: 'priced comparison: Best Deal alone visible',
     inputs: {
-      kind: 'compare',
+      kind: 'shared',
       list: formula('union', owned('a'), owned('b')),
       players: [player('Alice'), player('Bob')],
       itad: true,
