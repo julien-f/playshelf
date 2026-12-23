@@ -1269,6 +1269,27 @@ test("C4 edge: a game looked up while a comparison loads shows Owned by loading,
   await expect(cardButton(page, 'Owned by')).toHaveAccessibleName('Owned by, 0 / 2, not owned');
 });
 
+test("C1 edge: a comparison keeps its players' names while it refreshes, and when that fails", async ({ page }) => {
+  await asPlayer(page, ALICE);
+  await page.goto(comparison('group-by-membership', BOB, CAROL));
+  const title = page.getByRole('heading', { level: 1 });
+  await expect(title).toHaveText('Bob vs. Carol');
+  await expect(groupRows(page).first()).toBeVisible();
+  const refresh = /\/api\/common-games\?refresh=1$/;
+  await page.route(refresh, (route) => route.fulfill({ status: 502, json: { error: 'Steam request failed' } }));
+  const held = await gate(page, refresh);
+  await page.getByRole('button', { name: /^Updated\b/ }).click();
+  await held.requested;
+  expect(await title.textContent()).toBe('Bob vs. Carol');
+  held.release();
+  await expect(page.getByRole('main')).toContainText('Steam request failed');
+  await expect(title).toHaveText('Bob vs. Carol');
+  await unfoldHeroActions(page);
+  await page.getByRole('button', { name: 'Save as a list' }).click();
+  await expect(page).toHaveURL(/\/lists\/[0-9a-f-]{36}$/);
+  await expect(title).toHaveText('Bob vs. Carol');
+});
+
 test("C1 edge: the wishlist's mark is a heart, so ☆ only ever says a deal's 3-month low", async ({ page }) => {
   await asPlayer(page, ALICE);
   await page.goto(`/lists/bundle/${BUNDLE.id}`);
