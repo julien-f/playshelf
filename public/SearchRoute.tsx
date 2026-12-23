@@ -13,7 +13,8 @@ import type { ColumnDef } from '@vates/data-table-solid';
 import { useBaseTitle } from './pageTitle.ts';
 import { ListHero } from './ListHero.tsx';
 import { registerRouteHandlers } from './AppShell.tsx';
-import { panelOpen, panelClose, isPanelOpen, getPanelGame, pickRandomFrom } from './panel.tsx';
+import { panelOpen, panelClose, isPanelOpen, getPanelGame } from './panel.tsx';
+import { pickRandomFrom } from './randomPick.ts';
 import { listPosition, renderPanelNav, stepGameList } from './panelNav.ts';
 import { setPanelParam, setSearchQueryParam, parseUrlState } from './urlState.ts';
 import { addRecentGame } from './recentGames.ts';
@@ -58,7 +59,7 @@ const SEARCH_COLUMNS: ColumnDef<GameSearchResult>[] = [
 // Results without any image (Steam omitted them all) get no empty thumbnail column.
 const NAME_ONLY_COLUMNS = SEARCH_COLUMNS.slice(1);
 
-// A fixed queue key: pickRandomFrom (panel.tsx) already self-heals when the underlying list
+// A fixed queue key: pickRandomFrom (randomPick.ts) already self-heals when the underlying list
 // changes (it validates its queue against the current appid set), so there's no need for a
 // per-query key the way ListRoute.tsx's randomQueueKey is scoped per list/account/group.
 const RANDOM_QUEUE_KEY = 'search-route';
