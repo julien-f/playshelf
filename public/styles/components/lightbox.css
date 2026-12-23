@@ -241,7 +241,7 @@
     cursor: none;
   }
 
-  /* A keyboard action's feedback in place of the chrome (lightbox.tsx's osdLb): the icon its
+  /* A keyboard action's feedback in place of the chrome (lightboxChrome.ts's osdLb): the icon its
      kind names, or a seek's time over a thin line. */
   .lb-osd {
     position: absolute;
@@ -287,7 +287,7 @@
     fill: currentColor;
   }
 
-  /* A first open's hint (lightbox.tsx's showLbHint). */
+  /* A first open's hint (lightboxChrome.ts's showLbHint). */
   .lb-hint {
     position: absolute;
     bottom: 80px; /* off-scale: clear of the video controls */
@@ -326,7 +326,7 @@
   .lb-vc-btn {
     font-size: 22px;
   }
-  /* A two-state control draws both icons and shows its state's (lightbox.tsx's `lb-on`). */
+  /* A two-state control draws both icons and shows its state's (`lb-on`). */
   .lb-on > .lb-icon-off,
   :not(.lb-on) > .lb-icon-on {
     display: none;
