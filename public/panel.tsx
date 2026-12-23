@@ -12,20 +12,16 @@ import {
   thumbPlaceholder,
   safeHref,
   fmtReleaseDate,
-  MEDIA_FAILED,
   metaOrBasics,
   isPlainClick,
-  pressOnSpace,
   refusalText,
 } from './utils.ts';
-import { openLightbox, lightboxShot, lightboxOpen } from './lightbox.tsx';
+import { lightboxOpen } from './lightbox.tsx';
 import { prefersReducedMotion } from './motion.ts';
 import { Popover } from './Popover.tsx';
 import { sampleArtTint } from './artTint.ts';
 import { decideSwipeAxis, type SwipeAxis } from './lightboxSwipe.ts';
 import { pushOverlayEntry, popOverlayEntry } from './overlayHistory.ts';
-import { gameMediaItems, mediaLabel, resolveShotIndex } from './mediaItems.ts';
-import type { MediaItem } from './mediaItems.ts';
 import { STATUS_LABELS, getStatus, setStatus, type GameStatus } from './gameStatuses.ts';
 import { sortOwners, ownerMeterPct } from './ownerList.ts';
 import { accountDisplayLabel, getEffectiveCurrentAccount, showingMyAccount } from './accountsStore.ts';
@@ -44,6 +40,7 @@ import {
   shownValue,
   type RouteOwners,
 } from './panelResources.ts';
+import { heroItems, heroOnTv, PanelHero, presentHero, resetHero } from './PanelHero.tsx';
 import { bestPickRate, bundleUrgency, pickTiers } from './bundleRows.ts';
 import {
   aboutSummary,
@@ -69,7 +66,6 @@ import { nextHopHistory } from './panelHistory.ts';
 import { similarInLibrary } from './tagTaste.ts';
 import { loadTaste } from './tasteCache.ts';
 import { clearPanelNav } from './panelNav.ts';
-import { pointGameLink } from './gameLink.ts';
 import type { PanelHistoryEntry } from './panelHistory.ts';
 import { setGameTitle } from './pageTitle.ts';
 import { TIER_RANGE_TITLE } from './bundleData.ts';
@@ -82,7 +78,7 @@ import { createSignal, createEffect, createMemo, createRoot, For, Match, Show, S
 import { Dynamic, render } from 'solid-js/web';
 import { A, useLocation, useCurrentMatches } from '@solidjs/router';
 import { creatorListPath, type CreatorRole } from './creatorData.ts';
-import { present, presented, stopPresenting } from './presentation.ts';
+import { stopPresenting } from './presentation.ts';
 import Kbd from './Kbd.tsx';
 import Chip from './Chip.tsx';
 import ArrowUpDown from 'lucide-solid/icons/arrow-up-down';
@@ -145,9 +141,6 @@ interface PanelOptions extends RouteOwners {
 // One instance, mounted by AppShell's `initPanel(options)`; the routes only open and close it.
 // How it behaves: docs/dev/panel-and-lightbox.md; its reactivity: docs/dev/frontend.md.
 let panelOptions: PanelOptions;
-const [heroIdx, setHeroIdx] = createSignal(0);
-// The hero's index within a game's `length` media: a stale one from a longer list would overrun it.
-const clampedHeroIdx = (length: number) => Math.max(0, Math.min(heroIdx(), length - 1));
 let panelPrevFocus: HTMLElement | null = null;
 
 // The games left through a DLC or base-game link, "← Back"'s stack; any other open starts a fresh one. Pairs, not
@@ -164,22 +157,8 @@ export function initPanel(options: PanelOptions) {
 
   document.getElementById('panel-close')!.addEventListener('click', () => panelClose());
 
-  const panelBodyEl = document.getElementById('panel-body')!;
-  render(() => <PanelBody />, panelBodyEl);
-
-  panelBodyEl.addEventListener(
-    'wheel',
-    (e) => {
-      const strip = (e.target as Element).closest?.('.panel-filmstrip') as HTMLElement | null;
-      if (!strip) return;
-      e.preventDefault();
-      strip.scrollLeft += e.deltaY || e.deltaX;
-    },
-    { passive: false },
-  );
-
+  render(() => <PanelBody />, document.getElementById('panel-body')!);
   initPanelSwipe();
-  initHeroSwipe();
 
   // The one place document.title's "a game is open" layer is driven from (see pageTitle.ts).
   // `game.name` is read inside the effect, so a standalone lookup's placeholder title
@@ -283,42 +262,6 @@ function panelGoBack() {
   panelOptions.onNavigateGame(prev.appid, prev.name);
 }
 
-function getPanelItems() {
-  const g = panelGame();
-  return g ? gameMediaItems(g) : [];
-}
-
-// dir: -1 (previous) or 1 (next). wrap: true for keyboard arrow navigation
-// (cycles through all media), false for the hero prev/next buttons and the
-// swipe (clamps at the ends, returning false there).
-export function panelStepHero(dir: number, { wrap = false } = {}) {
-  if (!panelGame()) return false;
-  const items = getPanelItems();
-  if (wrap) {
-    if (items.length <= 1) return false;
-    setHeroIdx((heroIdx() + dir + items.length) % items.length);
-  } else {
-    const next = Math.max(0, Math.min(heroIdx() + dir, items.length - 1));
-    if (next === heroIdx()) return false;
-    setHeroIdx(next);
-  }
-  if (wrap) (document.getElementById('panel-hero')?.querySelector('.panel-hero-open') as HTMLElement | null)?.focus();
-  return true;
-}
-
-// Whether `shotId` of the open game is what the presentation window shows.
-function onTv(shotId: string | undefined): boolean {
-  const on = presented();
-  return !!on && on.appid === panelGame()?.appid && on.item.shotId === shotId;
-}
-
-// P and the Present button: the hero's current media goes to the presentation window.
-export function presentHero(): void {
-  const g = panelGame();
-  const items = getPanelItems();
-  if (g && items.length) present(g, items[clampedHeroIdx(items.length)].shotId);
-}
-
 export function panelOpen(game: ReadonlyGame) {
   // Every opener (a table row, a search-box pick, prev/next/random, a deep link) starts a fresh
   // browsing trail — except the DLC/base-game hop this panel started itself, which arrives here
@@ -329,7 +272,7 @@ export function panelOpen(game: ReadonlyGame) {
   if (!isHop) setPanelHistory([]);
   pushOverlayEntry('panel', () => panelClose(), urlWithoutPanel);
   setPanelGame(game);
-  setHeroIdx(0);
+  resetHero();
   // A reopen from inside the panel or its lightbox (↑/↓, a DLC hop) keeps the original opener.
   const active = document.activeElement as HTMLElement | null;
   if (active && active !== document.body && !active.closest('#game-panel, #screenshot-lightbox'))
@@ -957,218 +900,6 @@ function DlcItem(props: { d: DlcEntry }): JSX.Element {
         <span class="panel-dlc-name">{props.d.name}</span>
       </a>
     </li>
-  );
-}
-
-// ── Hero carousel ────────────────────────────────────────────────────────────
-// Its own stable component (not part of the big coarse re-render below) — reading
-// `panelGame()`/`heroIdx()` directly, so stepping the hero only patches the hero's own DOM
-// subtree, same as the original panelStepHero → renderPanelHero's targeted `.outerHTML`
-// update, just done via Solid's own fine-grained reactivity instead of a hand-rolled partial
-// DOM replace.
-function HeroMain(props: { items: MediaItem[]; idx: number }): JSX.Element {
-  const idx = () => props.idx;
-  const current = () => props.items[idx()];
-  const name = () => panelGame()?.name ?? '';
-  const isShot = () => idx() > 0;
-  const hasMany = () => props.items.length > 1;
-  // Nothing under the lightbox: each step's image here, unseen, held up the lightbox's own. Loaded on close.
-  const src = () => (lightboxOpen() ? undefined : current().type === 'video' ? current().thumb : current().main);
-  // The cover's stand-in is the table's capsule, likely cached: the cover has no smaller version.
-  const standIn = () => (current().shotId === 'banner' ? panelGame()?.thumb || current().thumb : current().thumb);
-  // Which source has finished, rather than a flag the last load cleared: a browser keeps painting
-  // the previous image until the next one has loaded, so on a slow connection the hero showed the
-  // last item (or the last game's) under the new one's name. Until `src()` itself is in, the image
-  // is hidden and its frame shows the item's thumbnail, already loaded by the filmstrip.
-  const [loadedSrc, setLoadedSrc] = createSignal<string>();
-  const [brokenSrc, setBrokenSrc] = createSignal<string>();
-  const broken = () => !!src() && brokenSrc() === src();
-  const loading = () => loadedSrc() !== src() && !broken();
-  // A broken image shows the stand-in instead, or the game's name when that's broken or the same image.
-  const [brokenStandIn, setBrokenStandIn] = createSignal<string>();
-  const fallbackArt = () => (standIn() !== src() && brokenStandIn() !== standIn() ? standIn() : undefined);
-  const isOnTv = createMemo(() => onTv(current().shotId));
-  // Any other than a plain click opens the link's address the browser's way.
-  let openLink!: HTMLAnchorElement;
-  createEffect(() => {
-    const g = panelGame();
-    if (g) pointGameLink(openLink, g.appid, current().shotId);
-  });
-  const openCurrent = (e: MouseEvent) => {
-    const g = panelGame();
-    if (!g || !isPlainClick(e)) return;
-    e.preventDefault();
-    openLightbox(g, idx());
-  };
-  // A broken image (banner guess 404ing, or — as with a video's poster — a genuinely dead
-  // upstream Steam CDN asset) used to hide the whole `.panel-hero-main`, which also wiped
-  // out the prev/next nav and, for videos, the play-button overlay and click target — even
-  // though the video itself (or the full-res screenshot behind a broken thumb) still plays/
-  // loads fine. Just mark the image broken and leave the rest of the hero working.
-  return (
-    <div
-      class={`panel-hero-main${current().type === 'video' ? ' is-video' : ''}${loading() ? ' panel-hero-main--loading' : ''}`}
-      style={{ 'background-image': src() && loading() && standIn() !== src() ? `url("${standIn()}")` : undefined }}
-    >
-      <a
-        class="panel-hero-open"
-        aria-label="Open in lightbox"
-        // Space too, as when it was a button: on release, so the lightbox's Close doesn't take it as well.
-        ref={(el) => {
-          openLink = el;
-          pressOnSpace(el);
-        }}
-        on:click={openCurrent}
-      >
-        <img
-          class={`panel-hero-img${loading() ? ' loading' : ''}${broken() ? ' panel-hero-img--broken' : ''}${isShot() ? ' panel-hero-img--shot' : ''}`}
-          src={src()}
-          alt={name()}
-          onLoad={(e) => setLoadedSrc(e.currentTarget.getAttribute('src') ?? undefined)}
-          onError={(e) => setBrokenSrc(e.currentTarget.getAttribute('src') ?? undefined)}
-        />
-        <Show when={broken()}>
-          <span class="panel-hero-fallback">
-            {name()}
-            <Show when={fallbackArt()}>
-              {(art) => (
-                <img class="panel-hero-fallback-img" src={art()} alt="" onError={() => setBrokenStandIn(art())} />
-              )}
-            </Show>
-          </span>
-        </Show>
-      </a>
-      {/* P for the mouse. Still a button once on TV: a double-click's second click would else open the lightbox. */}
-      <button
-        type="button"
-        class="btn--glass btn--glass-present panel-hero-present lb-glass"
-        classList={{ 'panel-hero-present--shown': !!presented() }}
-        aria-label={isOnTv() ? 'On TV: present again' : 'Present this media'}
-        aria-keyshortcuts="P"
-        title={isOnTv() ? 'On the second screen: present again (P)' : 'Present on second screen (P)'}
-        onClick={presentHero}
-      >
-        <Show when={isOnTv()} fallback={<Cast />}>
-          <span class="panel-hero-present-dot" />
-        </Show>
-        {isOnTv() ? 'On TV' : 'Present'}
-      </button>
-      <Show when={hasMany()}>
-        <button
-          class="icon-btn--scrim icon-btn--scrim-hero panel-hero-btn panel-hero-prev"
-          disabled={idx() <= 0}
-          aria-label="Previous"
-          onClick={() => panelStepHero(-1)}
-        >
-          &#8249;
-        </button>
-        <button
-          class="icon-btn--scrim icon-btn--scrim-hero panel-hero-btn panel-hero-next"
-          disabled={idx() >= props.items.length - 1}
-          aria-label="Next"
-          onClick={() => panelStepHero(1)}
-        >
-          &#8250;
-        </button>
-      </Show>
-    </div>
-  );
-}
-
-function PanelHero(): JSX.Element {
-  // `g.details?.meta` is read here, inside an accessor, rather than captured once — a standalone
-  // "look up any game" open (or a DLC/base-game navigation hop) shows the panel immediately
-  // against a bare skeleton row (`{loading: true, details: null}`) and fills in real metadata
-  // (screenshots/videos) asynchronously, without ever replacing the row object itself. Reading
-  // the field through the store row is what makes the hero pick that up; it used to need a
-  // `revision()` read here for the same reason, back when the row was a plain object.
-  const items = getPanelItems;
-  const idx = () => clampedHeroIdx(items().length);
-  const hasMany = () => items().length > 1;
-  let filmstripEl: HTMLUListElement | undefined;
-
-  // Follows the lightbox over it, so closing that leaves the hero on the last item looked at.
-  createEffect(() => {
-    const shot = lightboxShot();
-    if (shot && shot.appid === panelGame()?.appid) setHeroIdx(resolveShotIndex(items(), shot.shotId));
-  });
-
-  // Keeps the active filmstrip thumb scrolled into view whenever the hero steps — same
-  // "scrollIntoView on every step, including the very first render" behavior the original
-  // buildPanelHero/renderPanelHero had.
-  createEffect(() => {
-    heroIdx();
-    if (lightboxOpen()) return; // following the lightbox unseen: scrolled on close
-    filmstripEl?.querySelector('.panel-film-item.active')?.scrollIntoView({ inline: 'nearest', block: 'nearest' });
-  });
-
-  // `error` doesn't bubble, so the filmstrip's broken-thumbnail fallback needs the capture
-  // phase — Solid's JSX has no capture-phase prop for a plain element, so this is wired up
-  // imperatively via the ref callback instead (same `addEventListener(..., true)` the
-  // original file used), delegated once here (not per-<img>) since Solid already only
-  // re-renders a given <img> when its own props actually change.
-  const onFilmstripRef = (el: HTMLUListElement) => {
-    filmstripEl = el;
-    el.addEventListener(
-      'error',
-      (e) => {
-        const img = e.target as HTMLImageElement;
-        if (!img.classList?.contains('panel-film-thumb')) return;
-        const fallback = img.dataset.fallback;
-        if (fallback && img.src !== fallback) {
-          img.src = fallback;
-          return;
-        }
-        img.classList.add('panel-film-thumb--broken');
-      },
-      true,
-    );
-  };
-
-  return (
-    <div id="panel-hero" class="panel-hero">
-      <Show when={items().length}>
-        <HeroMain items={items()} idx={idx()} />
-      </Show>
-      <Show when={hasMany()}>
-        <ul class="panel-filmstrip" ref={onFilmstripRef} aria-label="Media">
-          <For each={items()}>
-            {(item, i) => {
-              // Screenshots have a separate full-res `main` behind the small `thumb` — if
-              // the thumbnail variant 404s (a stale/broken CDN asset upstream), retrying
-              // with the full-res image gives the filmstrip a second shot before giving up.
-              // Videos have no such fallback, so a broken video thumb goes straight to the
-              // broken-image state.
-              const fallback = item.type === 'image' && item.main !== item.thumb ? item.main : '';
-              return (
-                <li>
-                  <button
-                    type="button"
-                    class={`panel-film-item${i() === idx() ? ' active' : ''}${item.type === 'video' ? ' is-video' : ''}`}
-                    aria-label={mediaLabel(items(), i())}
-                    title={[item.name, item.date].filter(Boolean).join(' · ') || undefined}
-                    aria-current={i() === idx() ? 'true' : undefined}
-                    onClick={() => setHeroIdx(i())}
-                  >
-                    <img
-                      class="panel-film-thumb"
-                      ref={fadeInOnLoad}
-                      src={item.thumb}
-                      data-fallback={fallback}
-                      alt=""
-                      loading="lazy"
-                    />
-                  </button>
-                </li>
-              );
-            }}
-          </For>
-        </ul>
-      </Show>
-      <Show when={panelGame()?.mediaFailed}>
-        <div class="panel-no-data">{MEDIA_FAILED}</div>
-      </Show>
-    </div>
   );
 }
 
@@ -1801,10 +1532,7 @@ function MoreActions(props: { game: ReadonlyGame; copied: Node }): JSX.Element {
       },
     ].filter((it): it is { icon: typeof Globe; label: string; href: string } => !!it);
   // While the hero's media is what's on the second screen, Present turns into its stop.
-  const heroOnTv = createMemo(() => {
-    const items = getPanelItems();
-    return onTv(items[clampedHeroIdx(items.length)]?.shotId);
-  });
+  const onTv = createMemo(heroOnTv);
   return (
     <Popover
       id="panel-more-menu"
@@ -1834,12 +1562,12 @@ function MoreActions(props: { game: ReadonlyGame; copied: Node }): JSX.Element {
           <button
             type="button"
             class="menu-item menu-item--panel"
-            classList={{ 'panel-present-btn--on': heroOnTv() }}
-            aria-keyshortcuts={heroOnTv() ? undefined : 'P'}
-            onClick={() => (heroOnTv() ? stopPresenting() : presentHero())}
+            classList={{ 'panel-present-btn--on': onTv() }}
+            aria-keyshortcuts={onTv() ? undefined : 'P'}
+            onClick={() => (onTv() ? stopPresenting() : presentHero())}
           >
-            <Cast /> {heroOnTv() ? 'Stop presenting' : 'Present on second screen'}
-            <Show when={!heroOnTv()}>
+            <Cast /> {onTv() ? 'Stop presenting' : 'Present on second screen'}
+            <Show when={!onTv()}>
               <Kbd k="P" />
             </Show>
           </button>
@@ -2204,64 +1932,6 @@ function PanelBody(): JSX.Element {
   );
 }
 
-function initHeroSwipe() {
-  // Bound to #panel-body (stable across renders) rather than #panel-hero itself, which is
-  // recreated on every panelOpen but not on most re-renders (see PanelHero above) — binding
-  // here rather than to the hero element means this never needs to be rebound.
-  const hero = document.getElementById('panel-body')!;
-  let startX = 0,
-    startY = 0,
-    tracking = false,
-    axis: SwipeAxis | null = null;
-
-  hero.addEventListener(
-    'touchstart',
-    (e) => {
-      const target = e.target as Element;
-      if (e.touches.length !== 1 || target.closest('.panel-filmstrip') || !target.closest('.panel-hero')) return;
-      startX = e.touches[0].clientX;
-      startY = e.touches[0].clientY;
-      tracking = true;
-      axis = null;
-    },
-    { passive: true },
-  );
-
-  hero.addEventListener(
-    'touchmove',
-    (e) => {
-      if (!tracking || e.touches.length !== 1) return;
-      const dx = e.touches[0].clientX - startX;
-      const dy = e.touches[0].clientY - startY;
-      axis ??= decideSwipeAxis(dx, dy, 8);
-    },
-    { passive: true },
-  );
-
-  hero.addEventListener(
-    'touchend',
-    (e) => {
-      if (!tracking || axis !== 'x') {
-        tracking = false;
-        return;
-      }
-      tracking = false;
-      const dx = e.changedTouches[0].clientX - startX;
-      if (Math.abs(dx) < 40) return;
-      panelStepHero(dx < 0 ? 1 : -1);
-    },
-    { passive: true },
-  );
-
-  hero.addEventListener(
-    'touchcancel',
-    () => {
-      tracking = false;
-    },
-    { passive: true },
-  );
-}
-
 function initPanelSwipe() {
   const panel = document.getElementById('game-panel')!;
   let startX = 0,
@@ -2274,7 +1944,7 @@ function initPanelSwipe() {
     (e) => {
       const target = e.target as Element;
       // A hero with something to step to has its own swipe, which decides later than this one.
-      const heroSwipes = !!target.closest('.panel-hero') && getPanelItems().length > 1;
+      const heroSwipes = !!target.closest('.panel-hero') && heroItems().length > 1;
       if (e.touches.length !== 1 || target.closest('.panel-filmstrip') || heroSwipes) return;
       startX = e.touches[0].clientX;
       startY = e.touches[0].clientY;
