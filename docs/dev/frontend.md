@@ -124,7 +124,7 @@ Above [phone width](ui-guidelines.md#touch-and-phone) the shell is locked to the
 - `lightbox.tsx` / `mediaItems.ts` / `lightboxSwipe.ts` / `hlsPlayer.ts` — screenshot/video lightbox, its ordered media list, its swipe thresholds/decision, and trailer playback (shared with the presentation window) (see [panel-and-lightbox.md](panel-and-lightbox.md), [presentation.md](presentation.md)).
 - `presentation.ts` / `presentationProtocol.ts` / `tvClock.ts` / `PresentationChip.tsx` / `PresentationView.tsx` / `presentationScreen.ts` — presenting on a second screen: the main window's side, their messages, the TV's playhead between its reports, the nav chip, the presentation window itself, and the screen it's placed on (see [presentation.md](presentation.md)).
 - `overlayHistory.ts` — the history entry each open overlay pushes (see [panel-and-lightbox.md](panel-and-lightbox.md#the-side-panel)).
-- `viewTransition.ts` / `artTint.ts` — the shared-element morphs into the panel and the lightbox; the panel ground's tint from the game's art.
+- `artTint.ts` — the panel ground's tint from the game's art.
 - `gameSearch.ts` — the combobox/debounce UI for "look up any game" (the shell owns where results go).
 - `urlState.ts` — param parsing, canonical param order, and the `?game=`/`&shot=`/`?u=` writers.
 - `gameLink.ts` — links to a game or its media on the current page, kept up to date with its address.
@@ -157,7 +157,6 @@ How [ui-guidelines.md](ui-guidelines.md#motion)'s rules are built.
 
 - Helpers: `createCountUp` (a hero tile's count; its drawn steps `aria-hidden`), `slideRowsOnViewChange` (positions read on the pointerdown or keydown that starts a sort, filter or grouping change), `cascadeFirstRows` (first rows staggered), `fadeInOnLoad` (images); banners slide in through `@starting-style`.
 - The lightbox's seek line is `.lb-vc-scrub`; the panel cards' height slide is `panelCards.tsx`'s `slideHeight` (a tile row's drawer, a wide card's body).
-- View Transitions go through `viewTransition.ts`'s `morph`: feature-detected, the two ends named `game-art` only for the transition's length, waiting up to `MORPH_WAIT_MS` for the destination's picture, the root cross-fade off, focus moved after `updateCallbackDone`. The lightbox's own dialog morphs, as the snapshots paint above it: its `showModal()` and `close()` run inside the morph's update (`showModal()` after `canMorph()`'s `dialog[open]` check), so the snapshot at either end has the lightbox. Not for route changes: the router has no hook, and a lazy route would freeze the screen while its chunk loads.
 - Web Animations go through `motion.ts`'s `animate`, which resolves even when it skips or is cancelled, so cleanup waiting on it always runs.
 - Reduced motion: `styles/base.css` sets every transition to `0s` and every animation to a near-instant single run; that doesn't reach the Web Animations API, hence `animate` skipping under it; JS smooth scrolls go through `smoothScroll()`.
 

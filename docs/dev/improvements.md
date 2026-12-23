@@ -125,5 +125,5 @@ States `npm run dev:mock` can't show yet — each needs a fixture or state in `e
 
 - Y1–Y3 on the real server (needs a Steam sign-in; mocks have `signed-in`).
 - On a real phone: trailer playback (headless Chromium showed black frames), pinch and double-tap zoom, swipe-to-close.
-- Firefox and Safari: only Chromium was walked (View Transitions are Chromium/Safari-only).
+- Firefox and Safari: only Chromium was walked.
 - O1's `GET /api/metrics` (no mock).

@@ -18,8 +18,7 @@ import {
   pressOnSpace,
   refusalText,
 } from './utils.ts';
-import { openLightbox, openLightboxFrom, lightboxShot, lightboxOpen } from './lightbox.tsx';
-import { isMorphUpdating, loadedWhen, morph } from './viewTransition.ts';
+import { openLightbox, lightboxShot, lightboxOpen } from './lightbox.tsx';
 import { prefersReducedMotion } from './motion.ts';
 import { sampleArtTint } from './artTint.ts';
 import { decideSwipeAxis, type SwipeAxis } from './lightboxSwipe.ts';
@@ -711,7 +710,7 @@ export function panelOpen(game: ReadonlyGame) {
   // doesn't.
   for (const ghost of document.querySelectorAll('.panel-ghost')) ghost.remove();
   document.getElementById('game-panel')!.classList.add('open');
-  if (!isMorphUpdating()) focusPanel();
+  focusPanel();
 }
 
 // Every open lands on the title: it renders at once, announces the game, and Enter there triggers nothing.
@@ -724,28 +723,6 @@ function focusPanel() {
   queueMicrotask(() => {
     if (isPanelOpen() && (document.activeElement === left || focusLost()))
       document.getElementById('panel-title')?.focus();
-  });
-}
-
-// A pointer click on a row while the panel is closed morphs the row's thumbnail into the panel's
-// hero; any other open is instant.
-export function openPanelFromRow(event: MouseEvent | KeyboardEvent, open: () => void): void {
-  const thumb = (event.target as Element | null)?.closest('tr')?.querySelector<HTMLImageElement>('img.game-thumb');
-  if (!(event instanceof MouseEvent) || isPanelOpen() || !thumb?.naturalWidth) return open();
-  const panel = document.getElementById('game-panel')!;
-  morph({
-    from: thumb,
-    update: open,
-    to: () => document.querySelector('#panel-hero .panel-hero-main'),
-    ready: (hero) => {
-      const img = hero.querySelector<HTMLImageElement>('.panel-hero-img');
-      return img ? loadedWhen(img, 'loading', img) : Promise.resolve();
-    },
-    focus: () => {
-      if (isPanelOpen() && !panel.contains(document.activeElement)) focusPanel();
-    },
-    start: () => panel.classList.add('panel-morph'),
-    finish: () => panel.classList.remove('panel-morph'),
   });
 }
 
@@ -1388,7 +1365,6 @@ function HeroMain(props: { items: MediaItem[]; idx: number }): JSX.Element {
   const [brokenStandIn, setBrokenStandIn] = createSignal<string>();
   const fallbackArt = () => (standIn() !== src() && brokenStandIn() !== standIn() ? standIn() : undefined);
   const isOnTv = createMemo(() => onTv(current().shotId));
-  // A pointer click on a loaded picture morphs it into the lightbox's; a key or a video opens at once.
   // Any other than a plain click opens the link's address the browser's way.
   let openLink!: HTMLAnchorElement;
   createEffect(() => {
@@ -1399,9 +1375,7 @@ function HeroMain(props: { items: MediaItem[]; idx: number }): JSX.Element {
     const g = panelGame();
     if (!g || !isPlainClick(e)) return;
     e.preventDefault();
-    const img = (e.currentTarget as HTMLElement).querySelector<HTMLImageElement>('.panel-hero-img');
-    if (e.detail > 0 && img && current().type === 'image' && !loading() && !broken()) openLightboxFrom(img, g, idx());
-    else openLightbox(g, idx());
+    openLightbox(g, idx());
   };
   // A broken image (banner guess 404ing, or — as with a video's poster — a genuinely dead
   // upstream Steam CDN asset) used to hide the whole `.panel-hero-main`, which also wiped
@@ -1411,7 +1385,6 @@ function HeroMain(props: { items: MediaItem[]; idx: number }): JSX.Element {
   return (
     <div
       class={`panel-hero-main${current().type === 'video' ? ' is-video' : ''}${loading() ? ' panel-hero-main--loading' : ''}`}
-      // Always an object: an `undefined` style drops the whole attribute, the morph's view-transition-name with it.
       style={{ 'background-image': src() && loading() && standIn() !== src() ? `url("${standIn()}")` : undefined }}
     >
       <a

@@ -1051,49 +1051,24 @@ test.describe('with motion on', () => {
     await expect(page.locator('.panel-hero-img')).toHaveCSS('opacity', '1');
   });
 
-  for (const viewTransitions of [true, false]) {
-    test(`I2 edge: a row click morphs into the panel's hero, focus on its title, Back closing it (View Transitions ${viewTransitions ? 'on' : 'absent'})`, async ({
+  for (const how of ['a click', 'Enter'])
+    test(`I2 edge: a game opened from its row by ${how} takes focus on its title, and Back closes it`, async ({
       page,
     }) => {
-      if (!viewTransitions)
-        await page.addInitScript(() => delete (Document.prototype as Partial<Document>).startViewTransition);
-      // The morph needs a loaded thumbnail; the CDN is otherwise unreachable here.
-      await page.route(/steamstatic\.com/, (route) =>
-        route.fulfill({
-          contentType: 'image/svg+xml',
-          body: '<svg xmlns="http://www.w3.org/2000/svg" width="231" height="87"><rect width="231" height="87" fill="#468"/></svg>',
-        }),
-      );
       await asPlayer(page, ALICE);
       await page.goto('/lists/owned');
       await expect(rows(page)).toHaveCount(6);
-      await expect(row(page, 'Hades').locator('.game-thumb')).toHaveJSProperty('complete', true);
-      // The hero's name as the new view is captured: its image loading within the wait (as a cached
-      // one does) once cleared the hero's whole style attribute, name included, so nothing morphed.
-      const started = page.evaluate(
-        () =>
-          new Promise<string | false>((resolve) => {
-            const start = document.startViewTransition?.bind(document);
-            if (!start) return resolve(false);
-            document.startViewTransition = (cb) =>
-              start(async () => {
-                await (cb as () => Promise<void>)();
-                resolve(document.querySelector<HTMLElement>('#panel-hero .panel-hero-main')!.style.viewTransitionName);
-              });
-          }),
-      );
-      await row(page, 'Hades').getByText('Hades').click();
-      expect(await started).toBe(viewTransitions && 'game-art');
+      if (how === 'Enter') await row(page, 'Hades').press('Enter');
+      else await row(page, 'Hades').getByText('Hades').click();
       await expect(page.locator('#panel-title')).toHaveText('Hades');
       await expect(page.locator('#panel-title')).toBeFocused();
       await expect(page.locator('.panel-hero-img')).toHaveCSS('opacity', '1');
       await expect(page.locator('.game-panel')).toHaveCSS('translate', 'none');
-      await expect(page.locator('[style*="view-transition-name"]')).toHaveCount(0);
       await page.goBack();
       await expect(page.locator('.game-panel')).toBeHidden();
       await expect(page).not.toHaveURL(/[?&]game=/);
+      await expect(row(page, 'Hades')).toBeFocused();
     });
-  }
 });
 
 test(

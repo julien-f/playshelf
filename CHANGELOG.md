@@ -21,6 +21,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Exploring a friend from your friends list is now a page Back leaves, returning to your own account
 - A saved list whose columns you changed by hand keeps them: turn the new Played, Group Fit and Best Deal columns on from Columns.
 - While presenting, the lightbox is a preview the room doesn't see: P or Present puts its picture or trailer on the TV; a click on the TV's picture in the remote opens the live lightbox, which the TV follows
+- Opening a game or its picture no longer grows the picture from where you clicked: the panel slides in and the lightbox fades in, as they already did from the keyboard
 
 ### Fixed
 
