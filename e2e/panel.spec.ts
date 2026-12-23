@@ -421,6 +421,64 @@ test('F1 edge: News has no loading row: it shows once the news answers with post
   await expect(cardButton(page, 'News')).toHaveAccessibleName(/^News, \d{4}-\d\d-\d\d · Patch 1\.38 notes$/);
 });
 
+// News titled by its game, and by whether ↻ asked for it.
+async function mockNews(page: Page): Promise<void> {
+  await page.route(/\/api\/game-news\//, (route) => {
+    const url = new URL(route.request().url());
+    const title = `${url.search ? 'Refreshed' : 'Loaded'} ${url.pathname.split('/').pop()}`;
+    return route.fulfill({
+      json: { news: [{ title, url: 'https://example.com/', date: 1_700_000_000, feedLabel: '' }] },
+    });
+  });
+}
+
+for (const [what, url] of [
+  ['first load', /\/api\/game-news\/620$/],
+  ['↻', /\/api\/game-news\/620\?refresh=1$/],
+] as const)
+  test(
+    `F1 edge: news landing after a step away from the game, on its ${what}, stays that game's`,
+    { tag: '@any-width' },
+    async ({ page }) => {
+      await asPlayer(page, ALICE);
+      await mockNews(page);
+      const held = await gate(page, url);
+      await page.goto('/lists/owned?game=620');
+      const refresh = page.getByRole('button', { name: 'Refresh details' });
+      if (what === '↻') {
+        await expect(cardButton(page, 'News')).toHaveAccessibleName(/Loaded 620$/);
+        await refresh.click();
+      }
+      await held.requested;
+      await page.keyboard.press('ArrowDown');
+      await expect(page.locator('#panel-title')).not.toHaveText('Portal 2');
+      await expect(cardButton(page, 'News')).toHaveAccessibleName(/Loaded (?!620)\d+$/);
+      const landed = page.waitForResponse(url);
+      held.release();
+      await (await landed).finished();
+      await expect(refresh).toBeEnabled();
+      await expect(cardButton(page, 'News')).toHaveAccessibleName(/Loaded (?!620)\d+$/);
+      await page.keyboard.press('ArrowUp');
+      await expect(page.locator('#panel-title')).toHaveText('Portal 2');
+      await expect(cardButton(page, 'News')).toHaveAccessibleName(what === '↻' ? /Refreshed 620$/ : /Loaded 620$/);
+    },
+  );
+
+test("F1 edge: ↻ over a first load still in flight shows ↻'s answer, whatever lands later", async ({ page }) => {
+  await asPlayer(page, ALICE);
+  await mockNews(page);
+  const first = /\/api\/game-news\/620$/;
+  const held = await gate(page, first);
+  await page.goto('/lists/owned?game=620');
+  await held.requested;
+  await page.getByRole('button', { name: 'Refresh details' }).click();
+  await expect(cardButton(page, 'News')).toHaveAccessibleName(/Refreshed 620$/);
+  const landed = page.waitForResponse(first);
+  held.release();
+  await (await landed).finished();
+  await expect(await openCard(page, 'News')).toContainText('Refreshed 620');
+});
+
 test('F1 edge: To beat says when HLTB has only the all-playstyles time', { tag: '@any-width' }, async ({ page }) => {
   await asPlayer(page, ALICE);
   await page.goto('/lists/wishlist?game=1172470');

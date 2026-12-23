@@ -4,7 +4,7 @@ The side panel and the media lightbox; the presentation window is [presentation.
 
 ## The side panel
 
-`panel.tsx` is a single instance mounted by `AppShell.tsx` — routes only open/close it (`panelOpen(game)`/`panelClose()`/`isPanelOpen()`/`getPanelGame()`/`panelStepHero()`). `AppShell.tsx` passes every `PanelOptions` hook (close, navigate, refresh, tag click/active, owners), each relayed to the mounted route through `routeHandlers`; `ListRoute.tsx` registers them all, `SearchRoute.tsx` and `RankRoute.tsx` the refresh; elsewhere refresh no-ops, and tag clicks no-op off a list route.
+`panel.tsx` is a single instance mounted by `AppShell.tsx` — routes only open/close it (`panelOpen(game)`/`panelClose()`/`isPanelOpen()`/`getPanelGame()`). `AppShell.tsx` passes every `PanelOptions` hook (close, navigate, refresh, tag click/active, owners), each relayed to the mounted route through `routeHandlers`; `ListRoute.tsx` registers them all, `SearchRoute.tsx` and `RankRoute.tsx` the refresh; elsewhere refresh no-ops, and tag clicks no-op off a list route.
 
 **Tag pills filter the table.** On a route that registers no `onTagClick`, they render as plain pills. A tag/genre/category/developer/publisher pill toggles that value in the matching column's `include` filter — `initPanel({ onTagClick, isTagActive })` forwards through `routeHandlers` to `ListRoute.tsx`'s `onTagClick`/`isTagActive` (`table.filter.setValues(...)`/`.include()`). The panel's keys (`tags`/`genres`/`categories`/`developers`/`publishers`) are the table's column keys. A Steam tag pill also carries its `tagWeights` entry as a bottom-edge gauge (`.tag-weight`) and a tooltip.
 

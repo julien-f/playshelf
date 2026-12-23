@@ -149,16 +149,9 @@ import { createStaleGuard } from './staleGuard.ts';
 import { createStreamBatcher } from './streamBatcher.ts';
 import { Popover } from './Popover.tsx';
 import { openLightbox, isLightboxOpen, lightboxOpen } from './lightbox.tsx';
-import {
-  panelOpen,
-  panelClose,
-  isPanelOpen,
-  getPanelGame,
-  pickRandomFrom,
-  clearRandomQueue,
-  clearAllRandomQueues,
-  notifyOwnersChanged,
-} from './panel.tsx';
+import { panelOpen, panelClose, isPanelOpen, getPanelGame } from './panel.tsx';
+import { notifyOwnersChanged } from './panelResources.ts';
+import { pickRandomFrom, clearRandomQueue, clearAllRandomQueues } from './randomPick.ts';
 import {
   setPanelParam,
   withAccountParam,
