@@ -139,7 +139,7 @@ Above [phone width](ui-guidelines.md#touch-and-phone) the shell is locked to the
 - `pageTitle.ts` — the two-layer `document.title` (route context, overridden by an open game).
 - `types.ts` — `Game`, `ReadonlyGame`, and the account/list interfaces; the single source of truth for row shape.
 - `SteamPrivacyLink.tsx` — the link to Steam's privacy settings, beside a private-profile message.
-- `Popover.tsx` / `Dialog.tsx` — a trigger and its nav popover panel (`navPopover.ts`'s Esc and placement, `close()` handing focus back through `keepFocus`); a modal `<dialog>` with Esc, a Tab wrap and focus back to its opener (`handOffFocus`).
+- `Popover.tsx` / `Dialog.tsx` — a trigger and its nav popover panel (`navPopover.ts`'s Esc, placement and `aria-expanded`; `closeOnFocusOut` closes it once focus moves elsewhere; `close()` handing focus back through `keepFocus`); a modal `<dialog>` with Esc, a Tab wrap and focus back to its opener (`handOffFocus`).
 - `focusHandoff.ts` — hands focus on when the element holding it goes (`keepFocus`), per ui-guidelines.md's Keyboard rule.
 - `utils.ts` — shared formatting/scoring helpers (`scoreColor`, `formatMoney`, `computeSteamdbRating`, `dealRecordTier`, `discountPct`, …), and `isPlainClick`: a real link's click the app handles in place, the rest left to the browser.
 - `currency.ts` — approximate fixed exchange rates, for ordering and summing mixed-currency prices and their "≈" hint.
@@ -219,7 +219,7 @@ The "look up any game" box is one nav-bar search in the shell, not one per route
 
 `AccountChip.tsx` says who the app is showing, following a `?u=` link that resolves after mount, with a link icon (named "from a link") when a link's account is showing.
 
-- The popover menus (this chip, Preferences, the rank menu, Home's tree rows, the view tabs' menus) are native popovers (`button[popovertarget]` + `[popover]`: the browser opens, closes and dismisses them on an outside click), each a `<Popover>` (`Popover.tsx`) over `navPopover.ts`: it closes them on Esc ahead of the page's own Esc handlers, and positions the panel in JS because `.site-nav`'s flex-wrap moves its triggers with viewport width (seen off-screen on a real Galaxy S10, ruling out CSS-only anchoring).
+- The popover menus (this chip, Preferences, the rank menu, Home's tree rows, the view tabs' menus, the panel's header menus) are native popovers (`button[popovertarget]` + `[popover]`: the browser opens, closes and dismisses them on an outside click), each a `<Popover>` (`Popover.tsx`) over `navPopover.ts`: it closes them on Esc ahead of the page's own Esc handlers, and positions the panel in JS because `.site-nav`'s flex-wrap moves its triggers with viewport width (seen off-screen on a real Galaxy S10, ruling out CSS-only anchoring).
   - A panel's `display` is set only while open (`:popover-open { display: flex }`, as `.account-chip-panel` in `styles/components/shell.css`): any `display` in the app's CSS overrides the user-agent `display: none` that hides a closed popover, leaving it in flow under its button (`toBeHidden()` on it fails).
 - It carries **copyable Steam identifiers** (`accountsStore.ts`'s `accountIdentifiers`: the stored custom-URL name, else the steam64 id), read from the slot since the chip fetches nothing: one for the current account, one per member beside each recents row (outside its switch button, which can't nest one).
 

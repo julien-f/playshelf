@@ -15,12 +15,19 @@ export function Popover(props: {
   title?: string;
   triggerId?: string;
   panelClass: string;
+  // Closes once focus moves elsewhere, for a menu whose surroundings have an Esc of their own.
+  closeOnFocusOut?: boolean;
   trigger: JSX.Element;
   children: JSX.Element | ((api: PopoverApi) => JSX.Element);
 }): JSX.Element {
   let trigger!: HTMLButtonElement;
   let panel!: HTMLDivElement;
   onMount(() => onCleanup(bindNavPopover(trigger, panel)));
+  // No `relatedTarget` is a click on something unfocusable or the window losing focus: the browser's to judge.
+  const onFocusOut = (e: FocusEvent) => {
+    const to = e.relatedTarget as Node | null;
+    if (props.closeOnFocusOut && to && !panel.contains(to) && !trigger.contains(to)) panel.hidePopover();
+  };
   const api: PopoverApi = {
     close: ({ change, fallback = [] } = {}) =>
       keepFocus(
@@ -47,12 +54,20 @@ export function Popover(props: {
         id={props.triggerId}
         class={props.class}
         popovertarget={props.id}
+        aria-expanded="false" // kept by bindNavPopover
         aria-label={props.label}
         title={props.title}
+        onFocusOut={onFocusOut}
       >
         {props.trigger}
       </button>
-      <div ref={panel} id={props.id} class={`site-nav-popover-panel ${props.panelClass}`} popover>
+      <div
+        ref={panel}
+        id={props.id}
+        class={`site-nav-popover-panel ${props.panelClass}`}
+        popover
+        onFocusOut={onFocusOut}
+      >
         {content()}
       </div>
     </>

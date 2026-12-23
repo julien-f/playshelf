@@ -94,6 +94,23 @@ const CASES: Case[] = [
       return { trigger: page.getByRole('button', { name: /Rank this list/ }), panel: page.locator('#rank-menu-panel') };
     },
   },
+  {
+    name: "a game panel's More actions",
+    open: async (page) => {
+      await page.goto('/game/1145360');
+      return {
+        trigger: page.locator('#game-panel').getByRole('button', { name: 'More actions' }),
+        panel: page.locator('#panel-more-menu'),
+      };
+    },
+  },
+  {
+    name: "a game panel's Add to list",
+    open: async (page) => {
+      await page.goto('/game/1145360');
+      return { trigger: page.getByRole('button', { name: 'Add to list' }), panel: page.locator('#panel-lists-menu') };
+    },
+  },
 ];
 
 async function expectInViewport(page: Page, el: Locator) {

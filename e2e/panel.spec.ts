@@ -723,7 +723,7 @@ test(
     await page.goto('/lists/owned?game=1145360');
     const more = page.getByRole('button', { name: 'More actions' });
     await more.click();
-    const menu = page.locator('.panel-icon-more-menu');
+    const menu = page.locator('#panel-more-menu');
     await expect(menu.getByRole('link')).toHaveText(['IsThereAnyDeal ↗', 'Official website ↗']);
     await expect(more).toHaveAttribute('aria-expanded', 'true');
     await page.keyboard.press('Escape');
@@ -739,12 +739,41 @@ test("F1 edge: the panel's More actions menu closes once focus leaves it", { tag
   await asPlayer(page, ALICE);
   await page.goto('/lists/owned?game=1145360');
   await page.getByRole('button', { name: 'More actions' }).click();
-  const menu = page.locator('.panel-icon-more-menu');
+  const menu = page.locator('#panel-more-menu');
   await page.keyboard.press('Tab');
   await expect(menu.getByRole('link').first()).toBeFocused();
   await menu.getByRole('button', { name: 'Copy link to this game' }).focus(); // its last item
   await page.keyboard.press('Tab');
   await expect(menu).toBeHidden();
+});
+
+test('F1 edge: a click on More actions with focus in its menu closes it, and it stays closed', async ({ page }) => {
+  await asPlayer(page, ALICE);
+  await page.goto('/lists/owned?game=1145360');
+  const more = page.getByRole('button', { name: 'More actions' });
+  await more.click();
+  const menu = page.locator('#panel-more-menu');
+  await menu.getByRole('link').first().focus();
+  await more.click();
+  await expect(more).toHaveAttribute('aria-expanded', 'false');
+  await expect(menu).toBeHidden();
+});
+
+test("F1 edge: the panel's picture opens the lightbox over an open More actions menu, which closes", async ({
+  page,
+}) => {
+  await asPlayer(page, ALICE);
+  await page.goto('/lists/owned?game=1145360');
+  await page.getByRole('button', { name: 'More actions' }).click();
+  const menu = page.locator('#panel-more-menu');
+  await expect(menu).toBeVisible();
+  await page.getByRole('link', { name: 'Open in lightbox' }).click();
+  const lightbox = page.locator('#screenshot-lightbox');
+  await expect(lightbox).toHaveAttribute('open', '');
+  await expect(menu).toBeHidden();
+  await page.keyboard.press('Escape');
+  await expect(lightbox).toBeHidden();
+  await expect(page.locator('#panel-title')).toBeVisible();
 });
 
 test("F1 edge: Esc goes to what's above the panel's More actions menu, and to nothing once the panel is gone", async ({
