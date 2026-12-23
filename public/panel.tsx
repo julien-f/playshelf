@@ -26,32 +26,24 @@ import { decideSwipeAxis, type SwipeAxis } from './lightboxSwipe.ts';
 import { pushOverlayEntry, popOverlayEntry } from './overlayHistory.ts';
 import { gameMediaItems, mediaLabel, resolveShotIndex } from './mediaItems.ts';
 import type { MediaItem } from './mediaItems.ts';
-import { getMyOwnershipStatus, getOwnersFor, myOwnershipVersion, peekMemberNames } from './myOwnership.ts';
-import type { OwnershipStatus } from './myOwnership.ts';
 import { STATUS_LABELS, getStatus, setStatus, type GameStatus } from './gameStatuses.ts';
 import { sortOwners, ownerMeterPct } from './ownerList.ts';
 import { accountDisplayLabel, getEffectiveCurrentAccount, showingMyAccount } from './accountsStore.ts';
+import { achievementsRefusal, priceRefusal, offersRefusal, isItadOff } from './panelData.ts';
+import type { DlcEntry, GameBundle } from './panelData.ts';
 import {
-  achievementsAccountKey,
-  fetchNews,
-  fetchAchievements,
-  achievementsRefusal,
-  fetchPrice,
-  priceRefusal,
-  fetchOffers,
-  offersRefusal,
-  fetchDlc,
-  isItadOff,
-} from './panelData.ts';
-import type {
-  DlcEntry,
-  GameBundle,
-  PanelAchievements,
-  PanelOffers,
-  PanelDlc,
-  PanelNews,
-  PanelPrice,
-} from './panelData.ts';
+  DLC_PAGE,
+  currentMembers,
+  hasOwnerSource,
+  panelGame,
+  panelRefreshing,
+  panelResources,
+  refreshPanel,
+  setPanelGame,
+  setRouteOwners,
+  shownValue,
+  type RouteOwners,
+} from './panelResources.ts';
 import { bestPickRate, bundleUrgency, pickTiers } from './bundleRows.ts';
 import {
   aboutSummary,
@@ -68,10 +60,8 @@ import {
   ratingSummary,
   spacedHours,
   toBeatSummary,
-  type OwnerPlayer,
 } from './panelSummaries.ts';
 import { PanelTileRow, PanelWideCard, SourceFailed, type PanelCardDef } from './panelCards.tsx';
-import { isPanelCardOpen } from './panelOpenCards.ts';
 import { fmtDatePart, fmtDateTime } from './dateTime.ts';
 import { formatWithEstimate } from './currency.ts';
 import { currentRegion, regionCurrency } from './region.ts';
@@ -88,18 +78,7 @@ import { copyWithFeedback } from './clipboard.ts';
 import type { DetailsAges, GameMeta, PriceFields, ReadonlyGame } from './types.ts';
 import { listPriced } from './priceLoading.ts';
 
-import {
-  createSignal,
-  createEffect,
-  createMemo,
-  createResource,
-  createRoot,
-  For,
-  Match,
-  Show,
-  Switch,
-  type JSX,
-} from 'solid-js';
+import { createSignal, createEffect, createMemo, createRoot, For, Match, Show, Switch, type JSX } from 'solid-js';
 import { Dynamic, render } from 'solid-js/web';
 import { A, useLocation, useCurrentMatches } from '@solidjs/router';
 import { creatorListPath, type CreatorRole } from './creatorData.ts';
@@ -147,7 +126,7 @@ function bundleTierText(b: GameBundle): string {
 }
 
 // The shell's hooks, passed once to initPanel.
-interface PanelOptions {
+interface PanelOptions extends RouteOwners {
   onTagClick: (dim: string, val: string) => void;
   tagsFilterable: () => boolean; // false: tags render as plain pills
   isTagActive: (dim: string, val: string) => boolean;
@@ -157,92 +136,31 @@ interface PanelOptions {
   onListChanged: (listId: string) => void; // a manual list gained or lost the open game
   onNavigateGame: (appid: number, name: string) => void;
   onClose: (opts?: { leavingRoute?: boolean }) => void;
-  // The route's own owners for a game (a comparison's players), over the current account's.
-  getOwners: (appid: number) => OwnerPlayer[] | null;
-  hasOwners: () => boolean; // known from the route's list before its owners load, so the Owned by tile never appears late
   hasList: () => boolean;
   isOwnedList: () => boolean;
   similarTo: () => number | null;
   setSimilarTo: (appid: number | null) => void;
 }
 
-// ── Shared game side panel ──────────────────────────────────────────────────
-// Mounted once by AppShell.tsx's single `initPanel(options)` call (see docs/dev/panel-and-lightbox.md), not
-// per-route — ListRoute.tsx, SearchRoute.tsx and RankRoute.tsx (the callers of `panelOpen`) just open/close it,
-// never configure it; `PanelOptions` are the shell's hooks, which relay to the mounted route. A
-// real Solid component (converted from the original panel.ts's hand-rolled innerHTML rebuilds):
-// `initPanel(options)` mounts it once into the static `#panel-body` element every page's own
-// markup already has; `panelOpen(game)`/`panelClose()` show/hide it. Anything page-specific —
-// tag-click filtering, the nav bar's list of games — is left to the host page via options or by
-// wrapping panelOpen/panelClose with its own extra logic.
-//
-// Every exported function below keeps its exact original name/signature (every host page's
-// import is untouched by this conversion) — the one
-// deliberate behavior difference is internal: `panelOptions.onClose` still exists because
-// panelClose() itself is called from more places than just the host's own code (the × button
-// and swipe-to-close both call it directly) — a host that needs to run cleanup on every close
-// (not just the ones it explicitly triggers) should do it there rather than in a wrapper around
-// panelClose(), which those other paths would silently bypass.
-//
-// Docked, not modal (see docs/dev/panel-and-lightbox.md and style.css's own "App shell layout"
-// comment): the panel is a sibling column next to whatever list/content is showing, not an
-// overlay — no backdrop element, no click-outside-to-close, no `inert`-toggling of the
-// background (there's nothing to make inert; the rest of the page stays fully interactive
-// while the panel is open). `.open` still gates visibility (hidden entirely when no game is
-// open, shown as a column when one is), it just means something different in the CSS now.
-//
-// Reactivity model — three kinds of state, no "please re-render" call anywhere:
-//
-//  1. The panel's own UI state (`panelGame`/`heroIdx`/`panelHistory`/
-//     `revealedAchievements`/`achievementsFilter`/`panelRefreshing`) — plain signals, set directly
-//     by this file's own click handlers; which cards are open is panelOpenCards.ts's pref.
-//  2. The open game's data — read straight off the game object, which is a Solid *store* row
-//     owned by whichever route loaded it (see rowStore.ts). A field written as the details
-//     stream lands patches only what renders that field.
-//  3. Everything the panel fetches for itself (news, achievements, owners, ownership, price,
-//     DLC) — a `createResource` each, keyed on whichever game is open (see "Per-game async
-//     data" below), with the fetching itself in panelData.ts.
-//
-// This replaced a `revision` counter signal and an exported `renderPanelBody(game)` that bumped
-// it: host routes (and this file's own loaders) mutated plain `Game` objects, which Solid cannot
-// see, so ~30 call sites had to announce every write, and each announcement re-rendered the
-// entire panel body. See docs/dev/frontend.md's Reactivity section for the full story — and note
-// what the shape below is *for*: `npm run lint`'s `solid/reactivity` rule is what keeps a plain
-// `const x = someSignal()` / `const g = props.game.field` capture from quietly reintroducing the
-// same class of bug.
+// One instance, mounted by AppShell's `initPanel(options)`; the routes only open and close it.
+// How it behaves: docs/dev/panel-and-lightbox.md; its reactivity: docs/dev/frontend.md.
 let panelOptions: PanelOptions;
-const [panelGame, setPanelGame] = createSignal<ReadonlyGame | null>(null);
 const [heroIdx, setHeroIdx] = createSignal(0);
 // The hero's index within a game's `length` media: a stale one from a longer list would overrun it.
 const clampedHeroIdx = (length: number) => Math.max(0, Math.min(heroIdx(), length - 1));
 let panelPrevFocus: HTMLElement | null = null;
-const [panelRefreshing, setPanelRefreshing] = createSignal(false); // true while the host's onRefresh() is in flight
 
-// Stack of {appid, name} for games navigated away from via a DLC link or "DLC for <Base Game>"
-// link click (see navigateToGame/panelGoBack below) — NOT touched by an ordinary panel open (a
-// table row click, a search-box pick, prev/next/random), since those aren't part of any such
-// browsing trail. Holds plain {appid, name} pairs rather than full game objects — going back
-// re-opens via the same host mechanism (panelOptions.onNavigateGame) a fresh lookup would use,
-// same dedup-with-already-loaded-rows behavior included, rather than panel.tsx caching its own
-// stale copy of a game's details. The push/pop rule itself is nextHopHistory (panelHistory.ts).
+// The games left through a DLC or base-game link, "← Back"'s stack; any other open starts a fresh one. Pairs, not
+// game objects: going back reopens through the host (onNavigateGame), never a stale copy. The push/pop rule is panelHistory.ts's.
 const [panelHistory, setPanelHistory] = createSignal<PanelHistoryEntry[]>([]);
 
-// The appid of a hop this panel itself started — set by navigateToGame/panelGoBack right before
-// handing off to the host's own opener, and consumed by the next panelOpen, which is what keeps
-// that open from clearing the trail those two just pushed to or popped from.
-//
-// Module state rather than a `panelOpen({ keepHistory })` argument, which is what this replaced:
-// the host may take a whole route navigation to get there (`onNavigateGame` → AppShell's
-// openGameGlobally → `/game/:appid` for the recents list, where the actual open happens later
-// from that route's own load()), and no argument survives that. It's also the only place in the
-// app that knows the answer — every other opener starts a fresh trail — so asking three modules
-// to thread a boolean back here was both fragile and, for the `/game/:appid` path, impossible:
-// the trail was silently wiped on every hop, so "← Back" never appeared at all and panelGoBack
-// was unreachable.
+// The appid of a hop this panel started, consumed by the next panelOpen so that open keeps the trail. Module state,
+// not a panelOpen argument: the host may navigate to `/game/:appid` first, and no argument survives that.
 let pendingHopAppid: number | null = null;
 
 export function initPanel(options: PanelOptions) {
   panelOptions = options;
+  setRouteOwners(options);
 
   document.getElementById('panel-close')!.addEventListener('click', () => panelClose());
 
@@ -280,31 +198,8 @@ export function getPanelGame() {
   return panelGame();
 }
 
-// Forces a fresh rating/HLTB/store-metadata/tags fetch for the open game, bypassing
-// its cache TTL. The actual fetch + state update is host-specific (app.ts updates its
-// `games` array and table row; library.ts updates its data-table row) — panelOptions.onRefresh
-// does that and panel.tsx only owns the button's disabled/spinning state and re-render.
-async function handlePanelRefresh() {
-  const game = panelGame();
-  if (!game || panelRefreshing()) return;
-  setPanelRefreshing(true);
-  try {
-    // Each `refetch()` re-runs that resource's fetcher with `refetching` set, which is what its
-    // fetcher reads as `refresh` (bypass both this app's session cache and the server's own TTL).
-    // A refetch of a resource whose source is currently null — price, for a game its list
-    // already priced — is a no-op by construction, no extra check needed here. DLC isn't
-    // refetched: forcing every one of a game's DLC would cost one store lookup each.
-    await Promise.all([
-      panelOptions.onRefresh(game),
-      panelData.refetchNews(),
-      panelData.refetchPrice(),
-      panelData.refetchOffers(),
-      panelData.refetchAchievements(),
-    ]);
-  } finally {
-    setPanelRefreshing(false);
-  }
-}
+// ↻, and the Retry of a card whose details source failed.
+const refreshOpenGame = () => refreshPanel(panelOptions.onRefresh);
 
 // ⋯'s Copy link — copies a link back to this exact game.
 // Always `/game/<appid>` (the canonical, single, shareable link — see
@@ -326,40 +221,6 @@ const [revealedAchievements, setRevealedAchievements] = createSignal<Set<string>
 // showing — same per-appid, never-cleared-this-session shape as revealedAchievements above.
 // Defaults to 'all' (map lookup miss) for any appid never touched.
 const [achievementsFilter, setAchievementsFilter] = createSignal<Map<number, string>>(new Map());
-
-// ── Per-game async data ──────────────────────────────────────────────────────
-// News, achievements, "Owned by", ownership status, price and DLC — everything the panel
-// fetches for itself, as six `createResource`s keyed on whichever game is open. The fetching
-// and session-caching itself lives in panelData.ts; this is only the reactive wiring.
-//
-// This replaced six hand-rolled `loadX(game)` functions that each set a `game.xLoading` flag,
-// awaited a fetch, wrote the result onto the `Game` object, and called `renderPanelBody(game)`
-// behind an `if (panelGame() === game)` staleness guard. A resource keyed on the open game
-// gives all four of those for free: `.loading` is the flag, the value is the result, a
-// superseded response is discarded rather than needing the guard, and — since a resource is a
-// signal — whatever reads it re-renders on its own with no "please re-render" bump. See
-// docs/dev/frontend.md's Reactivity section for the whole story.
-//
-// `createRoot`: these are computations, so they need an owner, and there is no component to own
-// them — the panel is a module-level singleton whose data outlives every render of it (an
-// in-flight fetch survives a close/reopen). One explicit, never-disposed root at module scope is
-// exactly that lifetime, and keeps the resources readable from the plain module functions below
-// (panelOpen, handlePanelRefresh) the same way the signals above already are.
-//
-// Every source below resolves to a *primitive* (an appid, or an `appid:account` string) rather
-// than an object literal: `createResource` memoizes its source with `===`, so an object would
-// refetch every time the source merely recomputed — e.g. `dlcSource` re-runs whenever any
-// card anywhere is opened/folded, and must not turn that into a fresh DLC fetch.
-// Bumped by a route whose `getOwners` answer changed (a comparison resolved, or was left).
-const [ownersRev, setOwnersRev] = createSignal(0);
-export function notifyOwnersChanged(): void {
-  setOwnersRev((n) => n + 1);
-}
-
-// The account the panel answers for; reactive, so switching accounts re-keys the account-specific resources below.
-function currentMembers(): string[] {
-  return getEffectiveCurrentAccount()?.members ?? [];
-}
 
 // The ground's tint from the open game's table thumbnail, the image most likely cached already.
 createRoot(() => {
@@ -383,149 +244,13 @@ createRoot(() => {
   });
 });
 
-// What the Price card's Retry passes its refetch: unforced, but past the session's cached failure.
-const PRICE_RETRY = 'retry';
-const panelData = createRoot(() => {
-  const openAppid = createMemo(() => panelGame()?.appid ?? null);
-  // Shared by the three account-specific resources — achievementsAccountKey is just "sort the
-  // member ids and join them", which is as much the right cache key for owners/ownership as it
-  // is for achievements.
-  const appidAndAccount = createMemo(() => {
-    const appid = openAppid();
-    return appid == null ? null : `${appid}:${achievementsAccountKey(currentMembers())}`;
-  });
-
-  // A plain `refetch()` from the refresh button is always a forced one; the source-driven initial
-  // load passes `refetching: false`. That's the only distinction any of these fetchers needs.
-  const isForced = (info: { refetching: boolean | unknown }) => info.refetching !== false;
-
-  const [news, { refetch: refetchNews }] = createResource<PanelNews, number>(openAppid, (appid, info) => {
-    // A cached value comes back synchronously, so reopening a game paints its real News card
-    // instead of flashing the loading skeleton at it again.
-    return fetchNews(appid, { refresh: isForced(info), settled: () => openAppid() === appid });
-  });
-
-  const [achievements, { refetch: refetchAchievements }] = createResource<PanelAchievements, string>(
-    appidAndAccount,
-    (key, info) => {
-      // Read off the current game rather than packed into the source key: the key only has to
-      // change when the *identity* of what's being fetched changes (this appid, this account), and
-      // a resource fetcher runs untracked, so reading the game here subscribes to nothing.
-      const g = panelGame();
-      if (!g) return null;
-      return fetchAchievements(g.appid, currentMembers(), {
-        refresh: isForced(info),
-        settled: () => appidAndAccount() === key,
-        achievementCount: g.details?.meta?.achievementCount,
-      });
-    },
-  );
-
-  // Both of these are free in practice — myOwnership.ts already holds the current account's
-  // owned/wishlist sets (and per-member playtimes) from one fetch shared with the ✓/♥ markers on
-  // every table row, so these await a resolved promise rather than making a request.
-  // A ↻ of the account anywhere moves myOwnershipVersion, so an open panel follows it.
-  const ownershipKey = createMemo(() => {
-    const key = appidAndAccount();
-    return key == null ? null : `${key}:${myOwnershipVersion()}`;
-  });
-  const ownersKey = createMemo(() => {
-    const key = ownershipKey();
-    return key == null ? null : `${key}:${ownersRev()}`;
-  });
-  // undefined (Owned by loading) while the route's own owners haven't resolved: never the account's in their place.
-  const [owners] = createResource<OwnerPlayer[] | null | undefined, string>(ownersKey, () => {
-    const appid = openAppid();
-    if (appid == null) return [];
-    return panelOptions.getOwners(appid) ?? (panelOptions.hasOwners() ? undefined : accountOwnerPlayers(appid));
-  });
-
-  const [ownership] = createResource<OwnershipStatus | null, string>(ownershipKey, () => {
-    const appid = openAppid();
-    return appid == null ? null : getMyOwnershipStatus(appid);
-  });
-
-  // Only for a game whose price nothing else has already loaded: a wishlist/bundle list batches
-  // every row's prices in one call, and those rows carry the result in their own price fields
-  // (which is what `listPriced` detects) for the table's price columns to render
-  // — the panel reads those directly instead of duplicating the request. Checked as the resource
-  // *source*, so a row that gets priced by its list later simply stops being a candidate.
-  const priceSource = createMemo(() => {
-    const g = panelGame();
-    if (!g || listPriced(g)) return null;
-    return `${g.appid}:${currentRegion()}`;
-  });
-
-  const [price, { refetch: refetchPrice }] = createResource<PanelPrice, string>(priceSource, (key, info) => {
-    const [appid, region] = key.split(':');
-    const retry = info.refetching === PRICE_RETRY;
-    return fetchPrice(Number(appid), region, {
-      refresh: isForced(info) && !retry,
-      retry,
-      settled: () => priceSource() === key,
-    });
-  });
-
-  const offersSource = createMemo(() => (openAppid() == null ? null : `${openAppid()}:${currentRegion()}`));
-  const [offers, { refetch: refetchOffers }] = createResource<PanelOffers, string>(offersSource, (key, info) => {
-    const [appid, region] = key.split(':');
-    return fetchOffers(Number(appid), region, { refresh: isForced(info), settled: () => offersSource() === key });
-  });
-
-  // DLC's fetch waits for its card to be open (part of the source), the same for every game.
-  // `shown` is how many entries the card asks for: DLC_PAGE, plus DLC_PAGE per "Show more".
-  const [dlcMore, setDlcMore] = createSignal<{ appid: number; shown: number } | null>(null);
-  // The number shown rides along as an `appid:shown` string, so "Show more" re-runs the fetch.
-  const dlcShown = (): number => {
-    const g = panelGame();
-    const ids = g?.details?.meta?.dlc;
-    if (!g || !ids?.length || !isPanelCardOpen('dlc')) return 0;
-    const more = dlcMore();
-    return Math.min(ids.length, more?.appid === g.appid ? more.shown : DLC_PAGE);
-  };
-  const dlcSource = createMemo(() => (dlcShown() ? `${panelGame()!.appid}:${dlcShown()}` : null));
-
-  // The in-progress list, streamed in one entry at a time (see fetchDlc's `onPartial`) — a
-  // resource is one value per fetch, so the partial state is its own signal alongside it rather
-  // than something forced through `mutate`. Tagged with the appid it belongs to, so a partial
-  // list can never be shown under a different game.
-  const [dlcPartial, setDlcPartial] = createSignal<{ appid: number; entries: (DlcEntry | undefined)[] } | null>(null);
-
-  const [dlc] = createResource<PanelDlc, string>(dlcSource, (key) => {
-    const [appid, shown] = key.split(':').map(Number);
-    const ids = (panelGame()?.details?.meta?.dlc ?? []).slice(0, shown);
-    return fetchDlc(ids, {
-      onPartial: (entries) => setDlcPartial({ appid, entries }),
-      settled: () => dlcSource() === key,
-    });
-  });
-  const showMoreDlc = (appid: number) => setDlcMore({ appid, shown: dlcShown() + DLC_PAGE });
-
-  return {
-    news,
-    refetchNews,
-    achievements,
-    refetchAchievements,
-    owners,
-    ownership,
-    price,
-    refetchPrice,
-    offers,
-    refetchOffers,
-    dlc,
-    dlcPartial,
-    dlcShown,
-    showMoreDlc,
-  };
-});
-
 // The price fields backing the Price card: whatever the host route already loaded onto the row
 // (see `priceSource` above), else this panel's own lookup. Both are the same `PriceFields` shape
 // — priceLoading.ts's `applyPriceInfo` fills either one — so nothing downstream cares which it
 // got. `undefined` means "no price data for this game at all" (nothing loaded it, and this panel
 // isn't looking it up either), which renders as no card.
 function panelPriceFields(game: ReadonlyGame): PriceFields | null | undefined {
-  return listPriced(game) ? game : panelData.price();
+  return listPriced(game) ? game : panelResources.price();
 }
 
 // A host route's row gets no Retry once that route's price lookup was refused for this client.
@@ -534,17 +259,11 @@ const canRetryPrice = (game: ReadonlyGame): boolean => !listPriced(game) || pane
 // The Price card's Retry, unforced: the host route re-prices its own row, else the panel's own lookup runs again.
 function retryPrice(game: ReadonlyGame): void {
   if (listPriced(game)) panelOptions.onRetryPrice(game);
-  else void panelData.refetchPrice(PRICE_RETRY); // a bare refetch() forces (isForced)
+  else panelResources.retryPrice();
 }
 
-// Clicking a DLC entry in the expanded card (DlcBody), or the "Part of <Base Game>"
-// link (see BaseGameLink) — same relationship walked in opposite directions, so both push the
-// game being left onto panelHistory, then hand off to the host's own "open this appid"
-// mechanism (the same one backing the "look up any game" search box), just told to keep the
-// history stack instead of starting a fresh one. `name` is the target's already-known name
-// (from the just-fetched DLC list, or from `fullgame` on the current game's own metadata),
-// passed through purely to avoid a title flash while the host's own fetch is in flight, same
-// convention as gameSearch.ts's onSelect.
+// Opens a DLC, the base game or a similar game through the host, the game left going on the trail. `name`, already
+// known, avoids a title flash while the host fetches.
 function navigateToGame(appid: number, name: string) {
   const game = panelGame();
   if (!game) return;
@@ -554,10 +273,7 @@ function navigateToGame(appid: number, name: string) {
   panelOptions.onNavigateGame(appid, name);
 }
 
-// The header's "← Back" button (see PanelRest) — pops the trail and reopens whatever
-// was on top the same way navigateToGame opens a DLC/base-game link, just in the other
-// direction. Popping before calling onNavigateGame (rather than after) means the callback
-// only ever needs to know "keep whatever's left in the stack", identical in both directions.
+// The header's "← Back" button.
 function panelGoBack() {
   const hist = panelHistory();
   if (!hist.length) return;
@@ -619,10 +335,6 @@ export function panelOpen(game: ReadonlyGame) {
   if (active && active !== document.body && !active.closest('#game-panel, #screenshot-lightbox'))
     panelPrevFocus = active;
   document.getElementById('panel-body')!.scrollTop = 0;
-  // No load* calls here: news/achievements/owners/ownership/price are resources keyed on the
-  // open game (see "Per-game async data" above), so setting `panelGame` above is itself what
-  // starts whichever of them this game still needs — and what makes a reopen free when it
-  // doesn't.
   for (const ghost of document.querySelectorAll('.panel-ghost')) ghost.remove();
   document.getElementById('game-panel')!.classList.add('open');
   focusPanel();
@@ -634,7 +346,6 @@ function focusPanel() {
   // Opened from inside an effect (a /game/:appid load), the body renders only once it ends;
   // focus a caller moved meanwhile (Search's stepping, onto the row) stays where it put it.
   const left = document.activeElement;
-  // eslint-disable-next-line solid/reactivity -- a one-off check after the render, not a tracked scope
   queueMicrotask(() => {
     if (isPanelOpen() && (document.activeElement === left || focusLost()))
       document.getElementById('panel-title')?.focus();
@@ -712,14 +423,14 @@ function setAchievementsFilterFor(appid: number, filter: string) {
   setAchievementsFilter(next);
 }
 
-// The Achievements tile's body, off the `achievements` resource (see "Per-game async data" above):
+// The Achievements tile's body, off the `achievements` resource (panelResources.ts):
 // fetched separately from the rating/HLTB/tags stream, since the achievement *list* only depends
 // on the appid but progress depends on which account is loaded. The list itself is still fetched
 // and shown with zero accounts loaded (`playerCount: 0`, no `steamUrl`) — only the
 // achieved/unlocktime/progress-summary parts need an account, gated by `hasProgress` below.
 
 function AchievementsBody(props: { game: ReadonlyGame }): JSX.Element {
-  const data = () => panelData.achievements.latest;
+  const data = () => panelResources.achievements.latest;
   // With no player loaded (`playerCount === 0` — a standalone "look up any game" lookup),
   // `unlocked` is always 0 by construction, not a real "nobody's unlocked anything" result — the
   // list itself (names/descriptions/icons/rarity) is still real store metadata worth showing,
@@ -1000,8 +711,6 @@ function PriceBody(props: { game: ReadonlyGame }): JSX.Element {
 }
 
 function PriceCard(props: { game: ReadonlyGame }): JSX.Element {
-  // A ↻ keeps the summary shown; another game's load (the same resource, re-keyed) shimmers.
-  const latest = <T,>(r: { loading: boolean; latest: T }) => (r.loading && !panelRefreshing() ? undefined : r.latest);
   const price: PanelCardDef = {
     card: 'price',
     title: 'Price',
@@ -1010,8 +719,8 @@ function PriceCard(props: { game: ReadonlyGame }): JSX.Element {
       props.game.loading
         ? priceSummary(undefined, undefined, false)
         : priceSummary(
-            listPriced(props.game) ? props.game : latest(panelData.price),
-            latest(panelData.offers),
+            listPriced(props.game) ? props.game : shownValue(panelResources.price),
+            shownValue(panelResources.offers),
             isItadOff(),
           ),
     body: <PriceBody game={props.game} />,
@@ -1042,22 +751,24 @@ function UrgentDate(props: { verb: string; date: string }): JSX.Element {
 // The subscriptions and current bundles the open game is in, under the Price card's own lines.
 // Nothing while loading or without ITAD (the price lines say that); no subscription is silent, most games have none.
 function PanelOfferLines(props: { game: ReadonlyGame }): JSX.Element {
-  const subscriptions = () => panelData.offers()?.subscriptions ?? [];
-  const bundles = () => panelData.offers()?.bundles ?? [];
+  const subscriptions = () => panelResources.offers()?.subscriptions ?? [];
+  const bundles = () => panelResources.offers()?.bundles ?? [];
   return (
     <Show
       when={
-        !panelData.offers.loading && panelData.offers() !== undefined && !(panelData.offers() === null && isItadOff())
+        !panelResources.offers.loading &&
+        panelResources.offers() !== undefined &&
+        !(panelResources.offers() === null && isItadOff())
       }
     >
       <div class="panel-bundles">
-        <Show when={panelData.offers() === null}>
+        <Show when={panelResources.offers() === null}>
           <div class="panel-no-data">
             Bundles and subscriptions:{' '}
             {offersRefusal(props.game.appid, currentRegion()) ?? "IsThereAnyDeal didn't answer."}
           </div>
         </Show>
-        <Show when={panelData.offers()?.subscriptions === null}>
+        <Show when={panelResources.offers()?.subscriptions === null}>
           <div class="panel-no-data">Subscriptions: IsThereAnyDeal didn't answer.</div>
         </Show>
         <Show when={subscriptions().length || bundles().length}>
@@ -1105,7 +816,7 @@ function PanelOfferLines(props: { game: ReadonlyGame }): JSX.Element {
             </For>
           </ul>
         </Show>
-        <Show when={panelData.offers()?.bundles.length === 0}>
+        <Show when={panelResources.offers()?.bundles.length === 0}>
           <div class="panel-no-data">Not in any current bundle.</div>
         </Show>
         <PanelPastBundles appid={props.game.appid} />
@@ -1119,7 +830,7 @@ const HUMBLE_KEYS_URL = 'https://www.humblebundle.com/home/keys';
 // The bundles the game was in, where a key bought long ago may wait: folded to one line. Another
 // game's starts folded: the panel body is keyed on the game.
 function PanelPastBundles(props: { appid: number }): JSX.Element {
-  const past = () => panelData.offers()?.pastBundles ?? [];
+  const past = () => panelResources.offers()?.pastBundles ?? [];
   return (
     <Show when={pastBundlesSummary(past())}>
       {(summary) => (
@@ -1211,8 +922,6 @@ function BaseGameLink(props: { game: ReadonlyGame }): JSX.Element {
 // `panelOptions.gameHref` (each of the three deleted pages had its own URL shape); with one
 // canonical link for every route there's nothing left for a host to decide, and nobody had
 // passed it since the redesign — so these were `href="#"`, and middle-click opened nothing.
-// The expanded DLC card resolves this many entries at a time (see panelData.ts's fetchDlc).
-const DLC_PAGE = 20;
 
 function sortDlcByRelease(list: DlcEntry[]) {
   const sortKey = (d: DlcEntry) => {
@@ -1482,7 +1191,7 @@ const HLTB_PARTS = [
 // A details source (the stream's) that didn't answer: ↻'s refetch is its retry. One refused for this client offers none.
 const detailsFailed = (source: string, sources: string[]) => () =>
   sources.some((s) => panelGame()?.failedSources?.includes(s))
-    ? { message: `${source} didn't answer`, retry: () => void handlePanelRefresh() }
+    ? { message: `${source} didn't answer`, retry: () => void refreshOpenGame() }
     : { message: refusalText() };
 
 function RatingBody(props: { game: ReadonlyGame }): JSX.Element {
@@ -1589,9 +1298,6 @@ function ToBeatBody(props: { game: ReadonlyGame }): JSX.Element {
 }
 
 function PanelTiles(props: { game: ReadonlyGame }): JSX.Element {
-  // A ↻ keeps the summary shown; another game's load (the same resource, re-keyed) shimmers.
-  const achievements = () =>
-    panelData.achievements.loading && !panelRefreshing() ? undefined : panelData.achievements.latest;
   const rating: PanelCardDef = {
     card: 'rating',
     title: 'Rating',
@@ -1623,14 +1329,17 @@ function PanelTiles(props: { game: ReadonlyGame }): JSX.Element {
     icon: Trophy,
     summary: () => {
       const account = getEffectiveCurrentAccount();
-      return achievementsSummary(achievements(), account ? accountDisplayLabel(account) : null);
+      return achievementsSummary(
+        shownValue(panelResources.achievements),
+        account ? accountDisplayLabel(account) : null,
+      );
     },
     body: <AchievementsBody game={props.game} />,
     failed: () => {
       const refusal = achievementsRefusal(props.game.appid, currentMembers());
       return refusal
         ? { message: refusal }
-        : { message: "Steam didn't answer.", retry: () => void panelData.refetchAchievements() };
+        : { message: "Steam didn't answer.", retry: () => void panelResources.refetchAchievements() };
     },
     sectionId: 'panel-section-achievements',
   };
@@ -1705,27 +1414,11 @@ function MoreFrom(props: { game: ReadonlyGame }): JSX.Element {
 
 // ── The lower cards: DLC | Owned by (DLC alone, wide, without owners), About, Tags, Similar, News ──
 
-// Synchronous, so the Owned by tile never appears late (a cold comparison's players resolve later).
-const hasOwnerSource = () => panelOptions.hasOwners() || currentMembers().length > 0;
-
-// The current account's members as Owned by's players, each owning the game or not; null when its library didn't answer.
-async function accountOwnerPlayers(appid: number): Promise<OwnerPlayer[] | null> {
-  const owners = await getOwnersFor(appid);
-  const account = getEffectiveCurrentAccount();
-  if (!owners || !account) return owners && [];
-  if (account.members.length === 1) return [{ label: accountDisplayLabel(account), owners }];
-  const names = peekMemberNames();
-  return (names.length ? names : account.members).map((label) => ({
-    label,
-    owners: owners.filter((o) => o.name === label),
-  }));
-}
-
 const decodeHtml = (html: string) => new DOMParser().parseFromString(html, 'text/html').body.textContent || '';
 
 // Most recently played first; "never played" only with no playtime either (Steam's last-played can be 0).
 function OwnersBody(): JSX.Element {
-  const sorted = createMemo(() => sortOwners((panelData.owners() ?? []).flatMap((p) => p.owners)));
+  const sorted = createMemo(() => sortOwners((panelResources.owners() ?? []).flatMap((p) => p.owners)));
   const maxMinutes = createMemo(() => Math.max(...sorted().map((o) => o.minutes)));
   return (
     <ul class="panel-owners" role="list">
@@ -1758,23 +1451,25 @@ function DlcBody(props: { game: ReadonlyGame }): JSX.Element {
   const dlcIds = () => props.game.details?.meta?.dlc ?? [];
   // Whichever entries have already resolved, tagged with their appid so another game's never show.
   const loaded = () => {
-    const partial = panelData.dlcPartial();
+    const partial = panelResources.dlcPartial();
     return (partial?.appid === props.game.appid ? partial.entries : []).filter((d): d is DlcEntry => d != null);
   };
   // One list for streaming and done, sorted throughout: entries already shown keep their element.
-  const entries = createMemo(() => sortDlcByRelease(panelData.dlc.loading ? loaded() : (panelData.dlc() ?? [])));
-  const notShown = () => dlcIds().length - panelData.dlcShown();
+  const entries = createMemo(() =>
+    sortDlcByRelease(panelResources.dlc.loading ? loaded() : (panelResources.dlc() ?? [])),
+  );
+  const notShown = () => dlcIds().length - panelResources.dlcShown();
   return (
     <>
       <Show
         when={entries().length}
         fallback={
           <Show
-            when={!panelData.dlc.loading && panelData.dlc() !== undefined}
+            when={!panelResources.dlc.loading && panelResources.dlc() !== undefined}
             fallback={<span class="sk panel-card-body-sk" />}
           >
             <div class="panel-no-data">
-              {panelData.dlc() === null ? "Couldn't load DLC details." : 'No DLC details available.'}
+              {panelResources.dlc() === null ? "Couldn't load DLC details." : 'No DLC details available.'}
             </div>
           </Show>
         }
@@ -1783,20 +1478,20 @@ function DlcBody(props: { game: ReadonlyGame }): JSX.Element {
           <For each={entries()}>{(d) => <DlcItem d={d} />}</For>
         </ul>
         <Show
-          when={panelData.dlc.loading}
+          when={panelResources.dlc.loading}
           fallback={
             <Show when={notShown() > 0}>
               <button
                 type="button"
                 class="btn btn--default btn--default-dlc"
-                onClick={() => panelData.showMoreDlc(props.game.appid)}
+                onClick={() => panelResources.showMoreDlc(props.game.appid)}
               >
                 {notShown() > DLC_PAGE ? `Show ${DLC_PAGE} more of ${notShown()}` : `Show ${notShown()} more`}
               </button>
             </Show>
           }
         >
-          <Show when={panelData.dlcShown() - entries().length}>
+          <Show when={panelResources.dlcShown() - entries().length}>
             {(n) => <div class="panel-dlc-loading-more">Loading {n()} more…</div>}
           </Show>
         </Show>
@@ -1817,7 +1512,7 @@ function NewsBody(props: { game: ReadonlyGame }): JSX.Element {
   return (
     <>
       <ul class="panel-news" role="list">
-        <For each={panelData.news.latest ?? []}>
+        <For each={panelResources.news.latest ?? []}>
           {(n) => (
             <li>
               <a class="panel-news-item" href={safeHref(n.url) || undefined} target="_blank" rel="noopener">
@@ -1991,7 +1686,10 @@ function PanelLowerCards(props: { game: ReadonlyGame }): JSX.Element {
     title: 'DLC',
     icon: Package,
     summary: () =>
-      dlcSummary(props.game, panelData.dlcShown() && !panelData.dlc.loading ? panelData.dlc.latest : undefined),
+      dlcSummary(
+        props.game,
+        panelResources.dlcShown() && !panelResources.dlc.loading ? panelResources.dlc.latest : undefined,
+      ),
     body: <DlcBody game={props.game} />,
     failed: storeFailed,
     sectionId: 'panel-section-dlc',
@@ -2000,7 +1698,7 @@ function PanelLowerCards(props: { game: ReadonlyGame }): JSX.Element {
     card: 'owned-by',
     title: 'Owned by',
     icon: Users,
-    summary: () => ownedBySummary(panelData.owners.loading ? undefined : panelData.owners()),
+    summary: () => ownedBySummary(panelResources.owners.loading ? undefined : panelResources.owners()),
     body: <OwnersBody />,
     failed: () => ({ message: "Steam didn't answer." }),
     wordFig: true,
@@ -2053,15 +1751,14 @@ function PanelLowerCards(props: { game: ReadonlyGame }): JSX.Element {
     body: <SimilarBody game={props.game} shown={similarShown()} library={library()} account={accountLabel()} />,
     sectionId: 'panel-section-similar',
   };
-  // A ↻ keeps the summary shown; another game's load (the same resource, re-keyed) shimmers.
-  const latestNews = () => (panelData.news.loading && !panelRefreshing() ? undefined : panelData.news.latest);
+  const latestNews = () => shownValue(panelResources.news);
   const news: PanelCardDef = {
     card: 'news',
     title: 'News',
     icon: Newspaper,
     summary: () => newsSummary(latestNews()) ?? { kind: 'text', state: 'empty', text: 'no posts' },
     body: <NewsBody game={props.game} />,
-    failed: () => ({ message: "Steam didn't answer.", retry: () => void panelData.refetchNews() }),
+    failed: () => ({ message: "Steam didn't answer.", retry: () => void panelResources.refetchNews() }),
     sectionId: 'panel-section-news',
   };
   // No loading row: most games have no posts, and a row that then went would jump the panel under ↓.
@@ -2256,7 +1953,7 @@ function refreshTitle(game: ReadonlyGame): string {
     ? DETAILS_SOURCES.filter(([key]) => ages[key] !== undefined).map(([key, label]) => `${label}: ${fmtAge(ages[key])}`)
     : [];
   // The price is deliberately conditional: a game whose list already priced it is not re-priced
-  // from here (see panelData's priceSource), which is exactly the case a reader would otherwise
+  // from here (see panelResources.ts's priceSource), which is exactly the case a reader would otherwise
   // have to discover by clicking and watching nothing happen.
   const pricedHere = !listPriced(game);
   return [
@@ -2278,7 +1975,7 @@ function RefreshButton(props: { game: ReadonlyGame }): JSX.Element {
         disabled={panelRefreshing()}
         title={refreshTitle(props.game)}
         aria-label="Refresh details"
-        onClick={handlePanelRefresh}
+        onClick={refreshOpenGame}
       >
         <Show when={age() || panelRefreshing()}>
           <span class="panel-refresh-age">{panelRefreshing() ? 'Refreshing…' : age()}</span>
@@ -2332,7 +2029,7 @@ function StatusSelect(props: { appid: number }): JSX.Element {
 }
 
 function OwnershipRow(props: { game: ReadonlyGame }): JSX.Element {
-  const own = () => panelData.ownership();
+  const own = () => panelResources.ownership();
   return (
     <Show when={own()?.inLibrary || own()?.onWishlist}>
       <div class="panel-ownership-row">
@@ -2395,7 +2092,7 @@ function PanelRest(props: { game: ReadonlyGame }): JSX.Element {
   const hasBaseGame = () => !g.loading && !!meta()?.fullgame;
   const developer = () => metaOrBasics(g.details)?.developers?.[0];
   // On this line, which has room: the action row below has none on a phone.
-  const statusShown = () => !!panelData.ownership()?.inLibrary && showingMyAccount();
+  const statusShown = () => !!panelResources.ownership()?.inLibrary && showingMyAccount();
 
   return (
     <>
