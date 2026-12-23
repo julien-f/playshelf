@@ -1,7 +1,7 @@
 // The side panel's shared contract (docs/dev/panel-and-lightbox.md#the-side-panel), on every page that hosts it:
 // one panel, so a behaviour that differs between pages is a bug.
-import { test, expect, type Locator, type Page } from '@playwright/test';
-import { mockApi } from './mockApi.ts';
+import type { Locator, Page } from '@playwright/test';
+import { test, expect } from './test.ts';
 import { asPlayer } from './state.ts';
 import { row } from './rows.ts';
 import { ALICE, BOB, BUNDLE } from './fixtures.ts';
@@ -110,12 +110,10 @@ async function open(page: Page, host: Host): Promise<void> {
 let consoleErrors: string[];
 test.beforeEach(async ({ page }) => {
   consoleErrors = [];
-  page.on('pageerror', (err) => consoleErrors.push(err.message));
   page.on('console', (msg) => {
     // mockApi aborts every off-site request (Steam's CDN art): those fail by design.
     if (msg.type() === 'error' && !msg.text().endsWith('net::ERR_FAILED')) consoleErrors.push(msg.text());
   });
-  await mockApi(page);
 });
 test.afterEach(() => {
   expect(consoleErrors, 'console errors').toEqual([]);

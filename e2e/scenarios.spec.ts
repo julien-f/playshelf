@@ -1,10 +1,25 @@
 // docs/dev/journeys.md's journeys, end to end against mocked data (mockApi.ts).
-import { test, expect, type Locator, type Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
+import { test, expect } from './test.ts';
 import { DEMO_OF, HLTB_DOWN_APPIDS, LIMITED, mockApi, respond } from './mockApi.ts';
 import { HEARTBEAT_MS, PRESENTATION_CHANNEL } from '../public/presentationProtocol.ts';
 import { hookPresentation, type PresentationHooks, type PresTest } from './presentationHooks.ts';
-import { asPlayer, cardButton, gate, openCard, shot, visibleBox } from './state.ts';
-import { row, rows } from './rows.ts';
+import {
+  asPlayer,
+  cardButton,
+  gate,
+  openCard,
+  shot,
+  visibleBox,
+  rowMenu,
+  PRIVATE_LIBRARY,
+  unfoldHeroActions,
+  picksList,
+  sharedUrl,
+  gameMetaRequests,
+} from './state.ts';
+import { row, rows, groupRows, filterColumn, rankChosen } from './rows.ts';
+import { stillShown, reachForControls, fakePlayback, holdTerrariaMedia } from './lightbox.ts';
 import {
   ALICE,
   BOB,
@@ -19,20 +34,6 @@ import {
   signedInPrefs,
   type Player,
 } from './fixtures.ts';
-
-let pageErrors: string[];
-test.beforeEach(async ({ page }) => {
-  pageErrors = [];
-  page.on('pageerror', (err) => pageErrors.push(err.message));
-  await mockApi(page);
-});
-test.afterEach(() => {
-  expect(pageErrors, 'uncaught page errors').toEqual([]);
-});
-
-const groupRows = (page: Page) => page.locator('.dt-group-row');
-// A Home tree row's ⋯, which holds its Move, Rename and Delete.
-const rowMenu = (page: Page, name: string) => page.getByRole('button', { name: `More actions for ${name}` });
 
 test('A1: first visit — resolve my account, then open my library', async ({ page }) => {
   await page.goto('/');
@@ -122,9 +123,6 @@ test('A1 edge: Look up keeps focus while it resolves', { tag: '@any-width' }, as
   held.release();
   await expect(page.getByRole('main')).toContainText('Owned: 6');
 });
-
-const PRIVATE_LIBRARY =
-  "Frank's games aren't public. In Steam: Edit Profile → Privacy Settings → My profile and Game details: Public.";
 
 test('A1 edge: a private profile is named, with where Steam makes it public', async ({ page }) => {
   await page.goto('/');
@@ -718,13 +716,6 @@ test('A1 edge: an account stored without its name picks it up from Home', { tag:
   await expect(page.getByRole('banner')).toContainText('Alice');
 });
 
-// Opens the table's Filter menu on one column, found by searching its label.
-async function filterColumn(page: Page, label: string, key: string) {
-  await page.getByRole('button', { name: 'Filter', exact: true }).click();
-  await page.locator('.dt-filter-cols-search').fill(label);
-  await page.locator(`[data-filter-col-key="${key}"]`).click();
-}
-
 test('F3 edge: the Played (h) filter range reads in rounded hours', { tag: '@any-width' }, async ({ page }) => {
   await asPlayer(page, ALICE);
   await page.goto('/lists/owned');
@@ -986,6 +977,7 @@ const openFriends = async (page: Page) => {
   await page.goto('/');
   await page.getByText(/^Friends \(\d+\)$/).click();
 };
+
 // A friends-list entry in server.js's shape, for lists the fixtures don't hold.
 const friendJson = (steamid: string, personaname: string) => ({
   steamid,
@@ -1842,12 +1834,6 @@ async function sentOnAir(shown: Page) {
       .filter((m) => m.type === 'onAir')
       .map((m) => m.onAir as { appid: number; item: { shotId: string } }),
   );
-}
-// The lightbox's still drawn among all its game's media: not loading alone holds before they arrive.
-async function stillShown(page: Page, status: string) {
-  const lb = page.locator('#screenshot-lightbox');
-  await expect(lb.locator('.lb-status')).toContainText(status);
-  await expect(lb).not.toHaveClass(/lb--loading/);
 }
 
 async function sentShots(shown: Page) {
@@ -4199,12 +4185,6 @@ test('C1 edge: the comparison states its mode once, in its select', { tag: '@any
   await expect(page.locator('.chip--label-kind', { hasText: 'Grouped by membership' })).toHaveCount(0);
 });
 
-// A phone folds the hero's secondary actions behind More actions; a wider screen shows them.
-async function unfoldHeroActions(page: Page) {
-  const more = page.getByRole('button', { name: 'More actions' });
-  if (await more.isVisible()) await more.click();
-}
-
 test('C3 edge: a saved comparison keeps the name its page had', async ({ page }) => {
   await asPlayer(page, ALICE);
   await page.goto('/lists/compare?u=alice&u=bob');
@@ -4287,6 +4267,7 @@ const savedOver = (id: string, op: string, ...players: Player[]) => ({
   op,
   sources: players.map((p) => ({ kind: 'account-owned', accountId: p.steamid })),
 });
+
 // The table's headers that are a Played column: the current account's has no "· <player>".
 const playedHeaders = async (page: Page) =>
   (await page.locator('thead th').allInnerTexts())
@@ -4381,7 +4362,9 @@ function pricesAsked(page: Page): number[][] {
   });
   return asked;
 }
+
 const nameCells = (page: Page) => page.locator('.dt-td[data-col-key="name"]');
+
 // Alice and Bob both own Portal 2 and Terraria; each lacks the other's four.
 const LACKED_BY_ALICE_OR_BOB = [322330, 367520, 413150, 728880, 892970, 1145360];
 
@@ -4863,17 +4846,6 @@ test('L1.1-3: select games, add them to a new list, open it', async ({ page }) =
   await toast.getByRole('link', { name: 'Open list' }).click();
   await expect(page.getByRole('heading', { name: 'To play with Bob' })).toBeVisible();
   await expect(rows(page)).toHaveCount(2);
-});
-
-const picksList = (appids: number[]) => ({
-  id: 'picks',
-  name: 'Picks',
-  kind: 'manual',
-  appids,
-  parentId: null,
-  order: 0,
-  createdAt: 0,
-  updatedAt: 0,
 });
 
 test("L1.5: from a game's panel, tick a list to add it, or make a new list with it", async ({ page }) => {
@@ -5701,12 +5673,6 @@ test(
   },
 );
 
-// Checks these rows, then ranks them: the button counts what's checked.
-async function rankChosen(page: Page, names: string[]) {
-  for (const name of names) await row(page, name).getByRole('checkbox').check();
-  await page.getByRole('button', { name: `Rank ${names.length} games` }).click();
-}
-
 test(
   "R1 edge: a ranking card's HLTB time is the table's, rounded and labelled",
   { tag: '@any-width' },
@@ -6285,6 +6251,7 @@ async function wishlistLowsBundle(page: Page, lows: Record<string, number | null
     return route.fulfill({ json: body });
   });
 }
+
 const priceOf = (amount: number) => ({
   steamRegular: { amount: 20, amountInt: 2000, currency: 'EUR' },
   bestDeal: { price: { amount, amountInt: amount * 100, currency: 'EUR' }, shop: 'Test Shop', url: null },
@@ -6476,8 +6443,6 @@ test("B3 edge: what a bundle adds keeps the bundle's prices and links back to it
   await expect(page).toHaveURL(new RegExp(`/lists/bundle/${BUNDLE.id}`));
   await expect(page.getByRole('heading', { name: BUNDLE.title })).toBeVisible();
 });
-
-const sharedUrl = (formula: string) => `/lists/shared?f=${encodeURIComponent(formula)}`;
 
 const saveWhatBundleAdds = async (page: Page) => {
   // The mock only prices in EUR; answer a US request in USD, as ITAD does.
@@ -6697,6 +6662,7 @@ test("B1: /bundles counts each bundle's wishlisted and new games, and filters to
 
 // Bob wishlists Hades, in the Co-op Pack's €5 tier and the Pick & mix bundle; its 1-year low is €11.
 const lowsCell = (page: Page, title: string) => row(page, title).locator('[data-col-key="wishlistLows"]');
+
 const pricedGids = (page: Page) => {
   const asked: string[][] = [];
   page.on('request', (req) => {
@@ -7990,16 +7956,6 @@ test("D2 edge: a looked-up game's Price card retries its own price", async ({ pa
   await expect(card).not.toContainText("didn't answer");
 });
 
-// The /api/game-meta paths the page asks for from now on.
-function gameMetaRequests(page: Page): string[] {
-  const paths: string[] = [];
-  page.on('request', (req) => {
-    const { pathname } = new URL(req.url());
-    if (pathname.startsWith('/api/game-meta/')) paths.push(pathname);
-  });
-  return paths;
-}
-
 test('D2 edge: a failed Steam store page is marked, not shown as missing data', async ({ page }, testInfo) => {
   await mockApi(page, { states: ['store-down'] });
   await asPlayer(page, ALICE);
@@ -9030,37 +8986,6 @@ test('F1 edge: on a phone, a double-tap zooms a screenshot and another zooms bac
   await expect(img).not.toHaveAttribute('style', /scale/);
 });
 
-// A key hides the lightbox's controls; moving the mouse, as one reaching for them does (a tap on a phone), brings them back.
-async function reachForControls(page: Page) {
-  if (await page.evaluate(() => matchMedia('(pointer: coarse)').matches)) {
-    // Forced: whatever covers the media (a loading banner's error card) takes the tap the same way.
-    await page.locator('#screenshot-lightbox').locator('.lb-img:visible, .lb-video').first().tap({ force: true });
-    return;
-  }
-  await page.mouse.move(700, 440);
-  await page.mouse.move(720, 450);
-}
-
-// The fixture trailer has no stream: play()/pause() only flip `paused` and fire their events.
-async function fakePlayback(page: Page) {
-  await page.addInitScript(() => {
-    const playing = new WeakSet<HTMLMediaElement>();
-    Object.defineProperty(HTMLMediaElement.prototype, 'paused', {
-      get(this: HTMLMediaElement) {
-        return !playing.has(this);
-      },
-    });
-    HTMLMediaElement.prototype.play = async function (this: HTMLMediaElement) {
-      playing.add(this);
-      this.dispatchEvent(new Event('play'));
-    };
-    HTMLMediaElement.prototype.pause = function (this: HTMLMediaElement) {
-      if (!playing.delete(this)) return;
-      queueMicrotask(() => this.dispatchEvent(new Event('pause'))); // queued, as a real pause event is
-    };
-  });
-}
-
 // Steam's CDN under the `cdn-media` state: each image an SVG of the size its URL names (a 600×338 thumbnail, a
 // 1920×1080 screenshot), as Steam's are; `hold(pattern)` keeps the matching ones back until released.
 async function steamCdn(page: Page) {
@@ -9724,9 +9649,6 @@ test(
     await expect(page.locator('.lb-status')).toContainText('Screenshot 2 of 3');
   },
 );
-
-// Terraria (Hades' ↓ neighbour on /lists/owned) shows only its banner until its held media are released.
-const holdTerrariaMedia = (page: Page) => gate(page, '**/api/game-meta/105600');
 
 // The panel's Refresh details sits behind the lightbox; clicked there, it refreshes the game the lightbox shows.
 const refreshBehindLightbox = (page: Page) => page.locator('.btn--sm-refresh').evaluate((b: HTMLElement) => b.click());
@@ -11629,8 +11551,10 @@ const TAP_PICKS = {
   createdAt: 0,
   updatedAt: 0,
 };
+
 const TAP_CONTROLS =
   'a[href], button, input:not([type="hidden"]), select, textarea, summary, [role="button"], [role="link"], [role="tab"], [role="menuitem"], [tabindex]:not([tabindex="-1"])';
+
 // The same hit test over every visible control in `scope`, each scrolled to the screen's middle;
 // returns the misses as `tag.class`, or `tag "name"` for a control with no class.
 async function tapMisses(page: Page, scope: string): Promise<{ checked: number; misses: string[] }> {
@@ -13418,7 +13342,11 @@ test('I2 edge: R pressed while the closed shortcuts dialog steps back still open
   await expect(page).toHaveURL(/\/lists\/owned$/);
 });
 
-test("S1: share my wishlist's view; a fresh browser sees my games with my layout", async ({ page, browser }) => {
+test("S1: share my wishlist's view; a fresh browser sees my games with my layout", async ({
+  page,
+  browser,
+  pageErrors,
+}) => {
   await asPlayer(page, ALICE);
   await page.goto('/lists/wishlist');
   await expect(rows(page)).toHaveCount(4);
@@ -13492,7 +13420,7 @@ test("Y1.1,3: signed in on a new device, the account's lists win over this brows
   await expect(page.getByText('Signed in — your accounts/lists/settings sync')).toBeVisible();
 });
 
-test("Y3 edge: a game's lists edited in one tab show in the other without a reload", async ({ page }) => {
+test("Y3 edge: a game's lists edited in one tab show in the other without a reload", async ({ page, pageErrors }) => {
   await asPlayer(page, ALICE, { lists: [picksList([620])] });
   await page.goto('/game/1145360');
   const other = await page.context().newPage(); // same context: the tabs share localStorage
@@ -13510,7 +13438,7 @@ test("Y3 edge: a game's lists edited in one tab show in the other without a relo
   await expect(panel.getByRole('button', { name: 'Add to list' })).toBeVisible();
 });
 
-test("Y3 edge: ranking one list in two tabs keeps both tabs' answers", async ({ page }, testInfo) => {
+test("Y3 edge: ranking one list in two tabs keeps both tabs' answers", async ({ page, pageErrors }, testInfo) => {
   test.skip(testInfo.project.name === 'phone', 'a keyboard path');
   await asPlayer(page, ALICE);
   await page.goto('/lists/owned');
@@ -13915,7 +13843,9 @@ async function arrivedCell(page: Page, name: string): Promise<Locator> {
     .evaluate((th) => [...th.parentElement!.children].indexOf(th));
   return row(page, name).locator('td').nth(column);
 }
+
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
 const RANGE = /^\d{4}-\d{2}-\d{2} – \d{4}-\d{2}-\d{2}$/;
 
 test('L6.1-2: Owned and PC Game Pass date what the server saw arrive: a day, a range, "before" its first read', async ({
@@ -14054,7 +13984,11 @@ test('L6 edge: a slow sign-in check holds neither the rows nor a seen time my ac
   await expect(newTile(page)).toContainText('2');
 });
 
-test('L6 edge: a shared link filtered on Arrived shows its recipient the same rows', async ({ page, browser }) => {
+test('L6 edge: a shared link filtered on Arrived shows its recipient the same rows', async ({
+  page,
+  browser,
+  pageErrors,
+}) => {
   await asPlayer(page, ALICE);
   const library = respond('POST', new URL('/api/common-games', 'http://localhost'), '{"members":["alice"]}');
   const [arrived] = JSON.parse(library.body).arrivals.at[367520];

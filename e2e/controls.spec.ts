@@ -1,13 +1,8 @@
 // The shared controls' states (Chip.tsx, CopyButton.tsx): what a screen reader and a pointer learn from them.
-import { test, expect } from '@playwright/test';
-import { mockApi } from './mockApi.ts';
+import { test, expect } from './test.ts';
 import { asPlayer } from './state.ts';
 import { ALICE } from './fixtures.ts';
 import { COPIED_MS } from '../public/clipboard.ts';
-
-test.beforeEach(async ({ page }) => {
-  await mockApi(page);
-});
 
 test("A3 edge: an account's copy button reads Copied!, then resets", async ({ page }) => {
   await asPlayer(page, ALICE);

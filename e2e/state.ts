@@ -104,3 +104,38 @@ export async function visibleBox(locator: Locator) {
   await expect(locator).toBeVisible();
   return (await locator.boundingBox())!;
 }
+
+// A Home tree row's ⋯, which holds its Move, Rename and Delete.
+export const rowMenu = (page: Page, name: string) => page.getByRole('button', { name: `More actions for ${name}` });
+
+export const PRIVATE_LIBRARY =
+  "Frank's games aren't public. In Steam: Edit Profile → Privacy Settings → My profile and Game details: Public.";
+
+// A phone folds the hero's secondary actions behind More actions; a wider screen shows them.
+export async function unfoldHeroActions(page: Page) {
+  const more = page.getByRole('button', { name: 'More actions' });
+  if (await more.isVisible()) await more.click();
+}
+
+export const picksList = (appids: number[]) => ({
+  id: 'picks',
+  name: 'Picks',
+  kind: 'manual',
+  appids,
+  parentId: null,
+  order: 0,
+  createdAt: 0,
+  updatedAt: 0,
+});
+
+export const sharedUrl = (formula: string) => `/lists/shared?f=${encodeURIComponent(formula)}`;
+
+// The /api/game-meta paths the page asks for from now on.
+export function gameMetaRequests(page: Page): string[] {
+  const paths: string[] = [];
+  page.on('request', (req) => {
+    const { pathname } = new URL(req.url());
+    if (pathname.startsWith('/api/game-meta/')) paths.push(pathname);
+  });
+  return paths;
+}

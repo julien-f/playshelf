@@ -1,19 +1,9 @@
 // The nav popovers (Popover.tsx) and the shortcuts dialog (Dialog.tsx): keyboard, focus return and placement.
-import { test, expect, type Locator, type Page } from '@playwright/test';
-import { mockApi } from './mockApi.ts';
+import type { Locator, Page } from '@playwright/test';
+import { test, expect } from './test.ts';
 import { asPlayer, visibleBox } from './state.ts';
 import { rows } from './rows.ts';
 import { ALICE, BUNDLE } from './fixtures.ts';
-
-let pageErrors: string[];
-test.beforeEach(async ({ page }) => {
-  pageErrors = [];
-  page.on('pageerror', (err) => pageErrors.push(err.message));
-  await mockApi(page);
-});
-test.afterEach(() => {
-  expect(pageErrors, 'uncaught page errors').toEqual([]);
-});
 
 const SHORT_VIEW = { id: 'short', name: 'Short', tableView: { rangeFilters: { playtime: { min: '', max: '2' } } } };
 const list = (id: string, name: string, order: number) => ({
