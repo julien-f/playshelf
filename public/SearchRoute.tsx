@@ -136,7 +136,7 @@ export default function SearchRoute() {
     () => tableContainer,
   );
 
-  // The minimal Game[] shape panelNav.ts's stepGameList/renderPanelNav and panel.tsx's
+  // The minimal Game[] shape panelNav.ts's stepGameList/renderPanelNav and randomPick.ts's
   // pickRandomFrom need — unrelated to what backs the visible table (GameSearchResult is enough
   // for that).
   function getGameList(): Game[] {

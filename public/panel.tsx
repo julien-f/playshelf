@@ -1,10 +1,7 @@
 import {
   fmtAge,
   fmtPlaytime,
-  formatMoney,
   scoreColor,
-  dealRecordTier,
-  DEAL_RECORD_TIERS,
   fmtLastPlayed,
   computeSteamdbRating,
   focusGameRow,
@@ -25,11 +22,9 @@ import { pushOverlayEntry, popOverlayEntry } from './overlayHistory.ts';
 import { STATUS_LABELS, getStatus, setStatus, type GameStatus } from './gameStatuses.ts';
 import { sortOwners, ownerMeterPct } from './ownerList.ts';
 import { accountDisplayLabel, getEffectiveCurrentAccount, showingMyAccount } from './accountsStore.ts';
-import { achievementsRefusal, priceRefusal, offersRefusal, isItadOff } from './panelData.ts';
-import type { DlcEntry, GameBundle } from './panelData.ts';
+import type { DlcEntry } from './panelData.ts';
 import {
   DLC_PAGE,
-  currentMembers,
   hasOwnerSource,
   panelGame,
   panelRefreshing,
@@ -40,42 +35,35 @@ import {
   shownValue,
   type RouteOwners,
 } from './panelResources.ts';
+import { achievementsTile } from './PanelAchievements.tsx';
+import { PriceCard } from './PanelPrice.tsx';
 import { heroItems, heroOnTv, PanelHero, presentHero, resetHero } from './PanelHero.tsx';
-import { bestPickRate, bundleUrgency, pickTiers } from './bundleRows.ts';
 import {
   aboutSummary,
-  achievementsSummary,
   dlcSummary,
   newsSummary,
   ownedBySummary,
   similarSummary,
   tagsSummary,
   linuxDeckSummary,
-  priceSummary,
-  pastBundlesSummary,
-  groupPastBundles,
   ratingSummary,
   spacedHours,
   toBeatSummary,
 } from './panelSummaries.ts';
 import { PanelTileRow, PanelWideCard, SourceFailed, type PanelCardDef } from './panelCards.tsx';
-import { fmtDatePart, fmtDateTime } from './dateTime.ts';
-import { formatWithEstimate } from './currency.ts';
-import { currentRegion, regionCurrency } from './region.ts';
 import { nextHopHistory } from './panelHistory.ts';
 import { similarInLibrary } from './tagTaste.ts';
 import { loadTaste } from './tasteCache.ts';
 import { clearPanelNav } from './panelNav.ts';
 import type { PanelHistoryEntry } from './panelHistory.ts';
 import { setGameTitle } from './pageTitle.ts';
-import { TIER_RANGE_TITLE } from './bundleData.ts';
 import { absoluteUrl, withAccountParam, urlWithoutPanel } from './urlState.ts';
 import { copyWithFeedback } from './clipboard.ts';
-import type { DetailsAges, GameMeta, PriceFields, ReadonlyGame } from './types.ts';
+import type { DetailsAges, GameMeta, ReadonlyGame } from './types.ts';
 import { listPriced } from './priceLoading.ts';
 
-import { createSignal, createEffect, createMemo, createRoot, For, Match, Show, Switch, type JSX } from 'solid-js';
-import { Dynamic, render } from 'solid-js/web';
+import { createSignal, createEffect, createMemo, createRoot, For, Show, type JSX } from 'solid-js';
+import { render } from 'solid-js/web';
 import { A, useLocation, useCurrentMatches } from '@solidjs/router';
 import { creatorListPath, type CreatorRole } from './creatorData.ts';
 import { stopPresenting } from './presentation.ts';
@@ -97,29 +85,16 @@ import Package from 'lucide-solid/icons/package';
 import RefreshCw from 'lucide-solid/icons/refresh-cw';
 import ShoppingCart from 'lucide-solid/icons/shopping-cart';
 import Heart from 'lucide-solid/icons/heart';
-import Ticket from 'lucide-solid/icons/ticket';
 import Timer from 'lucide-solid/icons/timer';
 import Cast from 'lucide-solid/icons/cast';
 import ThumbsUp from 'lucide-solid/icons/thumbs-up';
-import Trophy from 'lucide-solid/icons/trophy';
 import Users from 'lucide-solid/icons/users';
 import Info from 'lucide-solid/icons/info';
 import Tag from 'lucide-solid/icons/tag';
 import Sparkles from 'lucide-solid/icons/sparkles';
-import Wallet from 'lucide-solid/icons/wallet';
 import Wrench from 'lucide-solid/icons/wrench';
 import X from 'lucide-solid/icons/x';
-import { focusLost, focusVisible, keepFocus } from './focusHandoff.ts';
-
-// A pick-and-mix bundle has no tier price; its best quantity rate stands in, as on its own page.
-function bundleTierText(b: GameBundle): string {
-  if (b.tierPrice != null && b.tierPriceMax != null)
-    return `${formatMoney(b.tierPrice, b.tierCurrency)}–${formatMoney(b.tierPriceMax, b.tierCurrency)} tier`;
-  if (b.tierPrice != null) return `${formatMoney(b.tierPrice, b.tierCurrency)} tier`;
-  const region = regionCurrency();
-  const rate = bestPickRate(pickTiers(b.pickAndMix, region));
-  return rate ? `from ${formatWithEstimate(rate.amount, rate.currency, region, '/game')}` : 'Varies';
-}
+import { focusLost } from './focusHandoff.ts';
 
 // The shell's hooks, passed once to initPanel.
 interface PanelOptions extends RouteOwners {
@@ -194,13 +169,6 @@ function copyPanelLink(e: MouseEvent, copied: Node) {
   copyWithFeedback(e.currentTarget as HTMLElement, absoluteUrl(`/game/${game.appid}`), { copied });
 }
 
-// Which hidden achievements have been click-revealed (keyed `${appid}:${apiname}`), for the session.
-const [revealedAchievements, setRevealedAchievements] = createSignal<Set<string>>(new Set());
-// Which achievement list filter ('all' | 'unlocked' | 'locked') each game is currently
-// showing — same per-appid, never-cleared-this-session shape as revealedAchievements above.
-// Defaults to 'all' (map lookup miss) for any appid never touched.
-const [achievementsFilter, setAchievementsFilter] = createSignal<Map<number, string>>(new Map());
-
 // The ground's tint from the open game's table thumbnail, the image most likely cached already.
 createRoot(() => {
   let tintedUrl: string | null | undefined;
@@ -222,24 +190,6 @@ createRoot(() => {
     });
   });
 });
-
-// The price fields backing the Price card: whatever the host route already loaded onto the row
-// (see `priceSource` above), else this panel's own lookup. Both are the same `PriceFields` shape
-// — priceLoading.ts's `applyPriceInfo` fills either one — so nothing downstream cares which it
-// got. `undefined` means "no price data for this game at all" (nothing loaded it, and this panel
-// isn't looking it up either), which renders as no card.
-function panelPriceFields(game: ReadonlyGame): PriceFields | null | undefined {
-  return listPriced(game) ? game : panelResources.price();
-}
-
-// A host route's row gets no Retry once that route's price lookup was refused for this client.
-const canRetryPrice = (game: ReadonlyGame): boolean => !listPriced(game) || panelOptions.canRetryPrice();
-
-// The Price card's Retry, unforced: the host route re-prices its own row, else the panel's own lookup runs again.
-function retryPrice(game: ReadonlyGame): void {
-  if (listPriced(game)) panelOptions.onRetryPrice(game);
-  else panelResources.retryPrice();
-}
 
 // Opens a DLC, the base game or a similar game through the host, the game left going on the trail. `name`, already
 // known, avoids a title flash while the host fetches.
@@ -347,490 +297,7 @@ function DayText(props: { text: string }): JSX.Element {
   );
 }
 
-// Steam's own percent strings already carry a decimal (e.g. "80.9"), but round numbers
-// parse to a plain integer (100 from "100.0") — toFixed(1) on those would print "100.0%",
-// so only force the decimal when the value isn't already a whole number.
-function fmtRarity(pct: number) {
-  return `${Number.isInteger(pct) ? pct : pct.toFixed(1)}%`;
-}
-
-function revealAchievement(appid: number, apiname: string) {
-  const next = new Set(revealedAchievements());
-  next.add(`${appid}:${apiname}`);
-  setRevealedAchievements(next);
-}
-
-function setAchievementsFilterFor(appid: number, filter: string) {
-  const next = new Map(achievementsFilter());
-  next.set(appid, filter);
-  setAchievementsFilter(next);
-}
-
-// The Achievements tile's body, off the `achievements` resource (panelResources.ts):
-// fetched separately from the rating/HLTB/tags stream, since the achievement *list* only depends
-// on the appid but progress depends on which account is loaded. The list itself is still fetched
-// and shown with zero accounts loaded (`playerCount: 0`, no `steamUrl`) — only the
-// achieved/unlocktime/progress-summary parts need an account, gated by `hasProgress` below.
-
-function AchievementsBody(props: { game: ReadonlyGame }): JSX.Element {
-  const data = () => panelResources.achievements.latest;
-  // With no player loaded (`playerCount === 0` — a standalone "look up any game" lookup),
-  // `unlocked` is always 0 by construction, not a real "nobody's unlocked anything" result — the
-  // list itself (names/descriptions/icons/rarity) is still real store metadata worth showing,
-  // just without any progress claim on top of it. `hasProgress` gates every place that would
-  // otherwise imply real unlock data.
-  const hasProgress = () => (data()?.playerCount ?? 0) > 0;
-
-  // Sorted once per fetch and cached on the payload itself (a fresh object every fetch/refresh,
-  // so this never goes stale) rather than re-sorting the full list on every render.
-  const sorted = createMemo(() => {
-    const d = data();
-    if (!d) return [];
-    return (d._sortedAchievements ??= d.achievements.slice().sort((a, b) => Number(b.achieved) - Number(a.achieved)));
-  });
-  // 'unlocked'/'locked' only make sense with real progress loaded — filtering by achieved status
-  // when nobody's loaded would just be "everything" vs. "nothing" either way. `createMemo` rather
-  // than a bare thunk since `visible()` is read from two separate JSX spots below (the `<Show>`
-  // and the `<For>`) in the same render — a memo shares one `filter()` pass across both instead
-  // of each read re-running it.
-  const filter = createMemo(() => (hasProgress() ? achievementsFilter().get(props.game.appid) || 'all' : 'all'));
-  const visible = createMemo(() =>
-    filter() === 'all' ? sorted() : sorted().filter((a) => (filter() === 'unlocked') === !!a.achieved),
-  );
-
-  const body = (
-    <>
-      <Show when={hasProgress()}>
-        <div class="panel-achievements-filter">
-          <For each={['all', 'unlocked', 'locked']}>
-            {(opt) => (
-              <Chip
-                kind="filter"
-                class="chip--filter-achievements"
-                pressed={filter() === opt}
-                onClick={() => setAchievementsFilterFor(props.game.appid, opt)}
-              >
-                {opt === 'all' ? 'All' : opt === 'unlocked' ? 'Unlocked' : 'Locked'}
-              </Chip>
-            )}
-          </For>
-        </div>
-      </Show>
-      <Show when={!hasProgress()}>
-        <div class="panel-no-data">Load a player above to see who's unlocked what.</div>
-      </Show>
-      <Show when={hasProgress() && data()?.private}>
-        <div class="panel-no-data">Progress unavailable — profile may be private.</div>
-      </Show>
-      <Show when={data()?.rarityFailed}>
-        <div class="panel-no-data">Rarity: Steam didn't answer.</div>
-      </Show>
-      <Show when={!visible().length}>
-        <div class="panel-no-data">No achievements match this filter.</div>
-      </Show>
-      <ul class="panel-achievement-list" role="list">
-        <For each={visible()}>
-          {(a) => {
-            // A hidden achievement not yet unlocked keeps its name/description a surprise by
-            // default, same as Steam's own profile pages — the schema still carries the real text
-            // either way (whether it's still a spoiler depends on which account is loaded, not on
-            // the shared/cached schema), this just withholds it client-side until clicked, rather
-            // than never sending it at all.
-            const revealed = () => revealedAchievements().has(`${props.game.appid}:${a.apiname}`);
-            const spoiler = () => a.hidden && !a.achieved && !revealed();
-            const name = () => (spoiler() ? 'Hidden achievement' : a.name || a.apiname);
-            const desc = () => (spoiler() ? 'Click to reveal' : a.description || '');
-            const icon = a.achieved ? a.icon : a.icongray || a.icon;
-            // Unlock date is real data the server already returns (`unlocktime`, seconds since
-            // epoch) but otherwise has nowhere to show — surfaced as a plain hover tooltip rather
-            // than a fifth line of on-card text.
-            const title = a.achieved && a.unlocktime ? `Unlocked ${fmtLastPlayed(a.unlocktime)}` : '';
-            // Rarity isn't a spoiler — it's shown even for a still-hidden achievement, same as
-            // Steam's own profile pages. Fixed to 1 decimal only when it's not a whole number.
-            const rarityLabel = a.globalPct == null ? null : fmtRarity(a.globalPct);
-            return (
-              <li>
-                <Dynamic
-                  component={spoiler() ? 'button' : 'div'}
-                  type={spoiler() ? 'button' : undefined}
-                  class={`panel-achievement-row${a.achieved ? ' unlocked' : ''}${spoiler() ? ' panel-achievement--spoiler' : ''}`}
-                  title={title || undefined}
-                  // Focusable once revealed, so the reveal keeps focus on it rather than on <body>.
-                  tabindex={a.hidden && !a.achieved && !spoiler() ? -1 : undefined}
-                  onClick={(e: MouseEvent & { currentTarget: HTMLElement }) => {
-                    if (!spoiler()) return;
-                    const item = e.currentTarget.parentElement;
-                    const reveal = revealAchievement.bind(null, props.game.appid, a.apiname);
-                    void keepFocus(item, reveal, () => focusVisible(item?.firstElementChild as HTMLElement | null));
-                  }}
-                >
-                  <img class="panel-achievement-icon" src={icon} alt="" loading="lazy" />
-                  <span class="panel-achievement-text">
-                    <span class="panel-achievement-name">{name()}</span>
-                    <Show when={desc()}>{(d) => <span class="panel-achievement-desc">{d()}</span>}</Show>
-                  </span>
-                  <Show when={rarityLabel != null}>
-                    <span class="panel-achievement-rarity" title={`${rarityLabel} of players have unlocked this`}>
-                      {rarityLabel}
-                    </span>
-                  </Show>
-                </Dynamic>
-              </li>
-            );
-          }}
-        </For>
-      </ul>
-    </>
-  );
-
-  return (
-    <>
-      {body}
-      <Show when={data()?.steamUrl}>
-        {(href) => (
-          <a class="panel-card-link" href={href()} target="_blank" rel="noopener">
-            Achievements on Steam ↗
-          </a>
-        )}
-      </Show>
-    </>
-  );
-}
-
-// The Price card's body: the current best deal (same display/color/badge/tooltip as the Best Deal table cell in
-// bundles.tsx/library.ts), its discount off Steam Full Price when there is one, a direct link
-// to the shop itself, and a link to the game's ITAD page for the fuller picture (historical
-// lows, every other shop) this card deliberately leaves out. See the original panel.ts's own
-// (much longer) header comment — preserved in git history — for the full "where do these
-// numbers come from" reasoning; unchanged by this conversion.
-function PriceBody(props: { game: ReadonlyGame }): JSX.Element {
-  // Either the host route's own batched prices (already on the row) or this panel's own lookup —
-  // see panelPriceFields. `undefined` means nothing priced this game and nothing is going to.
-  const p = () => panelPriceFields(props.game);
-  // Narrowed to "has a price": `bestDealPrice` is nullable on the row shape, and everything
-  // below (the amount, the record tier, the lows it's compared against) only exists when it isn't
-  // null — one check here rather than a non-null assertion at each use.
-  const deal = () => {
-    const v = p();
-    return v && v.bestDealPrice != null ? (v as PriceFields & { bestDealPrice: number }) : null;
-  };
-  // dealRecordTier (public/utils.ts) is the single shared source of this tier/color/icon logic.
-  const rec = () => {
-    const d = deal();
-    return d ? dealRecordTier(d.bestDealPrice, d) : null;
-  };
-  const shopUrl = () => safeHref(deal()?.bestDealUrl);
-
-  // Historical lows (all-time/1yr/3mo) — see the original file's own (much longer) comment,
-  // preserved in git history, for the full "why collapse equal-amount tiers" reasoning.
-  const lowGroups = createMemo(() => {
-    const d = deal();
-    const groups: { amount: number; tiers: (typeof DEAL_RECORD_TIERS)[number][] }[] = [];
-    if (!d) return groups;
-    for (const t of [...DEAL_RECORD_TIERS].reverse()) {
-      const amount = d[t.low];
-      if (amount == null || amount === d.bestDealPrice) continue;
-      const last = groups[groups.length - 1];
-      if (last && last.amount === amount) last.tiers.unshift(t);
-      else groups.push({ amount, tiers: [t] });
-    }
-    return groups;
-  });
-
-  const line = () => {
-    const d = deal()!;
-    // `0` (the best deal genuinely isn't any cheaper than Steam) is treated the same as `null`/
-    // undefined (no discount to show) — "if any" per the spec, not a flat "-0%" reading as noise.
-    // The shop name, and — unlike the table cell, which stays tooltip-only since it's
-    // space-constrained — the *whole rest of the card* doubles as the buy link (see the original
-    // file's own comment, preserved in git history, for the full reasoning).
-    return (
-      <>
-        <span class="panel-price-amount" style={rec() ? { color: rec()!.color } : {}}>
-          {formatMoney(d.bestDealPrice, d.priceCurrency)}
-          {rec() ? ' ' + rec()!.icon : ''}
-        </span>
-        <Show when={rec()}>{(r) => <span style={{ color: r().color }}>{r().tooltipLabel}</span>}</Show>
-        <Show when={d.bestDealCut}>
-          <>
-            <span class="panel-price-sep">·</span>
-            <span class="panel-price-discount">-{d.bestDealCut}%</span>
-          </>
-        </Show>
-        <Show when={d.bestDealShop}>
-          <>
-            <span class="panel-price-sep">·</span>
-            <span class="panel-price-shop">
-              {shopUrl() ? 'Buy at ' : 'at '}
-              {d.bestDealShop}
-              {shopUrl() ? ' ↗' : ''}
-            </span>
-          </>
-        </Show>
-      </>
-    );
-  };
-
-  return (
-    <>
-      <Show
-        when={deal()}
-        fallback={
-          <Switch fallback={<div class="panel-no-data">No pricing data available.</div>}>
-            <Match when={p()?.pricesRefused}>
-              <div class="panel-no-data">{refusalText()}</div>
-            </Match>
-            <Match when={p() === null || p()?.pricesFailed}>
-              <Show
-                when={priceRefusal(props.game.appid, currentRegion())}
-                fallback={
-                  <SourceFailed
-                    message="IsThereAnyDeal didn't answer."
-                    retry={canRetryPrice(props.game) ? () => retryPrice(props.game) : undefined}
-                  />
-                }
-              >
-                {(refusal) => <div class="panel-no-data">{refusal()}</div>}
-              </Show>
-            </Match>
-          </Switch>
-        }
-      >
-        <Show
-          when={shopUrl()}
-          fallback={
-            <div class="panel-price-line" title={deal()?.bestDealShop || undefined}>
-              {line()}
-            </div>
-          }
-        >
-          {(url) => (
-            <a
-              class="panel-price-line panel-price-line--link"
-              href={url()}
-              target="_blank"
-              rel="noopener"
-              title={deal()?.bestDealShop || undefined}
-            >
-              {line()}
-            </a>
-          )}
-        </Show>
-        <Show when={lowGroups().length}>
-          <div class="panel-price-lows">
-            <For each={lowGroups()}>
-              {({ amount, tiers }, i) => {
-                const icons = tiers.map((t) => t.icon).join('');
-                // "all-time / 1-year low" when two windows share the amount.
-                const visibleLabel = `${tiers.map((t) => t.tooltipLabel.replace(/ low$/, '')).join(' / ')} low`;
-                const lowColor = tiers[0].color; // rarest tier in the group leads the color too
-                const money = () => formatMoney(amount, deal()?.priceCurrency ?? null);
-                return (
-                  <>
-                    <Show when={i() > 0}>
-                      <span class="panel-price-sep">·</span>
-                    </Show>
-                    <span class="panel-price-low" style={{ color: lowColor }}>
-                      {visibleLabel} {money()} {icons}
-                    </span>
-                  </>
-                );
-              }}
-            </For>
-          </div>
-        </Show>
-      </Show>
-      <PanelOfferLines game={props.game} />
-      <a
-        class="panel-card-link"
-        href={`https://isthereanydeal.com/steam/app/${props.game.appid}`}
-        target="_blank"
-        rel="noopener"
-      >
-        IsThereAnyDeal ↗
-      </a>
-    </>
-  );
-}
-
-function PriceCard(props: { game: ReadonlyGame }): JSX.Element {
-  const price: PanelCardDef = {
-    card: 'price',
-    title: 'Price',
-    icon: Wallet,
-    summary: () =>
-      props.game.loading
-        ? priceSummary(undefined, undefined, false)
-        : priceSummary(
-            listPriced(props.game) ? props.game : shownValue(panelResources.price),
-            shownValue(panelResources.offers),
-            isItadOff(),
-          ),
-    body: <PriceBody game={props.game} />,
-    sectionId: 'panel-section-price',
-  };
-  return <PanelWideCard def={price} />;
-}
-
-// An end date and how soon it is, colored like a bundle's: `verb` is "ends" or "leaves".
-function UrgentDate(props: { verb: string; date: string }): JSX.Element {
-  const urgency = () => bundleUrgency(props.date);
-  return (
-    <span
-      style={
-        urgency()?.tier === 'urgent'
-          ? { color: scoreColor(20) }
-          : urgency()?.tier === 'soon'
-            ? { color: scoreColor(55) }
-            : {}
-      }
-    >
-      {props.verb} <time datetime={props.date}>{fmtDateTime(props.date)}</time>
-      {urgency()?.label ? ` (${urgency()!.label})` : ''}
-    </span>
-  );
-}
-
-// The subscriptions and current bundles the open game is in, under the Price card's own lines.
-// Nothing while loading or without ITAD (the price lines say that); no subscription is silent, most games have none.
-function PanelOfferLines(props: { game: ReadonlyGame }): JSX.Element {
-  const subscriptions = () => panelResources.offers()?.subscriptions ?? [];
-  const bundles = () => panelResources.offers()?.bundles ?? [];
-  return (
-    <Show
-      when={
-        !panelResources.offers.loading &&
-        panelResources.offers() !== undefined &&
-        !(panelResources.offers() === null && isItadOff())
-      }
-    >
-      <div class="panel-bundles">
-        <Show when={panelResources.offers() === null}>
-          <div class="panel-no-data">
-            Bundles and subscriptions:{' '}
-            {offersRefusal(props.game.appid, currentRegion()) ?? "IsThereAnyDeal didn't answer."}
-          </div>
-        </Show>
-        <Show when={panelResources.offers()?.subscriptions === null}>
-          <div class="panel-no-data">Subscriptions: IsThereAnyDeal didn't answer.</div>
-        </Show>
-        <Show when={subscriptions().length || bundles().length}>
-          <ul class="panel-bundle-list" role="list">
-            <For each={subscriptions()}>
-              {(s) => (
-                <li class="panel-bundle">
-                  <span class="panel-bundle-title">
-                    <Ticket /> In {s.name}
-                  </span>
-                  <Show when={s.leaving}>
-                    <div class="panel-bundle-meta">
-                      <UrgentDate verb="leaves" date={s.leaving!} />
-                    </div>
-                  </Show>
-                </li>
-              )}
-            </For>
-            <For each={bundles()}>
-              {(b) => {
-                const shopUrl = safeHref(b.url);
-                return (
-                  <li class="panel-bundle">
-                    <A class="panel-bundle-title" href={`/lists/bundle/${b.id}`}>
-                      <Package /> {b.title}
-                    </A>
-                    <div class="panel-bundle-meta">
-                      <Show when={b.shop}>
-                        <Show when={shopUrl} fallback={<span>{b.shop}</span>}>
-                          <a href={shopUrl!} target="_blank" rel="noopener">
-                            {b.shop} ↗
-                          </a>
-                        </Show>
-                        <span class="panel-price-sep">·</span>
-                      </Show>
-                      <span title={b.tierPriceMax != null ? TIER_RANGE_TITLE : undefined}>{bundleTierText(b)}</span>
-                      <Show when={b.expiry}>
-                        <span class="panel-price-sep">·</span>
-                        <UrgentDate verb="ends" date={b.expiry!} />
-                      </Show>
-                    </div>
-                  </li>
-                );
-              }}
-            </For>
-          </ul>
-        </Show>
-        <Show when={panelResources.offers()?.bundles.length === 0}>
-          <div class="panel-no-data">Not in any current bundle.</div>
-        </Show>
-        <PanelPastBundles appid={props.game.appid} />
-      </div>
-    </Show>
-  );
-}
-
-const HUMBLE_KEYS_URL = 'https://www.humblebundle.com/home/keys';
-
-// The bundles the game was in, where a key bought long ago may wait: folded to one line. Another
-// game's starts folded: the panel body is keyed on the game.
-function PanelPastBundles(props: { appid: number }): JSX.Element {
-  const past = () => panelResources.offers()?.pastBundles ?? [];
-  return (
-    <Show when={pastBundlesSummary(past())}>
-      {(summary) => (
-        <details class="panel-past-bundles">
-          <summary>{summary()}</summary>
-          <For each={groupPastBundles(past())}>
-            {(group) => (
-              <div class="panel-past-shop">
-                <div class="panel-past-shop-name">
-                  {group.shop ?? 'Unknown shop'}
-                  <Show when={group.shop === 'Humble Bundle'}>
-                    <span class="panel-price-sep">·</span>
-                    <a href={HUMBLE_KEYS_URL} target="_blank" rel="noopener">
-                      Search your keys ↗
-                    </a>
-                  </Show>
-                </div>
-                <ul class="panel-past-bundle-list" role="list">
-                  <For each={group.bundles}>
-                    {(b) => {
-                      const shopUrl = safeHref(b.url);
-                      return (
-                        <li>
-                          <A href={`/lists/bundle/${b.id}?from=${props.appid}`}>{b.title}</A>
-                          <span class="panel-price-sep">·</span>
-                          <time datetime={b.expiry} title={`Ended ${fmtDatePart(b.expiry)}`}>
-                            {fmtDatePart(b.expiry).slice(0, 7)}
-                          </time>
-                          <Show when={shopUrl}>
-                            <a
-                              href={shopUrl!}
-                              target="_blank"
-                              rel="noopener"
-                              aria-label={`${b.title} on ${group.shop ?? 'its shop'}`}
-                            >
-                              ↗
-                            </a>
-                          </Show>
-                        </li>
-                      );
-                    }}
-                  </For>
-                </ul>
-              </div>
-            )}
-          </For>
-        </details>
-      )}
-    </Show>
-  );
-}
-
-// "Part of <Base Game>" — the reverse of the DLC card below: present only when the
-// currently open game is itself a piece of DLC (`meta.fullgame`, free on the same
-// appdetails response, see extractAppDetails in lib/steam.js). Same real-`<a href>` /
-// intercepted-click treatment as a DLC entry, just walking the base-game/DLC relationship
-// in the other direction via the same navigateToGame.
+// "DLC for <Base Game>", only for a game that is itself DLC (`meta.fullgame`, see extractAppDetails in lib/steam.js).
 function BaseGameLink(props: { game: ReadonlyGame }): JSX.Element {
   const fg = () => props.game.details?.meta?.fullgame;
   const onClick = (e: MouseEvent) => {
@@ -852,19 +319,6 @@ function BaseGameLink(props: { game: ReadonlyGame }): JSX.Element {
     </Show>
   );
 }
-
-// DLC — a base game's downloadable content, collapsed by default (see panelData.ts's fetchDlc
-// for why it's the one card whose body isn't already loaded by render time). The collapsed
-// header's count comes straight from `meta.dlc` (the bare appid list, free — see
-// extractAppDetails in lib/steam.js) so it's shown immediately even before the card is ever
-// expanded; only the expanded body's names/capsules depend on the lazy fetch. Each entry is
-// a real `<a href>` — `/game/<appid>`, the app's canonical single-game link (see
-// docs/dev/frontend.md's routing section) — rather than a plain button, so
-// ctrl/cmd/shift-click and middle-click open it in a new tab the normal way, while a plain click
-// navigates within this panel instead via navigateToGame. This used to be a host-supplied
-// `panelOptions.gameHref` (each of the three deleted pages had its own URL shape); with one
-// canonical link for every route there's nothing left for a host to decide, and nobody had
-// passed it since the redesign — so these were `href="#"`, and middle-click opened nothing.
 
 function sortDlcByRelease(list: DlcEntry[]) {
   const sortKey = (d: DlcEntry) => {
@@ -904,12 +358,7 @@ function DlcItem(props: { d: DlcEntry }): JSX.Element {
 }
 
 // ── The rest of the panel body ───────────────────────────────────────────────
-// Split into small components, each reading only the fields it renders — a game object is a
-// Solid store row now (see rowStore.ts), so a field written as data streams in patches just the
-// text node that shows it. This used to be one coarse block that re-read every field of the game
-// and rebuilt the entire subtree on every `revision` bump: ~6 full teardowns per open (five
-// async loaders, most bumping on start and finish), each throwing away hover state, keyboard
-// focus. See docs/dev/frontend.md's Reactivity section.
+// Small components, each reading only the fields it renders, so a field streaming in patches just what shows it.
 
 // ── The tiles: Weighted Rating | Linux/Deck, To beat | Achievements ─────────────────────────────
 
@@ -1054,30 +503,10 @@ function PanelTiles(props: { game: ReadonlyGame }): JSX.Element {
     failed: detailsFailed('HowLongToBeat', ['hltb']),
     sectionId: 'panel-section-hltb',
   };
-  const achievementsTile: PanelCardDef = {
-    card: 'achievements',
-    title: 'Achievements',
-    icon: Trophy,
-    summary: () => {
-      const account = getEffectiveCurrentAccount();
-      return achievementsSummary(
-        shownValue(panelResources.achievements),
-        account ? accountDisplayLabel(account) : null,
-      );
-    },
-    body: <AchievementsBody game={props.game} />,
-    failed: () => {
-      const refusal = achievementsRefusal(props.game.appid, currentMembers());
-      return refusal
-        ? { message: refusal }
-        : { message: "Steam didn't answer.", retry: () => void panelResources.refetchAchievements() };
-    },
-    sectionId: 'panel-section-achievements',
-  };
   return (
     <>
       <PanelTileRow first={rating} second={linuxDeck} />
-      <PanelTileRow first={toBeat} second={achievementsTile} />
+      <PanelTileRow first={toBeat} second={achievementsTile(props)} />
     </>
   );
 }
@@ -1657,16 +1086,7 @@ function ListsMenu(props: { appid: number }): JSX.Element {
   );
 }
 
-// How old this game's details are, and the ↻ that fixes it, as one control — the same shape the
-// list heroes' Updated tile has (ListHero.tsx's refreshTileValue). The age used to be readable
-// only inside this button's `title`, which a touch device never shows at all: the panel was the
-// one surface stating no data age anywhere on screen, while being the surface a stale rating or
-// playtime estimate is actually read from.
-// What the visible figure is the oldest of, in the order the panel itself reads them. The number
-// on the button is one age for five separately-cached sources whose TTLs run 90–180 days, so it
-// is routinely dated by whichever one nobody has had a reason to re-fetch since — the breakdown
-// is what makes it interpretable, and the tooltip is where it fits without turning a button into
-// a table.
+// The visible age is the oldest of these separately cached sources, so ↻'s tooltip breaks it down per source.
 const DETAILS_SOURCES: [keyof DetailsAges, string][] = [
   ['rating', 'Reviews'],
   ['hltb', 'How Long To Beat'],
@@ -1708,36 +1128,12 @@ function RefreshButton(props: { game: ReadonlyGame }): JSX.Element {
         <Show when={age() || panelRefreshing()}>
           <span class="panel-refresh-age">{panelRefreshing() ? 'Refreshing…' : age()}</span>
         </Show>
-        {/* Only the icon spins — the animation used to be on the button itself, which now has
-            text in it. */}
         <RefreshCw class={`panel-refresh-icon${panelRefreshing() ? ' is-refreshing' : ''}`} />
       </button>
     </Show>
   );
 }
 
-// "In library" / "On wishlist" status — unlike the Price card, this one *is* fetched by panel.tsx
-// itself (the `ownership` resource above), against `currentAccount` (whichever account's list is
-// actually on screen — see myOwnership.ts's own comment for why this used to be `myAccount` and
-// isn't anymore) rather than a separately pinned identity, so it always has exactly one
-// unambiguous /lists/owned or /lists/wishlist to link to. See the original file's own comment
-// (preserved in git history) for the "why 'In library' not 'In your library'" reasoning this
-// label wording still follows. Links to `?game=<appid>` on that list (not the bare route) so
-// landing there also reopens this exact game, same as `copyPanelLink`'s own `/game/<appid>` link
-// opens a specific game rather than just a list.
-//
-// withAccountParam: these badges answer "does the account currently on screen have this", which
-// is the `?u=` link's account when one is being explored (see myOwnership.ts / accountsStore.ts's
-// own `?u=` section) — so the list they link to has to be that same account's, not the visitor's
-// own stored one. `copyPanelLink` above deliberately does NOT do this: that link is the game's
-// canonical shareable address, and carrying whichever account the sender happened to be exploring
-// into it would make it explore that account for everyone it's shared with.
-//
-// Read off the resource, not off `g.inLibrary`/`g.onWishlist`: those two fields still exist, but
-// they're the *table's* copy of this, stamped onto every row by the host route for its ✓/♥
-// name-cell markers (see gameColumns.ts) — a standalone lookup or a DLC hop is never one of those
-// rows and would have no badge at all. The resource answers for any open game, and both go
-// through myOwnership.ts's one cached pair of sets, so they can't disagree.
 // The player's own status for a game of theirs (gameStatuses.ts), which Steam can't tell from hours.
 function StatusSelect(props: { appid: number }): JSX.Element {
   const status = () => getStatus(props.appid);
@@ -1756,6 +1152,8 @@ function StatusSelect(props: { appid: number }): JSX.Element {
   );
 }
 
+// From the `ownership` resource, not the row's `inLibrary`/`onWishlist`, which a standalone lookup or a DLC hop lacks.
+// The links carry `?u=`: they answer for the account on screen, unlike copyPanelLink's canonical address.
 function OwnershipRow(props: { game: ReadonlyGame }): JSX.Element {
   const own = () => panelResources.ownership();
   return (
@@ -1911,7 +1309,10 @@ function PanelRest(props: { game: ReadonlyGame }): JSX.Element {
         )}
       </Show>
       <PanelTiles game={g} />
-      <PriceCard game={g} />
+      <PriceCard
+        game={g}
+        retryRowPrice={panelOptions.canRetryPrice() ? () => panelOptions.onRetryPrice(g) : undefined}
+      />
       <PanelLowerCards game={g} />
     </>
   );

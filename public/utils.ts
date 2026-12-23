@@ -203,7 +203,7 @@ export function formatMoney(v: number, currency?: string | null): string {
 }
 
 // Single source of truth for "is this price a historical record, and how should it look" —
-// shared by renderBestDeal (gameColumns.ts), panel.tsx's Price card (PriceSection), and the
+// shared by renderBestDeal (gameColumns.ts), PanelPrice.tsx's Price card, and the
 // Price Status column (PRICE_STATUS_TIERS/computePriceStatus, gameColumns.ts), all of
 // which used to hand-roll their own copy of this exact tier logic. A 3-month-low tier was once
 // added to the Price Status column before anyone remembered to add it to the other three places
