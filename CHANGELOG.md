@@ -22,6 +22,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - A saved list whose columns you changed by hand keeps them: turn the new Played, Group Fit and Best Deal columns on from Columns.
 - While presenting, the lightbox is a preview the room doesn't see: P or Present puts its picture or trailer on the TV; a click on the TV's picture in the remote opens the live lightbox, which the TV follows
 - Deleting a folder no longer asks nor deletes the lists inside: they move up one level, in its place, and a line says where they went
+- Home's lists and folders follow an edit made in another tab, without a reload
 
 ### Fixed
 

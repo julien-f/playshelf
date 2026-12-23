@@ -204,5 +204,5 @@ Also outside it, device-local: `steam.isonoe.net:lightbox-hint-seen` and `steam.
 **Two open tabs** share the blob: `getPref` re-reads it whenever its string changed, and every mutation reads the current value before writing, so no edit is lost.
 
 - Rank keeps its state in memory between answers, so it follows the stored ranking instead (`followStored`, `RankRoute.tsx`): when another tab's answer changes it, the screen carries on from that state, asks its pair and drops the undo stack; an answer racing that change is not applied, and the current pair is shown instead.
-- A `storage` event from another tab reruns the readers of each key it changed (`prefs.ts`): the region, the accounts, a game panel's lists and the rank screen follow it on screen.
-- Readers that copy a pref at load wait for a reload (U274): an open list's rows, Home's list tree, a table's layout.
+- A `storage` event from another tab reruns the readers of each key it changed (`prefs.ts`): the region, the accounts, Home's list tree, a game panel's lists and the rank screen follow it on screen.
+- Readers that copy a pref at load wait for a reload (U274): an open list's rows, a table's layout.

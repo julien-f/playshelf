@@ -1,5 +1,5 @@
 // Home — account picker/header and the folder/list tree (see docs/dev/lists-and-accounts.md).
-// Accounts come from accountsStore.ts's reactive getters; the list tree is re-read after each mutation (`refreshTree`).
+// Accounts come from accountsStore.ts's reactive getters; so does the list tree (listsStore.ts), which follows another tab's edits.
 //
 // **Current scope, deliberately trimmed for a first pass**: folder/list reorganizing (rename/
 // move/delete) uses an inline name field, a Move select and a `window.confirm` rather than a polished drag-
@@ -8,7 +8,19 @@
 // form below can pick any recent account's Owned/Wishlist, Recently Looked Up, or any existing
 // user list as a source. A bundle joins it only from its own page ("What does this add?" opens a
 // /lists/shared link, saved from there) — offering every bundle here would need a bundle picker.
-import { createSignal, createEffect, createMemo, on, For, Index, Match, Show, Switch, type JSX } from 'solid-js';
+import {
+  createSignal,
+  createEffect,
+  createMemo,
+  on,
+  untrack,
+  For,
+  Index,
+  Match,
+  Show,
+  Switch,
+  type JSX,
+} from 'solid-js';
 import { A, useLocation, useNavigate } from '@solidjs/router';
 import {
   getMyAccount,
@@ -112,13 +124,8 @@ export default function HomeRoute() {
   const [fetchedAt, setFetchedAt] = createSignal<number | null>(null);
   const [refreshing, setRefreshing] = createSignal(false);
 
-  const [folders, setFoldersSig] = createSignal<Folder[]>(getFolders());
-  const [lists, setListsSig] = createSignal<GameList[]>(getLists());
-
-  function refreshTree(): void {
-    setFoldersSig(getFolders());
-    setListsSig(getLists());
-  }
+  const folders = createMemo(() => getFolders());
+  const lists = createMemo(() => getLists());
 
   // Counts and per-member profile data aren't stored on AccountSlot itself (they'd go stale —
   // AccountSlot only caches a label/avatar so recents can render instantly) — refetched live
@@ -314,40 +321,39 @@ export default function HomeRoute() {
     return target && !target.id ? target : null;
   }
 
-  // `name` null = cancelled; an empty one too, except on a list labeled without one (all but manual).
+  // `name` null = cancelled or unchanged; empty is a cancel too, except on a list labeled without one (all but manual).
   function handleNamed(target: NameTarget, name: string | null, viaKey: boolean): void {
     setNameTarget(null);
-    const trimmed = name?.trim() ?? '';
-    if (name != null) {
+    if (name !== null) {
       if (!target.id) {
-        if (trimmed && target.kind === 'folder') createFolder(trimmed);
-        else if (trimmed) createList({ name: trimmed, kind: 'manual' });
+        if (target.kind === 'folder') createFolder(name);
+        else createList({ name, kind: 'manual' });
       } else if (target.kind === 'folder') {
-        if (trimmed) renameFolder(target.id, trimmed);
+        if (name) renameFolder(target.id, name);
       } else {
         const list = lists().find((l) => l.id === target.id);
-        if (list && trimmed !== (list.name ?? '') && (trimmed || list.kind !== 'manual'))
-          renameList(list.id, trimmed || undefined);
+        if (list && (name || list.kind !== 'manual')) renameList(list.id, name || undefined);
       }
-      refreshTree();
     }
     // A blur already put focus where the user went.
     if (viaKey) (target.id ? menuTrigger(target.id) : target.kind === 'folder' ? newFolderBtn : newListBtn)?.focus();
   }
 
   function NameField(props: { target: NameTarget; initial: string; placeholder?: string }): JSX.Element {
+    const initial = untrack(() => props.initial); // another tab's rename mustn't replace what's being typed
     let done = false;
-    function finish(name: string | null, viaKey: boolean): void {
+    function finish(text: string | null, viaKey: boolean): void {
       if (done) return;
       done = true;
-      handleNamed(props.target, name, viaKey);
+      const name = text?.trim() ?? initial;
+      handleNamed(props.target, name === initial ? null : name, viaKey);
     }
     return (
       <input
         type="text"
         class="tree-name-field"
         aria-label={props.target.kind === 'folder' ? 'Folder name' : 'List name'}
-        value={props.initial}
+        value={initial}
         placeholder={props.placeholder}
         ref={(el) =>
           queueMicrotask(() => {
@@ -407,7 +413,6 @@ export default function HomeRoute() {
         ? `Deleted "${folder.name}". Moved ${counts.join(' and ')} to ${parent ? `"${parent.path}"` : 'the top level'}.`
         : '',
     );
-    refreshTree();
   }
 
   function handleDeleteList(list: GameList): void {
@@ -416,7 +421,6 @@ export default function HomeRoute() {
     const result = deleteList(list.id);
     if (result.softDeleted)
       window.alert(`"${listName(list)}" is still referenced by another list, so it was hidden instead of deleted.`);
-    refreshTree();
   }
 
   function collectRows(parentId: string | null, depth: number, out: TreeRow[]): void {
@@ -435,17 +439,14 @@ export default function HomeRoute() {
   // Where a row can go: the top level or any folder, minus where it already is and — for a
   // folder — itself and its own descendants (listsStore.ts's moveFolder refuses those anyway).
   const ROOT = '__root__';
-  function moveTargets(row: TreeRow): { id: string; label: string }[] {
-    const all = folders();
+  const movePaths = createMemo(
+    () => new Map([[ROOT, 'Top level'], ...folderPaths(folders()).map((f): [string, string] => [f.id, f.path])]),
+  );
+  // Ids, so another tab's edit doesn't rebuild the options of an open select.
+  function moveTargets(row: TreeRow): string[] {
     const here = row.item.parentId ?? ROOT;
-    return [{ id: ROOT, label: 'Top level' }, ...folderPaths(all).map((f) => ({ id: f.id, label: f.path }))].filter(
-      (t) =>
-        t.id !== here &&
-        !(
-          row.type === 'folder' &&
-          t.id !== ROOT &&
-          (t.id === row.item.id || isDescendantFolder(t.id, row.item.id, all))
-        ),
+    return [...movePaths().keys()].filter(
+      (id) => id !== here && !(row.type === 'folder' && isDescendantFolder(id, row.item.id, folders())),
     );
   }
   function handleMove(row: TreeRow, target: string): void {
@@ -453,9 +454,8 @@ export default function HomeRoute() {
     if (row.type === 'folder') moveFolder(row.item.id, parentId);
     else moveList(row.item.id, parentId);
     setTreeNote('');
-    refreshTree();
   }
-  function MoveSelect(props: { row: TreeRow; name: string }): JSX.Element {
+  function MoveSelect(props: { row: TreeRow; name: string; popover: PopoverApi }): JSX.Element {
     return (
       <Show when={moveTargets(props.row).length > 0}>
         <select
@@ -465,16 +465,14 @@ export default function HomeRoute() {
           onChange={(e) => {
             const target = e.currentTarget.value;
             e.currentTarget.value = '';
-            if (!target) return;
-            handleMove(props.row, target);
-            menuTrigger(props.row.item.id)?.focus(); // the moved row was rebuilt, its menu with it
+            if (target) void props.popover.close({ change: () => handleMove(props.row, target) });
           }}
         >
           {/* Without `selected`, the browser skips this disabled option and shows the first folder as already picked. */}
           <option value="" disabled selected>
             Move to…
           </option>
-          <For each={moveTargets(props.row)}>{(t) => <option value={t.id}>{t.label}</option>}</For>
+          <For each={moveTargets(props.row)}>{(id) => <option value={id}>{movePaths().get(id)}</option>}</For>
         </select>
       </Show>
     );
@@ -545,7 +543,7 @@ export default function HomeRoute() {
       >
         {(popover) => (
           <>
-            <MoveSelect row={props.row} name={rowName(props.row)} />
+            <MoveSelect row={props.row} name={rowName(props.row)} popover={popover} />
             <button
               type="button"
               class="menu-item menu-item--tree"
@@ -884,34 +882,38 @@ export default function HomeRoute() {
         </Show>
         <Show when={treeRows().length > 0 || newNameTarget()} fallback={<p>No lists yet — create one above.</p>}>
           <ul class="list-tree">
-            <For each={treeRows()}>
-              {(row) => (
-                <li style={{ 'padding-left': `${row.depth * 24}px` }}>
-                  <TreeIcon row={row} />
-                  <Show
-                    when={nameTarget()?.id === row.item.id}
-                    fallback={
-                      <span class="tree-text">
-                        {row.type === 'folder' ? (
-                          <span class="tree-name">{rowName(row)}</span>
-                        ) : (
-                          <A class="tree-name" href={`/lists/${row.item.id}`}>
-                            <span classList={{ 'derived-name': !row.item.name }}>{rowName(row)}</span>
-                          </A>
-                        )}
-                        <span class="tree-summary">{rowSummary(row)}</span>
-                      </span>
-                    }
-                  >
-                    <NameField
-                      target={{ kind: row.type, id: row.item.id }}
-                      initial={row.item.name ?? ''}
-                      placeholder={row.type === 'list' ? rowName(row) : undefined}
-                    />
-                  </Show>
-                  <TreeMenu row={row} />
-                </li>
-              )}
+            {/* By id: each read returns fresh objects, and a rebuilt row would close its menu and commit a half-typed name. */}
+            <For each={treeRows().map((r) => r.item.id)}>
+              {(id) => {
+                const row = createMemo(() => treeRows().find((r) => r.item.id === id)!);
+                return (
+                  <li style={{ 'padding-left': `${row().depth * 24}px` }}>
+                    <TreeIcon row={row()} />
+                    <Show
+                      when={nameTarget()?.id === id}
+                      fallback={
+                        <span class="tree-text">
+                          {row().type === 'folder' ? (
+                            <span class="tree-name">{rowName(row())}</span>
+                          ) : (
+                            <A class="tree-name" href={`/lists/${id}`}>
+                              <span classList={{ 'derived-name': !row().item.name }}>{rowName(row())}</span>
+                            </A>
+                          )}
+                          <span class="tree-summary">{rowSummary(row())}</span>
+                        </span>
+                      }
+                    >
+                      <NameField
+                        target={{ kind: row().type, id }}
+                        initial={row().item.name ?? ''}
+                        placeholder={row().type === 'list' ? rowName(row()) : undefined}
+                      />
+                    </Show>
+                    <TreeMenu row={row()} />
+                  </li>
+                );
+              }}
             </For>
             <Show when={newNameTarget()}>
               {(target) => (
