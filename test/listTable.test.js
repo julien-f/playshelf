@@ -62,111 +62,57 @@ function table({ kind, list, lists, loaded, ...inputs }) {
 // Literal, not built from listTable.ts' constants: these pin each list's table as it was before traits.
 const keys = (s) => s.split(' ');
 const BY_RATING = [{ key: 'steamdbRating', dir: 'desc' }];
+// What every table shares: the ratings and times, the prices when shown, and the game's details.
+const RATINGS = 'steamdbRating score positivePct metacritic reviewsTotal hltbAll hltbMain hltbExtra hltbCompletionist';
+const PRICES = 'steamRegular bestDealPrice bestDealCut priceStatus bestDealShop lowAll lowY1 lowM3';
+const DETAILS =
+  'availability genres categories tags tagMatch similarity tasteFit developers publishers languages type productionTier platforms protondb hasDemo achievementCount dlcCount';
+// `sort` is BY_RATING and `groupBy` null unless said.
 const CASES = [
   {
     name: 'Owned',
     inputs: {},
-    columns:
-      'capsule name steamdbRating score positivePct metacritic reviewsTotal hltbAll hltbMain hltbExtra hltbCompletionist playtime lastPlayed status releaseDate failedLookup availability genres categories tags tagMatch similarity tasteFit developers publishers languages type productionTier platforms protondb hasDemo achievementCount dlcCount',
-    defaultVisible: ['capsule', 'name', 'steamdbRating', 'hltbAll', 'releaseDate', 'genres', 'playtime'],
-    sort: BY_RATING,
-    groupBy: null,
+    columns: `capsule name ${RATINGS} playtime lastPlayed status releaseDate failedLookup ${DETAILS}`,
+    defaultVisible: 'capsule name steamdbRating hltbAll releaseDate genres playtime',
   },
   {
     name: 'Owned with arrivals and New',
     inputs: { arrivals: true, newSource: true },
-    columns:
-      'capsule name steamdbRating score positivePct metacritic reviewsTotal hltbAll hltbMain hltbExtra hltbCompletionist playtime lastPlayed status releaseDate arrivalNew failedLookup arrived availability genres categories tags tagMatch similarity tasteFit developers publishers languages type productionTier platforms protondb hasDemo achievementCount dlcCount',
-    defaultVisible: ['capsule', 'name', 'steamdbRating', 'hltbAll', 'releaseDate', 'genres', 'playtime'],
-    sort: BY_RATING,
-    groupBy: null,
+    columns: `capsule name ${RATINGS} playtime lastPlayed status releaseDate arrivalNew failedLookup arrived ${DETAILS}`,
+    defaultVisible: 'capsule name steamdbRating hltbAll releaseDate genres playtime',
   },
   {
     name: 'Wishlist priced',
     inputs: { kind: 'wishlist', itad: true },
-    columns:
-      'capsule name priority steamRegular bestDealPrice bestDealCut priceStatus bestDealShop lowAll lowY1 lowM3 steamdbRating score positivePct metacritic reviewsTotal hltbAll hltbMain hltbExtra hltbCompletionist releaseDate failedLookup dateAdded availability genres categories tags tagMatch similarity tasteFit developers publishers languages type productionTier platforms protondb hasDemo achievementCount dlcCount',
-    defaultVisible: [
-      'capsule',
-      'name',
-      'dateAdded',
-      'steamdbRating',
-      'tasteFit',
-      'hltbAll',
-      'releaseDate',
-      'genres',
-      'hasDemo',
-      'bestDealPrice',
-      'bestDealCut',
-    ],
-    sort: BY_RATING,
-    groupBy: null,
+    columns: `capsule name priority ${PRICES} ${RATINGS} releaseDate failedLookup dateAdded ${DETAILS}`,
+    defaultVisible:
+      'capsule name dateAdded steamdbRating tasteFit hltbAll releaseDate genres hasDemo bestDealPrice bestDealCut',
   },
   {
     name: 'Wishlist priced, no stored taste',
     inputs: { kind: 'wishlist', itad: true, tastePresent: false },
-    columns:
-      'capsule name priority steamRegular bestDealPrice bestDealCut priceStatus bestDealShop lowAll lowY1 lowM3 steamdbRating score positivePct metacritic reviewsTotal hltbAll hltbMain hltbExtra hltbCompletionist releaseDate failedLookup dateAdded availability genres categories tags tagMatch similarity tasteFit developers publishers languages type productionTier platforms protondb hasDemo achievementCount dlcCount',
-    defaultVisible: [
-      'capsule',
-      'name',
-      'dateAdded',
-      'steamdbRating',
-      'hltbAll',
-      'releaseDate',
-      'genres',
-      'hasDemo',
-      'bestDealPrice',
-      'bestDealCut',
-    ],
-    sort: BY_RATING,
-    groupBy: null,
+    columns: `capsule name priority ${PRICES} ${RATINGS} releaseDate failedLookup dateAdded ${DETAILS}`,
+    defaultVisible: 'capsule name dateAdded steamdbRating hltbAll releaseDate genres hasDemo bestDealPrice bestDealCut',
   },
   {
     name: 'Wishlist unpriced',
     inputs: { kind: 'wishlist' },
-    columns:
-      'capsule name priority steamdbRating score positivePct metacritic reviewsTotal hltbAll hltbMain hltbExtra hltbCompletionist releaseDate failedLookup dateAdded availability genres categories tags tagMatch similarity tasteFit developers publishers languages type productionTier platforms protondb hasDemo achievementCount dlcCount',
-    defaultVisible: [
-      'capsule',
-      'name',
-      'dateAdded',
-      'steamdbRating',
-      'tasteFit',
-      'hltbAll',
-      'releaseDate',
-      'genres',
-      'hasDemo',
-    ],
-    sort: BY_RATING,
-    groupBy: null,
+    columns: `capsule name priority ${RATINGS} releaseDate failedLookup dateAdded ${DETAILS}`,
+    defaultVisible: 'capsule name dateAdded steamdbRating tasteFit hltbAll releaseDate genres hasDemo',
   },
   {
     name: 'Recently Looked Up',
     inputs: { kind: 'recent' },
-    columns:
-      'capsule lookedUp name ownershipStatus steamdbRating score positivePct metacritic reviewsTotal hltbAll hltbMain hltbExtra hltbCompletionist releaseDate failedLookup availability genres categories tags tagMatch similarity tasteFit developers publishers languages type productionTier platforms protondb hasDemo achievementCount dlcCount',
-    defaultVisible: ['lookedUp', 'capsule', 'name', 'steamdbRating', 'hltbAll', 'releaseDate', 'genres'],
+    columns: `capsule lookedUp name ownershipStatus ${RATINGS} releaseDate failedLookup ${DETAILS}`,
+    defaultVisible: 'lookedUp capsule name steamdbRating hltbAll releaseDate genres',
     sort: [{ key: 'lookedUp', dir: 'desc' }],
-    groupBy: null,
   },
   {
     name: 'tiered bundle',
     inputs: { kind: 'bundle', bundleMeta: { tiers: [], model: 'tiered' } },
-    columns:
-      'capsule name ownershipStatus tierPrice addon steamRegular bestDealPrice bestDealCut priceStatus bestDealShop lowAll lowY1 lowM3 steamdbRating score positivePct metacritic reviewsTotal hltbAll hltbMain hltbExtra hltbCompletionist releaseDate failedLookup availability genres categories tags tagMatch similarity tasteFit developers publishers languages type productionTier platforms protondb hasDemo achievementCount dlcCount',
-    defaultVisible: [
-      'capsule',
-      'name',
-      'tierPrice',
-      'bestDealPrice',
-      'bestDealCut',
-      'steamdbRating',
-      'tasteFit',
-      'hltbAll',
-      'releaseDate',
-      'genres',
-    ],
+    columns: `capsule name ownershipStatus tierPrice addon ${PRICES} ${RATINGS} releaseDate failedLookup ${DETAILS}`,
+    defaultVisible:
+      'capsule name tierPrice bestDealPrice bestDealCut steamdbRating tasteFit hltbAll releaseDate genres',
     sort: [
       { key: 'tierPrice', dir: 'asc' },
       { key: 'steamdbRating', dir: 'desc' },
@@ -176,19 +122,8 @@ const CASES = [
   {
     name: 'pick-and-mix bundle',
     inputs: { kind: 'bundle', bundleMeta: { tiers: [], model: 'pick' }, loaded: { pickBundle: true } },
-    columns:
-      'capsule name ownershipStatus tierPrice addon steamRegular bestDealPrice bestDealCut priceStatus bestDealShop lowAll lowY1 lowM3 steamdbRating score positivePct metacritic reviewsTotal hltbAll hltbMain hltbExtra hltbCompletionist releaseDate failedLookup availability genres categories tags tagMatch similarity tasteFit developers publishers languages type productionTier platforms protondb hasDemo achievementCount dlcCount',
-    defaultVisible: [
-      'capsule',
-      'name',
-      'bestDealPrice',
-      'bestDealCut',
-      'steamdbRating',
-      'tasteFit',
-      'hltbAll',
-      'releaseDate',
-      'genres',
-    ],
+    columns: `capsule name ownershipStatus tierPrice addon ${PRICES} ${RATINGS} releaseDate failedLookup ${DETAILS}`,
+    defaultVisible: 'capsule name bestDealPrice bestDealCut steamdbRating tasteFit hltbAll releaseDate genres',
     sort: [
       { key: 'ownershipStatus', dir: 'asc' },
       { key: 'steamdbRating', dir: 'desc' },
@@ -198,185 +133,82 @@ const CASES = [
   {
     name: 'user list',
     inputs: { kind: 'user', list: MANUAL },
-    columns:
-      'capsule name ownershipStatus steamdbRating score positivePct metacritic reviewsTotal hltbAll hltbMain hltbExtra hltbCompletionist playtime lastPlayed status releaseDate failedLookup availability genres categories tags tagMatch similarity tasteFit developers publishers languages type productionTier platforms protondb hasDemo achievementCount dlcCount',
-    defaultVisible: ['capsule', 'name', 'steamdbRating', 'hltbAll', 'releaseDate', 'genres'],
-    sort: BY_RATING,
-    groupBy: null,
+    columns: `capsule name ownershipStatus ${RATINGS} playtime lastPlayed status releaseDate failedLookup ${DETAILS}`,
+    defaultVisible: 'capsule name steamdbRating hltbAll releaseDate genres',
   },
   {
     name: 'priced user list',
     inputs: { kind: 'user', list: saved(formula('union', wishlist('a'))), itad: true },
-    columns:
-      'capsule name ownershipStatus steamRegular bestDealPrice bestDealCut priceStatus bestDealShop lowAll lowY1 lowM3 steamdbRating score positivePct metacritic reviewsTotal hltbAll hltbMain hltbExtra hltbCompletionist playtime lastPlayed status releaseDate failedLookup availability genres categories tags tagMatch similarity tasteFit developers publishers languages type productionTier platforms protondb hasDemo achievementCount dlcCount',
-    defaultVisible: [
-      'capsule',
-      'name',
-      'steamdbRating',
-      'hltbAll',
-      'releaseDate',
-      'genres',
-      'bestDealPrice',
-      'bestDealCut',
-    ],
-    sort: BY_RATING,
-    groupBy: null,
+    columns: `capsule name ownershipStatus ${PRICES} ${RATINGS} playtime lastPlayed status releaseDate failedLookup ${DETAILS}`,
+    defaultVisible: 'capsule name steamdbRating hltbAll releaseDate genres bestDealPrice bestDealCut',
   },
   {
     name: 'tiered user list',
     inputs: { kind: 'user', list: saved(formula('union', BUNDLE)), loaded: { tiered: true }, itad: true },
-    columns:
-      'capsule name ownershipStatus tierPrice steamRegular bestDealPrice bestDealCut priceStatus bestDealShop lowAll lowY1 lowM3 steamdbRating score positivePct metacritic reviewsTotal hltbAll hltbMain hltbExtra hltbCompletionist playtime lastPlayed status releaseDate failedLookup availability genres categories tags tagMatch similarity tasteFit developers publishers languages type productionTier platforms protondb hasDemo achievementCount dlcCount',
-    defaultVisible: [
-      'capsule',
-      'name',
-      'steamdbRating',
-      'hltbAll',
-      'releaseDate',
-      'genres',
-      'tierPrice',
-      'bestDealPrice',
-      'bestDealCut',
-    ],
-    sort: BY_RATING,
-    groupBy: null,
+    columns: `capsule name ownershipStatus tierPrice ${PRICES} ${RATINGS} playtime lastPlayed status releaseDate failedLookup ${DETAILS}`,
+    defaultVisible: 'capsule name steamdbRating hltbAll releaseDate genres tierPrice bestDealPrice bestDealCut',
   },
   {
     name: 'priced ranked list',
     inputs: { kind: 'user', list: ranked(wishlist('a')), itad: true },
-    columns:
-      'capsule rank name ownershipStatus steamRegular bestDealPrice bestDealCut priceStatus bestDealShop lowAll lowY1 lowM3 steamdbRating score positivePct metacritic reviewsTotal hltbAll hltbMain hltbExtra hltbCompletionist playtime lastPlayed status releaseDate failedLookup availability genres categories tags tagMatch similarity tasteFit developers publishers languages type productionTier platforms protondb hasDemo achievementCount dlcCount',
-    defaultVisible: [
-      'rank',
-      'capsule',
-      'name',
-      'steamdbRating',
-      'hltbAll',
-      'releaseDate',
-      'genres',
-      'bestDealPrice',
-      'bestDealCut',
-    ],
+    columns: `capsule rank name ownershipStatus ${PRICES} ${RATINGS} playtime lastPlayed status releaseDate failedLookup ${DETAILS}`,
+    defaultVisible: 'rank capsule name steamdbRating hltbAll releaseDate genres bestDealPrice bestDealCut',
     sort: [{ key: 'rank', dir: 'asc' }],
-    groupBy: null,
   },
   {
     name: 'unpriced ranked list',
     inputs: { kind: 'user', list: ranked(owned('a')) },
-    columns:
-      'capsule rank name ownershipStatus steamdbRating score positivePct metacritic reviewsTotal hltbAll hltbMain hltbExtra hltbCompletionist playtime lastPlayed status releaseDate failedLookup availability genres categories tags tagMatch similarity tasteFit developers publishers languages type productionTier platforms protondb hasDemo achievementCount dlcCount',
-    defaultVisible: ['rank', 'capsule', 'name', 'steamdbRating', 'hltbAll', 'releaseDate', 'genres'],
+    columns: `capsule rank name ownershipStatus ${RATINGS} playtime lastPlayed status releaseDate failedLookup ${DETAILS}`,
+    defaultVisible: 'rank capsule name steamdbRating hltbAll releaseDate genres',
     sort: [{ key: 'rank', dir: 'asc' }],
-    groupBy: null,
   },
   {
     name: 'priced shared list',
     inputs: { kind: 'shared', list: formula('union', wishlist('a')), itad: true },
-    columns:
-      'capsule name ownershipStatus steamRegular bestDealPrice bestDealCut priceStatus bestDealShop lowAll lowY1 lowM3 steamdbRating score positivePct metacritic reviewsTotal hltbAll hltbMain hltbExtra hltbCompletionist releaseDate failedLookup availability genres categories tags tagMatch similarity tasteFit developers publishers languages type productionTier platforms protondb hasDemo achievementCount dlcCount',
-    defaultVisible: [
-      'capsule',
-      'name',
-      'steamdbRating',
-      'hltbAll',
-      'releaseDate',
-      'genres',
-      'bestDealPrice',
-      'bestDealCut',
-    ],
-    sort: BY_RATING,
-    groupBy: null,
+    columns: `capsule name ownershipStatus ${PRICES} ${RATINGS} releaseDate failedLookup ${DETAILS}`,
+    defaultVisible: 'capsule name steamdbRating hltbAll releaseDate genres bestDealPrice bestDealCut',
   },
   {
     name: 'tiered shared list',
     inputs: { kind: 'shared', list: formula('union', BUNDLE), loaded: { tiered: true }, itad: true },
-    columns:
-      'capsule name ownershipStatus tierPrice steamRegular bestDealPrice bestDealCut priceStatus bestDealShop lowAll lowY1 lowM3 steamdbRating score positivePct metacritic reviewsTotal hltbAll hltbMain hltbExtra hltbCompletionist releaseDate failedLookup availability genres categories tags tagMatch similarity tasteFit developers publishers languages type productionTier platforms protondb hasDemo achievementCount dlcCount',
-    defaultVisible: [
-      'capsule',
-      'name',
-      'steamdbRating',
-      'hltbAll',
-      'releaseDate',
-      'genres',
-      'tierPrice',
-      'bestDealPrice',
-      'bestDealCut',
-    ],
-    sort: BY_RATING,
-    groupBy: null,
+    columns: `capsule name ownershipStatus tierPrice ${PRICES} ${RATINGS} releaseDate failedLookup ${DETAILS}`,
+    defaultVisible: 'capsule name steamdbRating hltbAll releaseDate genres tierPrice bestDealPrice bestDealCut',
   },
   {
     name: 'unpriced shared list',
     inputs: { kind: 'shared', list: formula('union', RECENT) },
-    columns:
-      'capsule name ownershipStatus steamdbRating score positivePct metacritic reviewsTotal hltbAll hltbMain hltbExtra hltbCompletionist releaseDate failedLookup availability genres categories tags tagMatch similarity tasteFit developers publishers languages type productionTier platforms protondb hasDemo achievementCount dlcCount',
-    defaultVisible: ['capsule', 'name', 'steamdbRating', 'hltbAll', 'releaseDate', 'genres'],
-    sort: BY_RATING,
-    groupBy: null,
+    columns: `capsule name ownershipStatus ${RATINGS} releaseDate failedLookup ${DETAILS}`,
+    defaultVisible: 'capsule name steamdbRating hltbAll releaseDate genres',
   },
   {
     name: 'priced creator list',
     inputs: { kind: 'creator', itad: true },
-    columns:
-      'capsule name ownershipStatus steamRegular bestDealPrice bestDealCut priceStatus bestDealShop lowAll lowY1 lowM3 steamdbRating score positivePct metacritic reviewsTotal hltbAll hltbMain hltbExtra hltbCompletionist releaseDate failedLookup availability genres categories tags tagMatch similarity tasteFit developers publishers languages type productionTier platforms protondb hasDemo achievementCount dlcCount',
-    defaultVisible: [
-      'capsule',
-      'name',
-      'steamdbRating',
-      'hltbAll',
-      'releaseDate',
-      'genres',
-      'bestDealPrice',
-      'bestDealCut',
-    ],
-    sort: BY_RATING,
-    groupBy: null,
+    columns: `capsule name ownershipStatus ${PRICES} ${RATINGS} releaseDate failedLookup ${DETAILS}`,
+    defaultVisible: 'capsule name steamdbRating hltbAll releaseDate genres bestDealPrice bestDealCut',
   },
   {
     name: 'unpriced creator list',
     inputs: { kind: 'creator' },
-    columns:
-      'capsule name ownershipStatus steamdbRating score positivePct metacritic reviewsTotal hltbAll hltbMain hltbExtra hltbCompletionist releaseDate failedLookup availability genres categories tags tagMatch similarity tasteFit developers publishers languages type productionTier platforms protondb hasDemo achievementCount dlcCount',
-    defaultVisible: ['capsule', 'name', 'steamdbRating', 'hltbAll', 'releaseDate', 'genres', 'tasteFit'],
-    sort: BY_RATING,
-    groupBy: null,
+    columns: `capsule name ownershipStatus ${RATINGS} releaseDate failedLookup ${DETAILS}`,
+    defaultVisible: 'capsule name steamdbRating hltbAll releaseDate genres tasteFit',
   },
   {
     name: 'unpriced creator list, no stored taste',
     inputs: { kind: 'creator', tastePresent: false },
-    columns:
-      'capsule name ownershipStatus steamdbRating score positivePct metacritic reviewsTotal hltbAll hltbMain hltbExtra hltbCompletionist releaseDate failedLookup availability genres categories tags tagMatch similarity tasteFit developers publishers languages type productionTier platforms protondb hasDemo achievementCount dlcCount',
-    defaultVisible: ['capsule', 'name', 'steamdbRating', 'hltbAll', 'releaseDate', 'genres'],
-    sort: BY_RATING,
-    groupBy: null,
+    columns: `capsule name ownershipStatus ${RATINGS} releaseDate failedLookup ${DETAILS}`,
+    defaultVisible: 'capsule name steamdbRating hltbAll releaseDate genres',
   },
   {
     name: 'priced Game Pass',
     inputs: { kind: 'game-pass', itad: true },
-    columns:
-      'capsule name ownershipStatus steamRegular bestDealPrice bestDealCut priceStatus bestDealShop lowAll lowY1 lowM3 steamdbRating score positivePct metacritic reviewsTotal hltbAll hltbMain hltbExtra hltbCompletionist releaseDate failedLookup availability genres categories tags tagMatch similarity tasteFit developers publishers languages type productionTier platforms protondb hasDemo achievementCount dlcCount',
-    defaultVisible: [
-      'capsule',
-      'name',
-      'steamdbRating',
-      'hltbAll',
-      'releaseDate',
-      'genres',
-      'bestDealPrice',
-      'bestDealCut',
-    ],
-    sort: BY_RATING,
-    groupBy: null,
+    columns: `capsule name ownershipStatus ${PRICES} ${RATINGS} releaseDate failedLookup ${DETAILS}`,
+    defaultVisible: 'capsule name steamdbRating hltbAll releaseDate genres bestDealPrice bestDealCut',
   },
   {
     name: 'unpriced Game Pass',
     inputs: { kind: 'game-pass' },
-    columns:
-      'capsule name ownershipStatus steamdbRating score positivePct metacritic reviewsTotal hltbAll hltbMain hltbExtra hltbCompletionist releaseDate failedLookup availability genres categories tags tagMatch similarity tasteFit developers publishers languages type productionTier platforms protondb hasDemo achievementCount dlcCount',
-    defaultVisible: ['capsule', 'name', 'steamdbRating', 'hltbAll', 'releaseDate', 'genres', 'tasteFit'],
-    sort: BY_RATING,
-    groupBy: null,
+    columns: `capsule name ownershipStatus ${RATINGS} releaseDate failedLookup ${DETAILS}`,
+    defaultVisible: 'capsule name steamdbRating hltbAll releaseDate genres tasteFit',
   },
   {
     name: 'comparison of 2, grouped by membership',
@@ -390,20 +222,8 @@ const CASES = [
         ['b', 'Bob'],
       ]),
     },
-    columns:
-      'capsule name ownershipStatus steamdbRating score positivePct metacritic reviewsTotal hltbAll hltbMain hltbExtra hltbCompletionist playtime:0 playtime:1 recentPlaytime:0 recentPlaytime:1 groupFit releaseDate failedLookup availability genres categories tags tagMatch similarity tasteFit developers publishers languages type productionTier platforms protondb hasDemo achievementCount dlcCount membership',
-    defaultVisible: [
-      'capsule',
-      'name',
-      'steamdbRating',
-      'hltbAll',
-      'releaseDate',
-      'genres',
-      'playtime:0',
-      'playtime:1',
-      'groupFit',
-    ],
-    sort: BY_RATING,
+    columns: `capsule name ownershipStatus ${RATINGS} playtime:0 playtime:1 recentPlaytime:0 recentPlaytime:1 groupFit releaseDate failedLookup ${DETAILS} membership`,
+    defaultVisible: 'capsule name steamdbRating hltbAll releaseDate genres playtime:0 playtime:1 groupFit',
     groupBy: ['membership'],
   },
   {
@@ -413,22 +233,8 @@ const CASES = [
       list: formula('union', owned('a'), owned('b'), owned('c')),
       players: [player('Alice'), player('Bob'), player('Carol')],
     },
-    columns:
-      'capsule name ownershipStatus steamdbRating score positivePct metacritic reviewsTotal hltbAll hltbMain hltbExtra hltbCompletionist playtime:0 playtime:1 playtime:2 recentPlaytime:0 recentPlaytime:1 recentPlaytime:2 groupFit releaseDate failedLookup availability genres categories tags tagMatch similarity tasteFit developers publishers languages type productionTier platforms protondb hasDemo achievementCount dlcCount',
-    defaultVisible: [
-      'capsule',
-      'name',
-      'steamdbRating',
-      'hltbAll',
-      'releaseDate',
-      'genres',
-      'playtime:0',
-      'playtime:1',
-      'playtime:2',
-      'groupFit',
-    ],
-    sort: BY_RATING,
-    groupBy: null,
+    columns: `capsule name ownershipStatus ${RATINGS} playtime:0 playtime:1 playtime:2 recentPlaytime:0 recentPlaytime:1 recentPlaytime:2 groupFit releaseDate failedLookup ${DETAILS}`,
+    defaultVisible: 'capsule name steamdbRating hltbAll releaseDate genres playtime:0 playtime:1 playtime:2 groupFit',
   },
 ];
 
@@ -439,9 +245,9 @@ for (const c of CASES)
       t.columns.map((col) => col.key),
       keys(c.columns),
     );
-    assert.deepEqual(t.defaultVisible, c.defaultVisible);
-    assert.deepEqual(t.sort, c.sort);
-    assert.deepEqual(t.groupBy, c.groupBy);
+    assert.deepEqual(t.defaultVisible, keys(c.defaultVisible));
+    assert.deepEqual(t.sort, c.sort ?? BY_RATING);
+    assert.deepEqual(t.groupBy, c.groupBy ?? null);
   });
 
 test('listTable: a comparison labels its per-player columns and its membership column by player', () => {
