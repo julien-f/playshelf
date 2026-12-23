@@ -20,21 +20,10 @@ import { A, useParams, useLocation, useNavigate, useCurrentMatches } from '@soli
 import { createTableState, DataTableView } from '@vates/data-table-solid';
 import { cascadeFirstRows, slideRowsOnViewChange } from './motion.ts';
 import type { TableState, TableViewState } from '@vates/data-table-solid';
-import {
-  commonGround,
-  suggestionsFor,
-  type ComparedPlayer,
-  playerFits,
-  similarGames,
-  tasteOf,
-  topPlayedTags,
-  TOP_TAGS,
-} from './tagTaste.ts';
+import { playerFits, similarGames, tasteOf } from './tagTaste.ts';
 import {
   listTable,
   listTraits,
-  playedMinutes,
-  recentMinutes,
   FAILED_KEY,
   GROUP_FIT_KEY,
   NEW_KEY,
@@ -46,18 +35,8 @@ import {
   type TasteSource,
 } from './listTable.ts';
 import { loadTaste, saveTaste } from './tasteCache.ts';
-import {
-  archetypeOf,
-  favouriteCreators,
-  playStyle,
-  storyGames,
-  STYLE_SENTENCES,
-  type ProfileGame,
-} from './playerProfile.ts';
-import { GameArt, OwnedProfile, PlayerAvatar, ProfileBadge } from './PlayerProfile.tsx';
-import Gift from 'lucide-solid/icons/gift';
-import Heart from 'lucide-solid/icons/heart';
-import Users from 'lucide-solid/icons/users';
+import { OwnedProfile, playtimeHidden } from './OwnedProfile.tsx';
+import { playerHours, PlayersSection } from './PlayersSection.tsx';
 import { SIMILARITY_KEY, TAG_MATCH_KEY, SOURCE_NAMES, sourceColumns, type FailedGroup } from './gameColumns.ts';
 import {
   detailsFields,
@@ -72,14 +51,11 @@ import {
   focusGameRow,
   gameRowEl,
   formatMoney,
-  hoursFromMinutes,
   isPlainClick,
   pressOnSpace,
   oldestFetchedAt,
   scoreColor,
-  fmtHours,
   fmtLocalDate,
-  smoothScroll,
   refusalMessage,
   noteLimitMessage,
   resetLimitMessage,
@@ -106,25 +82,10 @@ import { openLightbox, isLightboxOpen, lightboxOpen } from './lightbox.tsx';
 import { panelOpen, panelClose, isPanelOpen, getPanelGame } from './panel.tsx';
 import { notifyOwnersChanged } from './panelResources.ts';
 import { pickRandomFrom, clearRandomQueue, clearAllRandomQueues } from './randomPick.ts';
-import {
-  setPanelParam,
-  withAccountParam,
-  compareUrl,
-  DEFAULT_COMPARE_OP,
-  absoluteUrl,
-  currentAddress,
-} from './urlState.ts';
+import { setPanelParam, withAccountParam, compareUrl, absoluteUrl, currentAddress } from './urlState.ts';
 import { SharedViewBanner } from './SharedViewBanner.tsx';
 import { UnsavedChangesBanner, ViewActions } from './TableViewControls.tsx';
-import {
-  isPlayNextCandidate,
-  VIEW_TEMPLATES,
-  createFromTemplate,
-  getListView,
-  saveListViewTable,
-  templateView,
-} from './listViews.ts';
-import { getStatus } from './gameStatuses.ts';
+import { PLAY_NEXT, getListView, saveListViewTable } from './listViews.ts';
 import { NewViewMenu, ViewTabs, viewHref } from './ViewTabs.tsx';
 import { etaSeconds, formatEta, type LoadSample } from './loadProgress.ts';
 import { measureLoadStep, startLoadTiming } from './loadTiming.ts';
@@ -195,7 +156,7 @@ import { describeListRef, createDefaultNaming, listDisplayName, opLabel, OP_SYMB
 import { comparisonUrl, encodeListFormula, shareListUrl } from './listShare.ts';
 import { copyWithFeedback } from './clipboard.ts';
 import { setBaseTitle } from './pageTitle.ts';
-import type { Game, GameList, GameMeta, CombineOp, ListRef } from './types.ts';
+import type { Game, GameList, GameMeta, CombineOp, ListRef, SavedView } from './types.ts';
 import { applyDetailsEvent, type DetailsEvent } from './detailsEvent.ts';
 import {
   getList,
@@ -233,7 +194,7 @@ import {
 import { CombineForm, sourceOptions, refKey, type SourceOption } from './CombineForm.tsx';
 import { OP_LABELS } from './combine.ts';
 import { peekMyOwnership, trackMyOwnership } from './myOwnership.ts';
-import { creatorListPath, steamSearchUrl, type CreatorRole } from './creatorData.ts';
+import { steamSearchUrl, type CreatorRole } from './creatorData.ts';
 import { GAME_PASS_TITLE } from './gamePassData.ts';
 import ArrowLeft from 'lucide-solid/icons/arrow-left';
 import Check from 'lucide-solid/icons/check';
@@ -247,7 +208,6 @@ import Plus from 'lucide-solid/icons/plus';
 import TriangleAlert from 'lucide-solid/icons/triangle-exclamation-point';
 import Trophy from 'lucide-solid/icons/trophy';
 
-const PLAY_NEXT = 'play-next'; // listViews.ts's template id
 // `byFitThenRating`: with no profile, Taste Fit leaves the order to the rating sorted next (Play next's).
 function tasteFitNote({ label, taste, linked }: TasteSource, byFitThenRating: boolean): string | null {
   if (!label) return 'Taste Fit needs an account: pick one on Home';
@@ -263,9 +223,6 @@ const BUNDLE_MODEL_LABELS: Record<BundlePricingModel, string> = {
   fixed: 'Price',
   pick: 'Pick & mix',
 };
-const PLAYS_MOSTLY_SHOWN = 6;
-const PLAYER_TAGS_SHOWN = 3;
-const LATELY_SHOWN = 3; // a Players card's Playing lately games
 
 // A score column leads the sort while its source is set; unset, it goes, with its row-hiding range.
 function syncLeadColumn(t: TableState<Game>, key: string, active: boolean): void {
@@ -2787,7 +2744,7 @@ export default function ListRoute() {
     const list = combineList();
     if (list?.kind === 'dynamic' || list?.kind === 'ranked') return formulaNote(list);
     if (kind === 'owned')
-      return playtimeHidden() ? "No playtime to profile: it's private, or nothing was played yet." : undefined;
+      return noPlaytime() ? "No playtime to profile: it's private, or nothing was played yet." : undefined;
     if (kind === 'creator') return creatorNote();
     if (kind === 'game-pass') return gamePassNote();
     return undefined;
@@ -2833,273 +2790,13 @@ export default function ListRoute() {
     );
   }
 
-  // A comparison player's hours on a game, summed over a Family's members.
-  const playerHours = (player: ListPlayer) => (appid: number) => {
-    const minutes = playedMinutes(player.owners.get(appid));
-    return minutes ? minutes / 60 : 0;
-  };
-  // Once every row's details are in, like Plays mostly.
-  const groupFits = createMemo(() => {
-    const rows = hasPlayers() && loadedRows();
-    return rows ? playerFits(rows, players().map(playerHours)) : null;
-  });
+  // Once every row's details are in: a refresh lands the players first.
+  const groupFits = createMemo(
+    on(loadedRows, (rows) => (rows && players().length ? playerFits(rows, players().map(playerHours)) : null)),
+  );
   // Profiles need every player's whole library among the rows: Intersect and Subtract drop some.
-  const profilesShown = () => combineList()?.op === 'group-by-membership' || combineList()?.op === 'union';
-  const playerProfiles = createMemo(() => {
-    const rows = hasPlayers() && profilesShown() && loadedRows();
-    if (!rows) return null;
-    const cards = players().map((player) => {
-      const hours = playerHours(player);
-      const ofRow = (g: { appid: number }) => hours(g.appid);
-      const style = playStyle(rows, ofRow);
-      return {
-        label: player.label,
-        avatarUrl: player.avatarUrl,
-        tags: topPlayedTags(rows, PLAYER_TAGS_SHOWN, ofRow).tags.map((t) => t.tag),
-        style,
-        archetype: archetypeOf(style, storyGames(rows, ofRow), { family: player.family }),
-        lately: [...player.owners]
-          .map(([appid, owners]) => ({ appid, minutes: recentMinutes(owners)! }))
-          .filter((g) => g.minutes > 0 && rowStore.getRow(g.appid))
-          .sort((a, b) => b.minutes - a.minutes)
-          .slice(0, LATELY_SHOWN),
-      };
-    });
-    const compared = players().map((player): ComparedPlayer => ({
-      owns: (appid) => player.owners.has(appid),
-      hours: playerHours(player),
-    }));
-    return { players: cards, ground: commonGround(rows, compared), compared, rows };
-  });
-  // Defaults to the first player with a profile who isn't me (my ★ or current account): suggesting
-  // to myself is what Taste Fit does.
-  const [suggestTarget, setSuggestTarget] = createSignal<number | null>(null);
-  const suggestTo = () => {
-    const chosen = suggestTarget();
-    if (chosen != null) return chosen;
-    const me = [getMyAccount()?.id, getCurrentAccount()?.id];
-    const profiled = (i: number) => !!playerProfiles()?.players[i].tags.length;
-    const first = (ok: (i: number) => boolean) => players().findIndex((p, i) => ok(i) && !me.includes(p.id));
-    return [first(profiled), first(() => true)].find((i) => i >= 0) ?? 0;
-  };
-  const suggestions = createMemo(() => {
-    const profiles = playerProfiles();
-    const target = suggestTo();
-    return profiles && suggestionsFor(profiles.rows, profiles.compared, target);
-  });
-  // At least two players with a profile: each line then says what sets that player apart.
-  const compared = (profiles: NonNullable<ReturnType<typeof playerProfiles>>) =>
-    profiles.players.filter((p) => p.tags.length).length >= 2;
-  const sharedNote = (shared: number) => `share ${shared} of their top ${TOP_TAGS} tags`;
-  function playersSummary(profiles: NonNullable<ReturnType<typeof playerProfiles>>): string {
-    const { players, ground } = profiles;
-    const shared = players.length === 2 && ground.pairs[0].shared;
-    return shared === false || shared == null
-      ? `Players (${players.length})`
-      : `Players · ${players[0].label} & ${players[1].label} ${sharedNote(shared)}`;
-  }
-  function similarityNote(profiles: NonNullable<ReturnType<typeof playerProfiles>>): string | null {
-    const { players, ground } = profiles;
-    const parts = [
-      ground.closest &&
-        `Closest: ${players[ground.closest.a].label} & ${players[ground.closest.b].label} ${sharedNote(ground.closest.shared)}`,
-      ground.oddOneOut != null && `Odd one out: ${players[ground.oddOneOut].label}`,
-    ].filter((part) => !!part);
-    return parts.length ? parts.join(' · ') : null;
-  }
-  // A game as its store art, name and caption, opening its panel.
-  const gameArt = (appid: number, caption: string) => (
-    <button type="button" class="players-game" onClick={() => openGame(rowStore.getRow(appid)!)}>
-      <GameArt art={artOf(appid)} name={rowStore.getRow(appid)?.name ?? ''} large />
-      <span class="players-game-name">{rowStore.getRow(appid)?.name}</span>
-      <span class="players-game-caption">{caption}</span>
-    </button>
-  );
-  // The table's larger capsule, else the smaller one.
-  const artOf = (appid: number) => {
-    const row = rowStore.getRow(appid);
-    return row?.thumb ?? row?.capsule ?? null;
-  };
-  const tagButton = (tag: string) => (
-    <Chip
-      kind="filter"
-      class="chip--filter-plays"
-      pressed={tableReady() && isTagActive('tags', tag)}
-      title={`Filter by ${tag}`}
-      onClick={() => {
-        onTagClick('tags', tag);
-        // An open Players can push the table off a phone's screen: show what the tag did.
-        const toolbar = document.querySelector('.dt-toolbar');
-        if (toolbar && toolbar.getBoundingClientRect().top > innerHeight / 2)
-          toolbar.scrollIntoView({ block: 'start', behavior: smoothScroll() });
-      }}
-    >
-      {tag}
-    </Chip>
-  );
+  const wholeLibraries = () => combineList()?.op === 'group-by-membership' || combineList()?.op === 'union';
   const [playersOpen, setPlayersOpen] = createSignal(window.matchMedia('(min-width: 769px)').matches); // the CSS's desktop breakpoint
-  function playersSection(): JSX.Element {
-    return (
-      <Show when={hasPlayers()}>
-        <Show
-          when={profilesShown()}
-          fallback={
-            <p class="list-players-switch">
-              Comparing the players' tastes needs their whole libraries.
-              {/* A saved list's mode is changed from Edit sources, not by a link. */}
-              <Show when={comparison()}>
-                {(list) => (
-                  <>
-                    {' '}
-                    <A class="btn" href={comparisonUrl(DEFAULT_COMPARE_OP, listPlayers(list()))}>
-                      Switch to {OP_LABELS[DEFAULT_COMPARE_OP]}
-                    </A>
-                  </>
-                )}
-              </Show>
-            </p>
-          }
-        >
-          <Show when={playerProfiles()}>
-            {(profiles) => (
-              <details class="list-players" open={playersOpen()} onToggle={(e) => setPlayersOpen(e.currentTarget.open)}>
-                <summary>{playersSummary(profiles())}</summary>
-                <ul class="players-cards">
-                  <For each={profiles().players}>
-                    {(p, i) => (
-                      <li class="players-card">
-                        <div class="players-card-head">
-                          <PlayerAvatar url={p.avatarUrl} label={p.label} index={i()} />
-                          <div>
-                            <span class="list-players-name">{p.label}</span>
-                            <Show
-                              when={p.archetype}
-                              fallback={
-                                <span class="players-card-style">
-                                  {p.style
-                                    ? STYLE_SENTENCES[p.style]
-                                    : p.tags.length
-                                      ? ''
-                                      : 'too few games played here for a profile'}
-                                </span>
-                              }
-                            >
-                              {(archetype) => (
-                                <span class="players-card-style">
-                                  <ProfileBadge archetype={archetype()} small />
-                                  {archetype().name}
-                                </span>
-                              )}
-                            </Show>
-                          </div>
-                        </div>
-                        <Show when={p.lately.length}>
-                          <div class="players-card-lately">
-                            <span class="profile-label">Playing lately</span>
-                            <For each={p.lately}>
-                              {(g) => (
-                                <button type="button" onClick={() => openGame(rowStore.getRow(g.appid)!)}>
-                                  {rowStore.getRow(g.appid)?.name} <span>{fmtHours(hoursFromMinutes(g.minutes))}</span>
-                                </button>
-                              )}
-                            </For>
-                          </div>
-                        </Show>
-                        <Show when={p.tags.length}>
-                          <div class="players-card-tags">
-                            {/* Once compared, what sets them apart: what they share is under In common. */}
-                            <Show when={compared(profiles())} fallback={<For each={p.tags}>{tagButton}</For>}>
-                              <For
-                                each={profiles().ground.ownTags[i()]}
-                                fallback={<span class="list-players-none">no tags of their own</span>}
-                              >
-                                {tagButton}
-                              </For>
-                            </Show>
-                          </div>
-                        </Show>
-                      </li>
-                    )}
-                  </For>
-                </ul>
-                <div class="players-ground">
-                  <span class="profile-label">
-                    <Users /> In common
-                  </span>
-                  <div class="players-ground-body">
-                    <Show
-                      when={compared(profiles())}
-                      fallback={<span class="list-players-none">needs two players with a profile</span>}
-                    >
-                      <span class="players-meter">
-                        <span class="players-dots" aria-hidden="true">
-                          <For each={Array.from({ length: TOP_TAGS }, (_, k) => k < profiles().ground.sharedCount)}>
-                            {(on) => <i classList={{ on }} />}
-                          </For>
-                        </span>
-                        {profiles().players.length === 2
-                          ? `${profiles().ground.sharedCount} of their top ${TOP_TAGS} tags`
-                          : `${profiles().ground.sharedCount} ${profiles().ground.sharedCount === 1 ? 'tag' : 'tags'} in everyone's top ${TOP_TAGS}`}
-                      </span>
-                      <span class="players-card-tags">
-                        <For each={profiles().ground.sharedTags}>{tagButton}</For>
-                      </span>
-                    </Show>
-                    <Show when={similarityNote(profiles())}>{(note) => <p class="players-note">{note()}</p>}</Show>
-                  </div>
-                  <span class="profile-label">
-                    <Heart /> {profiles().players.length === 2 ? 'Both loved' : 'All loved'}
-                  </span>
-                  <div class="players-games">
-                    <For each={profiles().ground.favourites} fallback={<span class="list-players-none">none yet</span>}>
-                      {(appid) =>
-                        gameArt(
-                          appid,
-                          profiles()
-                            .players.map((p, k) => `${p.label} ${fmtHours(profiles().compared[k].hours(appid))}`)
-                            .join(' · '),
-                        )
-                      }
-                    </For>
-                  </div>
-                  <span class="profile-label">
-                    <Gift /> Suggest
-                  </span>
-                  <div class="players-ground-body">
-                    <label class="players-suggest-to">
-                      Suggest to{' '}
-                      <select value={suggestTo()} onChange={(e) => setSuggestTarget(Number(e.currentTarget.value))}>
-                        <For each={profiles().players}>{(p, k) => <option value={k()}>{p.label}</option>}</For>
-                      </select>
-                    </label>
-                    <div class="players-games list-players-suggestions">
-                      <For
-                        each={suggestions() ?? []}
-                        fallback={
-                          <span class="list-players-none">
-                            {suggestions()
-                              ? 'nothing the others played a lot fits yet'
-                              : 'too few games played here for a profile'}
-                          </span>
-                        }
-                      >
-                        {(s) =>
-                          gameArt(
-                            s.appid,
-                            `${profiles().players[s.from].label} ${fmtHours(s.hours)} · ${s.owns ? 'owns it' : "doesn't own it"}`,
-                          )
-                        }
-                      </For>
-                    </div>
-                  </div>
-                </div>
-              </details>
-            )}
-          </Show>
-        </Show>
-      </Show>
-    );
-  }
   // The table's score columns explained in the status line, since a cell's title is hover-only.
   const [tasteFitSource, setTasteFitSource] = createSignal<TasteSource | null>(null);
   const scoreNotes = createMemo(() => {
@@ -3111,7 +2808,7 @@ export default function ListRoute() {
     const tasteNote = source && visible?.has(TASTE_FIT_KEY) && tasteFitNote(source, byFitThenRating);
     if (tasteNote) notes.push(tasteNote);
     // An open Players says who has no profile; folded (a phone's default), nothing would.
-    if (hasPlayers() && visible?.has(GROUP_FIT_KEY) && loadedRows() && !(playerProfiles() && playersOpen())) {
+    if (hasPlayers() && visible?.has(GROUP_FIT_KEY) && loadedRows() && !(wholeLibraries() && playersOpen())) {
       const fits = groupFits();
       const left = players()
         .filter((_, i) => !fits?.profiled[i])
@@ -3135,87 +2832,39 @@ export default function ListRoute() {
     // So Owned's own Taste Fit scores on a first visit, and not from a taste stored before a change.
     setTasteFitSource((source) => source && { ...source, taste });
   });
-  const playsMostlyProfile = createMemo(() => {
-    const rows = profileRows();
-    return rows ? topPlayedTags(rows, PLAYS_MOSTLY_SHOWN) : { tags: [], played: 0 };
-  });
-  const ownStatus = (g: { appid: number }) => (showingMyAccount() ? getStatus(g.appid) : null);
-  // Steam's "keep my playtime private" lists every game at 0 h, which reads like an unplayed library.
-  const playtimeHidden = createMemo(() => {
-    const rows = profileRows();
-    return !!rows?.length && !rows.some((g) => g.playtime);
-  });
-  const profileFacts = createMemo(() => {
-    const rows = profileRows();
-    if (!rows) return { style: null, story: null };
-    const hours = (g: ProfileGame) => (g as Game).playtime ?? 0;
-    return { style: playStyle(rows, hours), story: storyGames(rows, hours, ownStatus) };
-  });
-  const creators = createMemo(() => {
-    const rows = profileRows();
-    return rows ? favouriteCreators(rows, (g) => (g as Game).playtime ?? 0) : { developers: [], publishers: [] };
-  });
-  // The games Play next lists, by its own predicate so the two agree.
-  const unplayed = createMemo(() => {
-    const rows = profileRows();
-    return rows && !playtimeHidden() ? rows.filter((g) => isPlayNextCandidate(g, ownStatus(g))).length : 0;
-  });
-  const backlogShown = () => activeView()?.template === PLAY_NEXT;
-  // The Play next view, or back to All games when it's open; null until the view exists.
-  function backlogHref(): string | null {
-    if (backlogShown()) return viewHref(currentAddress(), null);
-    const view = templateView('owned', PLAY_NEXT);
-    return view ? viewHref(currentAddress(), view.id) : null;
-  }
-  function createBacklog(): void {
-    const view = createFromTemplate(VIEW_TEMPLATES.find((t) => t.kind === 'owned' && t.id === PLAY_NEXT)!);
-    showSelectionStatus(`Saved view ${view.name}`);
+  const noPlaytime = createMemo(() => !!profileRows() && playtimeHidden(profileRows()!));
+  function openNewView(view: SavedView): void {
     navigate(viewHref(currentAddress(), view.id));
+    showSelectionStatus(`Saved view ${view.name}`);
   }
-  // Out here: the hero note re-renders, which would close the breakdown.
-  const [playsMostlyWhy, setPlaysMostlyWhy] = createSignal(false);
-  // A Family's profile mixes its members: no archetype titles it.
-  const archetype = createMemo(() =>
-    archetypeOf(profileFacts().style, profileFacts().story, {
-      family: (untrack(getEffectiveCurrentAccount)?.members.length ?? 0) > 1,
-    }),
-  );
-  function ownedProfileSection(): JSX.Element {
-    return (
+  // Built once per mount, as heroActions is: what they have open survives a load.
+  const heroSection: JSX.Element =
+    kind === 'owned' ? (
       <OwnedProfile
-        archetype={archetype()}
-        tags={playsMostlyProfile().tags}
-        played={playsMostlyProfile().played}
-        styleSentence={profileFacts().style ? STYLE_SENTENCES[profileFacts().style!] : null}
-        story={profileFacts().story}
-        creators={creators()}
-        creatorHref={(role, name) => withAccountParam(creatorListPath(role, name))}
-        isCreatorActive={(role, name) => tableReady() && isTagActive(`${role}s`, name)}
-        onCreator={(role, name) => onTagClick(`${role}s`, name)}
-        unplayed={unplayed()}
-        backlogShown={backlogShown()}
-        backlogHref={backlogHref()}
-        whyOpen={playsMostlyWhy()}
-        isTagActive={(tag) => tableReady() && isTagActive('tags', tag)}
-        onTag={(tag) => onTagClick('tags', tag)}
-        onCreateBacklog={createBacklog}
-        onWhy={() => setPlaysMostlyWhy((open) => !open)}
-        game={(appid) => {
-          const row = rowStore.getRow(appid);
-          return (
-            row && {
-              name: row.name,
-              art: artOf(appid),
-              hours: row.playtime ?? 0,
-              main: row.hltbMain ?? null,
-              status: ownStatus(row),
-            }
-          );
-        }}
+        rows={profileRows()}
+        backlogShown={activeView()?.template === PLAY_NEXT}
+        game={rowStore.getRow}
         onGame={(appid) => openGame(rowStore.getRow(appid)!)}
+        isActive={(dim, value) => tableReady() && isTagActive(dim, value)}
+        onFilter={onTagClick}
+        onViewCreated={openNewView}
       />
+    ) : (
+      <Show when={hasPlayers()}>
+        <PlayersSection
+          players={players()}
+          rows={loadedRows()}
+          wholeLibraries={wholeLibraries()}
+          comparison={comparison()}
+          open={playersOpen()}
+          onToggle={setPlayersOpen}
+          game={rowStore.getRow}
+          onGame={(appid) => openGame(rowStore.getRow(appid)!)}
+          isTagActive={(tag) => tableReady() && isTagActive('tags', tag)}
+          onTag={(tag) => onTagClick('tags', tag)}
+        />
+      </Show>
     );
-  }
 
   // A step reloads the hero (load() clears heroTitle), so the pressed ‹/› gets focus back once it's
   // back on screen, unless focus went elsewhere in the meantime.
@@ -3328,10 +2977,7 @@ export default function ListRoute() {
               kind={k()}
               pricesShown={!itadOff()}
               currentView={viewTable.getViewState}
-              onCreated={(view) => {
-                navigate(viewHref(currentAddress(), view.id));
-                showSelectionStatus(`Saved view ${view.name}`);
-              }}
+              onCreated={openNewView}
             />
           )}
         </Show>
@@ -3646,7 +3292,7 @@ export default function ListRoute() {
           actions={heroActions}
           tiles={heroTiles()}
           note={heroNote()}
-          section={kind === 'owned' ? ownedProfileSection() : playersSection()}
+          section={heroSection}
         />
       </Show>
       <Show when={viewKind}>{(k) => <ViewTabs kind={k()} activeId={activeView()?.id ?? null} />}</Show>

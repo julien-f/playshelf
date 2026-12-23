@@ -97,6 +97,8 @@ const LINUX_VIEW = {
   filters: { protondb: ['native', 'platinum', 'gold'].map((tier) => protonDbValue(tier) as string) },
 };
 
+export const PLAY_NEXT = 'play-next'; // its template's id
+
 export const VIEW_TEMPLATES: readonly ViewTemplate[] = [
   {
     id: 'recently-played',
@@ -107,7 +109,7 @@ export const VIEW_TEMPLATES: readonly ViewTemplate[] = [
     cols: ['capsule', 'name', 'lastPlayed', 'playtime', 'hltbAll', 'steamdbRating'],
   },
   {
-    id: 'play-next',
+    id: PLAY_NEXT,
     kind: 'owned',
     name: 'Play next',
     view: {
@@ -210,7 +212,7 @@ const PLAY_NEXT_COLS = ['capsule', 'name', 'tasteFit', 'steamdbRating', 'hltbAll
 const SHORT_COLS = ['capsule', 'name', 'hltbMain', 'steamdbRating', 'tasteFit', 'playtime', 'genres'];
 const BY_TASTE_FIT = [{ key: 'tasteFit', dir: 'desc' }];
 const PAST_STAMPS: Record<string, readonly unknown[]> = {
-  'play-next': [
+  [PLAY_NEXT]: [
     // Before statuses.
     { rangeFilters: PLAYTIME_MAX_2, sorts: BY_TASTE_FIT, visibleCols: PLAY_NEXT_COLS, columnOrder: PLAY_NEXT_COLS },
     // Before unreleased games were left out.

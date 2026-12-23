@@ -95,7 +95,7 @@
     white-space: nowrap;
   }
 
-  /* A game in Owned's profile (PlayerProfile.tsx): opens its panel. */
+  /* A game in Owned's profile (OwnedProfile.tsx): opens its panel. */
   .chip--action-game {
     padding-left: var(--space-1);
   }
