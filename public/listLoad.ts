@@ -302,7 +302,7 @@ export async function loadSharedList(run: LoadRun, formula: string): Promise<Loa
     const title = compared ? listPlayers(list).map(named).join(versus) : listDisplayName(list, naming);
     run.identify({ title, list, nested });
   };
-  identify();
+  if (!(compared && run.refresh)) identify(); // a refresh keeps the title naming its players
   run.setStatus(compared ? 'Comparing libraries…' : 'Resolving shared list…');
   const get = (id: string) => nested.get(id) ?? getList(id);
   const result = await resolveFormula(run, list, { naming, get, compared });

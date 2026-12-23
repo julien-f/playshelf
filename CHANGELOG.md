@@ -27,6 +27,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Home's lists and folders follow an edit made in another tab, without a reload
 - Whoever opens your comparison's link sees its players in your order, so "Alice − Bob" means the same to everyone; older links still work
 - A shared link of players' libraries opens as a comparison: its title, mode menu, Edit players and your comparison layout
+- Looking up a game while a comparison's players are still being resolved opens it in Recently Looked Up, not over the comparison
+- A comparison saved before its players have loaded gets no name of its own: it is shown by its sources until you name it
 
 ### Fixed
 

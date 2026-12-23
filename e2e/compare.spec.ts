@@ -1146,8 +1146,17 @@ test('C1 edge: the player boxes suggest the friends Home fetched, below the stor
   await page.getByRole('button', { name: 'Compare libraries' }).click();
   await expect(page.getByRole('heading', { name: 'Alice vs. Carol' })).toBeVisible();
   await unfoldHeroActions(page);
+  // Every text the chips take from the click on: named from the first render, never by Steam ID.
+  await page.evaluate(() => {
+    const seen = ((window as unknown as { chips: string[] }).chips = [] as string[]);
+    new MutationObserver(() => {
+      for (const chip of document.querySelectorAll('.compare-token')) seen.push(chip.textContent!);
+    }).observe(document.body, { childList: true, characterData: true, subtree: true });
+  });
   await page.getByRole('button', { name: 'Edit players' }).click();
-  await expect(page.locator('.compare-token')).toHaveText(['Alice', 'Carol']); // named, never by Steam ID
+  await expect(page.locator('.compare-token')).toHaveText(['Alice', 'Carol']);
+  const seen = await page.evaluate(() => (window as unknown as { chips: string[] }).chips);
+  expect([...new Set(seen)]).toEqual(['Alice', 'Carol']);
   expect(extraRequests()).toBe(0);
 
   await page.goto('/lists/compare'); // a fresh load has fetched no friends: none suggested, none fetched
@@ -1267,6 +1276,46 @@ test("C4 edge: a game looked up while a comparison loads shows Owned by loading,
   await expect(cardButton(page, 'Owned by')).toHaveAccessibleName('Owned by, loading');
   release();
   await expect(cardButton(page, 'Owned by')).toHaveAccessibleName('Owned by, 0 / 2, not owned');
+});
+
+test("C1 edge: a comparison keeps its players' names while it refreshes, and when that fails", async ({ page }) => {
+  await asPlayer(page, ALICE);
+  await page.goto(comparison('group-by-membership', BOB, CAROL));
+  const title = page.getByRole('heading', { level: 1 });
+  await expect(title).toHaveText('Bob vs. Carol');
+  await expect(groupRows(page).first()).toBeVisible();
+  const refresh = /\/api\/common-games\?refresh=1$/;
+  await page.route(refresh, (route) => route.fulfill({ status: 502, json: { error: 'Steam request failed' } }));
+  const held = await gate(page, refresh);
+  await page.getByRole('button', { name: /^Updated\b/ }).click();
+  await held.requested;
+  expect(await title.textContent()).toBe('Bob vs. Carol');
+  held.release();
+  await expect(page.getByRole('main')).toContainText('Steam request failed');
+  await expect(title).toHaveText('Bob vs. Carol');
+  await unfoldHeroActions(page);
+  await page.getByRole('button', { name: 'Save as a list' }).click();
+  await expect(page).toHaveURL(/\/lists\/[0-9a-f-]{36}$/);
+  await expect(title).toHaveText('Bob vs. Carol');
+});
+
+test("C4 edge: saving a comparison's sources shows an open game's Owned by loading, never the account's owners", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name === 'phone', 'the open panel covers Edit sources on a phone');
+  await asPlayer(page, ALICE, {
+    lists: [savedOver('pair', 'union', ALICE, BOB), { ...savedOver('carol', 'union', CAROL), name: 'Hers' }],
+  });
+  await page.goto('/lists/pair?game=620');
+  await expect(cardButton(page, 'Owned by')).toHaveAccessibleName(/^Owned by, 2 \/ 2/);
+  const held = await gate(page, '**/api/common-games');
+  await page.getByRole('button', { name: 'Edit sources' }).click();
+  await page.locator('.combine-sources label', { hasText: 'Hers' }).getByRole('checkbox').check();
+  await page.getByRole('button', { name: 'Save sources' }).click();
+  await held.requested;
+  await expect(cardButton(page, 'Owned by')).toHaveAccessibleName('Owned by, loading');
+  held.release();
+  await expect(cardButton(page, 'Owned by')).toHaveAccessibleName(/^Owned by, 2 \/ 2/);
 });
 
 test("C1 edge: the wishlist's mark is a heart, so ☆ only ever says a deal's 3-month low", async ({ page }) => {
