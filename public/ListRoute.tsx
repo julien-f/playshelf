@@ -968,6 +968,8 @@ export default function ListRoute() {
   let standaloneLookupToken = 0;
 
   const isListed = (r: Game): boolean => !r.loading;
+  // Both parts of the details stream landed.
+  const detailsIn = (r: Game): boolean => !!r.details && !r.pendingSources?.length;
   function tableData(): Game[] {
     return rowsStore.filter(isListed);
   }
@@ -1030,7 +1032,7 @@ export default function ListRoute() {
   }
 
   // A refreshed row: the new list's own fields, over the details the kept one already had — not
-  // its placeholder `loading`/`details`/empty name, since a kept row isn't streamed again.
+  // its placeholder `loading`/`details`/empty name, since a row whose details are in isn't streamed again.
   function withKept(row: Game, old: Game | undefined): Game {
     if (!old) return row;
     const fresh = Object.entries(row).filter(
@@ -1499,21 +1501,18 @@ export default function ListRoute() {
 
   // The status line's Retry: re-streams the games with a source that didn't answer, unforced, so only those
   // sources are asked again (failures aren't cached) and the rest are cache hits.
-  async function retryFailedDetails(): Promise<void> {
-    const appids = failedSummary()?.appids ?? [];
-    if (!appids.length || detailsRetry()) return;
+  async function retryDetails(games: { appid: number }[]): Promise<void> {
+    if (!games.length || detailsRetry()) return;
     const token = ++retryToken;
     const gen = loadGuard.current();
     const failures = () => rowsStore.reduce((n, row) => n + (row.failedSources?.length ?? 0), 0);
     const before = failures();
     setRetryOutcome(null);
-    setDetailsRetry({ done: 0, total: appids.length });
+    setDetailsRetry({ done: 0, total: games.length });
     try {
-      const { failure, limited } = await streamGameDetails(
-        appids.map((appid) => ({ appid })),
-        gen,
-        { onDone: (done) => token === retryToken && setDetailsRetry({ done, total: appids.length }) },
-      );
+      const { failure, limited } = await streamGameDetails(games, gen, {
+        onDone: (done) => token === retryToken && setDetailsRetry({ done, total: games.length }),
+      });
       if (token !== retryToken || loadGuard.isStale(gen)) return;
       setRetryOutcome(
         failure ? { error: failure } : limited ? { limited } : failures() >= before ? { still: true } : null,
@@ -1978,19 +1977,22 @@ export default function ListRoute() {
         });
       else if (err instanceof BundleNotFoundError) identify({ title: '', dead: 'bundle' });
       else setStatusText(loadFailureText(kind, err));
+      // This refresh stopped the stream of the rows it leaves on screen.
+      if (refresh) void retryDetails(rowsStore.filter((row) => !detailsIn(row)));
       return;
     }
     // Without IsThereAnyDeal, no price columns at all rather than a column of "—" (the status line says why).
     const itad = !!result && hasPrices() && (await itadConfiguredPromise);
     if (isStale() || !result) return;
 
-    // A refresh keeps its rows' details and the selection, and streams only the games new to it.
+    // A refresh keeps its rows' details and the selection, and streams only the games whose details aren't in.
     const { rows, list } = result;
     const kept = new Map(refresh ? rowsStore.map((r) => [r.appid, r]) : []);
+    const toStream = rows.filter(({ appid }) => !kept.has(appid) || !detailsIn(kept.get(appid)!));
     const keptSelection = new Set(refresh ? selectedRows().map((r) => r.appid) : []);
     const initialRows = rows.map((row) => withKept(row, kept.get(row.appid)));
     loadProgress.total = rows.length;
-    loadProgress.done = loadProgress.fast = loadProgress.store = rows.filter((row) => kept.has(row.appid)).length;
+    loadProgress.done = loadProgress.fast = loadProgress.store = rows.length - toStream.length;
     batch(() => {
       clearTable();
       setLoaded(list);
@@ -2163,7 +2165,6 @@ export default function ListRoute() {
     if (targets && traits().pricedByPlayers) markUnasked(targets);
     if (targets) loadPrices(targets, gen); // runs concurrently, not awaited
     if (stampsOwnership) stampMyOwnership(); // a reload can keep the row count
-    const toStream = rows.filter((row) => !kept.has(row.appid));
     if (toStream.length) await streamGameDetails(toStream, gen);
     if (loadGuard.isStale(gen)) return;
     restorePendingShot(); // now that the open game's details have arrived (its media, if any, replay it too)
@@ -3354,7 +3355,7 @@ export default function ListRoute() {
                       type="button"
                       class="btn--sm"
                       disabled={!!detailsRetry()}
-                      onClick={() => void retryFailedDetails()}
+                      onClick={() => void retryDetails(failedSummary()!.appids.map((appid) => ({ appid })))}
                     >
                       {detailsRetry() ? `Retrying… ${detailsRetry()!.done} / ${detailsRetry()!.total}` : 'Retry'}
                     </button>
