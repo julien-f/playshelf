@@ -23,6 +23,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - While presenting, the lightbox is a preview the room doesn't see: P or Present puts its picture or trailer on the TV; a click on the TV's picture in the remote opens the live lightbox, which the TV follows
 - Opening a game or its picture no longer grows the picture from where you clicked: the panel slides in and the lightbox fades in, as they already did from the keyboard
 - A game panel's Add to list and More actions menus open lined up with their button's right edge, and scroll when you have many lists
+- Deleting a folder no longer asks nor deletes the lists inside: they move up one level, in its place, and a line says where they went
+- Home's lists and folders follow an edit made in another tab, without a reload
 
 ### Fixed
 
@@ -32,6 +34,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Switching account from a comparison now opens that account's Home instead of an empty comparison
 - Another site can no longer sign you out, and a busy server no longer shows your sign-in as expired
 - When your network has used its share of Steam requests, a game's achievements now say so instead of only missing their rarity
+- A list whose folder was deleted on another device shows at the top level instead of disappearing
 
 ## [0.13.0] - 2026-12-19
 

@@ -105,14 +105,15 @@ GameList { ...above..., parentId: string | null, order }
 ```
 
 - Flat arrays keyed by `parentId`: rename and move are single-item mutations. Folders and lists share one `order` numbering per `parentId`, so they interleave; a moved or new item goes last (`nextOrder`).
-- Create and rename use one inline name field in the tree (Enter or leaving it saves, Esc or an empty name cancels; clearing a dynamic or ranked list's name hands it back to its default label), delete `window.confirm` (an empty folder goes without asking); moving is a "Move to…" select in each row's ⋯ menu (`folderPaths`, leaving out a folder's own subtree, which `isDescendantFolder` also refuses). No drag-and-drop, multi-select or trash view (U236).
-- Deleting a non-empty folder asks whether to delete everything inside or move its contents up (`deleteFolder`'s `'delete'`/`'promote'`); delete applies [Soft-delete](#soft-delete) to each list inside.
+- Create and rename use one inline name field in the tree (Enter or leaving it saves, Esc or an empty name cancels; clearing a dynamic or ranked list's name hands it back to its default label), deleting a list asks (`window.confirm`); moving is a "Move to…" select in each row's ⋯ menu (`folderPaths`, leaving out a folder's own subtree, which `isDescendantFolder` also refuses). No drag-and-drop, multi-select or trash view (U236).
+- Deleting a folder never deletes a list: its contents take its place in its parent, without asking, and a line above the tree says how many moved where. An empty folder's deletion leaves `lists` unwritten, so it can't override another device's edit.
+- A folder or list whose parent is gone shows at the top level (`childrenOf`): `lists` and `folders` sync as separate keys, so another device's late `lists` write can name a folder deleted here.
 
 ### Soft-delete
 
 - A `GameList` or `AccountSlot` still referenced by a dynamic or ranked list is stamped (`deletedAt`/`removedAt`) instead of deleted: hidden from the tree, pickers and recents, but still resolvable. Deleting such a list says it was hidden instead. There's no restore UI.
 - **An account a saved list names but nobody picked** (a compared player, a `?u=` link's account behind a ranking or a combine) is stored the same way, hidden, so the list names it (`accountsStore.ts`'s `keepAccountForLists`): on saving a comparison, and on opening any saved list whose `account-owned` source isn't stored — which also restores one another device's `recentAccounts` push dropped (last write wins on the whole key). An account used only by a Wishlist source stays named by its steam64 ids (U247).
-- **Sweep**: `deleteList`, `updateDynamicList`, `updateRankedSource` and `orphanBundle` purge soft-deleted items nothing references any more, repeated until nothing more goes, then prune the bundle snapshots and soft-removed accounts no list uses. A soft-deleted list still counts as referencing its sources, since it still resolves.
+- **Sweep** (`writeSwept`): `deleteList` stamps, then, as `updateDynamicList`, `updateRankedSource` and `orphanBundle` do, purges the stamped lists nothing references, repeated until nothing more goes, and writes `lists` once (two writes could reach the server out of order); then it prunes the bundle snapshots and soft-removed accounts no list uses. Removing an account or Clear all works the same way (`removeAccounts`). A soft-deleted list still counts as referencing its sources, since it still resolves.
 - **A referenced bundle disappearing** (ITAD stops listing it after it ends; `GET /api/bundles/:id` 404s): `bundleSnapshots.ts` keeps each referenced bundle's last-known title and appids, refreshed when a resolve succeeds in full (`listResolve.ts`'s `resolveBundleSource`). On the 404, `listsStore.ts`'s `orphanBundle` turns the snapshot into a soft-deleted manual list (`orphanOf: { bundleId }`, "<title> (no longer listed)") and re-points every source at it. Any other failure falls back to the snapshot without converting, and fails the list when there is none; a 404 for a bundle with no snapshot contributes nothing.
 
 ## Arrivals
@@ -203,5 +204,5 @@ Also outside it, device-local: `steam.isonoe.net:lightbox-hint-seen` and `steam.
 **Two open tabs** share the blob: `getPref` re-reads it whenever its string changed, and every mutation reads the current value before writing, so no edit is lost.
 
 - Rank keeps its state in memory between answers, so it follows the stored ranking instead (`followStored`, `RankRoute.tsx`): when another tab's answer changes it, the screen carries on from that state, asks its pair and drops the undo stack; an answer racing that change is not applied, and the current pair is shown instead.
-- A `storage` event from another tab reruns the readers of each key it changed (`prefs.ts`): the region, the accounts, a game panel's lists and the rank screen follow it on screen.
-- Readers that copy a pref at load wait for a reload (U274): an open list's rows, Home's list tree, a table's layout.
+- A `storage` event from another tab reruns the readers of each key it changed (`prefs.ts`): the region, the accounts, Home's list tree, a game panel's lists and the rank screen follow it on screen.
+- Readers that copy a pref at load wait for a reload (U274): an open list's rows, a table's layout.

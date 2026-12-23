@@ -5,7 +5,7 @@ import { game, type Player } from './fixtures.ts';
 // whatever the test did since. `withLabel: false` stores it the way an old slot was: id only.
 // `recentGames`: Recently Looked Up's appids newest first, or `{ appid, lookedUpAt }` to stamp one. `updatedAt`: every key's last-write time.
 // `otherAccounts`: names of extra known accounts (display only: they resolve to nothing).
-// `listViews`: the listViews.ts pref, saved views per kind. `lists`: the user's lists (listsStore.ts).
+// `listViews`: the listViews.ts pref, saved views per kind. `lists`/`folders`: the user's lists and folders (listsStore.ts).
 // `openCards`: the panel cards open (panelOpenCards.ts), for a test that reads one rather than opening it.
 // `current`: a friend looked up and current instead of `player`, who stays ★.
 export async function asPlayer(
@@ -18,6 +18,7 @@ export async function asPlayer(
     otherAccounts = [] as string[],
     listViews = undefined as object | undefined,
     lists = undefined as object[] | undefined,
+    folders = undefined as object[] | undefined,
     openCards = undefined as string[] | undefined,
     current = undefined as Player | undefined,
   } = {},
@@ -51,6 +52,7 @@ export async function asPlayer(
       : {}),
     ...(listViews ? { listViews: entry(listViews) } : {}),
     ...(lists ? { lists: entry(lists) } : {}),
+    ...(folders ? { folders: entry(folders) } : {}),
     ...(openCards ? { panelOpenCards: entry(openCards) } : {}),
   };
   await page.addInitScript((blob) => {

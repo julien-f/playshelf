@@ -3,7 +3,7 @@
 const { test, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 
-const { makeMemoryLocalStorage } = require('./memoryStorage.js');
+const { makeMemoryLocalStorage, prefWrites } = require('./memoryStorage.js');
 
 beforeEach(() => {
   global.localStorage = makeMemoryLocalStorage();
@@ -162,9 +162,8 @@ test('getRecentAccounts: accounts with the same name keep one order, whatever or
 test('removeRecentAccount: hard-removes an account nothing references', () => {
   const { setCurrentAccount, removeRecentAccount, getRecentAccounts } = store();
   setCurrentAccount(makeAccount('acc1'));
-  const result = removeRecentAccount('acc1');
-  assert.equal(result.softRemoved, false);
-  assert.equal(getRecentAccounts().length, 0);
+  removeRecentAccount('acc1');
+  assert.equal(getRecentAccounts({ includeRemoved: true }).length, 0);
 });
 
 test('keepAccountForLists: stores an unpicked account hidden, without its unresolved members', () => {
@@ -213,8 +212,7 @@ test('removeRecentAccount: soft-removes an account still referenced by a dynamic
     sources: [{ kind: 'account-owned', accountId: 'acc1' }],
   });
 
-  const result = removeRecentAccount('acc1');
-  assert.equal(result.softRemoved, true);
+  removeRecentAccount('acc1');
   assert.equal(getRecentAccounts().length, 0); // hidden from the default view
   assert.equal(getRecentAccounts({ includeRemoved: true }).length, 1);
 });
@@ -231,7 +229,7 @@ test('clearRecentAccounts: soft-removes referenced accounts, hard-removes the re
     sources: [{ kind: 'account-wishlist', accountId: 'referenced' }],
   });
 
-  clearRecentAccounts();
+  assert.equal(prefWrites('recentAccounts', clearRecentAccounts).length, 1);
 
   assert.equal(getRecentAccounts().length, 0);
   const all = getRecentAccounts({ includeRemoved: true });
@@ -239,6 +237,15 @@ test('clearRecentAccounts: soft-removes referenced accounts, hard-removes the re
     all.map((a) => a.id),
     ['referenced'],
   );
+});
+
+test('clearRecentAccounts and removeRecentAccount: nothing to remove writes nothing', () => {
+  const { clearRecentAccounts, removeRecentAccount } = store();
+  const { getAllPrefEntries } = require('../public/prefs.ts');
+  clearRecentAccounts();
+  removeRecentAccount('unknown');
+  // Not even an empty value, whose time would win over the account's at the next sync.
+  assert.deepEqual(getAllPrefEntries(), {});
 });
 
 test('a soft-removed account is purged once a list edit drops its last reference', () => {
@@ -291,7 +298,8 @@ test('a soft-deleted list still referencing an account keeps it until that list 
     sources: [{ kind: 'user', listId: inner.id }],
   });
   assert.equal(deleteList(inner.id).softDeleted, true);
-  assert.equal(removeRecentAccount('acc1').softRemoved, true);
+  removeRecentAccount('acc1');
+  assert.equal(getRecentAccounts({ includeRemoved: true }).length, 1);
 
   updateDynamicList(outer.id, 'union', []);
   assert.equal(getRecentAccounts({ includeRemoved: true }).length, 0);

@@ -61,7 +61,7 @@ test('the orphan is purged once the last list using it goes', () => {
   assert.equal(m.getList(orphan.id), undefined);
 });
 
-test('sweepDeletedLists: runs until stable and prunes unused bundle snapshots', () => {
+test('the sweep runs until stable and prunes unused bundle snapshots', () => {
   const m = load();
   const inner = m.createList({ kind: 'manual', appids: [1] });
   const middle = m.createList({ kind: 'dynamic', op: 'union', sources: [{ kind: 'user', listId: inner.id }, BUNDLE] });

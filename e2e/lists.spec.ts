@@ -266,6 +266,129 @@ test('L1.4: a list moves into the only folder', async ({ page }) => {
   await expect(move).toHaveValue('');
 });
 
+test('L1 edge: deleting a folder moves its lists up in its place, and says so, without a dialog', async ({ page }) => {
+  page.on('dialog', (d) => {
+    throw new Error(`unexpected ${d.type()} dialog`);
+  });
+  const list = (id: string, parentId: string | null, order: number) => ({
+    ...picksList([]),
+    id,
+    name: id,
+    parentId,
+    order,
+  });
+  await asPlayer(page, ALICE, {
+    // 'Lost' names a folder that no longer exists.
+    lists: [
+      list('First', null, 0),
+      list('One', 'f', 0),
+      list('Two', 'f', 1),
+      list('End', null, 2),
+      list('Lost', 'x', 3),
+    ],
+    folders: [
+      { id: 'f', name: 'Weekend', parentId: null, order: 1 },
+      { id: 'sub', name: 'Later', parentId: 'f', order: 2 },
+    ],
+  });
+  await page.goto('/');
+  const names = page.locator('.list-tree .tree-name');
+  await expect(names).toHaveText(['First', 'Weekend', 'One', 'Two', 'Later', 'End', 'Lost']);
+  await rowMenu(page, 'Weekend').click();
+  await page.getByRole('button', { name: 'Delete Weekend' }).click();
+  await expect(names).toHaveText(['First', 'One', 'Two', 'Later', 'End', 'Lost']);
+  const note = page.locator('.home-tree').getByRole('status');
+  await expect(note).toHaveText('Deleted "Weekend". Moved 2 lists and 1 folder to the top level.');
+  await expect(rowMenu(page, 'One')).toBeFocused();
+
+  // An empty folder has nothing to report.
+  await rowMenu(page, 'Later').click();
+  await page.getByRole('button', { name: 'Delete Later' }).click();
+  await expect(names).toHaveText(['First', 'One', 'Two', 'End', 'Lost']);
+  await expect(note).toHaveCount(0);
+});
+
+test("Y3: Home's tree follows another tab's edits, leaving a rename and an open menu alone", async ({
+  page,
+  pageErrors,
+}) => {
+  const list = (id: string, order: number, rest: object = {}) => ({ ...picksList([]), id, name: id, order, ...rest });
+  await asPlayer(page, ALICE, { lists: [list('Picks', 0), list('Later', 1)] });
+  await page.goto('/');
+  const other = await page.context().newPage(); // same context: the tabs share localStorage
+  other.on('pageerror', (err) => pageErrors.push(err.message));
+  await mockApi(other);
+  await other.goto('/about');
+  const PREFS = 'steam.isonoe.net:prefs';
+  const write = (lists: object[]) =>
+    other.evaluate(
+      ([key, value]) => {
+        const blob = JSON.parse(localStorage.getItem(key)!);
+        blob.lists = { value: JSON.parse(value), updatedAt: Date.now() };
+        localStorage.setItem(key, JSON.stringify(blob));
+      },
+      [PREFS, JSON.stringify(lists)],
+    );
+  const stored = () =>
+    page.evaluate((key) => JSON.parse(localStorage.getItem(key)!).lists.value as { id: string; name: string }[], PREFS);
+  const names = page.locator('.list-tree .tree-name');
+  const field = page.getByRole('textbox', { name: 'List name' });
+  const renamePicks = async (now: string) => {
+    await rowMenu(page, now).click();
+    await page.getByRole('button', { name: `Rename ${now}` }).click();
+    await expect(field).toBeFocused();
+  };
+
+  // A rename in progress, while the list's layout and its name change elsewhere.
+  await renamePicks('Picks');
+  await field.fill('Half-ty');
+  await write([
+    list('Picks', 0, { name: 'Elsewhere', tableView: { hidden: ['name'] } }),
+    list('Later', 1, { name: 'Soon' }),
+  ]);
+  await expect(names).toHaveText(['Soon']); // Picks shows its field
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue('Half-ty');
+  await page.keyboard.press('Enter');
+  await expect(names).toHaveText(['Half-ty', 'Soon']);
+  expect(await stored()).toMatchObject([{ name: 'Half-ty', tableView: { hidden: ['name'] } }, { name: 'Soon' }]);
+
+  // A field left untouched doesn't undo the other tab's rename.
+  await renamePicks('Half-ty');
+  await write([list('Picks', 0, { name: 'Elsewhere' }), list('Later', 1)]);
+  await expect(names).toHaveText(['Later']);
+  await page.keyboard.press('Enter');
+  await expect(names).toHaveText(['Elsewhere', 'Later']);
+
+  // An open menu, during a layout write.
+  await rowMenu(page, 'Elsewhere').click();
+  const rename = page.getByRole('button', { name: 'Rename Elsewhere' });
+  await rename.focus();
+  await write([list('Picks', 0, { name: 'Elsewhere', tableView: { hidden: [] } }), list('Later', 1, { name: 'Soon' })]);
+  await expect(names).toHaveText(['Elsewhere', 'Soon']);
+  await expect(rename).toBeFocused();
+  await page.keyboard.press('Escape');
+
+  // The row being renamed is deleted elsewhere: it goes, and isn't brought back.
+  await renamePicks('Elsewhere');
+  await field.fill('Half-ty');
+  await write([list('Later', 1)]);
+  await expect(names).toHaveText(['Later']);
+  await expect(field).toHaveCount(0);
+  expect(await stored()).toMatchObject([{ id: 'Later', name: 'Later' }]);
+
+  // The first list arrives in an empty tree, beside the one being named.
+  await write([]);
+  await expect(page.getByText('No lists yet')).toBeVisible();
+  await page.getByRole('button', { name: 'New list' }).click();
+  await field.fill('Mine');
+  await write([list('First', 0)]);
+  await expect(names).toHaveText(['First']);
+  await expect(field).toHaveValue('Mine');
+  await page.keyboard.press('Enter');
+  await expect(names).toHaveText(['First', 'Mine']);
+});
+
 test('L1 edge: folders and lists are named in place, not in a dialog', async ({ page }) => {
   page.on('dialog', (d) => {
     throw new Error(`unexpected ${d.type()} dialog`);
