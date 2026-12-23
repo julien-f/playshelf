@@ -132,13 +132,16 @@ for (const host of HOSTS) {
       await expect(page).toHaveURL(host.closedUrl);
     });
 
-    test('F1 edge: close — × closes it, focus back on the opener', async ({ page }) => {
+    test('F1 edge: close — × closes it, focus back on the opener, and one Back leaves the page', async ({ page }) => {
+      await page.goto('/about');
       await host.load(page);
       await open(page, host);
       await page.getByRole('button', { name: 'Close', exact: true }).click();
       await expect(panel(page)).toBeHidden();
       await expect(host.opener(page)).toBeFocused();
       await expect(page).toHaveURL(host.closedUrl);
+      await page.goBack();
+      await expect(page).not.toHaveURL(host.closedUrl);
     });
 
     test('F1 edge: back — Back closes only the panel, the next Back leaves the page', async ({ page }) => {

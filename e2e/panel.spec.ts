@@ -607,19 +607,6 @@ test('F1 edge: the panel closes from its Close button after scrolling it', async
   await expect(page.locator('#game-panel')).toBeHidden();
 });
 
-test(
-  "F1 edge: the panel's thumbnails are named as the lightbox counts them",
-  { tag: '@any-width' },
-  async ({ page }) => {
-    await asPlayer(page, ALICE);
-    await page.goto('/lists/owned?game=1145360');
-    const names = () => page.locator('.panel-film-item').evaluateAll((items) => items.map((e) => e.ariaLabel));
-    await expect
-      .poll(names)
-      .toEqual(['Cover', 'Trailer 1 of 1', 'Screenshot 1 of 3', 'Screenshot 2 of 3', 'Screenshot 3 of 3']);
-  },
-);
-
 test("F1 edge: the panel's hero never shows the previous item while the next one loads", async ({ page }) => {
   await mockApi(page, { states: ['slow-media'] });
   await asPlayer(page, ALICE);
@@ -673,19 +660,6 @@ test("F1 edge: a broken hero cover whose capsule fails too shows the game's name
   await expect(main.locator('.panel-hero-fallback')).toBeVisible();
 });
 
-test('F1 edge: Back closes the open game, then leaves the list', { tag: '@any-width' }, async ({ page }) => {
-  await asPlayer(page, ALICE);
-  await page.goto('/about');
-  await page.goto('/lists/owned');
-  await row(page, 'Hades').getByText('Hades').click();
-  await expect(page).toHaveURL(/\?game=1145360/);
-  await page.goBack();
-  await expect(page.locator('#game-panel')).toBeHidden();
-  await expect(page).toHaveURL(/\/lists\/owned$/);
-  await page.goBack();
-  await expect(page).toHaveURL(/\/about$/);
-});
-
 test(
   "F1 edge: a game's name in a table links to it: a plain click opens it in place, a Ctrl/⌘-click in a new tab",
   { tag: '@any-width' },
@@ -735,22 +709,6 @@ test(
     await lbNext.click();
     await expect(page).toHaveURL(new RegExp(`${target.replace('?', '\\?')}(&|$)`));
     await expect(page.locator('#screenshot-lightbox')).toHaveAttribute('open');
-  },
-);
-
-test(
-  'F1 edge: after closing the game with its Close button, one Back leaves the list',
-  { tag: '@any-width' },
-  async ({ page }) => {
-    await asPlayer(page, ALICE);
-    await page.goto('/about');
-    await page.goto('/lists/owned');
-    await row(page, 'Hades').getByText('Hades').click();
-    await page.getByRole('button', { name: 'Close', exact: true }).click();
-    await expect(page.locator('#game-panel')).toBeHidden();
-    await expect(page).toHaveURL(/\/lists\/owned$/);
-    await page.goBack();
-    await expect(page).toHaveURL(/\/about$/);
   },
 );
 
@@ -857,20 +815,6 @@ test("F1 edge: Esc goes to what's above the panel's More actions menu, and to no
 });
 
 test(
-  "I2 edge: the panel's current thumbnail is exposed, not only coloured",
-  { tag: '@any-width' },
-  async ({ page }) => {
-    await asPlayer(page, ALICE);
-    await page.goto('/lists/owned?game=1145360');
-    const current = page.locator('.panel-film-item[aria-current="true"]');
-    await expect(current).toHaveAccessibleName('Cover');
-    await page.getByRole('button', { name: 'Screenshot 2 of 3' }).click();
-    await expect(current).toHaveAccessibleName('Screenshot 2 of 3');
-    await expect(current).toHaveCount(1);
-  },
-);
-
-test(
   "I2 edge: the open game's row is exposed as current, not only coloured",
   { tag: '@any-width' },
   async ({ page }) => {
@@ -902,23 +846,6 @@ test(
     await page.keyboard.press('ArrowDown');
     await expect(page.locator(`tr.dt-tr[data-row-key="${shown}"]`)).not.toBeFocused();
     await expect(page.locator('tr.dt-tr:focus')).toHaveCount(1);
-  },
-);
-
-test(
-  'I2 edge: the Close button closing the panel returns focus to the row it was showing',
-  { tag: '@any-width' },
-  async ({ page }) => {
-    await asPlayer(page, ALICE);
-    await page.goto('/lists/owned');
-    await row(page, 'Hades').getByText('Hades').click();
-    await expect(page.locator('#panel-title')).toHaveText('Hades');
-    await page.keyboard.press('ArrowDown');
-    await expect(page.locator('#panel-title')).not.toHaveText('Hades');
-    const shown = new URL(page.url()).searchParams.get('game');
-    await page.getByRole('button', { name: 'Close', exact: true }).click();
-    await expect(page.locator('.game-panel')).toBeHidden();
-    await expect(page.locator(`tr.dt-tr[data-row-key="${shown}"]`)).toBeFocused();
   },
 );
 
@@ -996,20 +923,6 @@ async function watchPanelGhosts(page: Page) {
   return () => page.evaluate(() => (window as unknown as { ghosts: number; dupIds: number }).ghosts);
 }
 
-test(
-  'I2 edge: under reduced motion, a closed panel leaves no sliding copy',
-  { tag: '@any-width' },
-  async ({ page }) => {
-    await asPlayer(page, ALICE);
-    await page.goto('/lists/owned?game=1145360');
-    await expect(page.locator('#panel-title')).toHaveText('Hades');
-    const ghosts = await watchPanelGhosts(page);
-    await page.getByRole('button', { name: 'Close' }).click();
-    await expect(page.locator('#panel-title')).toBeHidden();
-    expect(await ghosts()).toBe(0);
-  },
-);
-
 // Clicks a section's toggle and reports, in that same task, its body's state.
 // `to`: the height the slide ends at.
 const toggleSectionNow = (toggle: Locator) =>
@@ -1022,13 +935,19 @@ const toggleSectionNow = (toggle: Locator) =>
     return body && { animations: animations.length, inert: body.inert, to: parseFloat(String(to)) };
   });
 
-test('I2 edge: under reduced motion, a section shuts at once', async ({ page }) => {
+test('I2 edge: under reduced motion, a section shuts at once and a closed panel leaves no sliding copy', async ({
+  page,
+}) => {
   await asPlayer(page, ALICE);
   await page.goto('/lists/owned?game=1145360');
   const toggle = cardButton(page, 'DLC');
   await toggle.click();
   await expect(page.locator('#panel-card-dlc-body')).toBeVisible();
   expect(await toggleSectionNow(toggle)).toBeNull();
+  const ghosts = await watchPanelGhosts(page);
+  await page.getByRole('button', { name: 'Close' }).click();
+  await expect(page.locator('#panel-title')).toBeHidden();
+  expect(await ghosts()).toBe(0);
 });
 
 test.describe('with motion on', () => {
@@ -1125,18 +1044,6 @@ test.describe('with motion on', () => {
     await page.clock.runFor(500);
     await expect(page.locator('#panel-title')).toBeHidden();
     expect(await ghosts()).toBe(0);
-  });
-
-  test('I2 edge: the panel slides in to rest, focus on its title', { tag: '@any-width' }, async ({ page }) => {
-    await asPlayer(page, ALICE);
-    await page.goto('/lists/owned');
-    await row(page, 'Hades').getByText('Hades').click();
-    const panel = page.locator('.game-panel');
-    await expect(panel).toHaveCSS('opacity', '1');
-    await expect(panel).toHaveCSS('translate', 'none');
-    await expect(page.locator('#panel-title')).toHaveText('Hades');
-    await expect(page.locator('#panel-title')).toBeFocused();
-    await expect(page.locator('.panel-hero-img')).toHaveCSS('opacity', '1');
   });
 
   for (const how of ['a click', 'Enter'])

@@ -1,5 +1,5 @@
 // Phone, keyboard and screen reader (journeys I1-I3) across pages. The skip link: focus.spec.ts; popovers: overlays.spec.ts.
-import type { Locator, Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { test, expect } from './test.ts';
 import { asPlayer, cardButton, openCard, visibleBox, rowMenu } from './state.ts';
 import { row, rows, rankChosen } from './rows.ts';
@@ -142,74 +142,6 @@ test("I1 edge: on a phone, a bundle's table starts high, its other actions behin
   await expect(page.getByRole('link', { name: 'View on IsThereAnyDeal ↗' })).toBeVisible();
 });
 
-test('I1 edge: on a phone, small controls still take a 24px tap', async ({ page }, testInfo) => {
-  test.skip(testInfo.project.name !== 'phone', 'phone layout only');
-  // True when a tap 12px from the centre, on each side, still lands on the control.
-  const takes24pxTap = async (control: Locator) => {
-    await control.scrollIntoViewIfNeeded();
-    return control.evaluate((el) => {
-      const r = el.getBoundingClientRect();
-      const [x, y] = [r.left + r.width / 2, r.top + r.height / 2];
-      const d = 11.99; // a hit test excludes a box's far edge: exactly 12 would demand 25px
-      const points = [
-        [x, y - d],
-        [x, y + d],
-        [x - d, y],
-        [x + d, y],
-      ];
-      return points.every(([px, py]) => el.contains(document.elementFromPoint(px, py)));
-    });
-  };
-  await asPlayer(page, ALICE);
-  await page.goto('/');
-  await page.getByRole('button', { name: 'New list' }).click();
-  await page.getByRole('textbox', { name: 'List name' }).fill('Shortlist');
-  await page.keyboard.press('Enter');
-  expect(await takes24pxTap(page.locator('.list-tree').getByRole('link', { name: 'Shortlist' }))).toBe(true);
-  expect(await takes24pxTap(rowMenu(page, 'Shortlist'))).toBe(true);
-  await rowMenu(page, 'Shortlist').click();
-  expect(await takes24pxTap(page.getByRole('button', { name: 'Rename Shortlist' }))).toBe(true);
-  expect(await takes24pxTap(page.getByRole('button', { name: 'Delete Shortlist' }))).toBe(true);
-  await page.keyboard.press('Escape');
-
-  await page.goto('/lists/compare');
-  expect(await takes24pxTap(page.getByRole('button', { name: 'Remove Alice' }))).toBe(true);
-
-  await page.goto('/lists/owned');
-  // A header sorts from anywhere in its cell, not just its label's button.
-  const header = page.locator('.dt-th[data-col-key="releaseDate"]');
-  expect(await takes24pxTap(header)).toBe(true);
-  const label = await visibleBox(header.locator('.dt-th-sort'));
-  const cell = await visibleBox(header);
-  await page.mouse.click(label.x + 4, cell.y + cell.height - 3);
-  await expect(header).toHaveAttribute('aria-sort', /ascending|descending/);
-  expect(await takes24pxTap(page.getByRole('link', { name: 'About' }))).toBe(true);
-  await page.locator('.btn--avatar-account').click();
-  expect(await takes24pxTap(page.locator('.account-chip-panel').getByRole('link', { name: 'Wishlist' }))).toBe(true);
-  await page.keyboard.press('Escape');
-  await page.keyboard.press('?');
-  expect(
-    await takes24pxTap(page.getByRole('dialog', { name: 'Keyboard shortcuts' }).getByRole('button', { name: 'Close' })),
-  ).toBe(true);
-
-  await page.goto('/');
-  const friends = page.locator('.account-friends summary');
-  expect(await takes24pxTap(friends)).toBe(true);
-  expect(await takes24pxTap(page.getByRole('button', { name: 'Unstar Alice' }))).toBe(true);
-  expect(await takes24pxTap(page.getByRole('button', { name: 'Edit', exact: true }))).toBe(true);
-  await page.getByRole('button', { name: 'Edit', exact: true }).click();
-  expect(await takes24pxTap(page.getByRole('button', { name: 'Remove Alice' }))).toBe(true);
-  await friends.click();
-  expect(await takes24pxTap(page.locator('.btn--text-friends'))).toBe(true);
-
-  await page.getByRole('button', { name: 'Add Steam Family account' }).click();
-  const fields = page.getByPlaceholder('Steam name, profile URL, or 64-bit ID…');
-  await fields.nth(0).fill('alice');
-  await fields.nth(1).fill('bob');
-  await page.getByRole('button', { name: 'Look up', exact: true }).click();
-  expect(await takes24pxTap(page.locator('.account-members').getByRole('link', { name: 'Bob ↗' }))).toBe(true);
-});
-
 const TAP_PICKS = {
   id: 'picks',
   name: 'Picks',
@@ -224,7 +156,7 @@ const TAP_PICKS = {
 const TAP_CONTROLS =
   'a[href], button, input:not([type="hidden"]), select, textarea, summary, [role="button"], [role="link"], [role="tab"], [role="menuitem"], [tabindex]:not([tabindex="-1"])';
 
-// The same hit test over every visible control in `scope`, each scrolled to the screen's middle;
+// Taps 12px from the centre, on each side, of every visible control in `scope`, scrolled to the screen's middle;
 // returns the misses as `tag.class`, or `tag "name"` for a control with no class.
 async function tapMisses(page: Page, scope: string): Promise<{ checked: number; misses: string[] }> {
   const all = page.locator(scope).first().locator(TAP_CONTROLS);
@@ -249,13 +181,13 @@ async function tapMisses(page: Page, scope: string): Promise<{ checked: number; 
       // Visually hidden (a 1px input behind its label) or off screen until focused (the skip link).
       if (r.width <= 1 || r.height <= 1 || r.bottom <= 0 || r.right <= 0) return [];
       if (r.top >= innerHeight || r.left >= innerWidth) return [];
-      // A label takes its input's tap; a header cell sorts from anywhere (the test above).
+      // A label takes its input's tap; a header cell sorts from anywhere (the test below).
       const targets = [el, ...((el as HTMLInputElement).labels ?? [])];
       if (el.matches('.dt-th-sort')) targets.push(el.closest('.dt-th')!);
       // A row's game name opens what a tap anywhere on its row opens.
       if (el.matches('.game-name-link')) targets.push(el.closest('tr')!);
       const [x, y] = [r.left + r.width / 2, r.top + r.height / 2];
-      const d = 11.99;
+      const d = 11.99; // a hit test excludes a box's far edge: exactly 12 would demand 25px
       const hit = [
         [x, y - d],
         [x, y + d],
@@ -286,11 +218,44 @@ async function tapMisses(page: Page, scope: string): Promise<{ checked: number; 
   };
 }
 
+test("I1 edge: on a phone, a table header sorts from anywhere in its cell, not just its label's button", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'phone', 'phone layout only');
+  await asPlayer(page, ALICE);
+  await page.goto('/lists/owned');
+  const header = page.locator('.dt-th[data-col-key="releaseDate"]');
+  await header.scrollIntoViewIfNeeded();
+  const label = await visibleBox(header.locator('.dt-th-sort'));
+  const cell = await visibleBox(header);
+  await page.mouse.click(label.x + 4, cell.y + cell.height - 3);
+  await expect(header).toHaveAttribute('aria-sort', /ascending|descending/);
+});
+
 // Each main route at 390px, and what opens over it; `scope` limits the sweep to an overlay.
 const TAP_CASES: { name: string; url: string; player?: null; scope?: string; act?: (page: Page) => Promise<void> }[] = [
   { name: 'home-first-visit', url: '/', player: null },
   { name: 'home', url: '/' },
   { name: 'home-editing', url: '/', act: (page) => page.getByRole('button', { name: 'Edit', exact: true }).click() },
+  {
+    name: 'home-friends',
+    url: '/',
+    scope: '.account-friends-meta',
+    act: (page) => page.locator('.account-friends summary').click(),
+  },
+  {
+    name: 'home-family-lookup',
+    url: '/',
+    scope: '.account-members',
+    act: async (page) => {
+      await page.getByRole('button', { name: 'Add Steam Family account' }).click();
+      const fields = page.getByPlaceholder('Steam name, profile URL, or 64-bit ID…');
+      await fields.nth(0).fill('alice');
+      await fields.nth(1).fill('bob');
+      await page.getByRole('button', { name: 'Look up', exact: true }).click();
+      await expect(page.locator('.account-members').getByRole('link', { name: 'Bob ↗' })).toBeVisible();
+    },
+  },
   {
     name: 'home-tree-menu',
     url: '/',
@@ -383,23 +348,6 @@ for (const c of TAP_CASES)
     expect(checked, 'controls swept').toBeGreaterThan(0);
     expect(misses).toEqual([]);
   });
-
-test.describe('with motion on', () => {
-  test.use({ reducedMotion: 'no-preference' });
-
-  test('I2 edge: a nav popover rises to rest and Esc hands focus back', { tag: '@any-width' }, async ({ page }) => {
-    await asPlayer(page, ALICE);
-    await page.goto('/lists/owned');
-    const prefs = page.getByLabel('Preferences');
-    await prefs.click();
-    const panel = page.locator('.site-nav-prefs-panel');
-    await expect(panel).toHaveCSS('opacity', '1');
-    await expect(panel).toHaveCSS('translate', '0px');
-    await page.keyboard.press('Escape');
-    await expect(panel).toBeHidden();
-    await expect(prefs).toBeFocused();
-  });
-});
 
 test(
   "I3 edge: a DLC's panel names its way back after the game it came from",

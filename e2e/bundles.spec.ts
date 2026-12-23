@@ -232,6 +232,7 @@ test('B1.4: a tier shows what paying it gets, and what of that is new to me', as
   await expect(rows(page)).toHaveCount(2);
   await expect(five).toHaveAttribute('aria-pressed', 'true');
   await expect(five).toBeFocused();
+  await expect(page.locator('.dt-chip--filter .dt-chip-body')).toHaveText(/^Tier Price: ≤ €5\.00$/);
   await expect(hero).toContainText(/New at .*5\.00.*0 of 2/i);
   await expect(hero.locator('.bundle-tier-saving')).toHaveCount(0); // nothing new to save on
   const twelve = hero.getByRole('button', { name: /12\.00.* tier$/ });
@@ -436,16 +437,6 @@ test("B1 edge: a pressed tier is this bundle's view, not the layout every bundle
   await expect(page.locator('.list-hero button.chip--filter-tier[aria-pressed="true"]')).toHaveCount(0);
 });
 
-test("B1 edge: a pressed tier's filter chip names its price in the bundle's currency", async ({ page }) => {
-  await asPlayer(page, ALICE);
-  await page.goto(`/lists/bundle/${BUNDLE.id}`);
-  await page
-    .locator('.list-hero')
-    .getByRole('button', { name: /5\.00.* tier$/ })
-    .click();
-  await expect(page.locator('.dt-chip--filter .dt-chip-body')).toHaveText(/^Tier Price: ≤ €5\.00$/);
-});
-
 test(
   'B1 edge: a dead bundle link says so under its own heading, without an error, and leads to All bundles',
   {
@@ -475,15 +466,6 @@ test(
   },
 );
 
-test("B3 edge: a list built from a bundle says how many of its games aren't on Steam", async ({ page }) => {
-  await asPlayer(page, ALICE);
-  await page.goto(`/lists/bundle/${BUNDLE.id}`);
-  await expect(rows(page)).toHaveCount(4);
-  await unfoldHeroActions(page);
-  await page.getByRole('link', { name: 'What does this add?' }).click();
-  await expect(page.locator('.list-formula')).toContainText('1 not on Steam');
-});
-
 test("B3 edge: what a bundle adds keeps the bundle's prices and links back to it", async ({ page }) => {
   await asPlayer(page, ALICE);
   await page.goto(`/lists/bundle/${BUNDLE.id}`);
@@ -491,6 +473,7 @@ test("B3 edge: what a bundle adds keeps the bundle's prices and links back to it
   await unfoldHeroActions(page);
   await page.getByRole('link', { name: 'What does this add?' }).click();
   await expect(rows(page)).toHaveCount(2);
+  await expect(page.locator('.list-formula')).toContainText('1 not on Steam');
   await expect(page.locator('thead th').filter({ hasText: /^Tier Price/ })).toHaveCount(1);
   await expect(page.locator('thead th').filter({ hasText: /^Best Deal/ })).toHaveCount(1);
   await expect(row(page, 'Overcooked! 2')).toContainText('12.00');
@@ -547,6 +530,19 @@ test(
   },
 );
 
+// Picks another region, waits for its prices and returns the bundle requests that sent.
+async function bundleAsksOnNewRegion(page: Page): Promise<string[]> {
+  const bundleAsks: string[] = [];
+  page.on('request', (req) => {
+    if (/\/api\/bundles\/\d+/.test(req.url())) bundleAsks.push(req.url());
+  });
+  await page.getByTitle('Preferences').click();
+  const repriced = page.waitForResponse(/\/api\/prices\?country=US/);
+  await page.locator('#nav-region-select').selectOption({ label: 'United States (USD)' });
+  await repriced;
+  return bundleAsks;
+}
+
 test(
   "B3 edge: a ranking of a list with a bundle source only re-prices on a new region, it doesn't reload",
   { tag: '@any-width' },
@@ -557,15 +553,7 @@ test(
     await page.keyboard.press('Escape');
     await expect(page.getByRole('heading', { name: /^Ranking of/ })).toBeVisible();
     await expect(rows(page)).toHaveCount(2);
-    const bundleAsks: string[] = [];
-    page.on('request', (req) => {
-      if (/\/api\/bundles\/\d+/.test(req.url())) bundleAsks.push(req.url());
-    });
-    await page.getByTitle('Preferences').click();
-    const repriced = page.waitForResponse(/\/api\/prices\?country=US/);
-    await page.locator('#nav-region-select').selectOption({ label: 'United States (USD)' });
-    await repriced;
-    expect(bundleAsks).toEqual([]);
+    expect(await bundleAsksOnNewRegion(page)).toEqual([]);
   },
 );
 
@@ -581,28 +569,9 @@ test(
     await page.reload();
     await expect(rows(page)).toHaveCount(2); // from the bundle's last good load, with no Tier Price
     await expect(page.locator('thead th').filter({ hasText: /^Tier Price/ })).toHaveCount(0);
-    const bundleAsks: string[] = [];
-    page.on('request', (req) => {
-      if (/\/api\/bundles\/\d+/.test(req.url())) bundleAsks.push(req.url());
-    });
-    await page.getByTitle('Preferences').click();
-    const repriced = page.waitForResponse(/\/api\/prices\?country=US/);
-    await page.locator('#nav-region-select').selectOption({ label: 'United States (USD)' });
-    await repriced;
-    expect(bundleAsks).toEqual([]);
+    expect(await bundleAsksOnNewRegion(page)).toEqual([]);
   },
 );
-
-test("B3 edge: a saved list from a pick-and-mix bundle claims no per-game rate it can't know", async ({ page }) => {
-  await asPlayer(page, ALICE);
-  await page.goto(sharedUrl(`subtract:(b:90002;o:${BOB.steamid})`));
-  await expect(row(page, 'Hades')).toContainText('Varies');
-  await unfoldHeroActions(page);
-  await page.getByRole('button', { name: 'Save as a list' }).click();
-  await expect(page).toHaveURL(/\/lists\/(?!shared)/);
-  await expect(row(page, 'Hades')).toContainText('Varies');
-  await expect(rows(page).filter({ hasText: '/game' })).toHaveCount(0);
-});
 
 test(
   "B3 edge: what a bundle adds shows the bundle's prices in a newly picked region",
@@ -667,7 +636,7 @@ test(
 );
 
 test(
-  "B3 edge: what a pick-and-mix bundle adds claims no per-game rate it can't know",
+  "B3 edge: what a pick-and-mix bundle adds, saved or not, claims no per-game rate it can't know",
   { tag: '@any-width' },
   async ({ page }) => {
     await asPlayer(page, ALICE);
@@ -678,6 +647,11 @@ test(
     await expect(row(page, "Don't Starve Together")).toContainText('Varies');
     // Bob owns neither Hades nor Hollow Knight: no entry rate passed off as theirs.
     await page.goto(sharedUrl(`subtract:(b:90002;o:${BOB.steamid})`));
+    await expect(row(page, 'Hades')).toContainText('Varies');
+    await expect(rows(page).filter({ hasText: '/game' })).toHaveCount(0);
+    await unfoldHeroActions(page);
+    await page.getByRole('button', { name: 'Save as a list' }).click();
+    await expect(page).toHaveURL(/\/lists\/(?!shared)/);
     await expect(row(page, 'Hades')).toContainText('Varies');
     await expect(rows(page).filter({ hasText: '/game' })).toHaveCount(0);
   },

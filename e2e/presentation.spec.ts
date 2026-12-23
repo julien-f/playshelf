@@ -594,23 +594,8 @@ test.describe(() => {
     );
   });
 
-  test('C8 edge: P on what failed on the TV tries it again', async ({ page }) => {
-    await mockApi(page, { states: ['slow-media'] });
-    let broken = true;
-    await page
-      .context()
-      .route('**/api/mock-media/**?full', (route) => (broken ? route.fulfill({ status: 500 }) : route.fallback()));
-    await page.goto('/game/1145360');
-    await expect(page.locator('#panel-title')).toHaveText('Hades');
-    await page.getByRole('button', { name: 'Screenshot 1 of 3' }).click();
-    const shown = await startPresenting(page);
-    await expect(shown.getByRole('alert')).toBeVisible();
-    broken = false;
-    await page.keyboard.press('p');
-    await expect(shown.getByRole('alert')).toHaveCount(0);
-  });
-
-  test('C8 edge: a picture the TV failed to load shows on the chip, which retries it', async ({ page }) => {
+  // Presents a picture that fails to load on the TV until `repair()`.
+  async function presentBrokenPicture(page: Page) {
     await mockApi(page, { states: ['slow-media'] }); // media from /api/mock-media, so one can fail
     let broken = true;
     await page
@@ -620,26 +605,23 @@ test.describe(() => {
     await expect(page.locator('#panel-title')).toHaveText('Hades');
     await page.getByRole('button', { name: 'Screenshot 1 of 3' }).click();
     const shown = await startPresenting(page);
+    return { shown, repair: () => (broken = false) };
+  }
+
+  test('C8 edge: a picture the TV failed to load shows on the chip, which retries it', async ({ page }) => {
+    const { shown, repair } = await presentBrokenPicture(page);
     const chip = page.getByRole('group', { name: /^Presenting Hades/ });
     await expect(chip.getByRole('img', { name: "Couldn't load on the TV" })).toBeVisible();
-    broken = false;
+    repair();
     await chip.getByRole('button', { name: 'Retry' }).click();
     await expect(shown.getByRole('alert')).toHaveCount(0);
     await expect(chip.locator('.present-chip-thumb')).toBeVisible();
   });
 
   test('C8 edge: P again on a picture the TV failed to load loads it, the spinner going', async ({ page }) => {
-    await mockApi(page, { states: ['slow-media'] }); // media from /api/mock-media, so one can fail
-    let broken = true;
-    await page
-      .context()
-      .route('**/api/mock-media/**?full', (route) => (broken ? route.fulfill({ status: 500 }) : route.fallback()));
-    await page.goto('/game/1145360');
-    await expect(page.locator('#panel-title')).toHaveText('Hades');
-    await page.getByRole('button', { name: 'Screenshot 1 of 3' }).click();
-    const shown = await startPresenting(page);
+    const { shown, repair } = await presentBrokenPicture(page);
     await expect(shown.getByRole('alert')).toBeVisible();
-    broken = false;
+    repair();
     await page.keyboard.press('p');
     await expect(shown.getByRole('alert')).toHaveCount(0);
     await expect(shown.locator('img.pres-media')).toHaveAttribute('src', /full/);
@@ -1234,8 +1216,9 @@ test.describe(() => {
     await page.keyboard.press('p');
     await page.keyboard.press('p');
     answer();
-    const shown = await popup;
-    await expect(shown.locator('video.pres-media')).toHaveJSProperty('currentTime', 42);
+    const tv = (await popup).locator('video.pres-media');
+    await expect(tv).toHaveJSProperty('currentTime', 42);
+    await expect(tv).toHaveJSProperty('paused', false);
   });
 
   test('C8 edge: a blocked pop-up is said in the lightbox, its trailer playing on', async ({ page }) => {
@@ -1598,35 +1581,24 @@ test.describe(() => {
     await expect(lightbox.locator('.lb-status')).toHaveText('Stopped presenting');
   });
 
-  test('C8 edge: a trailer in the live lightbox plays on the TV only', async ({ page }) => {
+  test("C8 edge: a trailer in the live lightbox plays on the TV only, its neighbours' thumbnails preloaded here", async ({
+    page,
+  }) => {
     await fakePlayback(page);
     await hookPresentation(page, { fakePlayback: true });
-    await mockApi(page, { states: ['playable-trailers'] });
+    await mockApi(page, { states: ['playable-trailers', 'slow-media'] }); // a screenshot's thumbnail apart
     await page.goto('/game/1145360?shot=s1');
     const lightbox = page.locator('#screenshot-lightbox');
     await expect(lightbox.locator('.lb-caption-text')).toHaveText('Hades'); // opened: P is now the lightbox's
     const shown = await startPresenting(page);
+    await page.clock.install();
     await expect(shown.locator('.pres-caption-name')).toHaveText('Hades');
     await goLive(page);
     await page.keyboard.press('ArrowLeft'); // the trailer
     await expect(shown.locator('video.pres-media')).toHaveJSProperty('paused', false);
     await expect(lightbox.locator('video')).toHaveCount(0); // no second decoder, no second sound
     await expect(lightbox.locator('.lb-img')).toBeVisible();
-  });
-
-  test("C8 edge: a trailer on the TV preloads its neighbours' thumbnails in the live lightbox", async ({ page }) => {
-    await fakePlayback(page);
-    await hookPresentation(page, { fakePlayback: true });
-    await mockApi(page, { states: ['playable-trailers', 'slow-media'] }); // a screenshot's thumbnail apart
-    await page.goto('/game/1145360?shot=s1');
-    const lightbox = page.locator('#screenshot-lightbox');
-    await expect(lightbox.locator('.lb-caption-text')).toHaveText('Hades');
-    const shown = await startPresenting(page);
-    await page.clock.install();
-    await expect(shown.locator('.pres-caption-name')).toHaveText('Hades');
-    await goLive(page);
-    await page.keyboard.press('ArrowLeft'); // the trailer: its poster here
-    await expect(lightbox.locator('.lb-img')).toHaveAttribute('src', /Trailer/);
+    await expect(lightbox.locator('.lb-img')).toHaveAttribute('src', /Trailer/); // its poster
     await page.clock.runFor(200);
     await expect(lightbox.locator('.lb-preload[data-src*="Screenshot%201.svg?thumb"]')).toHaveCount(1);
   });
@@ -2097,21 +2069,6 @@ test.describe(() => {
     });
     await page.keyboard.press('p');
     await expect.poll(async () => (await seen()).plays).toBe(1);
-  });
-
-  test('C8 edge: P on a trailer paused at a chosen moment plays it on the TV from there', async ({ page }) => {
-    await fakePlayback(page);
-    await hookPresentation(page, { fakePlayback: true });
-    await mockApi(page, { states: ['playable-trailers'] });
-    await page.goto('/game/1145360?shot=v1');
-    const local = page.locator('#screenshot-lightbox video');
-    await expect(local).toHaveJSProperty('paused', false);
-    await page.keyboard.press(' ');
-    await local.evaluate((v: HTMLVideoElement) => (v.currentTime = 42)); // where the pause landed
-    const shown = await startPresenting(page);
-    const tv = shown.locator('video.pres-media');
-    await expect(tv).toHaveJSProperty('currentTime', 42);
-    await expect(tv).toHaveJSProperty('paused', false);
   });
 
   test("C8 edge: P sends a trailer not up yet from where a seek, a pressed play or an unmute chose, over what's on the TV", async ({
