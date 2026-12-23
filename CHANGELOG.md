@@ -44,6 +44,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - The ✓ and ♥ marks appear once a ↻ succeeds after the account's library or wishlist first failed to load, without reloading the page
 - A failed refresh of the PC Game Pass, developer or publisher list keeps its note, its New count and its games not on Steam
 - Refreshing a game behind the lightbox no longer resets the zoom or restarts its trailer
+- Clicking Updated while a list is still loading its games no longer leaves the ones not loaded yet missing
 
 ## [0.13.0] - 2026-12-19
 

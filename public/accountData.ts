@@ -1,10 +1,5 @@
-// Account-scoped game data — owned games and wishlist, for a resolved AccountSlot. Clean,
-// minimal fetch functions against the existing /api/common-games and /api/wishlist endpoints
-// (see docs/dev/lists-and-accounts.md) rather than a
-// mechanical copy of library.tsx's loadLibrary/loadWishlist, which are large UI-orchestration
-// functions (row-building, table wiring, URL/history updates, accounts-bar rendering) — none of
-// that belongs here; ListRoute.tsx owns the equivalent orchestration generically, for any list
-// kind, not just account-scoped ones.
+// Account-scoped game data — owned games, wishlist and friends, for a resolved AccountSlot, from
+// /api/common-games, /api/wishlist and /api/friends (see docs/dev/lists-and-accounts.md).
 import { createSignal, untrack, type Signal } from 'solid-js';
 import { isClientCacheFresh, steamVanity, fmtLastPlayed, postJson, safeHref } from './utils.ts';
 import { accountIdFor } from './accountsStore.ts';
@@ -366,20 +361,6 @@ export function fetchAccountWishlist(
   });
 }
 
-// An account's library by id, for a list built out of these sets (listResolve.ts's createDefaultFetchers).
-export async function fetchAccountOwnedData(
-  accountId: string,
-  opts: { refresh?: boolean } = {},
-): Promise<{
-  games: Map<number, AccountLibraryGame>;
-  owners: Map<number, GameOwner[]>;
-  players: AccountPlayer[];
-  fetchedAt: number | null;
-}> {
-  const { gamesById, owners, players, fetchedAt } = await fetchAccountOverview(membersFromAccountId(accountId), opts);
-  return { games: gamesById, owners, players, fetchedAt };
-}
-
 export interface AccountFriend {
   steamid: string;
   name: string;
@@ -462,14 +443,4 @@ export async function resolveAccountSlot(rawInputs: string[]): Promise<AccountSl
   const slot = accountSlotFrom(data.players.map(toAccountPlayer), rawInputs);
   void cachedFetch('owned', slot.members, false, async () => toAccountOverview(data));
   return slot;
-}
-
-// The wishlist counterpart of fetchAccountOwnedData — appids plus the age of the server's copy,
-// for the same reason (see there).
-export async function fetchAccountWishlistData(
-  accountId: string,
-  opts: { refresh?: boolean } = {},
-): Promise<{ appids: Set<number>; fetchedAt: number | null }> {
-  const { appids, fetchedAt } = await fetchAccountWishlist(membersFromAccountId(accountId), opts);
-  return { appids, fetchedAt };
 }

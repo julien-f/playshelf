@@ -1541,7 +1541,7 @@ test('getProtonDbStatus: returns null on 404 (no reports for this appid)', async
 // still publishes its own best-guess provisionalTier from those same reports — surfaced here
 // (flagged `pending: true`) rather than collapsed to null, since showing a low-confidence
 // guess beats showing nothing (confirmed live: an appid with 3 real reports showed no data
-// at all here before this, despite protondb.com itself showing those 3 reports).
+// at all here otherwise, despite protondb.com itself showing those 3 reports).
 test('getProtonDbStatus: a "pending" tier with a provisionalTier is surfaced as pending', async (t) => {
   t.mock.method(globalThis, 'fetch', async () => ({
     ok: true,

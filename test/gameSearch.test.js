@@ -16,9 +16,7 @@ const {
 // `initGameSearch` itself (the debounced fetch/keyboard-nav widget) isn't covered here — it
 // needs a real input/results element pair plus fetch/timer mocking for meaningful coverage,
 // disproportionate to its risk next to the pure logic below. The pure pieces it's built from
-// (parseDirectAppid, gameSearchResultHtml) are what's tested. The "recently looked up games"
-// storage/widget this file used to also cover moved to recentGames.test.js, alongside the
-// module it now lives in (recentGames.ts) — see docs/dev/lists-and-accounts.md.
+// (parseDirectAppid, gameSearchResultHtml) are what's tested.
 
 // ── parseDirectAppid ─────────────────────────────────────────────────────────
 

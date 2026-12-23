@@ -23,7 +23,7 @@ const path = require('node:path');
 const supertest = require('supertest');
 const morgan = require('morgan');
 const { app, staticCacheControl } = require('../server');
-// Read per request (requireItad); set once the app has loaded, as each ITAD test used to set it.
+// Read per request (requireItad); set once the app has loaded.
 process.env.ITAD_API_KEY = 'test-itad-key';
 const { _reset, _forgetTimes, setCache, getCachedAt, getCacheEntryCounts } = require('../lib/cache');
 const { itadDateAgreement } = require('../lib/itadDates');
@@ -2672,7 +2672,7 @@ test('POST /api/game-details/stream: resolves HLTB name from store metadata', as
   assert.equal(gameEvent.hltb?.main, 10, 'HLTB result should be present, not short-circuited to null');
 });
 
-// fetchGameDetails' own logErr (server.js) is a second, separate consumer of the isLogged
+// fetchGameDetails' own logging (server.js) is a second, separate consumer of the isLogged
 // flag besides routeErrorStatus (covered under GET /api/search-games below) — this closes the
 // loop on that one too, since a batch stream is exactly the "hundreds of near-identical lines"
 // scenario the flag exists to prevent.
@@ -4216,8 +4216,8 @@ test('POST /api/game-details/stream: caps in-flight appids and stops fetching on
   req.end();
   await new Promise((r) => req.once('response', r));
 
-  // Only STREAM_CONCURRENCY of the 200 are ever in flight — the whole list used to be
-  // dispatched synchronously, straight onto lib/steam.js's shared semaphore queues.
+  // Only STREAM_CONCURRENCY of the 200 are ever in flight — never the whole list
+  // dispatched at once, straight onto lib/steam.js's shared semaphore queues.
   await until(() => reviewsPending() >= concurrency, 'every worker queuing its first game');
   await new Promise((r) => setImmediate(r)); // a pool past its cap queues more games here
   assert.equal(reviewsPending(), concurrency);

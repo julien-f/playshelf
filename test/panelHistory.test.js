@@ -6,9 +6,7 @@ const { nextHopHistory } = require('../public/panelHistory.ts');
 
 // ── nextHopHistory ────────────────────────────────────────────────────────────
 // The side panel's DLC/base-game trail — see panelHistory.ts. Exercised here rather than only
-// in the browser because the pop branch is easy to get wrong and, until the hop latch in
-// panel.tsx was fixed, had never actually run: the trail was cleared on every hop, so it was
-// always empty by the time this rule saw it.
+// in the browser because the pop branch is easy to get wrong.
 
 const BASE = { appid: 620, name: 'Portal 2' };
 const DLC = { appid: 323180, name: 'Portal 2 Soundtrack' };

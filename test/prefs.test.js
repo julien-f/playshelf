@@ -4,8 +4,8 @@ const { test, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 const { until } = require('./until');
 
-// prefs.js reads/writes the bare `localStorage` global (it's loaded as a plain script in the
-// browser, not a module) — stub it before requiring so getPref/setPref have something to hit.
+// prefs.ts reads/writes the bare `localStorage` global — stub it before requiring so getPref/setPref
+// have something to hit.
 const { makeMemoryLocalStorage } = require('./memoryStorage.js');
 
 // A key the server accepts: `ranking:` and a list's UUID.

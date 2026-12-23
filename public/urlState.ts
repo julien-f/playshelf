@@ -1,4 +1,4 @@
-// Canonical query-param order shared by every URL-writing function on both pages. Applying
+// Canonical query-param order shared by every URL-writing function. Applying
 // this before every pushState/replaceState means the same logical state always serializes to
 // the same URL string regardless of the order its pieces happened to be set/mutated in —
 // otherwise e.g. opening a game before vs. after adding a tag filter would leave `game` in a
@@ -6,8 +6,8 @@
 // entries and cluttering the query string with no benefit.
 //
 // `tv` (table view — a JSON-encoded @vates/data-table-solid view snapshot) is one shared param
-// name for every list kind (Owned/Wishlist/Bundle/Recent/a user list), not one per kind — unlike
-// the old separate Library/Bundles pages, each `/lists/...` route only ever has one table on
+// name for every list kind (Owned/Wishlist/Bundle/Recent/a user list), not one per kind —
+// each `/lists/...` route only ever has one table on
 // screen at a time, so there's never a moment where two of these could coexist in the same URL
 // the way e.g. `game`/`shot` can. See tableViewPrefs.ts's own layoutDraft/shareTableView
 // (VIEW_PARAM). Unlike most other params here, it's not
@@ -54,10 +54,7 @@ function queryString(params: URLSearchParams): string {
 }
 
 // `?game=<appid>` / `&shot=<idx>` — the panel/lightbox deep-link params every page with a side
-// panel writes on open/close/step. Extracted once `app.tsx`/`library.tsx`/`bundles.tsx` turned
-// out to each carry a near-identical hand-copy (bundles.tsx's own copies had drifted from the
-// other two: they skipped `reorderUrlParams` entirely, so `?game=`/`?shot=`'s position in the
-// URL could differ from the canonical order the rest of the app enforces). Always
+// panel writes on open/close/step. Always
 // `history.replaceState`: stepping games or shots isn't its own back/forward step — the one
 // entry per open overlay is overlayHistory.ts's.
 // Each rewrite below keeps `history.state` — the router's own navigation state (RankRoute.tsx's
@@ -73,9 +70,7 @@ export function setPanelParam(appid: number | string | null): void {
     // comment) — without this check, this would still unconditionally rewrite the URL to
     // whatever `pathname` it read *before* that navigation had actually taken effect, racing that
     // effect's own `navigate()` call and putting the appid straight back (confirmed live: closing
-    // the panel on /game/620 briefly produced /game/620 again instead of the intended bare /game;
-    // back when this wrote a bare `?${...}` template rather than going through urlWithParams
-    // above, it showed up as a pointless `/game/620?` too).
+    // the panel on /game/620 briefly produced /game/620 again instead of the intended bare /game).
     if (appid == null && !params.has('game') && !params.has('shot')) return false;
     params.delete('shot');
     if (appid == null) params.delete('game');

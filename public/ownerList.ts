@@ -1,6 +1,5 @@
-// The pure half of the panel's "Owned by" card — ordering and the playtime meter's width. Ported
-// from the deleted ownerListHtml.ts (which built an HTML string; the card itself is JSX in
-// panel.tsx now), keeping this part testable without a DOM.
+// The pure half of the panel's "Owned by" card — ordering and the playtime meter's width — testable
+// without a DOM (the card itself is JSX in panel.tsx).
 import type { GameOwner } from './accountData.ts';
 
 // Most recently played first. Someone who has never launched it (lastPlayedSec 0) sorts last,

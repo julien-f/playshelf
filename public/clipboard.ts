@@ -1,9 +1,7 @@
 // One "copy this text, then say so" helper, shared by every copy button in the app — the panel's
 // 🔗, the tables' "🔗 Share layout", and the account-identifier buttons on Home and the nav chip.
-// Each of the first two grew its own writeText-then-swap-the-label-for-1.5s pair, and they had
-// already drifted: both silently did nothing when the Clipboard API was unavailable (it needs a
-// secure context, and can be permission-denied), leaving a button that looks broken, while the
-// lightbox's third copy fell back to a `window.prompt` the user could copy out of by hand.
+// When the Clipboard API is unavailable (it needs a secure context, and can be permission-denied), a
+// `window.prompt` offers the text to copy by hand rather than leaving a button that looks broken.
 import { announce } from './announce.ts';
 
 export const COPIED_MS = 1500;

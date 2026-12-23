@@ -7,7 +7,7 @@ const { layoutDraft, resetTableView, prefViewStore, shareTableView } = require('
 // Just enough DOM for clipboard.ts's copy announcement.
 globalThis.document = { createElement: () => ({ setAttribute() {}, style: {} }), body: { append() {} } };
 
-// tableViewPrefs.js reads/writes `location`/`history` and prefs.js's own localStorage-backed
+// tableViewPrefs.ts reads/writes `location`/`history` and prefs.ts's own localStorage-backed
 // store directly — stub the minimal browser globals it touches, same idea prefs.test.js/
 // region.test.js already use for their own localStorage stubbing.
 function fakeTable(initial = {}) {

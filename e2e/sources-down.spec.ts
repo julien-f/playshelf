@@ -27,6 +27,75 @@ test(
   },
 );
 
+// The first details stream sends Hades whole and Portal 2 without its store part, then stays open.
+// Returns the appids of each stream after it.
+async function streamCutMidway(page: Page): Promise<number[][]> {
+  const asked: number[][] = [];
+  await page.exposeFunction('streamAsked', (appids: number[]) => void asked.push(appids));
+  const hades = JSON.parse(respond('GET', new URL('http://localhost/api/game-details/1145360'), null).body);
+  const portal = JSON.parse(respond('GET', new URL('http://localhost/api/game-details/620'), null).body);
+  const events = [
+    { ...hades, appid: 1145360 },
+    { ...portal, appid: 620, part: 'fast' },
+  ];
+  await page.addInitScript(
+    (body) => {
+      const { fetch } = window;
+      let first = true;
+      window.fetch = (input, init) => {
+        if (input !== '/api/game-details/stream') return fetch(input, init);
+        const { games } = JSON.parse(init!.body as string) as { games: { appid: number }[] };
+        if (!first)
+          (window as unknown as { streamAsked(appids: number[]): void }).streamAsked(games.map((g) => g.appid));
+        else {
+          first = false;
+          const stream = new ReadableStream({ start: (c) => c.enqueue(new TextEncoder().encode(body)) });
+          return Promise.resolve(new Response(stream));
+        }
+        return fetch(input, init);
+      };
+    },
+    events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join(''),
+  );
+  return asked;
+}
+const NOT_IN_YET = ALICE.owned.filter((appid) => appid !== 1145360).toSorted();
+
+test(
+  'D1 edge: Updated clicked while details still stream asks again for the games not in yet, and only them',
+  { tag: '@any-width' },
+  async ({ page }) => {
+    await asPlayer(page, ALICE);
+    const asked = await streamCutMidway(page);
+    await page.goto('/lists/owned');
+    await expect(row(page, 'Hades')).toContainText('44.5');
+    await expect(page.locator('.list-status')).toContainText('2 / 6 games loaded');
+    await page.getByRole('button', { name: /^Updated\b/ }).click();
+    await expect.poll(() => asked.map((appids) => appids.toSorted())).toEqual([NOT_IN_YET]);
+    await expect(rows(page)).toHaveCount(6);
+    await expect(row(page, 'Stardew Valley').locator('[data-col-key="hltbAll"]')).not.toBeEmpty();
+    await expect(page.locator('.list-status')).not.toContainText('games loaded');
+  },
+);
+
+test(
+  'D1 edge: a failed Updated refresh while details still stream loads the rest of them',
+  { tag: '@any-width' },
+  async ({ page }) => {
+    await asPlayer(page, ALICE);
+    const asked = await streamCutMidway(page);
+    await page.route(/\/api\/common-games\?refresh=1$/, (route) =>
+      route.fulfill({ status: 502, json: { error: 'Steam request failed' } }),
+    );
+    await page.goto('/lists/owned');
+    await expect(page.locator('.list-status')).toContainText('2 / 6 games loaded');
+    await page.getByRole('button', { name: /^Updated\b/ }).click();
+    await expect.poll(() => asked.map((appids) => appids.toSorted())).toEqual([NOT_IN_YET]);
+    await expect(row(page, 'Stardew Valley').locator('[data-col-key="hltbAll"]')).not.toBeEmpty();
+    await expect(page.getByRole('main')).toContainText('Steam request failed');
+  },
+);
+
 test('D1 edge: the Updated tile keeps focus while it refreshes', { tag: '@any-width' }, async ({ page }) => {
   await asPlayer(page, ALICE);
   await page.goto('/lists/owned');

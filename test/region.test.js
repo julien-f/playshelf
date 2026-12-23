@@ -13,9 +13,9 @@ const {
   regionLabel,
 } = require('../public/region.ts');
 
-// region.js reads a handful of global-scoped APIs live on every call (no module-level state of
-// its own to reset between tests — see setPref/getPref's own equivalent note in prefs.js) —
-// localStorage (via prefs.js) and Intl.DateTimeFormat/Intl.Locale (detectCountry). Each test stubs only what it needs and afterEach restores
+// region.ts reads a handful of global-scoped APIs live on every call (no module-level state of
+// its own to reset between tests — see setPref/getPref's own equivalent note in prefs.ts) —
+// localStorage (via prefs.ts) and Intl.DateTimeFormat/Intl.Locale (detectCountry). Each test stubs only what it needs and afterEach restores
 // the real Intl.DateTimeFormat/Intl.Locale so no test leaks a stub into another.
 const { makeMemoryLocalStorage } = require('./memoryStorage.js');
 
