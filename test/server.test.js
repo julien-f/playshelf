@@ -312,12 +312,14 @@ test('GET /api/health: configured=false when STEAM_API_KEY is absent', async (t)
 
 // ── GET /opensearch.xml ────────────────────────────────────────────────────────
 
-test('GET /opensearch.xml: 200 with a search template built from the request host', async () => {
-  const res = await api.get('/opensearch.xml');
+test('GET /opensearch.xml: 200 with a search template on PUBLIC_ORIGIN, whatever the Host header', async () => {
+  const res = await api.get('/opensearch.xml').set('Host', 'evil.example');
   assert.equal(res.status, 200);
   assert.match(res.headers['content-type'], /application\/opensearchdescription\+xml/);
   assert.match(res.text, /<ShortName>Playshelf<\/ShortName>/);
-  assert.match(res.text, /<Url type="text\/html" template="http:\/\/[^"]+\/search\?q=\{searchTerms\}"\/>/);
+  assert.match(res.text, /<Url type="text\/html" template="http:\/\/app\.example\/search\?q=\{searchTerms\}"\/>/);
+  assert.match(res.text, /on Playshelf \(app\.example\)/);
+  assert.doesNotMatch(res.text, /evil/);
 });
 
 // ── Static files ───────────────────────────────────────────────────────────────
@@ -382,9 +384,9 @@ test('an unknown page path gets the app shell with a 404 and the site card', asy
   await api.head('/nope').expect(404);
 });
 
-test('GET / and /lists/owned: the app shell carries Open Graph tags with an absolute image URL, for chat link previews', async () => {
+test('GET / and /lists/owned: the app shell carries Open Graph tags with an image URL on PUBLIC_ORIGIN, for chat link previews', async () => {
   for (const route of ['/', '/lists/owned']) {
-    const res = await api.get(route).set('Host', 'app.example');
+    const res = await api.get(route).set('Host', 'evil.example');
     assert.match(res.text, /<meta property="og:title" content="Playshelf" \/>/);
     assert.match(res.text, /<meta property="og:description" content="Explore Steam libraries [^"]+" \/>/);
     assert.match(res.text, /<meta property="og:image" content="http:\/\/app\.example\/og-image\.jpg" \/>/);

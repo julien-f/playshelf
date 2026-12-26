@@ -386,12 +386,13 @@ app.use(
 // OpenSearch descriptor for /search?q=<term> (docs/user/features.md's "Search by URL") — its
 // <link rel="search"> tag in index.html lets Chrome/Firefox offer "add as a search engine" for
 // this instance's own address bar keyword, without whoever sets one up having to hand-type a
-// keyword bookmark. Built from the request's own host rather than a fixed domain, since this is
-// self-hosted and every instance lives at a different one.
+// keyword bookmark.
 const escapeXml = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+// The Host header is the client's word, which a shared cache would serve to everyone: only without a PUBLIC_ORIGIN.
+const siteOrigin = (req) => PUBLIC_ORIGIN ?? `${req.protocol}://${req.get('host') || ''}`;
 app.get('/opensearch.xml', (req, res) => {
-  const host = escapeXml(req.get('host') || '');
-  const origin = `${req.protocol}://${host}`;
+  const origin = escapeXml(siteOrigin(req));
+  const host = origin.replace(/^https?:\/\//, '');
   res
     .type('application/opensearchdescription+xml')
     .send(
@@ -1859,13 +1860,12 @@ async function sendAppShell(
 ) {
   // Read per request, as sendFile did: a rebuild replaces the hashed asset names it links.
   const shellHtml = await fs.promises.readFile(path.join(STATIC_DIR, 'index.html'), 'utf8');
-  const origin = `${req.protocol}://${req.get('host')}`;
   const tags = [
     ['name', 'description', description],
     ['property', 'og:site_name', SITE_NAME],
     ['property', 'og:title', title],
     ['property', 'og:description', description],
-    ['property', 'og:image', image.startsWith('/') ? origin + image : image],
+    ['property', 'og:image', image.startsWith('/') ? siteOrigin(req) + image : image],
     ['name', 'twitter:card', card],
     ['name', 'searches-per-minute', String(SEARCH_RATE_LIMIT_MAX)], // public/searchLimit.ts reads it
   ].map(([attr, key, value]) => `<meta ${attr}="${key}" content="${escapeXml(value)}" />`);
