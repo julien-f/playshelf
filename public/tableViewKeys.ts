@@ -17,6 +17,9 @@ export const COMPARISON_LAYOUT = { prefKey: 'compareListView', name: 'comparison
 // Pick-and-mix bundles share their own layout: grouped and sorted for picking, not by tier.
 export const PICK_BUNDLE_LAYOUT = { prefKey: 'pickBundleListView', name: 'pick & mix bundle' };
 
+// The user's own columns, by key, with their labels: a Share layout link never carries them.
+export const PERSONAL_COLUMNS: Readonly<Record<string, string>> = { myLists: 'My lists', note: 'My note' };
+
 // Every list kind's layout key plus the /bundles picker's (BundlesBrowseRoute.tsx's VIEW_PREF_KEY); synced
 // (syncedPrefKeys.ts), written only on Save (tableViewPrefs.ts's layoutDraft).
 export const TABLE_VIEW_PREF_KEYS: readonly string[] = [

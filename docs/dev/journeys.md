@@ -214,8 +214,9 @@ Tests map to journeys by title ([testing.md](testing.md#end-to-end-tests)).
   3. name it
   4. put it in a folder
   5. or, while reading one game's panel, tick a list (or name a new one) under its **Add to list** icon
+  6. **Columns** → **My lists** names the lists holding each game, in any table; filter by one
 - **Done when**: the list appears in Home's tree; adding/removing games persists across reloads.
-- **Edges**: delete then restore (soft-delete — no restore UI yet, U236); a folder's "Move to…" never offers its own subfolders; a deleted folder's lists move up in its place; a row's ⋯ menu from the keyboard (Esc, Rename, Move and Delete each leave focus on a row's ⋯, or the heading once the tree is empty); an edit the browser can't store (storage full) says so instead of silently snapping back; unticking, in the panel, the list being viewed drops the game's row.
+- **Edges**: delete then restore (soft-delete — no restore UI yet, U236); a folder's "Move to…" never offers its own subfolders; a deleted folder's lists move up in its place; a row's ⋯ menu from the keyboard (Esc, Rename, Move and Delete each leave focus on a row's ⋯, or the heading once the tree is empty); an edit the browser can't store (storage full) says so instead of silently snapping back; unticking, in the panel, the list being viewed drops the game's row; My lists on a bundle; Share layout with My lists shown or filtered (the link names no list, the button says so).
 
 ### L2 Wishlisted but already owned in the family
 

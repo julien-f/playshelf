@@ -47,6 +47,8 @@ Columns, by the first trait that holds:
 
 Any formula grouped by membership adds the membership column.
 
+Every kind has a hidden **My lists** (`myLists`): the manual lists holding the game, from one memoized index of the `lists` pref (`manualListNames`), so a list edited anywhere shows at once. It's left out of the table's search, whose text a shared layout carries.
+
 ### Default sort and grouping
 
 Default sort is Weighted Rating descending, except a bundle (grouped by tier, cheapest first, then rating: `bundleTierColumn` is a Tier Price keyed on the exact tier, `tierGroupKey` — add-ons after the base tiers, unpriced games last; its sort and filter value too, so a pressed tier's range leaves add-ons out — headed by `tierGroupLabel` with the step over the tier below, a range "which tier isn't listed", or "every game" for one price, its cells hidden while grouped — see Tier value below; a Pick & mix one grouped by `PICK_OWNERSHIP_COLUMN` — wishlisted, not owned, owned — then rating, its Per pick column hidden since every row has the same rate), recent (Looked up) and a ranked list (Rank). `/bundles` is a table of bundle rows with its own small column set, reusing `gameColumns.ts`'s bucket/compare helpers so its price/date/count columns group and sort like their game-table counterparts.
@@ -109,6 +111,7 @@ A grouped list is always grouped and sorted by membership first (`withMembership
 - The default sort is the table's initial view state: a stored view overrides it, a first visit gets it.
 - It's **not** written to the URL as it changes — a URL left in the address bar would go stale on the next table change. "Share layout" snapshots it into `?tv=` on a copied link only (one param name; one table per route), never calling `history.replaceState`.
   - On Owned/Wishlist it also adds `u=` for the effective account unless the URL has one; other kinds don't, since `u=` there would only swap the recipient's ownership markers.
+  - It never carries the user's own columns (`PERSONAL_COLUMNS`, `tableViewKeys.ts`): `withoutPersonalColumns` drops their filters, sort, grouping and visibility. Folded groups go too, whatever the grouping: their keys are bare values that outlive a regrouping, so one may be a list's name.
   - Disabled on a manual or ranked list (`shareViewFailure`, shown under the buttons): `/lists/<id>` only resolves in the browser holding it. A dynamic list hides it (`hideShare`): its Share list carries the formula instead.
 - **Drafts**: every table change goes to a draft in `sessionStorage`, per stored layout (and, on Owned/Wishlist, per account shown; on a comparison, per set of players): it survives a table rebuild, a game page and Back, and a reload in the tab; closing the tab drops it. `UnsavedChangesBanner` names what differs (signed in or not); **Save** stores the layout (page, search and the route's temporary Similarity/Tag Match columns left out), **Discard** goes back to it.
 - **The baseline** is the stored layout as this build applies it (`applyView`'s membership grouping, columns this build lacks resolved away, defaults dropped), captured right after applying it: compared raw, an untouched comparison or a Wishlist without prices would read as changed.
