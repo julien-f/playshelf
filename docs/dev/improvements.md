@@ -49,6 +49,7 @@ UX backlog from `ux-review` runs against [journeys.md](journeys.md) and [ui-guid
 - **U292 · minor · L1** — adding or removing games from a manual list through row selection saves at once, so changes can't be tried before keeping them, unlike a view's Save/Revert. Stage them in an in-memory draft per list with Save/Revert. Earlier attempt: `refs/archive/staged-list-edits` (952efe22).
 - **U293 · minor · F3** — no release-year range filter (first check what the Release date column's filter already allows). Earlier attempt, written before the TypeScript rewrite: `refs/archive/feat/release-year-filter` (ca08bfdd).
 - **U236 · polish · L1** — Home's folder/list tree deletes lists through a plain `window.confirm`, moves only through each row's "Move to…" select (no drag-and-drop), and soft-deleted lists have no trash or restore.
+- **U313 · minor · L5, B1** — Finished and Abandoned are offered only on a game in one's own library, so one finished on a console or another store, then met in a bundle or the wishlist, can't be marked. Offer Status on any game (`panel.tsx`'s `statusShown`), show its column on every list of games, and decide whether bundles' New to you leaves such games out. Asked for by the user, 2026-12-26.
 
 ## Taste profile
 
