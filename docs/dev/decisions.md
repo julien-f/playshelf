@@ -10,7 +10,7 @@ Choices that look wrong without their reasoning: the numbers this app derives it
   - Returns the unrounded value: round only for display, so the column sorts deterministically between equal displayed integers. Grouping buckets it like every score column (`scoreBucket` in `public/gameColumns.ts`), not on the raw value.
   - `computeSteamdbRating` and the `steamdbRating` row key keep their names: renaming the key would break shared view links (`?tv=`) that sort or filter on it.
 - **Steam %**: the raw ratio, hidden by default.
-- **The side panel** shows only the Weighted Rating, as one chip linking to the game's Steam reviews and captioned with the raw ratio and review count ("Weighted · 99% of 465k") — no Wilson score, no Steam summary tier ("Very Positive"). A table showing Wilson Score beside the panel reports two different numbers for the same game: expected.
+- **The side panel** leads with the Weighted Rating; the raw Steam % and the press scores are in the Rating tile's drawer ([panel-and-lightbox.md](panel-and-lightbox.md)) — no Wilson score, no Steam summary tier ("Very Positive"). A table showing Wilson Score beside the panel reports two different numbers for the same game: expected.
 
 ## Ratings — Steam purchasers' reviews, from the store browse batch
 
