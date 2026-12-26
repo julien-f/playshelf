@@ -7,7 +7,7 @@ import { game, type Player } from './fixtures.ts';
 // `otherAccounts`: names of extra known accounts (display only: they resolve to nothing).
 // `listViews`: the listViews.ts pref, saved views per kind. `lists`/`folders`: the user's lists and folders (listsStore.ts).
 // `openCards`: the panel cards open (panelOpenCards.ts), for a test that reads one rather than opening it.
-// `notes`: note texts by appid, written with nobody signed in (gameNotes.ts).
+// `notes`: notes written signed out (gameNotes.ts), so shown to whoever browses; `at` is when, else `updatedAt`.
 // `current`: a friend looked up and current instead of `player`, who stays ★.
 export async function asPlayer(
   page: Page,
@@ -21,7 +21,7 @@ export async function asPlayer(
     lists = undefined as object[] | undefined,
     folders = undefined as object[] | undefined,
     openCards = undefined as string[] | undefined,
-    notes = {} as Record<number, string>,
+    notes = [] as { appid: number; text: string; at?: number }[],
     current = undefined as Player | undefined,
   } = {},
 ): Promise<void> {
@@ -56,7 +56,10 @@ export async function asPlayer(
     ...(lists ? { lists: entry(lists) } : {}),
     ...(folders ? { folders: entry(folders) } : {}),
     ...Object.fromEntries(
-      Object.entries(notes).map(([appid, text]) => [`note:${appid}`, entry({ text, name: game(Number(appid)).name })]),
+      notes.map(({ appid, text, at = updatedAt }) => [
+        `note:${appid}`,
+        { value: { text, name: game(appid).name }, updatedAt: at },
+      ]),
     ),
     ...(openCards ? { panelOpenCards: entry(openCards) } : {}),
   };

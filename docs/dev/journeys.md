@@ -16,7 +16,7 @@ Derived from the journeys below and the features built for them, not from user r
 
 - **Curator**: one player tending their own library — the backlog, rankings, the wishlist and its deals, a gift for a friend.
   - Desktop for building lists and ranking; a phone on the couch for picking tonight's game.
-  - Journeys: A1, A2, A5, L1, L3–L5, R1–R3, B1, B2, B4, B5, F1–F5, S1, D1, D3.
+  - Journeys: A1, A2, A5, L1, L3–L5, L7, R1–R3, B1, B2, B4, B5, F1–F5, S1, D1, D3.
 - **Game-night host**: gathers 2–5 friends and wants what they all own and can run, then shows it on a TV.
   - Knows their friends' Steam names, not their ids; someone in the group often plays on Linux or a Steam Deck.
   - Journeys: A4, A5, C1–C8.
@@ -272,6 +272,15 @@ Tests map to journeys by title ([testing.md](testing.md#end-to-end-tests)).
   4. **Mark as seen** clears it
 - **Done when**: everyone sees the same dates, so a link filtered on Arrived shows its recipient the same games; a purchase is dated by the server's read that sees it (about monthly, unless someone presses ↻); Mark as seen holds across reloads and on every device signed in.
 - **Edges**: a game the server hasn't seen reads "—"; an Arrived filter matching no date says why and clears; a slow sign-in check holds neither the rows nor a seen time my account has; no New on a first visit or my own Wishlist; a friend's Wishlist counts what they added after my last look.
+
+### L7 Go back over my notes
+
+- **Who / goal**: find again the games I wrote something about ([F5](#f5-note-something-about-a-game)), owned or not.
+- **Steps**:
+  1. Home: **Games with notes**
+  2. read them, latest first, and open one
+- **Done when**: every game with a note is listed with its text, owned, wishlisted or neither; signed in, on every device.
+- **Edges**: no notes yet: no card on Home, and the list says how to add one; a note deleted while its game is open drops the row, not the panel; Share layout says why it can't share them.
 
 ## Ranking
 

@@ -110,6 +110,13 @@ const CASES = [
     sort: [{ key: 'lookedUp', dir: 'desc' }],
   },
   {
+    name: 'Games with notes',
+    inputs: { kind: 'notes' },
+    columns: `capsule name ownershipStatus notedAt ${RATINGS} releaseDate failedLookup ${DETAILS}`,
+    defaultVisible: 'note notedAt capsule name steamdbRating hltbAll releaseDate genres',
+    sort: [{ key: 'notedAt', dir: 'desc' }],
+  },
+  {
     name: 'tiered bundle',
     inputs: { kind: 'bundle', bundleMeta: { tiers: [], model: 'tiered' } },
     columns: `capsule name ownershipStatus tierPrice addon ${PRICES} ${RATINGS} releaseDate failedLookup ${DETAILS}`,

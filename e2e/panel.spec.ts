@@ -1210,7 +1210,7 @@ test('F5.1-3: a note is added, kept over a reload, edited and deleted, its mark 
 });
 
 test('F5 edge: Esc or Cancel keeps the old note and the panel', async ({ page }) => {
-  await asPlayer(page, ALICE, { notes: { 620: 'Old' } });
+  await asPlayer(page, ALICE, { notes: [{ appid: 620, text: 'Old' }] });
   await page.goto('/lists/owned?game=620');
   for (const leave of [
     () => page.keyboard.press('Escape'),
@@ -1266,7 +1266,7 @@ test('F5 edge: a reload mid-typing keeps the draft', async ({ page }) => {
 });
 
 test('F5 edge: an editor left untouched keeps a newer note synced meanwhile', async ({ page }) => {
-  await asPlayer(page, ALICE, { notes: { 620: 'Old' } });
+  await asPlayer(page, ALICE, { notes: [{ appid: 620, text: 'Old' }] });
   await page.goto('/game/620');
   await page.getByRole('button', { name: 'Edit note' }).click();
   // As another tab writes it.

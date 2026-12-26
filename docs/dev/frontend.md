@@ -16,6 +16,7 @@ The data model it renders — accounts, lists, combines, the localStorage schema
 | `/lists/bundle/:bundleId` | One bundle's games                                                      |
 | `/lists/developer?name=`  | A developer's games on Steam (`/lists/publisher?name=`: a publisher's)  |
 | `/lists/game-pass`        | The Steam games in the region's PC Game Pass catalog                    |
+| `/lists/notes`            | The games the player wrote a note on                                    |
 | `/lists/:listId`          | A user list (manual, dynamic or ranked)                                 |
 | `/lists/:listId/rank`     | A ranked list's one-vs-one compare screen                               |
 | `/bundles`                | Browse/discover bundles — a table of bundles, not of games              |

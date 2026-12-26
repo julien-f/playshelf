@@ -1982,7 +1982,17 @@ const FIXED_PREVIEWS = {
 const routedPath = (req) => req.path.toLowerCase().replace(/(.)\/$/, '$1');
 
 // public/AppRoot.tsx's routes and match filters; test/server.test.js checks the two agree.
-const FIXED_LISTS = ['owned', 'wishlist', 'compare', 'shared', 'developer', 'publisher', 'game-pass', 'bundle'];
+const FIXED_LISTS = [
+  'owned',
+  'wishlist',
+  'compare',
+  'shared',
+  'developer',
+  'publisher',
+  'game-pass',
+  'notes',
+  'bundle',
+];
 const PAGE_PATHS = [
   /^\/$/,
   new RegExp(`^/lists/(${FIXED_LISTS.filter((name) => name !== 'bundle').join('|')})$`),

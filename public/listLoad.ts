@@ -1,6 +1,6 @@
 // Loads a list of each kind for ListRoute.tsx: async functions returning the rows and what came with them, holding no
 // signal. What's known before the rows (title, account, formula) is reported on the way.
-import { ApiError, fmtLastPlayed, hoursFromMinutes, oldestFetchedAt } from './utils.ts';
+import { ApiError, DETAIL_SOURCES, fmtLastPlayed, hoursFromMinutes, NO_DETAILS, oldestFetchedAt } from './utils.ts';
 import { type ListKind } from './tableViewKeys.ts';
 import { isComparison, listPlayers } from './playerKeys.ts';
 import { membershipKey } from './membershipColumn.ts';
@@ -23,6 +23,7 @@ import {
   type GameOwner,
 } from './accountData.ts';
 import { loadRecentGames, lookedUpValue } from './recentGames.ts';
+import { notedGames } from './gameNotes.ts';
 import { fetchBundleById, loadErrorText, resolveBundleGames, type ResolvedGame } from './bundleData.ts';
 import {
   bundlePricingModel,
@@ -319,6 +320,19 @@ export async function loadRecentList(run: LoadRun): Promise<LoadResult> {
       lookedUp: lookedUpValue(g),
       name: g.name,
       capsule: g.tinyImage || undefined,
+    })),
+    list: {},
+  };
+}
+
+export async function loadNotesList(run: LoadRun): Promise<LoadResult> {
+  run.identify({ title: 'Games with notes' });
+  return {
+    // Listed before their details: the note and its game's name are already here.
+    rows: notedGames().map(({ appid, name, updatedAt }) => ({
+      ...placeholder(appid),
+      notedAt: new Date(updatedAt).toISOString(),
+      ...(name && { name, loading: false, details: { ...NO_DETAILS }, pendingSources: [...DETAIL_SOURCES] }),
     })),
     list: {},
   };

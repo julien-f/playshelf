@@ -17,6 +17,7 @@ test('TABLE_VIEW_PREF_KEYS: covers every shared table-view pref key', () => {
     'compareListView',
     'creatorListView',
     'gamePassListView',
+    'notesListView',
     'ownedListView',
     'pickBundleListView',
     'recentListView',

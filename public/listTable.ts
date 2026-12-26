@@ -281,6 +281,8 @@ const LOOKED_UP_COLUMN: ColumnDef<Record<string, any>> = {
   defaultSortDir: 'desc',
   ...datePartGroup('day', '—'),
 };
+// When each game's note was last changed, stamped at load: an edit doesn't move the row being read.
+const NOTED_COLUMN: ColumnDef<Record<string, any>> = { ...LOOKED_UP_COLUMN, key: 'notedAt', label: 'Noted' };
 // When each game appeared in Owned or PC Game Pass, as the server saw it (arrivals.ts): a day or a range; the
 // first fetch's games read "before" its date. The value is the arrival's UTC day, the same for every viewer.
 const ARRIVED_COLUMN: ColumnDef<Record<string, any>> = {
@@ -323,6 +325,8 @@ function failedColumn(): ColumnDef<Record<string, any>> {
 }
 const LOOKED_UP_DEFAULT_VISIBLE = ['lookedUp', ...RECENT_DEFAULT_VISIBLE];
 const LOOKED_UP_DEFAULT_SORT: SortEntry[] = [{ key: 'lookedUp', dir: 'desc' }];
+const NOTES_DEFAULT_VISIBLE = ['note', 'notedAt', ...RECENT_DEFAULT_VISIBLE];
+const NOTES_DEFAULT_SORT: SortEntry[] = [{ key: 'notedAt', dir: 'desc' }];
 const WISHLIST_DEFAULT_VISIBLE = [
   'capsule',
   'name',
@@ -508,7 +512,7 @@ const DEFAULT_SORT: SortEntry[] = [{ key: 'steamdbRating', dir: 'desc' }];
 // ── What a list is ────────────────────────────────────────────────────────────────────────────
 
 // The one source a route kind shows, when it has no formula of its own: each has its own column set.
-export type ListSource = 'owned' | 'wishlist' | 'recent' | 'bundle' | 'creator' | 'game-pass';
+export type ListSource = 'owned' | 'wishlist' | 'recent' | 'bundle' | 'creator' | 'game-pass' | 'notes';
 const KIND_SOURCES: Partial<Record<ListKind, ListSource>> = {
   owned: 'owned',
   wishlist: 'wishlist',
@@ -516,6 +520,7 @@ const KIND_SOURCES: Partial<Record<ListKind, ListSource>> = {
   bundle: 'bundle',
   creator: 'creator',
   'game-pass': 'game-pass',
+  notes: 'notes',
 };
 
 export interface ListTraits {
@@ -625,6 +630,7 @@ function listColumns(traits: ListTraits, inputs: ListTableInputs, pricesShown: b
   };
   if (ranked) add('capsule', RANK_COLUMN);
   if (source === 'recent') add('capsule', LOOKED_UP_COLUMN);
+  if (source === 'notes') add('name', NOTED_COLUMN);
 
   if (pricesShown) add('name', ...priceColumns);
   if (source === 'bundle')
@@ -695,11 +701,13 @@ export function listTable(traits: ListTraits, inputs: ListTableInputs): ListTabl
             ? [...RECENT_DEFAULT_VISIBLE, ...(tiered ? ['tierPrice'] : []), ...PRICED_DEFAULT_VISIBLE]
             : source === 'recent'
               ? LOOKED_UP_DEFAULT_VISIBLE
-              : source === 'owned'
-                ? OWNED_DEFAULT_VISIBLE
-                : source === 'creator' || source === 'game-pass'
-                  ? [...RECENT_DEFAULT_VISIBLE, TASTE_FIT_KEY]
-                  : RECENT_DEFAULT_VISIBLE;
+              : source === 'notes'
+                ? NOTES_DEFAULT_VISIBLE
+                : source === 'owned'
+                  ? OWNED_DEFAULT_VISIBLE
+                  : source === 'creator' || source === 'game-pass'
+                    ? [...RECENT_DEFAULT_VISIBLE, TASTE_FIT_KEY]
+                    : RECENT_DEFAULT_VISIBLE;
   // A Taste Fit with no taste on this device would be a column of "—": hidden until there is one.
   const defaultVisible = listDefaultVisible.filter((key) => key !== TASTE_FIT_KEY || inputs.tastePresent);
   const sort = ranked
@@ -710,7 +718,9 @@ export function listTable(traits: ListTraits, inputs: ListTableInputs): ListTabl
         : BUNDLE_DEFAULT_SORT
       : source === 'recent'
         ? LOOKED_UP_DEFAULT_SORT
-        : DEFAULT_SORT;
+        : source === 'notes'
+          ? NOTES_DEFAULT_SORT
+          : DEFAULT_SORT;
   return {
     columns: listColumns(traits, inputs, pricesShown),
     defaultVisible,
