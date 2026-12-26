@@ -58,6 +58,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - A server without Steam sign-in says so in the account menu, instead of linking to a dead page
 - A change the server was too busy to sync goes again a minute later, and one made while signing in syncs too
 - Closing a game looked up from Home, Bundles or a ranking returns there even after a list was visited, instead of landing on Recently Looked Up
+- Closing a game opened from the search box moves keyboard focus to the page instead of losing it
 
 ### Development
 

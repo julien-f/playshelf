@@ -11,6 +11,7 @@ import {
   fmtReleaseDate,
   metaOrBasics,
   isPlainClick,
+  isTextEntry,
   refusalText,
 } from './utils.ts';
 import { lightboxOpen } from './lightbox.tsx';
@@ -18,7 +19,7 @@ import { prefersReducedMotion } from './motion.ts';
 import { Popover } from './Popover.tsx';
 import { sampleArtTint } from './artTint.ts';
 import { decideSwipeAxis, type SwipeAxis } from './lightboxSwipe.ts';
-import { pushOverlayEntry, popOverlayEntry } from './overlayHistory.ts';
+import { overlayClosesPage, pushOverlayEntry, popOverlayEntry } from './overlayHistory.ts';
 import { STATUS_LABELS, getStatus, setStatus, type GameStatus } from './gameStatuses.ts';
 import { sortOwners, ownerMeterPct } from './ownerList.ts';
 import { accountDisplayLabel, getEffectiveCurrentAccount, showingMyAccount } from './accountsStore.ts';
@@ -97,7 +98,7 @@ import Tag from 'lucide-solid/icons/tag';
 import Sparkles from 'lucide-solid/icons/sparkles';
 import Wrench from 'lucide-solid/icons/wrench';
 import X from 'lucide-solid/icons/x';
-import { focusLost } from './focusHandoff.ts';
+import { focusLost, focusVisible, handOffFocus } from './focusHandoff.ts';
 
 // The shell's hooks, passed once to initPanel.
 interface PanelOptions extends RouteOwners {
@@ -229,7 +230,7 @@ export function panelOpen(game: ReadonlyGame) {
   // A reopen from inside the panel or its lightbox (↑/↓, a DLC hop) keeps the original opener.
   const active = document.activeElement as HTMLElement | null;
   if (active && active !== document.body && !active.closest('#game-panel, #screenshot-lightbox'))
-    panelPrevFocus = active;
+    panelPrevFocus = isTextEntry(active) ? null : active; // refocusing the search box would open a phone's keyboard
   document.getElementById('panel-body')!.scrollTop = 0;
   for (const ghost of document.querySelectorAll('.panel-ghost')) ghost.remove();
   document.getElementById('game-panel')!.classList.add('open');
@@ -263,7 +264,11 @@ export function panelClose({ leavingRoute = false, animate = true } = {}) {
   document.getElementById('game-panel')!.classList.remove('open');
   clearPanelNav();
   // The shown game's row first: after ↑/↓ or a deep link, the opener is a stale row or the panel itself.
-  if (!focusGameRow(document.querySelector('main'), game.appid)) panelPrevFocus?.focus();
+  // Neither when the page goes too, nor the page itself over focus already moved elsewhere (a link followed).
+  const pageStays = !leavingRoute && !overlayClosesPage('panel');
+  const refocused =
+    pageStays && (focusGameRow(document.querySelector('main'), game.appid) || focusVisible(panelPrevFocus));
+  if (!refocused && (focusLost() || document.activeElement?.closest('#game-panel'))) handOffFocus();
   panelPrevFocus = null;
   // Every close path funnels through here — the × button is bound straight to this function
   // (see initPanel above), and swipe-to-close calls it directly too — so this is the one place
