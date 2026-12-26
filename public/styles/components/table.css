@@ -248,6 +248,26 @@
     display: block;
   }
 
+  /* My note: its first lines, the rest in the panel. */
+  .note-cell {
+    display: -webkit-box;
+    overflow: hidden;
+    min-width: 200px;
+    max-width: 320px;
+    overflow-wrap: anywhere;
+    white-space: normal;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+  /* Narrow and tall, so Games with notes shows it beside the name. */
+  @media (max-width: 600px) {
+    .note-cell {
+      min-width: 0;
+      width: 116px;
+      -webkit-line-clamp: 4;
+    }
+  }
+
   /* A bundle's Steam package, under its rows' names: what the one purchase covers. */
   .name-package {
     display: block;

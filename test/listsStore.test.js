@@ -601,3 +601,21 @@ test('setListTableView: an unchanged view leaves the lists pref untouched', (t) 
   setListTableView(list.id, { sorts: [{ key: 'name', dir: 'asc' }], page: 2, searchQuery: 'x' });
   assert.equal(getAllPrefEntries().lists.updatedAt, 1000);
 });
+
+test('manualListNames: the visible manual lists holding each game, following renames, edits and deletes', () => {
+  const s = store();
+  const picks = s.createList({ name: 'Picks', kind: 'manual', appids: [620, 400] });
+  const coop = s.createList({ name: 'Co-op', kind: 'manual', appids: [620] });
+  s.createList({ name: 'Picks', kind: 'manual', appids: [400] }); // a namesake counts once
+  s.createList({ name: 'All', kind: 'dynamic', sources: [{ kind: 'user', listId: picks.id }] });
+  s.createList({ name: 'Best', kind: 'ranked', source: { kind: 'user', listId: picks.id } });
+  const names = () => Object.fromEntries(s.manualListNames());
+  assert.deepEqual(names(), { 400: ['Picks'], 620: ['Picks', 'Co-op'] });
+  s.renameList(coop.id, 'With Bob');
+  s.removeAppidsFromList(picks.id, [400]);
+  assert.deepEqual(names(), { 400: ['Picks'], 620: ['Picks', 'With Bob'] });
+  s.deleteList(coop.id); // purged
+  assert.deepEqual(names(), { 400: ['Picks'], 620: ['Picks'] });
+  assert.equal(s.deleteList(picks.id).softDeleted, true); // hidden, kept for the lists built on it
+  assert.deepEqual(names(), { 400: ['Picks'] });
+});

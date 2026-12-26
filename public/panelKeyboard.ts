@@ -25,6 +25,7 @@ export function bindPanelKeyboardShortcuts(opts: PanelKeyboardOptions): void {
       panelClose(); // initPanel's onClose (AppShell) handles the URL/state cleanup
       return;
     }
+    if (isTextEntry(document.activeElement)) return;
     // Over the lightbox too: the shortcuts dialog stacks above it.
     if (e.key === '?') {
       e.preventDefault();
@@ -35,7 +36,6 @@ export function bindPanelKeyboardShortcuts(opts: PanelKeyboardOptions): void {
     // lightbox.tsx's own listener) — every other page-level shortcut below is blocked rather
     // than firing invisibly behind it.
     if (isLightboxOpen()) return;
-    if (isTextEntry(document.activeElement)) return;
     if (e.key === '/') {
       e.preventDefault();
       opts.focusSearchInput();

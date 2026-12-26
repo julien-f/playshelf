@@ -115,6 +115,13 @@
     padding: 0 var(--space-3);
     font-size: var(--fs-meta);
   }
+  .btn--text-note {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-height: 24px;
+    font-size: var(--fs-meta);
+  }
   .btn--text-account {
     display: block;
     margin-top: var(--space-2);

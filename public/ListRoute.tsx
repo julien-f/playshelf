@@ -71,6 +71,7 @@ import {
   type TemporaryKeys,
   type ViewStore,
 } from './tableViewPrefs.ts';
+import { personalColumnsUsed } from './tableViewSync.ts';
 import { listPosition, renderPanelNav, stepGameList } from './panelNav.ts';
 import { COMPARISON_LAYOUT, KIND_LAYOUTS, PICK_BUNDLE_LAYOUT, type ListKind } from './tableViewKeys.ts';
 import { isComparison, listPlayers, remapPlayerKeys } from './playerKeys.ts';
@@ -106,6 +107,7 @@ import { whenPrefsSynced } from './authStore.ts';
 import { getAccountOverrideState } from './accountOverride.ts';
 import { membersFromAccountId } from './accountData.ts';
 import { fmtDatePart, fmtDateTime } from './dateTime.ts';
+import { getNote, searchFindsNote } from './gameNotes.ts';
 import { loadRecentGames, addRecentGame, renameRecentGame, MAX_RECENT_GAMES, lookedUpValue } from './recentGames.ts';
 import { BundleNotFoundError } from './bundleData.ts';
 import {
@@ -161,6 +163,7 @@ import { applyDetailsEvent, type DetailsEvent } from './detailsEvent.ts';
 import {
   getList,
   getLists,
+  manualListNames,
   getFolders,
   createList,
   updateDynamicList,
@@ -182,6 +185,7 @@ import {
   loadCreatorList,
   loadFailureText,
   loadGamePassList,
+  loadNotesList,
   loadRecentList,
   loadSavedList,
   loadSharedList,
@@ -389,7 +393,7 @@ export default function ListRoute() {
   }
   // Said where the table would be, for a list that loaded and has no games.
   function emptyText(): string {
-    if (!tableReady() || rowsStore.length) return '';
+    if (!tableReady() || gameCount()) return '';
     const account = heroAccount();
     const whose = account ? `${accountDisplayLabel(account)}'s` : "This account's";
     // Steam answers a private wishlist or library with an empty one, so the two read the same here.
@@ -397,6 +401,7 @@ export default function ListRoute() {
     if (kind === 'owned') return `${whose} library is empty, or private on Steam.`;
     if (kind === 'creator') return `Steam's store has no games under the exact ${creatorRole} name "${creatorName()}".`;
     if (kind === 'game-pass') return 'None of the games in this PC Game Pass catalog are on Steam.';
+    if (kind === 'notes') return 'No notes yet. Open any game, from a list or the search, and press Add a note.';
     return 'No games in this list.';
   }
   const [unresolvedOpen, setUnresolvedOpen] = createSignal(false);
@@ -861,6 +866,7 @@ export default function ListRoute() {
   const [selectedRows, setSelectedRows] = createSignal<Game[]>([]);
   // getLists reads a tracked pref: a list made in the panel or synced in is offered at once.
   const manualLists = createMemo(() => getLists().filter((l) => l.kind === 'manual'));
+  const myLists = createMemo(() => manualListNames());
   const NEW_LIST_OPTION = '__new__';
   const [addTarget, setAddTarget] = createSignal('');
   const [newListName, setNewListName] = createSignal('');
@@ -968,9 +974,12 @@ export default function ListRoute() {
   const isListed = (r: Game): boolean => !r.loading;
   // Both parts of the details stream landed.
   const detailsIn = (r: Game): boolean => !!r.details && !r.pendingSources?.length;
+  // A note deleted while its game is open drops the row; its data stays for the panel, and a new note brings it back.
+  const hasNote = (r: Game): boolean => !!getNote(r.appid);
   function tableData(): Game[] {
-    return rowsStore.filter(isListed);
+    return rowsStore.filter((r) => isListed(r) && (kind !== 'notes' || hasNote(r)));
   }
+  const gameCount = (): number => (kind === 'notes' ? rowsStore.filter(hasNote).length : rowsStore.length);
 
   // Reads tableReady so a caller tracking this list (the panel's nav bar) follows a table rebuild.
   function getGameList(): Game[] {
@@ -1763,6 +1772,7 @@ export default function ListRoute() {
     return userList()?.kind === 'dynamic';
   }
   function shareViewFailure(): string | null {
+    if (kind === 'notes') return "Your notes can't be shared: this list's link opens the recipient's own";
     const list = userList();
     if (!list || list.kind === 'dynamic') return null;
     return `${list.kind === 'ranked' ? 'Ranked' : 'Manual'} lists can't be shared yet: their link only opens in this browser`;
@@ -1772,12 +1782,18 @@ export default function ListRoute() {
     // Owned/Wishlist are whoever is current — without `u=` the recipient would get their own.
     const account = kind === 'owned' || kind === 'wishlist' ? getEffectiveCurrentAccount() : null;
     const u = account && accountIdentifiers(account).map((m) => m.identifier);
+    const view = table.getViewState();
+    const searchDropped = searchFindsNote(view.searchQuery);
     const dropped = [
       ...(newOnly() ? ['New'] : []),
       ...(failedOnly('details') || failedOnly('prices') ? ['Show only these'] : []),
+      ...personalColumnsUsed(view),
+      ...(searchDropped ? ['the search'] : []),
     ];
     const copied = dropped.length ? `Copied, without ${dropped.join(' and ')}` : undefined;
-    shareTableView(table, btn, u ? { u: u.join(',') } : {}, ['view'], temporaryKeys, tableDefaults, { copied });
+    if (searchDropped) delete view.searchQuery;
+    const shared = { getViewState: () => view, setViewState: table.setViewState };
+    shareTableView(shared, btn, u ? { u: u.join(',') } : {}, ['view'], temporaryKeys, tableDefaults, { copied });
   }
   function handleResetView(): void {
     const l = layout();
@@ -1911,6 +1927,7 @@ export default function ListRoute() {
     if (kind === 'user') return loadSavedList(run, params.listId!);
     if (kind === 'shared') return loadSharedList(run, sharedFormulaParam() ?? '');
     if (kind === 'recent') return loadRecentList(run);
+    if (kind === 'notes') return loadNotesList(run);
     if (kind === 'creator') return loadCreatorList(run, creatorRole, creatorName());
     if (kind === 'game-pass') return loadGamePassList(run);
     if (kind === 'bundle')
@@ -2028,6 +2045,7 @@ export default function ListRoute() {
       allTags: () => filterTable()?.filter.modes().tags === 'and',
       similarityScores,
       tasteFitSource,
+      myLists,
     });
     // Set once the stored view is restored, so restoring a tag filter keeps its saved sort.
     let leadSortArmed = false;
@@ -2546,7 +2564,7 @@ export default function ListRoute() {
   function heroTiles(): HeroTile[] {
     if (kind === 'bundle') return bundleHeroTiles();
     if (identity().needsAccount) return [];
-    const tiles: HeroTile[] = [{ label: 'Games', value: rowsStore.length }];
+    const tiles: HeroTile[] = [{ label: 'Games', value: gameCount() }];
     // Kept while its filter is on even at zero, so Mark as seen doesn't take its own control away.
     const fresh = newGames()?.size ?? 0;
     if (fresh > 0 || newOnly())
@@ -2731,6 +2749,8 @@ export default function ListRoute() {
     // since every other list here is either someone's Steam data or a list they built on purpose.
     if (kind === 'recent')
       return `The last ${MAX_RECENT_GAMES} games you looked up, synced to your other devices when you're signed in with Steam.`;
+    if (kind === 'notes')
+      return "The games you wrote a note on, synced to your other devices when you're signed in with Steam.";
     const list = combineList();
     if (list?.kind === 'dynamic' || list?.kind === 'ranked') return formulaNote(list);
     if (kind === 'owned')
@@ -2915,7 +2935,7 @@ export default function ListRoute() {
     );
 
   const heroActions: JSX.Element | undefined =
-    kind === 'recent' ? undefined : (
+    kind === 'recent' || kind === 'notes' ? undefined : (
       <>
         <Show when={newOnly()}>
           <button type="button" class="btn" onClick={markArrivalsSeen}>

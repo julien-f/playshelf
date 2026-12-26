@@ -9,7 +9,7 @@
 // setPref below).
 import { batch, createSignal } from 'solid-js';
 import { TABLE_VIEW_PREF_KEYS } from './tableViewKeys.ts';
-import { isSyncedPrefKey } from './syncedPrefKeys.ts';
+import { isSyncedPrefKey, noteKeyOwner } from './syncedPrefKeys.ts';
 import { setItemMakingRoom } from './tasteCache.ts';
 
 export const PREFS_STORAGE_KEY = 'steam.isonoe.net:prefs';
@@ -89,25 +89,39 @@ function writeEntries(entries: Record<string, PrefEntry>): boolean {
 // Per key, not one for the blob: table views and rankings are written on every edit, and would rerun every reader.
 const versions = new Map<string, { track: () => void; notify: () => void }>();
 
-function version(key: string): { track: () => void; notify: () => void } {
-  let v = versions.get(key);
+function version(key: string, map = versions): { track: () => void; notify: () => void } {
+  let v = map.get(key);
   if (!v) {
     const [track, notify] = createSignal(undefined, { equals: false });
-    versions.set(key, (v = { track, notify: () => notify() }));
+    map.set(key, (v = { track, notify: () => notify() }));
   }
   return v;
+}
+
+// Readers of a whole family of keys (getPrefEntriesByPrefix), by prefix.
+const prefixVersions = new Map<string, ReturnType<typeof version>>();
+
+function notifyChanged(key: string): void {
+  batch(() => {
+    versions.get(key)?.notify();
+    for (const [prefix, v] of prefixVersions) if (key.startsWith(prefix)) v.notify();
+  });
 }
 
 // Another tab wrote the blob: rerun the readers of each key it changed (all of them on a clear).
 // Exported for test/prefs.test.js: the module loads once there, before any `window` stub.
 export function onStorage(e: Pick<StorageEvent, 'key' | 'oldValue' | 'newValue' | 'storageArea'>): void {
   if (e.storageArea !== localStorage) return;
-  if (e.key === null) return batch(() => versions.forEach((v) => v.notify()));
+  if (e.key === null) return batch(() => [versions, prefixVersions].forEach((map) => map.forEach((v) => v.notify())));
   if (e.key !== PREFS_STORAGE_KEY) return;
   const [before, after] = [parseEntries(e.oldValue), parseEntries(e.newValue)];
   const changed = (key: string) => JSON.stringify(before[key]?.value) !== JSON.stringify(after[key]?.value);
   batch(() => {
     for (const [key, v] of versions) if (changed(key)) v.notify();
+    for (const [prefix, v] of prefixVersions) {
+      const keys = Object.keys({ ...before, ...after });
+      if (keys.some((key) => key.startsWith(prefix) && changed(key))) v.notify();
+    }
   });
 }
 
@@ -133,27 +147,60 @@ export function getPref<T = unknown>(key: string, fallback?: T): T | undefined {
   return JSON.parse(storedJson(c, key)) as T;
 }
 
-export function setPref(key: string, value: unknown): void {
-  // Unchanged: no write, push or restarted debounce. Retried after a refusal, so a success clears the banner.
-  const c = readCache();
-  if (!writeFailing() && key in c.entries && storedJson(c, key) === JSON.stringify(value)) return;
-  const entries = { ...c.entries };
-  const updatedAt = Date.now();
-  entries[key] = { value, updatedAt };
+// Every stored entry whose key starts with `prefix`, tracked as one: a table reads it once, not a signal per key.
+export function getPrefEntriesByPrefix(prefix: string): Record<string, PrefEntry> {
+  version(prefix, prefixVersions).track();
+  const entries = Object.entries(readCache().entries).filter(([key]) => key.startsWith(prefix));
+  return structuredClone(Object.fromEntries(entries));
+}
+
+// The user's own edit: a refusal raises the banner.
+function writeEdit(entries: Record<string, PrefEntry>, key: string): boolean {
   const written = writeEntries(entries);
   setWriteFailing(!written);
   if (written) setDismissed(false);
   else console.warn(`[prefs] storage refused "${key}": the change isn't saved on this device`);
-  version(key).notify();
+  notifyChanged(key);
+  return written;
+}
+
+// Returns whether the value is stored on this device.
+export function setPref(key: string, value: unknown): boolean {
+  // Unchanged: no write, push or restarted debounce. Retried after a refusal, so a success clears the banner.
+  const c = readCache();
+  if (!writeFailing() && key in c.entries && storedJson(c, key) === JSON.stringify(value)) return true;
+  const entries = { ...c.entries };
+  const updatedAt = Date.now();
+  entries[key] = { value, updatedAt };
   // Not pushed either: the edit snaps back here, and a debounced push would send the stored value.
-  if (!written) return;
+  if (!writeEdit(entries, key)) return false;
   // Per-key push to the server once signed in (authStore.ts calls setSignedInSteamid on
   // sign-in/out) — deliberately never a whole-blob PUT, so two preferences changing around the
   // same time (different tabs/devices) can't race each other's writes.
   // A device-only key (panelOpenCards) stays here: the server refuses it.
-  if (!signedInSteamid || !isSyncedPrefKey(key)) return;
+  if (!signedInSteamid || !isSyncedPrefKey(key)) return true;
   if (DEBOUNCED_PUSH_PREFIXES.some((p) => key.startsWith(p))) schedulePush(key);
-  else pushPrefToServer(key, value, updatedAt);
+  // A note may be saved by the tab closing.
+  else pushPrefToServer(key, value, updatedAt, { keepalive: noteKeyOwner(key) !== null });
+  return true;
+}
+
+// Forgets a device-only key; a synced one would come back at the next merge. Returns whether it is gone.
+export function removePref(key: string): boolean {
+  const { [key]: removed, ...rest } = readCache().entries;
+  return !removed || writeEdit(rest, key);
+}
+
+// Replaces each `from` with its `to`, all in one write, so none is lost if storage refuses it. Not pushed: for the merge.
+export function movePrefEntries(moves: readonly { from: string; to: string; entry: PrefEntry }[]): boolean {
+  const entries = { ...readCache().entries };
+  for (const { from, to, entry } of moves) {
+    delete entries[from];
+    entries[to] = entry;
+  }
+  const written = writeEntries(entries);
+  if (written) batch(() => moves.forEach(({ from, to }) => [from, to].forEach(notifyChanged)));
+  return written;
 }
 
 // Written per compare answer, list view change, lookup, status or list load: pushing each would trip PUT /api/me/prefs/:key's per-minute limit.
@@ -228,6 +275,7 @@ export function _resetPrefsState(): void {
   signedInSteamid = null;
   onSessionLost = () => {};
   cache = null;
+  prefixVersions.forEach((v) => v.notify());
   setWriteFailing(false);
   setDismissed(false);
 }
@@ -272,6 +320,6 @@ export function adoptPrefEntry(key: string, value: unknown, updatedAt: number): 
   const c = readCache();
   const same = key in c.entries && storedJson(c, key) === JSON.stringify(value);
   const written = writeEntries({ ...c.entries, [key]: { value, updatedAt } });
-  if (written && !same) version(key).notify();
+  if (written && !same) notifyChanged(key);
   return written;
 }

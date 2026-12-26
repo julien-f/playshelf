@@ -140,6 +140,9 @@
   .game-name-cell .status-mark {
     margin-left: var(--space-2);
   }
+  .status-mark.noted {
+    color: var(--muted);
+  }
   .status-mark.owned,
   .chip--status-owner.owned {
     color: var(--owned);

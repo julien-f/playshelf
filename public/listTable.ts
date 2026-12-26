@@ -15,6 +15,7 @@ import {
   formatHalfDecadeBucket,
   priceTierGroup,
   compareNumMissingLast,
+  compareTextMissingLast,
   OWNERSHIP_STATUS_COLUMN,
   PICK_OWNERSHIP_COLUMN,
   failedGroups,
@@ -26,6 +27,7 @@ import { membershipColumn, MEMBERSHIP_KEY } from './membershipColumn.ts';
 import { showingMyAccount } from './accountsStore.ts';
 import { arrivedLabel } from './arrivals.ts';
 import type { GameOwner } from './accountData.ts';
+import { getNote } from './gameNotes.ts';
 import { fmtDateTime, renderDateTime } from './dateTime.ts';
 import { TIER_RANGE_TITLE, type ResolvedGame } from './bundleData.ts';
 import {
@@ -41,7 +43,7 @@ import {
 import { regionCurrency } from './region.ts';
 import type { MembershipGroup } from './combine.ts';
 import { listHasGamePassSource, listHasPriceSource } from './listsStore.ts';
-import type { ListKind } from './tableViewKeys.ts';
+import { PERSONAL_COLUMNS, type ListKind } from './tableViewKeys.ts';
 import { listPlayers, playedByKey, recentPlayedByKey } from './playerKeys.ts';
 import type { Game, GameList } from './types.ts';
 
@@ -204,6 +206,41 @@ const STATUS_COLUMN: ColumnDef<Record<string, any>> = {
   category: 'Play Time & Dates',
 };
 
+// The user's manual lists holding the game, whoever's list is on screen. Not searched: a search is part of a shared
+// layout, and would carry a list's name.
+function myListsColumn(names: () => ReadonlyMap<number, string[]>): ColumnDef<Record<string, any>> {
+  return {
+    key: 'myLists',
+    label: PERSONAL_COLUMNS.myLists,
+    value: (row) => names().get(row.appid) ?? [],
+    format: fmt.arr,
+    searchable: false,
+    groupable: true,
+    defaultValueSort: { by: 'count', dir: 'desc' },
+    keepVisibleWhenGrouped: true,
+    category: 'Classification',
+  };
+}
+
+// The user's note on the game. No filter: its checklist would be one entry per note.
+const NOTE_COLUMN: ColumnDef<Record<string, any>> = {
+  key: 'note',
+  label: PERSONAL_COLUMNS.note,
+  value: (row) => getNote(row.appid)?.text ?? null,
+  format: fmt.str,
+  render: (v) => {
+    if (!v) return document.createTextNode('—');
+    const text = document.createElement('span');
+    text.className = 'note-cell';
+    text.textContent = text.title = String(v);
+    return text;
+  },
+  compare: compareTextMissingLast,
+  filterable: false,
+  groupable: false,
+  category: 'Classification',
+};
+
 const WISHLIST_RANK_COLUMN: ColumnDef<Record<string, any>> = {
   key: 'priority',
   label: 'Wishlist Rank',
@@ -244,6 +281,8 @@ const LOOKED_UP_COLUMN: ColumnDef<Record<string, any>> = {
   defaultSortDir: 'desc',
   ...datePartGroup('day', '—'),
 };
+// When each game's note was last changed, stamped at load: an edit doesn't move the row being read.
+const NOTED_COLUMN: ColumnDef<Record<string, any>> = { ...LOOKED_UP_COLUMN, key: 'notedAt', label: 'Noted' };
 // When each game appeared in Owned or PC Game Pass, as the server saw it (arrivals.ts): a day or a range; the
 // first fetch's games read "before" its date. The value is the arrival's UTC day, the same for every viewer.
 const ARRIVED_COLUMN: ColumnDef<Record<string, any>> = {
@@ -286,6 +325,8 @@ function failedColumn(): ColumnDef<Record<string, any>> {
 }
 const LOOKED_UP_DEFAULT_VISIBLE = ['lookedUp', ...RECENT_DEFAULT_VISIBLE];
 const LOOKED_UP_DEFAULT_SORT: SortEntry[] = [{ key: 'lookedUp', dir: 'desc' }];
+const NOTES_DEFAULT_VISIBLE = ['note', 'notedAt', ...RECENT_DEFAULT_VISIBLE];
+const NOTES_DEFAULT_SORT: SortEntry[] = [{ key: 'notedAt', dir: 'desc' }];
 const WISHLIST_DEFAULT_VISIBLE = [
   'capsule',
   'name',
@@ -471,7 +512,7 @@ const DEFAULT_SORT: SortEntry[] = [{ key: 'steamdbRating', dir: 'desc' }];
 // ── What a list is ────────────────────────────────────────────────────────────────────────────
 
 // The one source a route kind shows, when it has no formula of its own: each has its own column set.
-export type ListSource = 'owned' | 'wishlist' | 'recent' | 'bundle' | 'creator' | 'game-pass';
+export type ListSource = 'owned' | 'wishlist' | 'recent' | 'bundle' | 'creator' | 'game-pass' | 'notes';
 const KIND_SOURCES: Partial<Record<ListKind, ListSource>> = {
   owned: 'owned',
   wishlist: 'wishlist',
@@ -479,6 +520,7 @@ const KIND_SOURCES: Partial<Record<ListKind, ListSource>> = {
   bundle: 'bundle',
   creator: 'creator',
   'game-pass': 'game-pass',
+  notes: 'notes',
 };
 
 export interface ListTraits {
@@ -558,6 +600,7 @@ export interface ListTableInputs {
   allTags: () => boolean;
   similarityScores: () => ReadonlyMap<number, number> | null;
   tasteFitSource: () => TasteSource | null;
+  myLists: () => ReadonlyMap<number, string[]>; // listsStore.ts's manualListNames
 }
 
 export interface ListTable {
@@ -587,6 +630,7 @@ function listColumns(traits: ListTraits, inputs: ListTableInputs, pricesShown: b
   };
   if (ranked) add('capsule', RANK_COLUMN);
   if (source === 'recent') add('capsule', LOOKED_UP_COLUMN);
+  if (source === 'notes') add('name', NOTE_COLUMN, NOTED_COLUMN); // the note first: a phone shows one column past the name
 
   if (pricesShown) add('name', ...priceColumns);
   if (source === 'bundle')
@@ -622,6 +666,8 @@ function listColumns(traits: ListTraits, inputs: ListTableInputs, pricesShown: b
     tagMatchColumn(inputs.selectedTags, inputs.allTags),
     similarityColumn(inputs.similarityScores),
     tasteFitColumn(inputs.tasteFitSource),
+    myListsColumn(inputs.myLists),
+    ...(source === 'notes' ? [] : [NOTE_COLUMN]),
   );
   const { groups, sourceNames } = inputs;
   const listed = columns as unknown as ColumnDef<Game>[];
@@ -655,11 +701,13 @@ export function listTable(traits: ListTraits, inputs: ListTableInputs): ListTabl
             ? [...RECENT_DEFAULT_VISIBLE, ...(tiered ? ['tierPrice'] : []), ...PRICED_DEFAULT_VISIBLE]
             : source === 'recent'
               ? LOOKED_UP_DEFAULT_VISIBLE
-              : source === 'owned'
-                ? OWNED_DEFAULT_VISIBLE
-                : source === 'creator' || source === 'game-pass'
-                  ? [...RECENT_DEFAULT_VISIBLE, TASTE_FIT_KEY]
-                  : RECENT_DEFAULT_VISIBLE;
+              : source === 'notes'
+                ? NOTES_DEFAULT_VISIBLE
+                : source === 'owned'
+                  ? OWNED_DEFAULT_VISIBLE
+                  : source === 'creator' || source === 'game-pass'
+                    ? [...RECENT_DEFAULT_VISIBLE, TASTE_FIT_KEY]
+                    : RECENT_DEFAULT_VISIBLE;
   // A Taste Fit with no taste on this device would be a column of "—": hidden until there is one.
   const defaultVisible = listDefaultVisible.filter((key) => key !== TASTE_FIT_KEY || inputs.tastePresent);
   const sort = ranked
@@ -670,7 +718,9 @@ export function listTable(traits: ListTraits, inputs: ListTableInputs): ListTabl
         : BUNDLE_DEFAULT_SORT
       : source === 'recent'
         ? LOOKED_UP_DEFAULT_SORT
-        : DEFAULT_SORT;
+        : source === 'notes'
+          ? NOTES_DEFAULT_SORT
+          : DEFAULT_SORT;
   return {
     columns: listColumns(traits, inputs, pricesShown),
     defaultVisible,

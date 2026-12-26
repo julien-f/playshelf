@@ -120,6 +120,7 @@ const {
   setUserPref,
   deleteUser,
   isSyncedPrefKey,
+  noteKeyOwner,
   prefFits,
   PREFS_MAX_BYTES,
 } = require('./lib/auth');
@@ -605,6 +606,7 @@ app.get('/api/health', (_req, res) => {
     since: startedAt,
     configured: !!process.env.STEAM_API_KEY,
     itadConfigured: isItadConfigured(),
+    signInConfigured: !!PUBLIC_ORIGIN,
     cache: { entries: Object.values(getCacheEntryCounts()).reduce((sum, n) => sum + n, 0) },
   });
 });
@@ -1810,6 +1812,10 @@ prefsRouter.put('/:key', prefsLimit, requireAuth, prefsBody, (req, res) => {
     return res.status(400).json({ error: 'body must be { value, updatedAt }' });
   }
   if (!isSyncedPrefKey(req.params.key)) return res.status(400).json({ error: 'unknown pref key' });
+  // A tab still open as someone else, after this browser's session changed hands.
+  if ((noteKeyOwner(req.params.key) ?? req.steamid) !== req.steamid) {
+    return res.status(403).json({ error: 'this note belongs to another account' });
+  }
   if (!prefFits(req.steamid, req.params.key, value)) {
     return res.status(413).json({ error: 'saved settings are over their size limit' });
   }
@@ -1976,7 +1982,17 @@ const FIXED_PREVIEWS = {
 const routedPath = (req) => req.path.toLowerCase().replace(/(.)\/$/, '$1');
 
 // public/AppRoot.tsx's routes and match filters; test/server.test.js checks the two agree.
-const FIXED_LISTS = ['owned', 'wishlist', 'compare', 'shared', 'developer', 'publisher', 'game-pass', 'bundle'];
+const FIXED_LISTS = [
+  'owned',
+  'wishlist',
+  'compare',
+  'shared',
+  'developer',
+  'publisher',
+  'game-pass',
+  'notes',
+  'bundle',
+];
 const PAGE_PATHS = [
   /^\/$/,
   new RegExp(`^/lists/(${FIXED_LISTS.filter((name) => name !== 'bundle').join('|')})$`),

@@ -3,7 +3,7 @@
 import { createEffect, createRoot, createSignal, untrack } from 'solid-js';
 import type { TableViewState, ViewStateApi } from '@vates/data-table-solid';
 import { getPref, setPref } from './prefs.ts';
-import { diffViewLabels, stripTransientViewFields } from './tableViewSync.ts';
+import { diffViewLabels, stripTransientViewFields, withoutPersonalColumns } from './tableViewSync.ts';
 import { absoluteUrl, currentAddress, takeParam, urlWithParams } from './urlState.ts';
 import { copyWithFeedback, type CopyFeedback } from './clipboard.ts';
 import { storageSet } from './safeStorage.ts';
@@ -45,6 +45,7 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
 // every change; this link is only for handing the *current* view to someone else.
 // `extraParams` are added only where the URL doesn't already set them; `dropParams` mean nothing to the recipient,
 // nor do `temporary` filters (a pressed New) and the columns they show; a temporary range (a bundle's pressed tier) is shared.
+// The user's own columns (PERSONAL_COLUMNS) never leave either.
 export function shareTableView(
   table: ViewStateApi,
   btn: HTMLElement,
@@ -58,8 +59,10 @@ export function shareTableView(
   for (const key of dropParams) params.delete(key);
   for (const [key, value] of Object.entries(extraParams)) if (!params.has(key)) params.set(key, value);
   const { filters: temporaryFilters, shown } = temporary;
-  const { filters, ...rest } = withoutTemporary(table.getViewState(), { filters: temporaryFilters, shown }, defaults);
-  const view = filters && Object.keys(filters).length ? { ...rest, filters } : rest;
+  const view = withoutPersonalColumns(
+    withoutTemporary(table.getViewState(), { filters: temporaryFilters, shown }, defaults),
+    defaults,
+  );
   // An unchanged view is the defaults: sending `{}` would only show the recipient a "shared layout" banner.
   if (Object.keys(view).length) params.set(VIEW_PARAM, JSON.stringify(view));
   else params.delete(VIEW_PARAM);

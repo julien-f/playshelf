@@ -74,14 +74,14 @@ export default function AboutRoute() {
           <li>
             <strong>If you Sign in with Steam:</strong> your Steam ID and when you signed in; a sign-in cookie that
             lasts 30 days without a visit; and what syncs across your devices — your accounts (including the Steam IDs
-            of accounts you added), lists, rankings, game statuses, Recently Looked Up, region, and saved layouts and
-            views. Signing out ends the session but keeps the synced copy; to delete it, sign in, then use{' '}
-            <strong>Delete synced copy</strong> in the account menu.
+            of accounts you added), lists, rankings, game statuses, notes on games, Recently Looked Up, region, and
+            saved layouts and views. Signing out ends the session but keeps the synced copy; to delete it, sign in, then
+            use <strong>Delete synced copy</strong> in the account menu.
           </li>
           <li>
-            <strong>In your browser:</strong> the same accounts, lists and layouts, in this site's local storage, plus
-            each looked-up account's play profile (its games' tags, read from its public library), which never leaves
-            the device. They stay after you sign out, until you clear the site's data.
+            <strong>In your browser:</strong> the same accounts, lists, notes and layouts, in this site's local storage,
+            plus each looked-up account's play profile (its games' tags, read from its public library), which never
+            leaves the device. They stay after you sign out, until you clear the site's data.
           </li>
           <li>
             <strong>In chat apps:</strong> a shared link's preview (an account's name and avatar, or a game's or list's

@@ -63,6 +63,9 @@ const HOSTS: Host[] = [
     closedUrl: /\/game$/,
     hasList: true,
   },
+  listHost('Games with notes', '/lists/notes', 'Hades', 1145360, {
+    notes: [1145360, 620].map((appid) => ({ appid, text: 'Later', at: appid })),
+  }),
   {
     name: 'Search',
     load: async (page) => {

@@ -3,8 +3,8 @@ import type { Locator, Page } from '@playwright/test';
 import { test, expect } from './test.ts';
 import { mockApi, respond, patchJson } from './mockApi.ts';
 import { asPlayer, gate, rowMenu, picksList } from './state.ts';
-import { row, rows } from './rows.ts';
-import { ALICE, BOB, CAROL, CATALOG } from './fixtures.ts';
+import { filterColumn, row, rows } from './rows.ts';
+import { ALICE, BOB, BUNDLE, CAROL, CATALOG } from './fixtures.ts';
 
 test('L3 edge: a table change waits for Save, survives a reload in the tab, and Discard drops it', async ({ page }) => {
   await asPlayer(page, ALICE);
@@ -135,6 +135,86 @@ test("L1.5: from a game's panel, tick a list to add it, or make a new list with 
 
   await page.goto('/lists/picks');
   await expect(rows(page)).toHaveCount(2);
+});
+
+// Keeps what the page copies; returns how to read the first one.
+async function holdClipboard(page: Page): Promise<() => Promise<string>> {
+  await page.evaluate(() => {
+    (window as unknown as { copied: string[] }).copied = [];
+    navigator.clipboard.writeText = async (text) => void (window as unknown as { copied: string[] }).copied.push(text);
+  });
+  return () => page.evaluate(() => (window as unknown as { copied: string[] }).copied[0]);
+}
+
+// Shows My lists, or another Classification column, from the Columns menu.
+async function showMyLists(page: Page, name = 'My lists') {
+  await page.getByRole('button', { name: 'Columns', exact: true }).click();
+  const picker = page.locator('.dt-dd');
+  await picker.getByRole('button', { name: /^Classification/ }).click();
+  await picker.getByRole('button', { name, exact: true }).click();
+  await page.keyboard.press('Escape');
+}
+
+test('L1.6: My lists shows and filters by the lists ticked in the panel; Share layout names none', async ({ page }) => {
+  await asPlayer(page, ALICE, { lists: [{ ...picksList([105600]), name: 'Gift for Bob' }] });
+  await page.goto('/lists/owned');
+  await expect(rows(page)).toHaveCount(ALICE.owned.length);
+  const header = page.locator('.dt-th[data-col-key="myLists"]');
+  await expect(header).toHaveCount(0); // hidden by default
+  await showMyLists(page);
+  await expect(header).toBeVisible();
+  await expect(row(page, 'Terraria')).toContainText('Gift for Bob');
+  await expect(row(page, 'Portal 2')).not.toContainText('Gift for Bob');
+
+  await row(page, 'Portal 2').getByRole('link', { name: 'Portal 2' }).click();
+  const panel = page.locator('#game-panel');
+  await panel.getByRole('button', { name: 'Add to list' }).click();
+  await panel.getByRole('checkbox', { name: 'Gift for Bob' }).check();
+  await expect(row(page, 'Portal 2')).toContainText('Gift for Bob'); // live, no reload
+  await page.keyboard.press('Escape'); // the menu
+  await page.keyboard.press('Escape'); // the panel
+  await expect(panel).toBeHidden();
+
+  await filterColumn(page, 'My lists', 'myLists');
+  await page.locator('.dt-dd').getByText('Gift for Bob').click();
+  await page.keyboard.press('Escape');
+  await expect(rows(page)).toHaveCount(2);
+
+  const copiedLink = await holdClipboard(page);
+  const share = page.getByRole('button', { name: 'Share layout' });
+  await share.click();
+  await expect(share).toHaveText('Copied, without My lists');
+  await expect(page.getByRole('status').filter({ hasText: 'Copied, without My lists' })).toHaveCount(1);
+  const link = await copiedLink();
+  expect(new URL(link).searchParams.has('tv')).toBe(false); // nothing else was changed
+  expect(link).not.toMatch(/Gift|myLists/);
+});
+
+test('F5.4: My note shows as a column and is searched; Share layout carries neither it nor such a search', async ({
+  page,
+}) => {
+  await asPlayer(page, ALICE, { notes: [{ appid: 620, text: 'Idée cadeau for Bob' }] });
+  await page.goto('/lists/owned');
+  await expect(rows(page)).toHaveCount(ALICE.owned.length);
+  await showMyLists(page, 'My note');
+  await expect(row(page, 'Portal 2').locator('.note-cell')).toHaveText('Idée cadeau for Bob');
+  await page.locator('.dt-search-input').fill('idee cadeau'); // the table's search ignores accents
+  await expect(rows(page)).toHaveCount(1);
+
+  const copiedLink = await holdClipboard(page);
+  const share = page.getByRole('button', { name: 'Share layout' });
+  await share.click();
+  await expect(share).toHaveText('Copied, without My note and the search');
+  const link = await copiedLink();
+  expect(link).not.toMatch(/cadeau|note/i);
+});
+
+test("L1 edge: a bundle's games show My lists too", async ({ page }) => {
+  await asPlayer(page, ALICE, { lists: [picksList(CATALOG.map((g) => g.appid))] });
+  await page.goto(`/lists/bundle/${BUNDLE.id}`);
+  await expect(rows(page).first()).toBeVisible();
+  await showMyLists(page);
+  await expect(rows(page).filter({ hasText: 'Picks' }).first()).toBeVisible();
 });
 
 test("L1 edge: Esc in a game panel's Add to list menu closes it and hands focus back to Add to list", async ({
@@ -1027,6 +1107,109 @@ test(
   },
 );
 
+const NOTES = [
+  { appid: 1145360, text: 'Finish the last heat', at: Date.UTC(2026, 9, 1, 8, 5) },
+  { appid: 620, text: 'Co-op with Bob', at: Date.UTC(2026, 10, 3, 9) },
+  { appid: 105600, text: 'Wait for the update', at: Date.UTC(2026, 8, 2, 9) },
+];
+
+test('L7.1-2: Home links to the games with notes, latest note first', async ({ page }) => {
+  await asPlayer(page, ALICE, { notes: NOTES });
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Games with notes', exact: true }).click();
+  await expect(page).toHaveURL(/\/lists\/notes$/);
+  await expect(rows(page).locator('.game-name-cell')).toHaveText([/Portal 2/, /Hades/, /Terraria/]);
+  await expect(page.locator('.list-stat', { hasText: 'Games' })).toContainText('3');
+  await expect(page.locator('.pref-unsaved-banner')).toHaveCount(0);
+  await expect(row(page, 'Hades').locator('.note-cell')).toHaveText('Finish the last heat');
+  await row(page, 'Hades').getByRole('checkbox').check();
+  await expect(page.locator('.selection-toolbar')).toContainText('1 selected');
+});
+
+test('L7 edge: games with notes are named before their details load', { tag: '@any-width' }, async ({ page }) => {
+  await asPlayer(page, ALICE, { notes: NOTES });
+  const details = await gate(page, '**/api/game-details/stream');
+  await page.goto('/lists/notes');
+  await details.requested;
+  await expect(rows(page).locator('.game-name-cell')).toHaveText([/Portal 2/, /Hades/, /Terraria/]);
+  const rating = row(page, 'Hades').locator('.dt-td[data-col-key="steamdbRating"]');
+  await expect(rating).toHaveText('…');
+  details.release();
+  await expect(rating).toHaveText(/^\d+$/);
+});
+
+test('L7 edge: a first note, on a game in no list, brings the Home card; deleting it there empties the list', async ({
+  page,
+}) => {
+  await asPlayer(page, ALICE);
+  await page.goto('/');
+  const card = page.getByRole('link', { name: 'Games with notes', exact: true });
+  await expect(page.getByRole('link', { name: 'Recently Looked Up', exact: true })).toBeVisible();
+  await expect(card).toHaveCount(0);
+  await page.goto('/game/105600');
+  await page.getByRole('button', { name: 'Add a note' }).click();
+  await page.getByRole('textbox', { name: 'My note' }).fill('Wait for the update');
+  await page.keyboard.press('Control+Enter');
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
+  await page.goto('/');
+  await card.click();
+  await expect(row(page, 'Terraria').locator('.note-cell')).toHaveText('Wait for the update');
+
+  await row(page, 'Terraria').getByRole('link').first().click();
+  await page.getByRole('button', { name: 'Edit note' }).click();
+  await page.getByRole('textbox', { name: 'My note' }).fill('');
+  await page.getByRole('button', { name: 'Delete note' }).click();
+  await expect(page.locator('.list-empty')).toContainText('Add a note');
+  await expect(page.locator('#panel-title')).toHaveText('Terraria');
+  await expect(page.getByRole('button', { name: 'Add a note' })).toBeFocused();
+  await page.goto('/');
+  await expect(page.getByRole('link', { name: 'Recently Looked Up', exact: true })).toBeVisible();
+  await expect(card).toHaveCount(0);
+});
+
+test('L7.2: the notes are in view without scrolling the table sideways', async ({ page }) => {
+  await asPlayer(page, ALICE, { notes: NOTES });
+  await page.goto('/lists/notes');
+  await expect(rows(page).first().locator('.note-cell')).toBeInViewport({ ratio: 0.9 });
+});
+
+test("L7 edge: Share layout says why notes can't be shared", { tag: '@any-width' }, async ({ page }) => {
+  await asPlayer(page, ALICE, { notes: NOTES });
+  await page.goto('/lists/notes');
+  await expect(rows(page)).toHaveCount(NOTES.length);
+  await expect(page.getByRole('button', { name: 'Share layout' })).toHaveAccessibleDescription(/can't be shared/);
+});
+
+test('L7 edge: a note deleted elsewhere drops its row, leaving its open panel alone', async ({ page, context }) => {
+  await asPlayer(page, ALICE, { notes: NOTES });
+  await page.goto('/lists/notes?game=1145360');
+  await expect(rows(page)).toHaveCount(3);
+  await expect(page.locator('#panel-title')).toHaveText('Hades');
+  const other = await context.newPage();
+  await mockApi(other);
+  await other.goto('/about');
+  await other.evaluate(() => {
+    const key = 'steam.isonoe.net:prefs';
+    const blob = JSON.parse(localStorage.getItem(key)!);
+    delete blob['note:1145360'];
+    localStorage.setItem(key, JSON.stringify(blob));
+  });
+  await expect(rows(page)).toHaveCount(2);
+  await expect(page.locator('.list-stat', { hasText: 'Games' })).toContainText('2');
+  await expect(page.locator('#panel-title')).toHaveText('Hades');
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(page.locator('#game-panel')).toBeHidden();
+});
+
+test('L7 edge: with no notes, Home has no card for them and the list says how to add one', async ({ page }) => {
+  await asPlayer(page, ALICE);
+  await page.goto('/');
+  await expect(page.getByRole('link', { name: 'Recently Looked Up', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Games with notes' })).toHaveCount(0);
+  await page.goto('/lists/notes');
+  await expect(page.locator('.list-empty')).toContainText('Add a note');
+});
+
 test(
   'L4 edge: the search box lists the latest 10 lookups, and links the rest',
   { tag: '@any-width' },
@@ -1261,13 +1444,10 @@ test('L6 edge: a shared link filtered on Arrived shows its recipient the same ro
   await expect(rows(page)).toHaveCount(1);
   await expect(row(page, 'Hollow Knight')).toBeVisible();
 
-  await page.evaluate(() => {
-    (window as unknown as { copied: string[] }).copied = [];
-    navigator.clipboard.writeText = async (text) => void (window as unknown as { copied: string[] }).copied.push(text);
-  });
+  const copiedLink = await holdClipboard(page);
   await page.getByRole('button', { name: 'Share layout' }).click();
   await expect(page.getByRole('button', { name: 'Share layout' })).not.toHaveText(/without/);
-  const link = await page.evaluate(() => (window as unknown as { copied: string[] }).copied[0]);
+  const link = await copiedLink();
   expect(new URL(link).searchParams.get('tv') ?? '').toContain('arrived');
   const friend = await (await browser.newContext()).newPage();
   friend.on('pageerror', (err) => pageErrors.push(err.message));

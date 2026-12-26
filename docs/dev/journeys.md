@@ -3,9 +3,9 @@
 What users come to the app to get done: the input for design reviews (walk each one, judge the friction) and for end-to-end tests.
 
 - **Goals**: explore Steam libraries as lists of games, with ratings, completion times and prices in one table; combine lists to answer what Steam can't (what friends both own, what a bundle adds, what the family already has); share a view; run it yourself for a group of friends.
-- **Non-goals**: buying or trading through the app; social features beyond reading Steam's friends lists; knowing which games cross-play between stores (no source says); storing anything private about an account: the server keeps its cached public data, what it derives from it (arrival dates) and the user's own lists.
+- **Non-goals**: buying or trading through the app; social features beyond reading Steam's friends lists; knowing which games cross-play between stores (no source says); storing anything private about an account: the server keeps its cached public data, what it derives from it (arrival dates) and what the user makes and chooses to sync (lists, game notes).
 - **Constraints** every design works within:
-  - nothing private about a user is stored server-side: only the upstream cache, what the server derives from it ([arrival dates](lists-and-accounts.md#arrivals)) and opt-in [Sync](lists-and-accounts.md#sync), so state lives in the browser and in links;
+  - nothing private about a user is stored server-side: only the upstream cache, what the server derives from it ([arrival dates](lists-and-accounts.md#arrivals)) and opt-in [Sync](lists-and-accounts.md#sync) (a synced [note](lists-and-accounts.md#notes) is readable by the instance's admin, as its editor says), so state lives in the browser and in links;
   - request volume is bounded by upstreams that are undocumented or unsanctioned ([integrations.md](integrations.md#trust-tiers)'s trust tiers), so a feature costing one call per friend or per game needs a volume review first;
   - defaults that work over new settings ([ui-guidelines.md](ui-guidelines.md#principles)).
 - **Core journeys**, why the app exists: A1, C1, F1, F3, B1, S1, S3. A design review always walks them, and friction there outranks the same severity elsewhere.
@@ -16,7 +16,7 @@ Derived from the journeys below and the features built for them, not from user r
 
 - **Curator**: one player tending their own library — the backlog, rankings, the wishlist and its deals, a gift for a friend.
   - Desktop for building lists and ranking; a phone on the couch for picking tonight's game.
-  - Journeys: A1, A2, A5, L1, L3–L5, R1–R3, B1, B2, B4, B5, F1–F4, S1, D1, D3.
+  - Journeys: A1, A2, A5, L1, L3–L5, L7, R1–R3, B1, B2, B4, B5, F1–F5, S1, D1, D3.
 - **Game-night host**: gathers 2–5 friends and wants what they all own and can run, then shows it on a TV.
   - Knows their friends' Steam names, not their ids; someone in the group often plays on Linux or a Steam Deck.
   - Journeys: A4, A5, C1–C8.
@@ -214,8 +214,9 @@ Tests map to journeys by title ([testing.md](testing.md#end-to-end-tests)).
   3. name it
   4. put it in a folder
   5. or, while reading one game's panel, tick a list (or name a new one) under its **Add to list** icon
+  6. **Columns** → **My lists** names the lists holding each game, in any table; filter by one
 - **Done when**: the list appears in Home's tree; adding/removing games persists across reloads.
-- **Edges**: delete then restore (soft-delete — no restore UI yet, U236); a folder's "Move to…" never offers its own subfolders; a deleted folder's lists move up in its place; a row's ⋯ menu from the keyboard (Esc, Rename, Move and Delete each leave focus on a row's ⋯, or the heading once the tree is empty); an edit the browser can't store (storage full) says so instead of silently snapping back; unticking, in the panel, the list being viewed drops the game's row.
+- **Edges**: delete then restore (soft-delete — no restore UI yet, U236); a folder's "Move to…" never offers its own subfolders; a deleted folder's lists move up in its place; a row's ⋯ menu from the keyboard (Esc, Rename, Move and Delete each leave focus on a row's ⋯, or the heading once the tree is empty); an edit the browser can't store (storage full) says so instead of silently snapping back; unticking, in the panel, the list being viewed drops the game's row; My lists on a bundle; Share layout with My lists shown or filtered (the link names no list, the button says so).
 
 ### L2 Wishlisted but already owned in the family
 
@@ -271,6 +272,15 @@ Tests map to journeys by title ([testing.md](testing.md#end-to-end-tests)).
   4. **Mark as seen** clears it
 - **Done when**: everyone sees the same dates, so a link filtered on Arrived shows its recipient the same games; a purchase is dated by the server's read that sees it (about monthly, unless someone presses ↻); Mark as seen holds across reloads and on every device signed in.
 - **Edges**: a game the server hasn't seen reads "—"; an Arrived filter matching no date says why and clears; a slow sign-in check holds neither the rows nor a seen time my account has; no New on a first visit or my own Wishlist; a friend's Wishlist counts what they added after my last look.
+
+### L7 Go back over my notes
+
+- **Who / goal**: find again the games I wrote something about ([F5](#f5-note-something-about-a-game)), owned or not.
+- **Steps**:
+  1. Home: **Games with notes**
+  2. read them, latest first, and open one
+- **Done when**: every game with a note is listed with its text, owned, wishlisted or neither; signed in, on every device.
+- **Edges**: no notes yet: no card on Home, and the list says how to add one; a note deleted while its game is open drops the row, not the panel; Share layout says why it can't share them.
 
 ## Ranking
 
@@ -406,6 +416,17 @@ Tests map to journeys by title ([testing.md](testing.md#end-to-end-tests)).
   5. Back to where I came from
 - **Done when**: the list is named for the developer or publisher ("Games by X", "Published by X"); ownership and Taste Fit show; the ones I don't own open as a shared list I can save; the panel opens in place; Back returns.
 - **Edges**: no game under that exact name; more than Steam's first page (only those are ranked); Steam's store search down; a game with no Steam tags; developer = publisher; a name ending in `.io` or holding a `/`; opened from `/game/:appid`; going from one developer's list to another's; phone width; keyboard only.
+
+### F5 Note something about a game
+
+- **Who / goal**: remember why a game is on my mind, or where I left it, whether I own it, wish for it or neither.
+- **Steps**:
+  1. open any game's panel, from any list or a friend's library
+  2. **Add a note**, type, then click elsewhere or **Save** (Ctrl+Enter)
+  3. **Edit** it later; emptied, **Delete note**
+  4. **Columns** → **My note** shows the notes in any table; search finds a game by its note
+- **Done when**: the note shows in full in the panel and its mark after the game's name, at once and after a reload; signed in, on my other devices too.
+- **Edges**: Esc or Cancel (nothing saved, the panel stays); a reload, a close or another game mid-typing; a note changed on another device while its editor is open; shortcut keys while typing; storage full; signed out (kept in this browser, the editor says so); a shared browser; Share layout (no note in the link, nor a search that matches one).
 
 ## Media
 

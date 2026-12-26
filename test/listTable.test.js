@@ -56,6 +56,7 @@ function table({ kind, list, lists, loaded, ...inputs }) {
     allTags: () => false,
     similarityScores: none,
     tasteFitSource: none,
+    myLists: () => new Map(),
     ...inputs,
   });
 }
@@ -67,7 +68,7 @@ const BY_RATING = [{ key: 'steamdbRating', dir: 'desc' }];
 const RATINGS = 'steamdbRating score positivePct metacritic reviewsTotal hltbAll hltbMain hltbExtra hltbCompletionist';
 const PRICES = 'steamRegular bestDealPrice bestDealCut priceStatus bestDealShop lowAll lowY1 lowM3';
 const DETAILS =
-  'availability genres categories tags tagMatch similarity tasteFit developers publishers languages type productionTier platforms protondb hasDemo achievementCount dlcCount';
+  'availability genres categories tags tagMatch similarity tasteFit myLists note developers publishers languages type productionTier platforms protondb hasDemo achievementCount dlcCount';
 // `sort` is BY_RATING and `groupBy` null unless said.
 const CASES = [
   {
@@ -107,6 +108,13 @@ const CASES = [
     columns: `capsule lookedUp name ownershipStatus ${RATINGS} releaseDate failedLookup ${DETAILS}`,
     defaultVisible: 'lookedUp capsule name steamdbRating hltbAll releaseDate genres',
     sort: [{ key: 'lookedUp', dir: 'desc' }],
+  },
+  {
+    name: 'Games with notes',
+    inputs: { kind: 'notes' },
+    columns: `capsule name ownershipStatus note notedAt ${RATINGS} releaseDate failedLookup ${DETAILS.replace(' note ', ' ')}`,
+    defaultVisible: 'note notedAt capsule name steamdbRating hltbAll releaseDate genres',
+    sort: [{ key: 'notedAt', dir: 'desc' }],
   },
   {
     name: 'tiered bundle',
@@ -502,4 +510,28 @@ test('rowsToPrice: 501 lacked rows take 2 price requests', () => {
     priceChunks(lacked).map((c) => c.length),
     [500, 1],
   );
+});
+
+test('listTable: My lists reads the index live, [] for a game in no list, and is never searched', () => {
+  let names = new Map([[620, ['Picks', 'Co-op']]]);
+  const column = table({ kind: 'bundle', myLists: () => names }).columns.find((c) => c.key === 'myLists');
+  assert.deepEqual(column.value({ appid: 620 }), ['Picks', 'Co-op']);
+  assert.deepEqual(column.value({ appid: 1 }), []);
+  names = new Map();
+  assert.deepEqual(column.value({ appid: 620 }), []);
+  assert.equal(column.searchable, false); // a shared layout carries the search text
+});
+
+test('listTable: My note reads the note live, is searched, and sorts games without one last', () => {
+  const { setNote } = require('../public/gameNotes.ts');
+  const column = table({ kind: 'bundle' }).columns.find((c) => c.key === 'note');
+  assert.equal(column.value({ appid: 620 }), null);
+  setNote(620, 'with Bob', 'Portal 2');
+  assert.equal(column.value({ appid: 620 }), 'with Bob');
+  assert.notEqual(column.searchable, false);
+  assert.deepEqual(
+    [null, 'b', 'A'].sort((a, b) => column.compare(a, b, 'asc')),
+    ['A', 'b', null],
+  );
+  setNote(620, '', 'Portal 2');
 });

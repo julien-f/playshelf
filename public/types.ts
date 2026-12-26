@@ -154,6 +154,7 @@ export interface Game extends PriceFields {
   addon?: boolean;
   tierIndex?: number; // its tier's index in the bundle, telling apart add-ons at the same price
   rank?: number | null; // a ranked list's own rows only — null = not ranked yet / excluded
+  notedAt?: string; // Games with notes' rows only — ISO time the note was last changed, as loaded
   lookedUp?: string | null; // Recently Looked Up's rows only — ISO time of the latest lookup
 
   // standalone-lookup flag (see gameSearch.ts) — true for a game opened from the

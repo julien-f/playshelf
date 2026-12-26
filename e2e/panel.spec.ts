@@ -4,7 +4,7 @@ import { test, expect } from './test.ts';
 import { DEMO_OF, mockApi, patchJson, svgImage } from './mockApi.ts';
 import { asPlayer, cardButton, gate, openCard, visibleBox } from './state.ts';
 import { row, rows } from './rows.ts';
-import { ALICE, BUNDLE, PICK_BUNDLE } from './fixtures.ts';
+import { ALICE, BOB, BUNDLE, PICK_BUNDLE } from './fixtures.ts';
 
 test('F1 edge: Space presses a focused previous/next link, as it did the button', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name === 'phone', 'a keyboard path');
@@ -1172,4 +1172,229 @@ test("I2 edge: Enter or Space on the panel's hero opens the lightbox once", { ta
     await expect(page.locator('#screenshot-lightbox')).not.toHaveAttribute('open');
     await expect(page.locator('#panel-title')).toHaveText('Hades');
   }
+});
+
+// ── My note (F5) ─────────────────────────────────────────────────────────────
+
+const noteField = (page: Page) => page.getByRole('textbox', { name: 'My note' });
+const noteCard = (page: Page) => page.locator('#game-panel').getByRole('region', { name: 'My note' });
+const addNote = (page: Page) => page.getByRole('button', { name: 'Add a note' });
+
+const hidePage = (page: Page) =>
+  page.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+
+// The note on 620, as another tab writes it.
+const writeNoteElsewhere = (page: Page, text: string) =>
+  page.evaluate((text) => {
+    const key = 'steam.isonoe.net:prefs';
+    const oldValue = localStorage.getItem(key);
+    const prefs = JSON.parse(oldValue!);
+    prefs['note:620'] = { value: { text, name: 'Portal 2' }, updatedAt: Date.now() + 1000 };
+    const newValue = JSON.stringify(prefs);
+    localStorage.setItem(key, newValue);
+    window.dispatchEvent(new StorageEvent('storage', { key, oldValue, newValue, storageArea: localStorage }));
+  }, text);
+
+test('F5.1-3: a note is added, kept over a reload, edited and deleted, its mark following it', async ({ page }) => {
+  await asPlayer(page, ALICE);
+  await page.goto('/lists/owned?game=620');
+  await addNote(page).click();
+  await expect(noteField(page)).toBeFocused();
+  await expect(page.getByText('Kept in this browser only.')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Sign in with Steam' })).toHaveAttribute('href', '/auth/steam/login');
+  await noteField(page).fill('Co-op with Bob\n<b>chapter 4</b>');
+  await page.keyboard.press('Control+Enter');
+  await expect(noteCard(page).getByText('<b>chapter 4</b>')).toBeVisible(); // as text, never HTML
+  await expect(page.getByRole('button', { name: 'Edit note' })).toBeFocused();
+  await expect(row(page, 'Portal 2').locator('.status-mark.noted')).toHaveAttribute('title', /Co-op with Bob/);
+  await expect(page.locator('.status-mark.noted')).toHaveCount(1);
+
+  await page.reload();
+  await page.getByRole('button', { name: 'Edit note' }).click();
+  await noteField(page).fill('Finished together');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(noteCard(page)).toContainText('Finished together');
+
+  await page.getByRole('button', { name: 'Edit note' }).click();
+  await noteField(page).fill('');
+  await page.getByRole('button', { name: 'Delete note' }).click();
+  await expect(addNote(page)).toBeFocused();
+  await expect(page.locator('.status-mark.noted')).toHaveCount(0);
+  await page.reload();
+  await expect(addNote(page)).toBeVisible();
+});
+
+test('F5 edge: Esc or Cancel keeps the old note and the panel', async ({ page }) => {
+  await asPlayer(page, ALICE, { notes: [{ appid: 620, text: 'Old' }] });
+  await page.goto('/lists/owned?game=620');
+  for (const leave of [
+    () => page.keyboard.press('Escape'),
+    () => page.getByRole('button', { name: 'Cancel', exact: true }).click(),
+  ]) {
+    await page.getByRole('button', { name: 'Edit note' }).click();
+    await noteField(page).fill('New');
+    await leave();
+    await expect(noteField(page)).toHaveCount(0);
+    await expect(noteCard(page)).toContainText('Old');
+    await expect(page.getByRole('button', { name: 'Edit note' })).toBeFocused();
+  }
+});
+
+test('F5 edge: a note is saved by a click or tap elsewhere, which still acts, by another game and by a close', async ({
+  page,
+}, testInfo) => {
+  await asPlayer(page, ALICE);
+  await page.goto('/lists/owned?game=620');
+  await addNote(page).click();
+  await noteField(page).fill('one\ntwo\nthree\nfour\nfive\nsix');
+  const tile = cardButton(page, 'To beat');
+  const wasOpen = await tile.getAttribute('aria-expanded');
+  // A tap moves the focus after pointerup, a click before.
+  await (testInfo.project.name === 'phone' ? tile.tap() : tile.click());
+  await expect(tile).toHaveAttribute('aria-expanded', wasOpen === 'true' ? 'false' : 'true');
+  await expect(noteField(page)).toHaveCount(0);
+  await expect(noteCard(page)).toContainText('six');
+
+  const title = page.locator('#panel-title');
+  await page.locator('#panel-next').click();
+  await expect(title).not.toHaveText('Portal 2');
+  const next = await title.textContent();
+  await addNote(page).click();
+  await noteField(page).fill('Next one');
+  await page.locator('#panel-prev').click();
+  await expect(title).toHaveText('Portal 2');
+  await expect(noteCard(page)).toContainText('six');
+  await page.getByRole('button', { name: 'Edit note' }).click();
+  await noteField(page).fill('Closing');
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(page.locator('.game-panel')).toBeHidden();
+  await expect(row(page, 'Portal 2').locator('.status-mark.noted')).toHaveAttribute('title', 'Closing');
+  await expect(row(page, next!).locator('.status-mark.noted')).toHaveAttribute('title', 'Next one');
+});
+
+test("F5 edge: a draft typed before the sign-in check answers joins the account's note", async ({ page }) => {
+  await asPlayer(page, ALICE);
+  const key = `note:${ALICE.steamid}:620`;
+  const prefs = { [key]: { value: { text: 'From my phone', name: 'Portal 2' }, updatedAt: 1000 } };
+  await page.route('**/api/me', (route) => route.fulfill({ json: { steamid: ALICE.steamid, prefs } }));
+  await page.route('**/api/me/prefs/*', async (route) => {
+    const pushed = decodeURIComponent(route.request().url().split('/').pop()!);
+    if (pushed === key) prefs[key] = route.request().postDataJSON();
+    await route.fulfill({ json: { ok: true } });
+  });
+  const me = await gate(page, '**/api/me');
+  await page.goto('/game/620');
+  await me.requested;
+  await addNote(page).click();
+  await noteField(page).fill('Typed here');
+  me.release(); // the merge adopts the account's note and reloads
+  await expect(noteCard(page).locator('.panel-note-text')).toHaveText('From my phone\n\nTyped here');
+  await expect.poll(() => prefs[key].value.text).toBe('From my phone\n\nTyped here');
+});
+
+test('F5 edge: a reload mid-typing keeps the draft', async ({ page }) => {
+  await asPlayer(page, ALICE);
+  await page.goto('/game/620');
+  await addNote(page).click();
+  await noteField(page).fill('Half a thou');
+  await page.reload();
+  await expect(noteCard(page)).toContainText('Half a thou');
+});
+
+test('F5 edge: Esc takes back a draft saved while the page was hidden', async ({ page }) => {
+  await asPlayer(page, ALICE, { notes: [{ appid: 620, text: 'Old' }] });
+  await page.goto('/game/620');
+  await page.getByRole('button', { name: 'Edit note' }).click();
+  await noteField(page).fill('Half a thou');
+  await hidePage(page);
+  const stored = () => page.evaluate(() => localStorage.getItem('steam.isonoe.net:prefs'));
+  expect(await stored()).toContain('Half a thou');
+  await expect(noteField(page)).toHaveValue('Half a thou'); // still editing
+  await noteField(page).press('Escape');
+  await expect(noteCard(page)).toContainText('Old');
+  expect(await stored()).not.toContain('Half a thou');
+});
+
+test('F5 edge: an editor left untouched keeps a newer note synced meanwhile', async ({ page }) => {
+  await asPlayer(page, ALICE, { notes: [{ appid: 620, text: 'Old' }] });
+  await page.goto('/game/620');
+  await page.getByRole('button', { name: 'Edit note' }).click();
+  await writeNoteElsewhere(page, 'Newer');
+  await page.locator('#panel-title').focus();
+  await expect(noteField(page)).toHaveCount(0);
+  await expect(noteCard(page)).toContainText('Newer');
+});
+
+test('F5 edge: a draft over a note changed meanwhile keeps both, and Esc only the other', async ({ page }) => {
+  await asPlayer(page, ALICE, { notes: [{ appid: 620, text: 'Old' }] });
+  await page.goto('/game/620');
+  await page.getByRole('button', { name: 'Edit note' }).click();
+  await noteField(page).fill('Mine');
+  await writeNoteElsewhere(page, 'Newer');
+  await hidePage(page);
+  await expect(noteField(page)).toHaveValue('Newer\n\nMine');
+  await noteField(page).press('Escape');
+  await expect(noteCard(page).locator('.panel-note-text')).toHaveText('Newer');
+});
+
+test('F5 edge: a note the browser cannot store keeps its editor and draft', async ({ page }) => {
+  await asPlayer(page, ALICE);
+  await page.goto('/game/620');
+  await addNote(page).click();
+  await noteField(page).fill('No room');
+  await page.evaluate(() => {
+    Storage.prototype.setItem = () => {
+      throw new DOMException('full', 'QuotaExceededError');
+    };
+  });
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(noteField(page)).toHaveValue('No room');
+});
+
+test('F5 edge: the shortcuts are plain typing in a note', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'phone', 'a keyboard path');
+  await asPlayer(page, ALICE);
+  await page.goto('/lists/owned?game=620');
+  await addNote(page).click();
+  await page.keyboard.type('why? r/p');
+  for (const key of ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']) await page.keyboard.press(key);
+  await expect(noteField(page)).toBeFocused();
+  await expect(noteField(page)).toHaveValue('why? r/p');
+  await expect(page.locator('#panel-title')).toHaveText('Portal 2');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
+test("F5 edge: a game of a friend's library, opened from a link, takes my note", async ({ page }) => {
+  await asPlayer(page, ALICE, { current: BOB });
+  await page.goto('/lists/owned');
+  const game = rows(page).first();
+  await game.getByRole('link').first().click();
+  await addNote(page).click();
+  await noteField(page).fill('Ask Bob');
+  await page.keyboard.press('Control+Enter');
+  await expect(game.locator('.status-mark.noted')).toHaveCount(1);
+});
+
+test('F5 edge: signed in, the editor says the note syncs and who can read it', async ({ page }) => {
+  await mockApi(page, { states: ['signed-in'] });
+  await asPlayer(page, ALICE);
+  await page.goto('/game/620');
+  await expect(page.locator('#panel-title')).toHaveText('Portal 2');
+  await addNote(page).click();
+  await expect(page.getByText('Syncs with your Steam account')).toBeVisible();
+  await expect(page.locator('#game-panel').getByRole('link', { name: 'Sign in with Steam' })).toHaveCount(0);
+});
+
+test('F5 edge: with an expired sign-in, the editor says the note stays here until signing in again', async ({
+  page,
+}) => {
+  await asPlayer(page, ALICE);
+  await page.addInitScript((steamid) => localStorage.setItem('steam.isonoe.net:signed-in-as', steamid), ALICE.steamid);
+  await page.goto('/game/620');
+  await addNote(page).click();
+  await expect(page.getByText('Kept in this browser: your Steam sign-in expired')).toBeVisible();
+  await expect(page.locator('#game-panel').getByRole('link', { name: 'Sign in again' })).toBeVisible();
 });

@@ -97,6 +97,15 @@ test('copyWithFeedback: swaps label/title/class, then restores them', async (t) 
   assert.equal(btn.classList.has('is-copied'), false);
 });
 
+test('copyWithFeedback: announces the text the button shows', async (t) => {
+  const tick = fakeTimers(t);
+  withNavigator(t, { writeText: async () => {} });
+  copyWithFeedback(fakeBtn(), 'x', { copied: 'Copied, without My lists' });
+  await settled();
+  tick(150);
+  assert.equal(appended[0].textContent, 'Copied, without My lists');
+});
+
 test('copyWithFeedback: restores a label made of several nodes as they were', async (t) => {
   const tick = fakeTimers(t);
   withNavigator(t, { writeText: async () => {} });

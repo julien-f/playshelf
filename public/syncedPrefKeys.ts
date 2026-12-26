@@ -20,5 +20,11 @@ const RANKING_KEY_RE = /^ranking:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}
 const ARRIVALS_KEY_RE =
   /^arrivals-seen:account-(?:owned|wishlist):\d{17}(?:\+\d{17}){0,9}$|^arrivals-seen:game-pass:[A-Z]{2}$/;
 
+// `note:<steamid>:<appid>`; one nobody has signed in for, `note:<appid>`, stays on this device.
+const NOTE_KEY_RE = /^note:(\d{17}):[1-9]\d{0,9}$/;
+
 export const isSyncedPrefKey = (key: string) =>
-  SYNCED_PREF_KEYS.includes(key) || RANKING_KEY_RE.test(key) || ARRIVALS_KEY_RE.test(key);
+  SYNCED_PREF_KEYS.includes(key) || RANKING_KEY_RE.test(key) || ARRIVALS_KEY_RE.test(key) || NOTE_KEY_RE.test(key);
+
+// The steamid a synced note belongs to; null for any other key.
+export const noteKeyOwner = (key: string): string | null => NOTE_KEY_RE.exec(key)?.[1] ?? null;

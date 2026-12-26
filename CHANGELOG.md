@@ -16,6 +16,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Present a game's picture or trailer on the second screen with the mouse: a Present button over the panel's picture, on hover, that doesn't open the lightbox
 - Seek the second screen's trailer from its remote, now also along the bottom of the lightbox, to pick what comes next while the TV plays
 - A game panel's Rating tile shows its OpenCritic score, and its Metacritic score even when Steam doesn't list it, each linking the reviews
+- Write a note on any game from its panel, owned, wishlisted or neither: it shows in tables, search finds it, and Games with notes on Home lists them all
+- A My lists column shows which of your lists hold each game, to filter or group by
 
 ### Changed
 

@@ -52,7 +52,7 @@ import { initialOf, isPlainClick } from './utils.ts';
 
 const EXPIRED_HINT = " — Steam sign-in expired, changes aren't syncing";
 const DELETE_SYNCED_COPY_CONFIRM =
-  'Delete your synced copy from this server? It holds your accounts, lists, rankings, game statuses and layouts.\n\n' +
+  'Delete your synced copy from this server? It holds your accounts, lists, rankings, game statuses, notes and layouts.\n\n' +
   'This browser keeps its own copy. Every device gets signed out, and signing in again on any device uploads that ' +
   "device's copy again.";
 

@@ -80,12 +80,14 @@ import Lock from 'lucide-solid/icons/lock';
 import Package from 'lucide-solid/icons/package';
 import Plus from 'lucide-solid/icons/plus';
 import RefreshCw from 'lucide-solid/icons/refresh-cw';
+import StickyNote from 'lucide-solid/icons/sticky-note';
 import Star from 'lucide-solid/icons/star';
 import Trophy from 'lucide-solid/icons/trophy';
 import Users from 'lucide-solid/icons/users';
 import X from 'lucide-solid/icons/x';
 import type { AccountSlot, Folder, GameList, ListRef, CombineOp } from './types.ts';
 import { MAX_RECENT_GAMES } from './recentGames.ts';
+import { notedGames } from './gameNotes.ts';
 
 type TreeRow = TreeEntry & { depth: number };
 
@@ -302,6 +304,16 @@ export default function HomeRoute() {
       icon: RotateCcwClock,
       description: `The last ${MAX_RECENT_GAMES} games you searched for`,
     },
+    ...(notedGames().length
+      ? [
+          {
+            name: 'Games with notes',
+            href: accountLink('/lists/notes'),
+            icon: StickyNote,
+            description: 'The games you wrote a note on, latest first',
+          },
+        ]
+      : []),
   ];
 
   // What the tree's inline name field is naming: a new folder or list (no id), or an existing row.

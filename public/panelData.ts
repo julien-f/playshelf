@@ -196,26 +196,26 @@ export function createPanelDataCache() {
 
   // Lazily resolved once per session rather than per-call — a plain GET /api/health, cheap to
   // over-share across every game a price is fetched for and every list mounted (ListRoute.tsx).
-  let itadConfiguredPromise: Promise<boolean> | null = null;
+  let healthPromise: Promise<{ itadConfigured?: boolean; signInConfigured?: boolean }> | null = null;
   let itadOff = false; // known not configured, as opposed to not yet asked or a failed /api/health
-  function isItadConfigured(): Promise<boolean> {
-    if (!itadConfiguredPromise) {
-      itadConfiguredPromise = fetch('/api/health')
-        .then((r) => {
-          if (!r.ok) throw new Error(`HTTP ${r.status}`);
-          return r.json();
-        })
-        .then((d) => {
-          itadOff = !d.itadConfigured;
-          return !!d.itadConfigured;
-        })
-        .catch(() => {
-          itadConfiguredPromise = null; // asked again next time, rather than "off" for the session
-          return false;
-        });
-    }
-    return itadConfiguredPromise;
+  function fetchHealth() {
+    healthPromise ??= fetch('/api/health')
+      .then((r) => {
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        return r.json();
+      })
+      .then((d) => {
+        itadOff = !d.itadConfigured;
+        return d;
+      })
+      .catch(() => {
+        healthPromise = null; // asked again next time, rather than "off" for the session
+        return {};
+      });
+    return healthPromise!;
   }
+  const isItadConfigured = async (): Promise<boolean> => !!(await fetchHealth()).itadConfigured;
+  const isSignInConfigured = async (): Promise<boolean> => !!(await fetchHealth()).signInConfigured;
   // Read once a price has settled to null, by then the check has resolved.
   const isItadOff = (): boolean => itadOff;
 
@@ -424,6 +424,7 @@ export function createPanelDataCache() {
     criticsRefusal: (appid: number) => criticsRefused.get(appid),
     fetchDlc,
     isItadConfigured,
+    isSignInConfigured,
     isItadOff,
   };
 }
@@ -440,4 +441,5 @@ export const fetchCritics = defaultCache.fetchCritics;
 export const criticsRefusal = defaultCache.criticsRefusal;
 export const fetchDlc = defaultCache.fetchDlc;
 export const isItadConfigured = defaultCache.isItadConfigured;
+export const isSignInConfigured = defaultCache.isSignInConfigured;
 export const isItadOff = defaultCache.isItadOff;

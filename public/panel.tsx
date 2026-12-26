@@ -36,6 +36,7 @@ import {
   shownValue,
   type RouteOwners,
 } from './panelResources.ts';
+import { NoteCard } from './PanelNote.tsx';
 import { achievementsTile } from './PanelAchievements.tsx';
 import { PriceCard } from './PanelPrice.tsx';
 import { heroItems, heroOnTv, PanelHero, presentHero, resetHero } from './PanelHero.tsx';
@@ -1368,6 +1369,7 @@ function PanelRest(props: { game: ReadonlyGame }): JSX.Element {
           </a>
         )}
       </Show>
+      <NoteCard game={g} />
       <PanelTiles game={g} />
       <PriceCard
         game={g}
@@ -1406,7 +1408,7 @@ function initPanelSwipe() {
       const target = e.target as Element;
       // A hero with something to step to has its own swipe, which decides later than this one.
       const heroSwipes = !!target.closest('.panel-hero') && heroItems().length > 1;
-      if (e.touches.length !== 1 || target.closest('.panel-filmstrip') || heroSwipes) return;
+      if (e.touches.length !== 1 || target.closest('.panel-filmstrip, textarea') || heroSwipes) return;
       startX = e.touches[0].clientX;
       startY = e.touches[0].clientY;
       tracking = true;
