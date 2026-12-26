@@ -135,7 +135,7 @@ export function rankingsOf(source: ListRef): GameList[] {
   return getLists().filter((l) => l.kind === 'ranked' && !!l.source && sameRef(l.source, source));
 }
 
-function listReaches(
+export function listReaches(
   list: GameList,
   match: (ref: ListRef) => boolean,
   get: (id: string) => GameList | undefined,

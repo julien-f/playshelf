@@ -58,6 +58,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - A server without Steam sign-in says so in the account menu, instead of linking to a dead page
 - A change the server was too busy to sync goes again a minute later, and one made while signing in syncs too
 - A list saved with a combine mode the app doesn't know opens as a union of its sources, instead of failing on every device
+- A shared or compare link with too many players or lists to load in a minute says so and what to do, instead of failing and blocking your searches
 
 ### Development
 

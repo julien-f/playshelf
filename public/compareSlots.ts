@@ -55,6 +55,11 @@ function accountTokens(account: KnownAccount): Set<string> {
   return new Set([...account.members, ...account.identifiers].map((v) => v.toLowerCase()));
 }
 
+// The same for a player spelled the same way twice (case, URL and member order aside): one search for both.
+export function slotKey(identifiers: string[]): string {
+  return identifiers.map(token).sort().join('+');
+}
+
 // Whether every member of `account` is named in `identifiers`, in either spelling. Every member,
 // not any: half a Family is a different player from the whole Family.
 export function namesAccount(identifiers: string[], account: KnownAccount): boolean {

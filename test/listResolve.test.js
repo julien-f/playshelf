@@ -7,6 +7,8 @@ const {
   resolveGameList,
   resolveListWithSources,
   flattenCombineResult,
+  accountSearches,
+  createDefaultFetchers,
   ListCycleError,
 } = require('../public/listResolve.ts');
 
@@ -34,6 +36,9 @@ function manualList(id, appids) {
 function dynamicList(id, op, sources) {
   return { id, name: id, parentId: null, order: 0, createdAt: 0, updatedAt: 0, kind: 'dynamic', op, sources };
 }
+
+const owned = (accountId) => ({ kind: 'account-owned', accountId });
+const wishlist = (accountId) => ({ kind: 'account-wishlist', accountId });
 
 // ── resolveRef: leaf kinds ───────────────────────────────────────────────────────────────────
 
@@ -318,4 +323,46 @@ test('resolveListWithSources: a developer source is keyed by its name', async ()
   const list = dynamicList('d', 'union', [{ kind: 'developer', name: 'A' }]);
   const { sources } = await resolveListWithSources(list, makeFetchers({ creator: async () => set(1, 2) }));
   assert.deepEqual(sources, [{ key: 'developer:A', count: 2 }]);
+});
+
+// ── accountSearches — what POST /api/common-games and /api/wishlist are asked ────────────────
+
+test('accountSearches: counts each Owned and Wishlist once, nested lists included, and no other source', () => {
+  const lists = new Map([
+    ['inner', dynamicList('inner', 'union', [owned('1'), owned('3'), { kind: 'user', listId: 'deep' }])],
+    ['deep', dynamicList('deep', 'union', [wishlist('1'), owned('5+4')])],
+  ]);
+  const list = dynamicList('', 'union', [
+    owned('1'),
+    owned('1'),
+    wishlist('1'),
+    owned('4+5'), // a Family is one request, whatever its members' order
+    { kind: 'account-owned' }, // names no account: never fetched
+    { kind: 'game-pass' },
+    { kind: 'bundle', bundleId: '9' },
+    { kind: 'user', listId: 'inner' },
+    { kind: 'user', listId: 'ghost' },
+  ]);
+  assert.equal(
+    accountSearches(list, (id) => lists.get(id)),
+    4,
+  );
+});
+
+test('createDefaultFetchers: a refresh asks for an account named by several sources only once', async (t) => {
+  const asked = [];
+  t.mock.method(global, 'fetch', async (url, init) => {
+    asked.push([url, JSON.parse(init.body).members]);
+    const body = url.startsWith('/api/wishlist')
+      ? { items: [{ appid: 7, priority: 1, dateAdded: null }], fetchedAt: 1 }
+      : { games: [{ appid: 5, name: 'Five' }], players: [], playtime: {}, lastPlayed: {}, fetchedAt: 1 };
+    return new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } });
+  });
+  const list = dynamicList('d', 'union', [owned('1+2'), owned('2+1'), wishlist('1'), wishlist('1')]);
+  const { result } = await resolveListWithSources(list, createDefaultFetchers({ refresh: true }));
+  assert.deepEqual(result, set(5, 7));
+  assert.deepEqual(asked, [
+    ['/api/common-games?refresh=1', ['1', '2']],
+    ['/api/wishlist?refresh=1', ['1']],
+  ]);
 });

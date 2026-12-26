@@ -1867,6 +1867,7 @@ async function sendAppShell(
     ['property', 'og:description', description],
     ['property', 'og:image', image.startsWith('/') ? origin + image : image],
     ['name', 'twitter:card', card],
+    ['name', 'searches-per-minute', String(SEARCH_RATE_LIMIT_MAX)], // public/searchLimit.ts reads it
   ].map(([attr, key, value]) => `<meta ${attr}="${key}" content="${escapeXml(value)}" />`);
   res
     .status(status)

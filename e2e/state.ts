@@ -142,6 +142,26 @@ export const picksList = (appids: number[]) => ({
   updatedAt: 0,
 });
 
+// The searches a minute the server writes in the page (sendAppShell); the static server these tests run on doesn't.
+export async function allowSearches(page: Page, perMinute: number): Promise<void> {
+  await page.route(/\/lists\/(shared|compare)\b/, async (route) => {
+    if (!route.request().isNavigationRequest()) return route.fallback();
+    const response = await route.fetch();
+    const meta = `<meta name="searches-per-minute" content="${perMinute}" />`;
+    await route.fulfill({ response, body: (await response.text()).replace('</head>', `${meta}</head>`) });
+  });
+}
+
+// The account searches the page sends from now on.
+export function searchRequests(page: Page): string[] {
+  const sent: string[] = [];
+  page.on('request', (req) => {
+    const { pathname } = new URL(req.url());
+    if (pathname === '/api/common-games' || pathname === '/api/wishlist') sent.push(pathname);
+  });
+  return sent;
+}
+
 export const sharedUrl = (formula: string) => `/lists/shared?f=${encodeURIComponent(formula)}`;
 
 // The /api/game-meta paths the page asks for from now on.

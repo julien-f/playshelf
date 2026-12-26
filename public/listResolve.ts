@@ -18,13 +18,16 @@ import {
   fetchAccountOverview,
   fetchAccountWishlist,
   membersFromAccountId,
+  type AccountOverview,
   type AccountPlayer,
+  type AccountWishlist,
   type GameOwner,
 } from './accountData.ts';
 import { fetchBundleContents, BundleNotFoundError, type Bundle, type ResolvedGame } from './bundleData.ts';
 import { currentRegion } from './region.ts';
 import { loadRecentGames } from './recentGames.ts';
-import { getList, isBundleReferenced, orphanBundle } from './listsStore.ts';
+import { accountIdFor } from './accountsStore.ts';
+import { getList, isBundleReferenced, listReaches, orphanBundle } from './listsStore.ts';
 import { getBundleSnapshot, rememberBundle } from './bundleSnapshots.ts';
 import { creatorTitle, fetchCreatorGames, type CreatorRole } from './creatorData.ts';
 import { fetchGamePass, GAME_PASS_TITLE } from './gamePassData.ts';
@@ -204,6 +207,32 @@ export interface DefaultFetchersOptions {
 }
 export type BundleGamesCallback = (bundleId: string, bundle: Bundle, resolved: ResolvedGame[]) => void;
 
+// How many searches (POST /api/common-games and /api/wishlist, which share SEARCH_RATE_LIMIT_MAX) resolving a list
+// takes at most: each account's Owned and Wishlist once, nested lists included. The server skips those it has cached.
+export function accountSearches(list: GameList, get: (id: string) => GameList | undefined): number {
+  const searches = new Set<string>();
+  listReaches(
+    list,
+    ({ kind, accountId }) => {
+      if ((kind === 'account-owned' || kind === 'account-wishlist') && accountId)
+        searches.add(`${kind}:${accountIdFor(membersFromAccountId(accountId))}`);
+      return false; // walks them all
+    },
+    get,
+  );
+  return searches.size;
+}
+
+// One fetch per account, for a list naming it in several sources: a refresh never joins one in flight.
+function oncePerAccount<T>(fetchMembers: (members: string[]) => Promise<T>): (accountId: string) => Promise<T> {
+  const asked = new Map<string, Promise<T>>();
+  return (accountId) => {
+    const id = accountIdFor(membersFromAccountId(accountId));
+    if (!asked.has(id)) asked.set(id, fetchMembers(membersFromAccountId(id)));
+    return asked.get(id)!;
+  };
+}
+
 // A source's failure fails the list as a whole, so its message says which source did it.
 async function titled<T>(title: string, promise: Promise<T>): Promise<T> {
   try {
@@ -228,18 +257,18 @@ export function createDefaultFetchers({
   onCreatorCapped,
   onGamePassLeftOut,
 }: DefaultFetchersOptions = {}): ListResolveFetchers {
+  const overview = oncePerAccount<AccountOverview>((members) => fetchAccountOverview(members, { refresh }));
+  const wishlist = oncePerAccount<AccountWishlist>((members) => fetchAccountWishlist(members, { refresh }));
   return {
     accountOwned: async (accountId) => {
-      const { gamesById, owners, players, fetchedAt } = await fetchAccountOverview(membersFromAccountId(accountId), {
-        refresh,
-      });
+      const { gamesById, owners, players, fetchedAt } = await overview(accountId);
       onFetchedAt?.(fetchedAt);
       onOwners?.(owners, accountId);
       onPlayers?.(accountId, players);
       return new Set(gamesById.keys());
     },
     accountWishlist: async (accountId) => {
-      const { appids, fetchedAt } = await fetchAccountWishlist(membersFromAccountId(accountId), { refresh });
+      const { appids, fetchedAt } = await wishlist(accountId);
       onFetchedAt?.(fetchedAt);
       return appids;
     },
