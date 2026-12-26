@@ -3,7 +3,9 @@ import type { Locator, Page } from '@playwright/test';
 import { test, expect } from './test.ts';
 import { LIMITED, mockApi, respond, patchJson, playTenHoursEach } from './mockApi.ts';
 import {
+  allowSearches,
   asPlayer,
+  searchRequests,
   sharedUrl,
   cardButton,
   gate,
@@ -1226,6 +1228,49 @@ test('C1 edge: an unknown player is named, and the others still compare', { tag:
   await expect(page).not.toHaveURL(/nobody-here/);
   await expect(groupRows(page)).toHaveCount(3);
 });
+
+test(
+  'C1 edge: more players than the server allows searches a minute are refused, in the form, before any is sent',
+  { tag: '@any-width' },
+  async ({ page }) => {
+    await allowSearches(page, 2);
+    const searches = searchRequests(page);
+    const refusal =
+      'This comparison has 3 players, but only 2 can be loaded per minute. Remove at least 1 below, then press Compare.';
+    // A comparison's own link, then the Compare form's.
+    for (const url of [comparison('union', ALICE, BOB, CAROL), '/lists/compare?u=alice&u=bob&u=carol&u=alice']) {
+      await page.goto(url);
+      await expect(page.getByRole('alert')).toHaveText(refusal);
+      await expect(page.locator('.compare-form')).toBeVisible();
+      // The form is the way out: nothing closes it.
+      await expect(page.getByRole('button', { name: /^(Cancel|Edit players)$/ })).toHaveCount(0);
+      await page.getByRole('button', { name: 'Compare', exact: true }).click(); // unchanged: still refused
+      await expect(page.locator('.compare-form')).toBeVisible();
+    }
+    expect(searches).toEqual([]);
+
+    await page.getByRole('button', { name: 'Remove this player' }).last().click();
+    await page.getByRole('button', { name: 'Remove this player' }).last().click();
+    await page.getByRole('button', { name: 'Compare', exact: true }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Alice vs. Bob');
+    await expect(groupRows(page)).toHaveCount(3);
+    await expect(page.getByRole('alert')).toHaveCount(0);
+  },
+);
+
+test(
+  'C1 edge: a refused comparison keeps its order once players are removed, so a Subtract means the same',
+  { tag: '@any-width' },
+  async ({ page }) => {
+    await asPlayer(page, ALICE); // whom a comparison typed here would put first
+    await allowSearches(page, 2);
+    await page.goto(comparison('subtract', BOB, ALICE, CAROL));
+    await expect(page.getByRole('alert')).toContainText('Remove at least 1');
+    await page.getByRole('button', { name: 'Remove this player' }).last().click();
+    await page.getByRole('button', { name: 'Compare', exact: true }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Bob − Alice');
+  },
+);
 
 test('C1 edge: the bare Compare link after an unknown player starts clean', { tag: '@any-width' }, async ({ page }) => {
   await page.goto('/lists/compare?u=alice&u=nobody-here');

@@ -2,9 +2,9 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from './test.ts';
 import { mockApi } from './mockApi.ts';
-import { asPlayer, cardButton, gate, picksList, sharedUrl } from './state.ts';
+import { allowSearches, asPlayer, cardButton, gate, picksList, searchRequests, sharedUrl } from './state.ts';
 import { row, rows, rankChosen } from './rows.ts';
-import { ALICE, BOB, SIGNED_IN, SYNCED_LIST } from './fixtures.ts';
+import { ALICE, BOB, CAROL, SIGNED_IN, SYNCED_LIST } from './fixtures.ts';
 
 test('S3 edge: an unknown path says so and links Home', { tag: '@any-width' }, async ({ page }) => {
   await page.goto('/compare');
@@ -546,6 +546,27 @@ test(
     await page.goto(`/lists/publisher?name=${encodeURIComponent('Feral Interactive (Mac/Linux)')}`);
     await expect(page.locator('.list-hero-title')).toHaveText('Published by Feral Interactive (Mac/Linux)');
     await expect(rows(page)).toHaveCount(1);
+  },
+);
+
+test(
+  'S3 edge: a shared link needing more searches than the server allows a minute is refused before any is sent',
+  { tag: '@any-width' },
+  async ({ page }) => {
+    await allowSearches(page, 3);
+    const searches = searchRequests(page);
+    const [a, b, c] = [ALICE, BOB, CAROL].map((p) => p.steamid);
+    await page.goto(sharedUrl(`union:(o:${a};w:${a};g:union:(o:${b};o:${a});g:intersect:(w:${c};o:${b}))`));
+    await expect(page.locator('.list-status')).toHaveText(
+      'This link combines 4 Owned and Wishlist lists, but only 3 can be loaded per minute. Ask for a link that combines fewer.',
+    );
+    await expect(page.getByRole('button', { name: 'Save as a list' })).toHaveCount(0);
+    expect(searches).toEqual([]);
+
+    // The same lists named twice count once.
+    await page.goto(sharedUrl(`union:(o:${a};w:${a};g:union:(o:${b};o:${a}))`));
+    await expect(rows(page)).not.toHaveCount(0);
+    expect(searches).toHaveLength(3);
   },
 );
 

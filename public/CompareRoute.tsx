@@ -9,8 +9,10 @@ import { SteamPrivacyLink } from './SteamPrivacyLink.tsx';
 import { resolveAccountSlot } from './accountData.ts';
 import { accountDisplayLabel, getMyAccount } from './accountsStore.ts';
 import { isCombineOp } from './combine.ts';
+import { slotKey } from './compareSlots.ts';
 import { comparisonUrl } from './listShare.ts';
 import { useBaseTitle } from './pageTitle.ts';
+import { searchesPerMinute } from './searchLimit.ts';
 import { createStaleGuard } from './staleGuard.ts';
 import { compareUrl, DEFAULT_COMPARE_OP, parseUrlState } from './urlState.ts';
 import { ApiError } from './utils.ts';
@@ -40,6 +42,7 @@ export default function CompareRoute(): JSX.Element {
   const [title, setTitle] = createSignal('');
   const [resolving, setResolving] = createSignal(false);
   const [twice, setTwice] = createSignal('');
+  const [tooMany, setTooMany] = createSignal(0); // players, past what the server resolves in a minute
   const [failures, setFailures] = createSignal<Failure[]>([]);
   const [editing, setEditing] = createSignal(false);
   useBaseTitle(title);
@@ -56,15 +59,19 @@ export default function CompareRoute(): JSX.Element {
     const gen = guard.next();
     const wanted = slots();
     const { edit = false, inOrder = false } = location.state ?? {};
-    const resolves = wanted.length >= 2 && !edit;
+    const distinct = new Map(wanted.map((identifiers) => [slotKey(identifiers), identifiers]));
+    const refused = distinct.size > searchesPerMinute() && !edit;
+    const resolves = wanted.length >= 2 && !edit && !refused;
     setFailures([]);
     setTwice('');
+    setTooMany(refused ? distinct.size : 0);
     setEditing(edit);
     setResolving(resolves);
     setTitle(resolves ? wanted.map((slot) => slot.join(' + ')).join(' vs. ') : 'Compare libraries');
     if (!resolves) return;
 
-    const settled = await Promise.allSettled(wanted.map((identifiers) => resolveAccountSlot(identifiers)));
+    const searches = new Map([...distinct].map(([key, identifiers]) => [key, resolveAccountSlot(identifiers)]));
+    const settled = await Promise.allSettled(wanted.map((identifiers) => searches.get(slotKey(identifiers))!));
     if (guard.isStale(gen)) return; // other players, or another page
     setResolving(false);
 
@@ -100,7 +107,7 @@ export default function CompareRoute(): JSX.Element {
     navigate(comparisonUrl(op(), ids, location.search), { replace: true });
   }
 
-  const canEdit = () => slots().length >= 2 && !resolving();
+  const canEdit = () => slots().length >= 2 && !resolving() && !tooMany();
   const others = () => {
     const failed = new Set(failures().map((f) => f.identifiers.join(',')));
     return slots().filter((slot) => !failed.has(slot.join(',')));
@@ -146,8 +153,16 @@ export default function CompareRoute(): JSX.Element {
           </div>
         </div>
       </Show>
+      <Show when={tooMany()}>
+        <div class="compare-failures" role="alert">
+          <p>
+            <TriangleAlert /> This comparison has {tooMany()} players, but only {searchesPerMinute()} can be loaded per
+            minute. Remove at least {tooMany() - searchesPerMinute()} below, then press Compare.
+          </p>
+        </div>
+      </Show>
       {/* Keyed: `initialSlots` only seeds the form's own draft, so other players need another form. */}
-      <Show keyed when={(slots().length < 2 || editing()) && `?${location.search}`}>
+      <Show keyed when={(slots().length < 2 || editing() || tooMany()) && `?${location.search}`}>
         <ComparePlayersForm
           initialSlots={slots()}
           invalid={failures().flatMap((f) => f.identifiers)}
@@ -156,7 +171,10 @@ export default function CompareRoute(): JSX.Element {
           onSubmit={(players) => {
             setEditing(false);
             // From a comparison's Edit players, in place: Back then returns to that comparison.
-            navigate(compareUrl(players, op()), { replace: !!location.state?.edit });
+            navigate(compareUrl(players, op()), {
+              replace: !!location.state?.edit,
+              state: { inOrder: location.state?.inOrder } satisfies CompareState,
+            });
           }}
         />
       </Show>

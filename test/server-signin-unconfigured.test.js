@@ -30,6 +30,16 @@ test('GET /api/me says so too, for the page to explain instead of linking to a s
   assert.equal((await api.get('/api/me').expect(200)).body.signInConfigured, false);
 });
 
+test("without PUBLIC_ORIGIN, link previews and /opensearch.xml use the request's own host, escaped", async () => {
+  const page = await api.get('/').set('Host', 'my.example').expect(200);
+  assert.match(page.text, /<meta property="og:image" content="http:\/\/my\.example\/og-image\.jpg" \/>/);
+  const search = await api.get('/opensearch.xml').set('Host', 'my.example').expect(200);
+  assert.match(search.text, /template="http:\/\/my\.example\/search\?q=\{searchTerms\}"/);
+  assert.match(search.text, /on Playshelf \(my\.example\)/);
+  const odd = await api.get('/opensearch.xml').set('Host', 'a"<b').expect(200);
+  assert.match(odd.text, /template="http:\/\/a&quot;&lt;b\/search/);
+});
+
 test('PUBLIC_ORIGIN that is not a URL: startup fails naming the setting', () => {
   const { spawnSync } = require('node:child_process');
   const run = spawnSync(process.execPath, ['-e', "require('./lib/config')"], {

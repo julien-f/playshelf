@@ -12,6 +12,7 @@ const {
   filterAccounts,
   entryIdentifiers,
   entryLabel,
+  slotKey,
 } = require('../public/compareSlots.ts');
 
 const account = (label, members, identifiers, extra = {}) => ({
@@ -172,4 +173,13 @@ test('filterAccounts: hides accounts already placed anywhere in the form', () =>
 
 test('filterAccounts: an account typed by hand also counts as placed', () => {
   assert.equal(filterAccounts(KNOWN, [[typed('alice')]], 'alice').length, 0);
+});
+
+test('slotKey: the same for a player spelled the same way twice, whatever the case, URL or member order', () => {
+  assert.equal(slotKey(['alice']), slotKey(['https://steamcommunity.com/id/Alice/']));
+  assert.equal(
+    slotKey(['76561198000000002', 'carol']),
+    slotKey(['Carol', 'https://steamcommunity.com/profiles/76561198000000002']),
+  );
+  assert.notEqual(slotKey(['carol']), slotKey(['76561198000000002', 'carol']));
 });

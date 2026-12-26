@@ -249,6 +249,35 @@ test('createList: rejects an unknown op, an inherited Object key included, and s
   assert.deepEqual(getLists(), []);
 });
 
+test('getLists/getList: a stored list with an unknown op reads as a union, with one warning and no write', (t) => {
+  const { getLists, getList, renameList } = store();
+  const { setPref } = require('../public/prefs.ts');
+  const warn = t.mock.method(console, 'warn', () => {});
+  const sources = [{ kind: 'recent-games' }];
+  const base = { parentId: null, order: 0, createdAt: 1, updatedAt: 1, kind: 'dynamic', sources };
+  setPref('lists', [
+    { ...base, id: 'bad-op', name: 'Old', op: 'xor' },
+    { ...base, id: 'inherited-op', op: 'constructor' },
+    { ...base, id: 'no-op' },
+    { ...base, id: 'good-op', op: 'subtract' },
+  ]);
+  const writes = prefWrites('lists', () => {
+    for (let i = 0; i < 3; i++)
+      assert.deepEqual(
+        getLists().map((l) => l.op),
+        ['union', 'union', undefined, 'subtract'],
+      );
+    assert.deepEqual(getList('bad-op'), { ...base, id: 'bad-op', name: 'Old', op: 'union' });
+  });
+  assert.deepEqual(writes, []);
+  const warnings = warn.mock.calls.map((c) => c.arguments[0]);
+  assert.equal(warnings.length, 2);
+  assert.match(warnings[0], /^\[lists\] .*bad-op.*xor.*union/);
+
+  renameList('good-op', 'Edited'); // the next edit stores the repair
+  assert.equal(require('../public/prefs.ts').getPref('lists')[0].op, 'union');
+});
+
 test('renameList: an undefined name clears the field, rather than storing an empty one', () => {
   const { createList, renameList, getList } = store();
   const l = createList({ name: 'Named', kind: 'dynamic', op: 'union', sources: [{ kind: 'recent-games' }] });

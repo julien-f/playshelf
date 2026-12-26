@@ -24,6 +24,11 @@ const { _reset: _resetMetrics } = require('../lib/metrics');
 
 const api = supertest(app);
 
+test('the app shell says how many searches a minute this server allows, for a link needing more to be refused', async () => {
+  const { text } = await api.get('/lists/shared').expect(200);
+  assert.match(text, /<meta name="searches-per-minute" content="2" \/>/);
+});
+
 function workingDetailsFetch(fetchedAppids) {
   return async (url) => {
     const appid =

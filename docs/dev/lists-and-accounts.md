@@ -79,6 +79,7 @@ Home's combine form (`CombineForm.tsx`) picks 2+ source lists and an operation, 
 
 - `union`, `intersect`, `subtract` — a flat list. Order matters only for `subtract` (first source minus the union of the rest, `combine.ts`); the form tracks pick order and shows it as a numbered, reorderable (▲▼) list while `subtract` is selected.
 - `group-by-membership` — rows grouped by which combination of sources each game belongs to. N accounts' Owned lists combined this way is a library comparison.
+- A stored list whose `op` is none of these reads as a `union`, with one `[lists]` warning (`listsStore.ts`'s `readLists`); its next edit stores the repair.
 
 Unsaved combined lists, viewed live with "Save as a list", are at `/lists/shared`: a shared link, a comparison, a bundle's "What does this add?".
 
@@ -91,6 +92,11 @@ Unsaved combined lists, viewed live with "Save as a list", are at `/lists/shared
 - The players form (`ComparePlayersForm.tsx`) offers `getRecentAccounts()` (which already includes `myAccount`/`currentAccount`, both upserted into recents) plus a `?u=` link's account, listed first, when one is being explored.
 
 **Sharing a dynamic list — `/lists/shared?f=<formula>`.** Any dynamic list's formula (owned/wishlist/bundle/developer/publisher/recent-games/game-pass/nested user-list sources, any op): encoded into a compact URL grammar (`listShare.ts`) and resolved in memory on arrival. A `user` source pointing at a _manual_ list has no token in the grammar, so the hero's "🔗 Share list" is disabled with a tooltip. Grammar and nesting: [frontend.md](frontend.md#routes).
+
+- **A link needing more searches than a visitor gets a minute is refused** before any is sent, rather than failing whole and spending the visitor's budget: `accountSearches` (`listResolve.ts`) counts each account's Owned and Wishlist once, nested lists included, as `/api/common-games` and `/api/wishlist` share `SEARCH_RATE_LIMIT_MAX`. A comparison lands on `/lists/compare`'s form to remove players; its `?u=` links are counted by player there.
+  - It's a ceiling: the server doesn't count accounts it has cached, which the page can't know, so a link that would have loaded can be refused.
+  - The limit is in the page: `sendAppShell` writes a `searches-per-minute` meta tag (`searchLimit.ts`), so no request and no wait. Vite's dev server writes none: nothing is refused there.
+  - Saved lists aren't checked.
 
 `ListRef`s into account-scoped system lists (`account-owned`/`account-wishlist`) always pin an explicit `accountId`, so a saved "Alice ∩ Bob" keeps meaning that whatever `currentAccount` becomes.
 

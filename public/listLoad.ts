@@ -48,9 +48,10 @@ import { decodeListFormula, inMemoryDynamicList } from './listShare.ts';
 import type { AccountSlot, Game, GameList } from './types.ts';
 import { getList, getRanking } from './listsStore.ts';
 import { ranks } from './ranking.ts';
-import { resolveListWithSources, flattenCombineResult, createDefaultFetchers } from './listResolve.ts';
+import { accountSearches, resolveListWithSources, flattenCombineResult, createDefaultFetchers } from './listResolve.ts';
 import { type MembershipGroup } from './combine.ts';
 import { creatorTitle, fetchCreatorGames, type CreatorRole } from './creatorData.ts';
+import { searchesPerMinute } from './searchLimit.ts';
 import { fetchGamePass, GAME_PASS_TITLE, xboxStoreUrl } from './gamePassData.ts';
 
 // A bundle's games' Tier Price fields by appid; with `picks`, pick-and-mix starts at the entry rate (see the effect by pickPlan).
@@ -296,6 +297,15 @@ export async function loadSharedList(run: LoadRun, formula: string): Promise<Loa
   const list = inMemoryDynamicList(decoded.op, decoded.sources);
   const naming = sharedNaming(nested);
   const compared = isComparison(decoded.sources);
+  const get = (id: string) => nested.get(id) ?? getList(id);
+  const searches = accountSearches(list, get);
+  const tooMany = searches > searchesPerMinute();
+  if (tooMany && !compared) {
+    run.setStatus(
+      `This link combines ${searches} Owned and Wishlist lists, but only ${searchesPerMinute()} can be loaded per minute. Ask for a link that combines fewer.`,
+    );
+    return null;
+  }
   // A comparison is titled by its players ("Alice vs. Bob"), by id until known here; a Subtract isn't symmetrical.
   const identify = (players: ListPlayer[] = []) => {
     const named = (id: string) => players.find((p) => p.id === id)?.label ?? naming.account(id)?.label ?? id;
@@ -304,8 +314,8 @@ export async function loadSharedList(run: LoadRun, formula: string): Promise<Loa
     run.identify({ title, list, nested });
   };
   if (!(compared && run.refresh)) identify(); // a refresh keeps the title naming its players
+  if (tooMany) throw new Error('Too many players'); // CompareRoute.tsx says so, over its form
   run.setStatus(compared ? 'Comparing libraries…' : 'Resolving shared list…');
-  const get = (id: string) => nested.get(id) ?? getList(id);
   const result = await resolveFormula(run, list, { naming, get, compared });
   if (compared) identify(result.list.players);
   return result;
