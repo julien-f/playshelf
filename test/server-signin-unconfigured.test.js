@@ -26,6 +26,10 @@ test('GET /api/health says sign-in is off without PUBLIC_ORIGIN', async () => {
   assert.equal(res.body.signInConfigured, false);
 });
 
+test('GET /api/me says so too, for the page to explain instead of linking to a sign-in', async () => {
+  assert.equal((await api.get('/api/me').expect(200)).body.signInConfigured, false);
+});
+
 test('PUBLIC_ORIGIN that is not a URL: startup fails naming the setting', () => {
   const { spawnSync } = require('node:child_process');
   const run = spawnSync(process.execPath, ['-e', "require('./lib/config')"], {

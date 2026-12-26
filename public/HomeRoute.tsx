@@ -61,6 +61,7 @@ import {
 } from './listsStore.ts';
 import { getListViews, type ViewKind } from './listViews.ts';
 import { Popover, type PopoverApi } from './Popover.tsx';
+import { ListStorageNotes } from './ListStorageNotes.tsx';
 import { focusVisible, type FocusCandidate } from './focusHandoff.ts';
 import { useBaseTitle } from './pageTitle.ts';
 import { createDefaultNaming, formatFormula, listDisplayName } from './listLabels.ts';
@@ -879,6 +880,8 @@ export default function HomeRoute() {
             <FolderPlus /> New folder
           </button>
         </div>
+
+        <ListStorageNotes focusAfter={() => focusVisible(treeHeading)} />
 
         <Show when={combineOpen()}>
           <CombineForm submitLabel="Create combined list" onSubmit={handleCreateCombine} />

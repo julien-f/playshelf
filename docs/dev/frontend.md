@@ -113,7 +113,7 @@ Above [phone width](ui-guidelines.md#touch-and-phone) the shell is locked to the
 - `gamePassData.ts` — the Steam games in PC Game Pass (`/api/game-pass`), the list's title and path, and an Xbox store link for the ones not on Steam.
 - `bundleData.ts` / `bundleRows.ts` / `bundleBrowseStore.ts` — bundle fetch/flatten/resolve; the flat row shape `/bundles` sorts over; the last-browsed list `/lists/bundle/:bundleId`'s ‹/› nav steps through.
 - `fanaticalPicks.ts` — Buy on Fanatical: the purchase link carrying the picks, and the bookmarklet that adds them there.
-- `authStore.ts` / `prefsOwner.ts` / `syncedPrefKeys.ts` — Steam sign-in status and the prefs merge with the server on sign-in (`syncPrefsWithServer`); whose prefs this browser holds, and other accounts' set aside ([lists-and-accounts.md](lists-and-accounts.md#shared-browser)); the pref keys a signed-in account syncs (the server keeps its own copy, checked equal by a test).
+- `authStore.ts` / `prefsOwner.ts` / `syncedPrefKeys.ts` — Steam sign-in status and the prefs merge with the server on sign-in (`syncPrefsWithServer`); whose prefs this browser holds, and other accounts' set aside ([lists-and-accounts.md](lists-and-accounts.md#shared-browser)); `ListStorageNotes.tsx`, Home's lines about both; the pref keys a signed-in account syncs (the server keeps its own copy, checked equal by a test).
 
 **Table, panel, and shared plumbing**
 

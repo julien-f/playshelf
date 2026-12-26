@@ -507,7 +507,7 @@ Tests map to journeys by title ([testing.md](testing.md#end-to-end-tests)).
   2. edit a list on one
   3. reload the other
 - **Done when**: first sign-in on a new device never overwrites the account's existing prefs; later edits merge per key, last-write-wins; a table layout syncs on **Save**, without its page or search.
-- **Edges**: a list deleted on one device while the other edits it; signing out; signing in as a Steam account other than my ★ one; the sign-in expiring (does the chip say so, do edits made since still sync?; without `PUBLIC_ORIGIN`, Sign in again hits U243); deleting the synced copy (asked first; this browser keeps its lists, no "sign-in expired" here; the other devices are signed out and read it as expired, and signing in again on one uploads its copy).
+- **Edges**: a list deleted on one device while the other edits it; signing out; signing in as a Steam account other than my ★ one; the sign-in expiring (does the chip say so, do edits made since still sync?; without `PUBLIC_ORIGIN`, does it say sign-in isn't offered?); someone else signing in on the same browser (their lists stay apart, and Home says so); deleting the synced copy (asked first; this browser keeps its lists, no "sign-in expired" here; the other devices are signed out and read it as expired, and signing in again on one uploads its copy).
 
 ### Y2 Losing my browser data
 
@@ -516,7 +516,7 @@ Tests map to journeys by title ([testing.md](testing.md#end-to-end-tests)).
   1. open the app
   2. Home is empty
   3. sign in with Steam
-- **Done when**: if I had synced, everything comes back; if I hadn't, the app suggested syncing once I had something to lose ◇ U273. An export file is a non-goal: Sync is the backup.
+- **Done when**: if I had synced, everything comes back; if I hadn't, the app suggested syncing once I had something to lose: Home says so under Your lists. An export file is a non-goal: Sync is the backup.
 
 ### Y3 Two tabs at once
 

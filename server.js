@@ -1778,14 +1778,15 @@ app.post('/auth/logout', rejectCrossSite, (req, res) => {
 app.get('/api/me', meLimit, (req, res) => {
   const sessionId = sessionIdOf(req);
   const steamid = getSessionSteamid(sessionId);
-  if (!steamid) return res.json({ steamid: null, prefs: null });
+  const signInConfigured = !!PUBLIC_ORIGIN;
+  if (!steamid) return res.json({ steamid: null, prefs: null, signInConfigured });
   if (touchSession(sessionId)) {
     res.setHeader(
       'Set-Cookie',
       serializeCookie(SESSION_COOKIE, sessionId, { maxAgeMs: SESSION_TTL_MS, secure: signInCookieSecure() }),
     );
   }
-  res.json({ steamid, prefs: getUserPrefs(steamid) });
+  res.json({ steamid, prefs: getUserPrefs(steamid), signInConfigured });
 });
 
 // A tab still open as someone else after this browser's session changed hands: the page says whom it shows. Answers

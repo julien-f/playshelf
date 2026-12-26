@@ -142,8 +142,18 @@ export function _resetPrefsSynced(): void {
   prefsSynced = Promise.withResolvers<void>();
 }
 
+const [signInOff, setSignInOff] = createSignal(false);
+// The server said it offers no Steam sign-in; false while unknown, so the link stays.
+export const isSignInOff = signInOff;
+
+interface Me {
+  steamid: string | null;
+  prefs: Record<string, PrefEntry> | null;
+  signInConfigured?: boolean;
+}
+
 // Null when the answer can't tell (offline, a 429 or 5xx, a proxy's HTML page).
-async function fetchMe(): Promise<{ steamid: string | null; prefs: Record<string, PrefEntry> | null } | null> {
+async function fetchMe(): Promise<Me | null> {
   try {
     const res = await fetch('/api/me');
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -169,7 +179,8 @@ export async function initAuth(): Promise<void> {
       setSignedInSteamid(null);
       return;
     }
-    const { steamid, prefs } = me;
+    const { steamid, prefs, signInConfigured } = me;
+    setSignInOff(signInConfigured === false);
     if (!steamid) {
       setCurrentUser(null);
       setSignedInSteamid(null);

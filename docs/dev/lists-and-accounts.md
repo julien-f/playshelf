@@ -136,7 +136,7 @@ When each game first appeared in Owned or PC Game Pass, for the **Arrived** colu
 
 ## Sign-in
 
-Sign in with Steam (`lib/auth.js`, the `/auth/*` routes in `server.js`) is Steam's OpenID 2.0, its only sign-in for third parties. Off without `PUBLIC_ORIGIN` ([configuration.md](../user/configuration.md)): the routes answer 503 and the startup log says why.
+Sign in with Steam (`lib/auth.js`, the `/auth/*` routes in `server.js`) is Steam's OpenID 2.0, its only sign-in for third parties. Off without `PUBLIC_ORIGIN` ([configuration.md](../user/configuration.md)): the routes answer 503, the startup log says why, and `GET /api/me` says so (`signInConfigured`), for the account chip to explain instead of linking there.
 
 - **`GET /auth/steam/login`** first moves a visitor on another host to `PUBLIC_ORIGIN`'s, where Steam sends them back; there it sets a random `steam_login_state` cookie (5 minutes) and redirects to Steam with that state inside `openid.return_to`.
 - **`GET /auth/steam/callback`** accepts the assertion only when:
@@ -219,6 +219,8 @@ ListRef      kind 'account-owned' | 'account-wishlist' | 'bundle' | 'recent-game
 ```
 
 Pref keys: `schemaVersion`, `myAccount`, `currentAccount`, `recentAccounts`, `region`, `lists`, `folders`, `listViews` (`{ owned?, wishlist? }`: `SavedView[]` each — `id` · `name` · `tableView` · `template?` — for whichever account is current, never a list or combine source), `recentGames`, `gameStatuses` (appid → `f` finished / `a` abandoned, one flat map for whoever uses the browser — not per account: a Family's or solo slot's id would split it; shown where `accountsStore.ts`'s `showingMyAccount` says the account on screen is theirs), `ranking:<listId>`, `note:…` ([Notes](#notes)), `arrivals-seen:<source>` ([Arrivals](#arrivals)), `bundleSnapshots`, `panelOpenCards` (the panel cards open; device-only: never pushed, the server refusing a key outside `syncedPrefKeys.ts`), the table-view keys above (which instances share one: [game-table.md](game-table.md#layouts-and-saved-views); a user list keeps its own `tableView`).
+
+Device-only too: `prefsOwner` ([Shared browser](#shared-browser)), and `asideNotice` and `localListsNoteDismissed` for Home's two lines (`ListStorageNotes.tsx`).
 
 Outside the blob: `steam.isonoe.net:taste:<accountId>` (`tagTaste.ts`'s `Taste`: play profile, the library's tag rarities and each owned game's top 10 tags — ~325 KB for 1,000 games), rewritten each time that account's Owned list finishes loading and read by every list's Taste Fit and the panel's similar owned games. A device-local cache (`tasteCache.ts`): never synced, and kept out of the blob that every pref read parses.
 

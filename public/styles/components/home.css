@@ -485,6 +485,12 @@
     min-height: 30px;
     padding: 0 var(--space-6);
   }
+  .list-storage-note {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3) var(--space-4);
+  }
   .home-tree > p {
     color: var(--muted);
   }
