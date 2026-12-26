@@ -1242,6 +1242,10 @@ test(
       await page.goto(url);
       await expect(page.getByRole('alert')).toHaveText(refusal);
       await expect(page.locator('.compare-form')).toBeVisible();
+      // The form is the way out: nothing closes it.
+      await expect(page.getByRole('button', { name: /^(Cancel|Edit players)$/ })).toHaveCount(0);
+      await page.getByRole('button', { name: 'Compare', exact: true }).click(); // unchanged: still refused
+      await expect(page.locator('.compare-form')).toBeVisible();
     }
     expect(searches).toEqual([]);
 
@@ -1251,6 +1255,20 @@ test(
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Alice vs. Bob');
     await expect(groupRows(page)).toHaveCount(3);
     await expect(page.getByRole('alert')).toHaveCount(0);
+  },
+);
+
+test(
+  'C1 edge: a refused comparison keeps its order once players are removed, so a Subtract means the same',
+  { tag: '@any-width' },
+  async ({ page }) => {
+    await asPlayer(page, ALICE); // whom a comparison typed here would put first
+    await allowSearches(page, 2);
+    await page.goto(comparison('subtract', BOB, ALICE, CAROL));
+    await expect(page.getByRole('alert')).toContainText('Remove at least 1');
+    await page.getByRole('button', { name: 'Remove this player' }).last().click();
+    await page.getByRole('button', { name: 'Compare', exact: true }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Bob − Alice');
   },
 );
 

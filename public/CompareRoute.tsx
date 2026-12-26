@@ -65,7 +65,7 @@ export default function CompareRoute(): JSX.Element {
     setFailures([]);
     setTwice('');
     setTooMany(refused ? distinct.size : 0);
-    setEditing(edit || refused);
+    setEditing(edit);
     setResolving(resolves);
     setTitle(resolves ? wanted.map((slot) => slot.join(' + ')).join(' vs. ') : 'Compare libraries');
     if (!resolves) return;
@@ -107,7 +107,7 @@ export default function CompareRoute(): JSX.Element {
     navigate(comparisonUrl(op(), ids, location.search), { replace: true });
   }
 
-  const canEdit = () => slots().length >= 2 && !resolving();
+  const canEdit = () => slots().length >= 2 && !resolving() && !tooMany();
   const others = () => {
     const failed = new Set(failures().map((f) => f.identifiers.join(',')));
     return slots().filter((slot) => !failed.has(slot.join(',')));
@@ -162,7 +162,7 @@ export default function CompareRoute(): JSX.Element {
         </div>
       </Show>
       {/* Keyed: `initialSlots` only seeds the form's own draft, so other players need another form. */}
-      <Show keyed when={(slots().length < 2 || editing()) && `?${location.search}`}>
+      <Show keyed when={(slots().length < 2 || editing() || tooMany()) && `?${location.search}`}>
         <ComparePlayersForm
           initialSlots={slots()}
           invalid={failures().flatMap((f) => f.identifiers)}
@@ -171,7 +171,10 @@ export default function CompareRoute(): JSX.Element {
           onSubmit={(players) => {
             setEditing(false);
             // From a comparison's Edit players, in place: Back then returns to that comparison.
-            navigate(compareUrl(players, op()), { replace: !!location.state?.edit });
+            navigate(compareUrl(players, op()), {
+              replace: !!location.state?.edit,
+              state: { inOrder: location.state?.inOrder } satisfies CompareState,
+            });
           }}
         />
       </Show>
