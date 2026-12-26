@@ -158,7 +158,7 @@ import { describeListRef, createDefaultNaming, listDisplayName, opLabel, OP_SYMB
 import { comparisonUrl, encodeListFormula, shareListUrl } from './listShare.ts';
 import { copyWithFeedback } from './clipboard.ts';
 import { setBaseTitle } from './pageTitle.ts';
-import type { Game, GameList, GameMeta, CombineOp, ListRef, SavedView } from './types.ts';
+import type { Game, GameList, GameMeta, CombineOp, ListRef, ReadonlyGame, SavedView } from './types.ts';
 import { applyDetailsEvent, type DetailsEvent } from './detailsEvent.ts';
 import {
   getList,
@@ -1108,6 +1108,20 @@ export default function ListRoute() {
     ),
   );
 
+  function showPanelNav(game: ReadonlyGame): void {
+    renderPanelNav({ hasList: !!table, game, getGameList, onStep: stepGame, onReroll: pickRandomGame });
+  }
+
+  // A game looked up before the list held it steps through it once it does, its panel left as it is.
+  createEffect(
+    on(tableReady, (ready) => {
+      const game = getPanelGame();
+      if (!ready || !game?.standalone || !rowStore.getRow(game.appid)) return;
+      setStandaloneRows(game.appid, 'standalone', false);
+      showPanelNav(game);
+    }),
+  );
+
   function openGame(game: Game, { isRandom = false }: { isRandom?: boolean } = {}): void {
     if (!isRandom) clearRandomQueue(randomQueueKey());
     const resolved = rowStore.getRow(game.appid) ?? standaloneRows[game.appid] ?? game;
@@ -1115,7 +1129,7 @@ export default function ListRoute() {
     // `pendingHopAppid` there), which is the only way the `/game/:appid` path — where the open
     // happens a whole route navigation later, from load() — could preserve one at all.
     panelOpen(resolved);
-    renderPanelNav({ hasList: !!table, game: resolved, getGameList, onStep: stepGame, onReroll: pickRandomGame });
+    showPanelNav(resolved);
     // Reveals the newly-open game in the table (expands its group, jumps to its page, scrolls it
     // into view) without stealing real DOM focus from the panel — `@vates/data-table-solid`'s
     // external focus API (>= 0.14), built for exactly this "external nav just changed the current
@@ -1597,17 +1611,17 @@ export default function ListRoute() {
 
   // Backs the side panel's own "↻ Refresh" button, registered with the shell (see AppShell.tsx's
   // `refreshGame`) — force-refetches this one game's rating/HLTB/store metadata/tags and writes
-  // them onto its store-backed row. Not every open game is one of this route's rows (a standalone
-  // lookup isn't), so `mutateRow` returning undefined means it's a standalone one instead, which
-  // has its own store (see standaloneRows).
+  // them onto its store-backed row. Not every open game is one of this route's rows: a standalone
+  // lookup has its own store (see standaloneRows).
   async function refreshGame(game: Game): Promise<void> {
     const unresolved = !game.details?.meta;
     const gen = loadGuard.current();
     try {
       const data: DetailsEvent = { ...(await fetchGameDetails(game.appid, { refresh: true })), appid: game.appid };
       noteLimited(gen, data.limited);
-      const updated = rowStore.mutateRow(game.appid, (draft) => applyDetailsEvent(draft, data));
-      if (!updated && standaloneRows[game.appid]) {
+      rowStore.mutateRow(game.appid, (draft) => applyDetailsEvent(draft, data));
+      // Both, for a game looked up before the list held it: the panel still shows the lookup.
+      if (standaloneRows[game.appid]) {
         setStandaloneRows(
           game.appid,
           produce((draft) => applyDetailsEvent(draft, data)),
@@ -2167,7 +2181,9 @@ export default function ListRoute() {
       if (params.appid) openOrAddRecentGame(Number(params.appid));
     } else {
       const gameParam = search.get('game');
-      if (gameParam) handleOpenGameRequest(Number(gameParam));
+      // Not once another game was opened, or the panel closed, while the list loaded: the router's location lags that.
+      const stillNamed = new URLSearchParams(currentAddress().search).get('game') === gameParam;
+      if (gameParam && stillNamed) handleOpenGameRequest(Number(gameParam));
     }
 
     // rowsStore, not rows: a first /game/:appid lookup just added its row above. The server refuses an empty stream.
