@@ -36,6 +36,22 @@ The prefs blob (`public/prefs.ts`) belongs to whoever uses the browser, but `syn
 9. **Where lists live** (U273): under Your lists on Home, the two texts, shown while a live list or a non-empty ranking exists, `/api/me` answered "nobody", the session isn't expired and sign-in isn't known to be unconfigured; dismissal in its own device-only localStorage key. "After a sign-out" = the blob has an owner, or several legacy flags. Sign in with Steam is a link to the login. Proven by: e2e: each text, no list, deleted lists only, expired, unconfigured, `/api/me` failing, signed in, × then reload.
 10. **Docs**: lists-and-accounts.md (Sync, Sign-in, Storage schema), architecture.md's route table, features.md, frontend.md's module map, journeys.md where a ◇ names an item; backlog lines removed with their items. Proven by: `npm run check`.
 
+11. **Review amendments**, which win over the text above. Proven by: the tests each names, in the files of the item it amends.
+    - After any blob write that changes what is on screen (a swap always, U1, F1), `signed-in-as` = X is written and the page reloads at once, before any push or note claim: the next load's merge (owner X) does both. Test: B with an empty account: one reload, no PUT before it.
+    - Without a reload: claim notes, compute the pushes (claimed notes included), `setSignedInSteamid(X)`, then await them: a write made meanwhile pushes itself, so no catch-up loop (F5, item 5). Test: a reader's write and a note during a held push both reach the server.
+    - The owner is read before `/api/me` is asked; another one when it answers: change nothing, reload (F2). Test: owner changed while the answer is held.
+    - `DELETE /api/me` takes `{ steamid }` too: 403 mismatch, 400 absent (F3).
+    - The no-owner merge also adds the local `bundleSnapshots`, `recentAccounts` and `gameStatuses` entries the account lacks: added lists read the first two (F4).
+    - 429 retries use their own timers, tagged with the steamid: neither a tab hide nor a sign-in flushes them (F6).
+    - The note editor captures its owner on opening and passes it to `setNote` (F7, `gameNotes.ts:68`); `pagehide` already commits the draft (U9). Tests: expired session of A, then B signs in elsewhere; e2e with a draft open.
+    - `setPref` stamps max(now, the entry's previous time + 1); on a tie the blob beats the aside copy (F8).
+    - `currentUser` starts `undefined` (unknown), also after a failed check: "answered nobody" is `null` (U2). Test: `/api/me` held: no line; Sign out on Home: the second text without a reload.
+    - U243 covers **Sign in again** too, keeping Stay signed out (U3).
+    - Several legacy flags, signed out: no U273 line, as the promise would be false (U4); a departure to report.
+    - The notice and the dismissal are device-only blob entries (U5).
+    - One small component for both Home lines: under the Your lists heading, set-aside first, plain `<p>`, a Dismiss button of 24 px or more, `keepFocus` to the heading (U6). The U273 line waits for `/api/health` to settle (U7).
+    - "No synced ★" means no value: a server `null` counts as none (U8).
+
 ## Out of scope
 
 - C175 (one account notion), merging `lists` list by list between two devices, a screen listing set-aside copies, recovering `:unknown` copies.
