@@ -1,5 +1,6 @@
 // Under Home's Your lists: where they are kept, once there is one to lose, and that a sign-in set someone else's aside.
 import { Show, type JSX } from 'solid-js';
+import X from 'lucide-solid/icons/x';
 import { isSessionExpired, isSignedOut, isSignInOff } from './authStore.ts';
 import { keepFocus, type FocusCandidate } from './focusHandoff.ts';
 import { getLists } from './listsStore.ts';
@@ -14,10 +15,12 @@ function Note(props: { onDismiss: () => void; focusAfter: FocusCandidate; childr
       <span>{props.children}</span>
       <button
         type="button"
-        class="btn"
+        class="icon-btn--ghost icon-btn--ghost-nav"
+        aria-label="Dismiss"
+        title="Dismiss"
         onClick={(e) => void keepFocus(e.currentTarget, props.onDismiss, props.focusAfter)}
       >
-        Dismiss
+        <X />
       </button>
     </p>
   );

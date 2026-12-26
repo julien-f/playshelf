@@ -123,6 +123,10 @@ test("B gets, sends and reloads into nothing of A's, whose prefs wait with their
   assert.ok(!server.writes.some((w) => w.key === 'lists' || w.key === 'region'));
   assert.deepEqual(JSON.parse(localStorage.getItem(aside(A))).lists, before.lists);
   assert.equal(owner.getAsideNotice(), 'returning');
+
+  await auth.signOut();
+  await load(A);
+  assert.equal(owner.getAsideNotice(), null, 'B had no list to set aside');
 });
 
 test("A's prefs come back: edits made after their sign-out beat an older server value, and lose to a newer one", async (t) => {
@@ -164,7 +168,9 @@ test('prefs made before any sign-in join the account: lists, folders, rankings a
   prefs.setPref('bundleSnapshots', { b1: { title: 'Mine' }, b2: { title: 'Mine' } });
   prefs.setPref('gameStatuses', { 1: 'f', 2: 'f' });
   prefs.setPref('region', 'FR');
+  prefs.setPref('recentAccounts', [slot(FRIEND)]);
   server.prefs[A] = {
+    recentAccounts: { value: [slot(B)], updatedAt: 10 },
     lists: { value: [list('theirs'), { ...list('both'), name: 'Theirs' }], updatedAt: 9000 }, // another clock, ahead
     folders: { value: [{ id: 'f2' }], updatedAt: 10 },
     bundleSnapshots: { value: { b2: { title: 'Theirs' } }, updatedAt: 10 },
@@ -178,6 +184,8 @@ test('prefs made before any sign-in join the account: lists, folders, rankings a
   assert.deepEqual(server.prefs[A][RANKING].value, { order: [1] });
   assert.deepEqual(server.prefs[A].bundleSnapshots.value, { b1: { title: 'Mine' }, b2: { title: 'Theirs' } });
   assert.deepEqual(server.prefs[A].gameStatuses.value, { 1: 'f', 2: 'a' });
+  const recents = listIds(server.prefs[A].recentAccounts.value);
+  assert.ok(recents.includes(B) && recents.includes(FRIEND));
   assert.equal(prefs.getPref('region'), 'GB', "anything else is the account's");
   assert.equal(owner.getAsideNotice(), null);
 
@@ -278,6 +286,14 @@ test('stopped before the returned copy was removed: a later edit wins over it, t
   assert.equal(localStorage.getItem(aside(A)), null);
 });
 
+test('a leftover copy as old as the stored value loses to it', async (t) => {
+  await aWasHere(t);
+  const { region } = prefs.getAllPrefEntries();
+  localStorage.setItem(aside(A), JSON.stringify({ region: { ...region, value: 'copy' } }));
+  await load(A);
+  assert.equal(prefs.getPref('region'), 'FR');
+});
+
 test('an edit is dated after the value it replaces, whatever this clock says', () => {
   prefs.replacePrefEntries({ region: { value: 'GB', updatedAt: 99_000 } });
   prefs.setPref('region', 'FR');
@@ -324,6 +340,18 @@ test("a tab left open as A writes and sends nothing once B's prefs are in, but s
   assert.equal(notes.setNote(620, 'draft', 'Portal 2', undefined, draftOwner), true);
   assert.ok(prefs.getAllPrefEntries()[`note:${A}:620`]);
   assert.deepEqual(server.writes, []);
+});
+
+test("a note opened in A's expired session stays A's once B signs in elsewhere", async () => {
+  await load(A);
+  await load(null);
+  const draftOwner = notes.noteOwner(620);
+  otherTabSignsIn(B);
+  notes.setNote(620, 'draft', 'Portal 2', undefined, draftOwner);
+  assert.deepEqual(
+    Object.keys(prefs.getAllPrefEntries()).filter((key) => key.startsWith('note:')),
+    [`note:${A}:620`],
+  );
 });
 
 test("the storage event alone reloads a tab open as someone else, not one open before anyone's sign-in", async () => {

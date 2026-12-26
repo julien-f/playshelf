@@ -62,9 +62,6 @@ const STEAMID = '76561198000000301';
 
 // This browser's prefs are already the account's, so a test exercises an ongoing merge, not a first one.
 function markAlreadySynced(steamid = STEAMID) {
-  own(steamid);
-}
-function own(steamid) {
   prefs().replacePrefEntries({ ...prefs().getAllPrefEntries(), prefsOwner: { value: steamid, updatedAt: 1 } });
 }
 
@@ -119,7 +116,7 @@ test('syncPrefsWithServer (first sync): server always wins a key both sides have
 
   const outcome = await auth().syncPrefsWithServer(STEAMID, { region: { value: 'GB', updatedAt: 500 } });
 
-  assert.equal(outcome, 'reload', "server's value must be outcome, not the newer-but-untrusted local one");
+  assert.equal(outcome, 'reload', "server's value must be adopted, not the newer-but-untrusted local one");
   assert.equal(pushed, false, 'local must never push over an existing server key on first sync');
   assert.equal(prefs().getPref('region'), 'GB');
 });

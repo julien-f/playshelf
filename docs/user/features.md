@@ -246,7 +246,7 @@ A lightbox on another screen, for showing trailers and screenshots to the people
 
 **Sign in with Steam** (in the nav-bar account chip) to keep your accounts, lists, views, rankings, statuses, notes, recently looked-up games and region the same on every device. Signing in is optional; it also sets your account if you hadn't picked one. Changes sync as you make them, and the newest edit of each setting wins. A device signing in for the first time takes the account's settings rather than overwriting them, and adds its own lists, folders and rankings to the account's.
 
-Until you sign in, a line under **Your lists** says they are kept in this browser only.
+Once you have a list and aren't signed in, a dismissible line under **Your lists** says it is kept in this browser only.
 
 **Several people on one browser** each find their own: when another Steam account signs in, the previous one's lists and settings are set aside on the device, and come back when it signs in there again. What is changed after signing out stays with the last account signed in.
 

@@ -14,11 +14,7 @@ export const noteKey = (appid: number | string, owner: string | null): string =>
   owner ? `${NOTE_PREFIX}${owner}:${appid}` : `${NOTE_PREFIX}${appid}`;
 
 // Moves each unowned note to `steamid`; one the account already has another text for keeps both, the account's first.
-// Returns the notes moved, by their new key.
-export function claimUnownedNotes(
-  steamid: string,
-  serverEntries: Record<string, PrefEntry>,
-): Record<string, PrefEntry> {
+export function claimUnownedNotes(steamid: string, serverEntries: Record<string, PrefEntry>): void {
   const local = getAllPrefEntries();
   const moves = Object.entries(local).flatMap(([from, unowned]) => {
     const appid = UNOWNED_KEY_RE.exec(from)?.[1];
@@ -27,12 +23,8 @@ export function claimUnownedNotes(
     const [existing] = [local[to], serverEntries[to]].filter(Boolean).sort((a, b) => b.updatedAt - a.updatedAt);
     return [{ from, to, entry: existing ? joinNotes(existing, unowned) : unowned }];
   });
-  if (!moves.length) return {};
-  if (!movePrefEntries(moves)) {
+  if (moves.length && !movePrefEntries(moves))
     console.warn("[auth] couldn't move this browser's notes to the account; the next sign-in check tries again");
-    return {};
-  }
-  return Object.fromEntries(moves.map(({ to, entry }) => [to, entry]));
 }
 
 // Two texts for one game, neither to be lost.
