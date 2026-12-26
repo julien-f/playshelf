@@ -30,7 +30,17 @@ const BundlesBrowseRoute = lazy(() => import('./BundlesBrowseRoute.tsx'));
 const SearchRoute = lazy(() => import('./SearchRoute.tsx'));
 
 // A malformed id or a fixed list's name falls through to Page not found; params keep their typed case.
-const FIXED_LISTS = ['owned', 'wishlist', 'compare', 'shared', 'developer', 'publisher', 'game-pass', 'bundle'];
+const FIXED_LISTS = [
+  'owned',
+  'wishlist',
+  'compare',
+  'shared',
+  'developer',
+  'publisher',
+  'game-pass',
+  'notes',
+  'bundle',
+];
 const numericId = /^\d+$/;
 const listIdFilter = { listId: (id: string) => !FIXED_LISTS.includes(id.toLowerCase()) };
 
@@ -45,6 +55,7 @@ render(
       <Route path="/lists/developer" component={ListRoute} info={{ kind: 'creator', role: 'developer' }} />
       <Route path="/lists/publisher" component={ListRoute} info={{ kind: 'creator', role: 'publisher' }} />
       <Route path="/lists/game-pass" component={ListRoute} info={{ kind: 'game-pass' }} />
+      <Route path="/lists/notes" component={ListRoute} info={{ kind: 'notes' }} />
       <Route
         path="/lists/bundle/:bundleId"
         matchFilters={{ bundleId: numericId }}

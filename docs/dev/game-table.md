@@ -27,7 +27,7 @@ Every list of games renders through the same `@vates/data-table-solid` table ove
 
 `listTable.ts` decides a table from what the list is, never from the page that opened it: `listTraits(kind, list, get)` reads the kind's own source or the formula on screen (a saved list's or a shared link's, a comparison included), and `listTable(traits, inputs)` returns the columns, default-visible keys, sort and grouping. A comparison, the list it's saved as and its shared link render alike; the route kind keeps only loading, the URL, the layout key and the hero.
 
-- **source** — the one source a page is: Owned, Wishlist, Recently Looked Up, a bundle, a developer or publisher (`creator`), PC Game Pass; null for a formula.
+- **source** — the one source a page is: Owned, Wishlist, Recently Looked Up, a bundle, a developer or publisher (`creator`), PC Game Pass, Games with notes (`notes`); null for a formula.
 - **stored** — a saved list (`/lists/<id>`): the current account's own columns, below. The same formula shared doesn't get them.
 - **players** — one per top-level `account-owned` source, deduplicated (a Family once), only with 2+ (`playerKeys.ts`'s `listPlayers`, any op); a nested list's Owned and a Wishlist never count. Their labels and avatars come from the resolved sources (`onOwners`, `onPlayers`), named as a comparison's ("Alice + Bob").
 - **priced** — a priced source (Wishlist, developer/publisher, PC Game Pass, or a formula holding one: `listHasPriceSource`), or players under any op but Intersect (`pricedByPlayers`: only what a player lacks is priced, see [Prices](#prices)). Needs IsThereAnyDeal configured.
@@ -40,6 +40,7 @@ Columns, by the first trait that holds:
 - **wishlist** — Wishlist Rank, then `PRICE_COLUMNS`, plus Added.
 - **bundle** — ownership status, Tier Price, Add-on, then `PRICE_COLUMNS`.
 - **recent** — ownership status, plus Looked up (each entry's `lookedUpAt` as a date-time, an entry without one last), its default sort, newest first; grouped by day.
+- **notes** — ownership status, plus Noted (when the note was last changed, as loaded: an edit doesn't move the row being read), its default sort, newest first; My note (`note`) shown by default.
 - **players** — ownership status, one Played (h) per player and Group Fit shown by default, one hidden Last 2 weeks (h) per player (`recentPlaytime:<i>`), Status on a saved list, and `PRICE_COLUMNS` when priced, Best Deal the only one shown by default (the per-player columns fill the width). The current account's own Played and Last Played are left out, whether or not it's a player.
   - Per-player keys are by position (`playtime:<i>`, `playerKeys.ts`), so the comparisons' shared layout, and a 🔗 Share layout link's, fit the next comparison. Edit sources on a saved list instead moves its stored layout's and this tab's draft's per-player keys with their player, a removed player's dropped (`remapPlayerKeys`).
 - **creator** and **game-pass** — ownership status, `PRICE_COLUMNS`, and Taste Fit shown by default.
@@ -49,7 +50,7 @@ Any formula grouped by membership adds the membership column.
 
 ### Default sort and grouping
 
-Default sort is Weighted Rating descending, except a bundle (grouped by tier, cheapest first, then rating: `bundleTierColumn` is a Tier Price keyed on the exact tier, `tierGroupKey` — add-ons after the base tiers, unpriced games last; its sort and filter value too, so a pressed tier's range leaves add-ons out — headed by `tierGroupLabel` with the step over the tier below, a range "which tier isn't listed", or "every game" for one price, its cells hidden while grouped — see Tier value below; a Pick & mix one grouped by `PICK_OWNERSHIP_COLUMN` — wishlisted, not owned, owned — then rating, its Per pick column hidden since every row has the same rate), recent (Looked up) and a ranked list (Rank). `/bundles` is a table of bundle rows with its own small column set, reusing `gameColumns.ts`'s bucket/compare helpers so its price/date/count columns group and sort like their game-table counterparts.
+Default sort is Weighted Rating descending, except a bundle (grouped by tier, cheapest first, then rating: `bundleTierColumn` is a Tier Price keyed on the exact tier, `tierGroupKey` — add-ons after the base tiers, unpriced games last; its sort and filter value too, so a pressed tier's range leaves add-ons out — headed by `tierGroupLabel` with the step over the tier below, a range "which tier isn't listed", or "every game" for one price, its cells hidden while grouped — see Tier value below; a Pick & mix one grouped by `PICK_OWNERSHIP_COLUMN` — wishlisted, not owned, owned — then rating, its Per pick column hidden since every row has the same rate), recent (Looked up), notes (Noted) and a ranked list (Rank). `/bundles` is a table of bundle rows with its own small column set, reusing `gameColumns.ts`'s bucket/compare helpers so its price/date/count columns group and sort like their game-table counterparts.
 
 A grouped list is always grouped and sorted by membership first (`withMembershipGrouping`, applied over the restored view — a comparison shares its view key with its flat operations); the flat operations drop it (`withoutMembershipGrouping`). Groups start expanded (`defaultGroupsCollapsed: false`).
 
@@ -191,6 +192,7 @@ A comparison is a formula over players' Owned lists alone, two or more different
 
 - **owned / wishlist** — name the account they show (avatar, profile link, Family merge count) with Games/Updated tiles, plus Prices on the wishlist; a `?u=` link's account is [authoritative](lists-and-accounts.md#u-url-semantics).
 - **recent** — says it's local browser history; `params.appid` focuses one game without making it a different kind of view, and the open game is the path, not `?game=` (see [frontend.md](frontend.md#routes)).
+- **notes** — `notedGames()` (`gameNotes.ts`), its rows listed under the notes' own names before any details land. A note deleted while the list is open drops its row but not its data, which the open panel reads; one added shows at the next load.
 - **user** — its manual-or-op chip with Games/Folder/Sources/Edited, plus Prices with a priced source. A dynamic list states its formula in the hero: each source named (`listLabels.ts`'s `describeListRef`), linked, with what it contributed (`Alice — Owned 343 ∪ Alice — Wishlist 115 = 457`, from `resolveListWithSources`); a dangling source is flagged in place. `group-by-membership` is one table grouped by an "Owned by"/"In" column (`membershipColumn.ts`: each row's `membership` key, in `combine.ts`'s most-sources-first order via the column's `compare`, headers saying who's in and who's missing); every other op flattens to one table.
 
 ### `/bundles`

@@ -272,6 +272,18 @@ Tests map to journeys by title ([testing.md](testing.md#end-to-end-tests)).
 - **Done when**: everyone sees the same dates, so a link filtered on Arrived shows its recipient the same games; a purchase is dated by the server's read that sees it (about monthly, unless someone presses ↻); Mark as seen holds across reloads and on every device signed in.
 - **Edges**: a game the server hasn't seen reads "—"; an Arrived filter matching no date says why and clears; a slow sign-in check holds neither the rows nor a seen time my account has; no New on a first visit or my own Wishlist; a friend's Wishlist counts what they added after my last look.
 
+### L7 Keep a note on a game
+
+- **Who / goal**: remember why a game matters or what to do next in it, whether or not I own it.
+- **Steps**:
+  1. open any game
+  2. **Add a note**
+  3. close the panel
+  4. Home: **Games with notes**
+  5. read them, latest first, and open one
+- **Done when**: every game with a note is listed, owned, wishlisted or neither; signed in, on every device.
+- **Edges**: no notes yet: no card on Home, and the list says how to add one; a note deleted while its game is open drops the row, not the panel.
+
 ## Ranking
 
 ### R1 Rank my played games

@@ -1027,6 +1027,66 @@ test(
   },
 );
 
+const NOTES = [
+  { appid: 1145360, text: 'Finish the last heat', at: Date.UTC(2026, 9, 1, 8, 5) },
+  { appid: 620, text: 'Co-op with Bob', at: Date.UTC(2026, 10, 3, 9) },
+  { appid: 105600, text: 'Wait for the update', at: Date.UTC(2026, 8, 2, 9) },
+];
+
+test('L7.4-5: Home links to the games with notes, latest note first', async ({ page }) => {
+  await asPlayer(page, ALICE, { notes: NOTES });
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Games with notes', exact: true }).click();
+  await expect(page).toHaveURL(/\/lists\/notes$/);
+  await expect(rows(page).locator('.game-name-cell')).toHaveText([/Portal 2/, /Hades/, /Terraria/]);
+  await expect(page.locator('.list-stat', { hasText: 'Games' })).toContainText('3');
+  await expect(page.locator('.pref-unsaved-banner')).toHaveCount(0);
+  await row(page, 'Hades').getByRole('checkbox').check();
+  await expect(page.locator('.selection-toolbar')).toContainText('1 selected');
+});
+
+test('L7 edge: games with notes are named before their details load', { tag: '@any-width' }, async ({ page }) => {
+  await asPlayer(page, ALICE, { notes: NOTES });
+  const details = await gate(page, '**/api/game-details/stream');
+  await page.goto('/lists/notes');
+  await details.requested;
+  await expect(rows(page).locator('.game-name-cell')).toHaveText([/Portal 2/, /Hades/, /Terraria/]);
+  const rating = row(page, 'Hades').locator('.dt-td[data-col-key="steamdbRating"]');
+  await expect(rating).toHaveText('…');
+  details.release();
+  await expect(rating).toHaveText(/^\d+$/);
+});
+
+test('L7 edge: a note deleted elsewhere drops its row, leaving its open panel alone', async ({ page, context }) => {
+  await asPlayer(page, ALICE, { notes: NOTES });
+  await page.goto('/lists/notes?game=1145360');
+  await expect(rows(page)).toHaveCount(3);
+  await expect(page.locator('#panel-title')).toHaveText('Hades');
+  const other = await context.newPage();
+  await mockApi(other);
+  await other.goto('/about');
+  await other.evaluate(() => {
+    const key = 'steam.isonoe.net:prefs';
+    const blob = JSON.parse(localStorage.getItem(key)!);
+    delete blob['note:1145360'];
+    localStorage.setItem(key, JSON.stringify(blob));
+  });
+  await expect(rows(page)).toHaveCount(2);
+  await expect(page.locator('.list-stat', { hasText: 'Games' })).toContainText('2');
+  await expect(page.locator('#panel-title')).toHaveText('Hades');
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(page.locator('#game-panel')).toBeHidden();
+});
+
+test('L7 edge: with no notes, Home has no card for them and the list says how to add one', async ({ page }) => {
+  await asPlayer(page, ALICE);
+  await page.goto('/');
+  await expect(page.getByRole('link', { name: 'Recently Looked Up', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Games with notes' })).toHaveCount(0);
+  await page.goto('/lists/notes');
+  await expect(page.locator('.list-empty')).toContainText('Add a note');
+});
+
 test(
   'L4 edge: the search box lists the latest 10 lookups, and links the rest',
   { tag: '@any-width' },
