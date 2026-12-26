@@ -50,6 +50,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - On a phone, friends' names on Home are tall enough to tap reliably
 - Moving to another game while the panel refreshes no longer shows the previous game's news, price or bundles under it
 
+### Development
+
+- End-to-end tests use fewer browsers when the CPU is capped, such as while a game runs
+
 ## [0.13.0] - 2026-12-19
 
 ### Added

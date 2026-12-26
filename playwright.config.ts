@@ -1,3 +1,4 @@
+import os from 'node:os';
 import path from 'node:path';
 import { defineConfig, devices } from '@playwright/test';
 import { portOf } from './scripts/ports.js';
@@ -18,6 +19,8 @@ export default defineConfig({
   // Per port: a run empties its outputDir on start, which would delete a concurrent run's traces (ENOENT failures).
   outputDir: `test-results/${PORT}`,
   fullyParallel: true,
+  // Playwright's default counts every core; this one follows a CPU quota, such as the one kept while a game runs.
+  workers: process.env.CI ? undefined : Math.max(1, Math.floor(os.availableParallelism() / 2)),
   reporter: 'dot',
   use: {
     ...devices['Desktop Chrome'],
