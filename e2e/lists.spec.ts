@@ -1117,6 +1117,7 @@ test('L7.1-2: Home links to the games with notes, latest note first', async ({ p
   await expect(rows(page).locator('.game-name-cell')).toHaveText([/Portal 2/, /Hades/, /Terraria/]);
   await expect(page.locator('.list-stat', { hasText: 'Games' })).toContainText('3');
   await expect(page.locator('.pref-unsaved-banner')).toHaveCount(0);
+  await expect(row(page, 'Hades').locator('.note-cell')).toHaveText('Finish the last heat');
   await row(page, 'Hades').getByRole('checkbox').check();
   await expect(page.locator('.selection-toolbar')).toContainText('1 selected');
 });
@@ -1131,6 +1132,42 @@ test('L7 edge: games with notes are named before their details load', { tag: '@a
   await expect(rating).toHaveText('…');
   details.release();
   await expect(rating).toHaveText(/^\d+$/);
+});
+
+test('L7 edge: a first note, on a game in no list, brings the Home card; deleting it there empties the list', async ({
+  page,
+}) => {
+  await asPlayer(page, ALICE);
+  await page.goto('/');
+  const card = page.getByRole('link', { name: 'Games with notes', exact: true });
+  await expect(page.getByRole('link', { name: 'Recently Looked Up', exact: true })).toBeVisible();
+  await expect(card).toHaveCount(0);
+  await page.goto('/game/105600');
+  await page.getByRole('button', { name: 'Add a note' }).click();
+  await page.getByRole('textbox', { name: 'My note' }).fill('Wait for the update');
+  await page.keyboard.press('Control+Enter');
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
+  await page.goto('/');
+  await card.click();
+  await expect(row(page, 'Terraria').locator('.note-cell')).toHaveText('Wait for the update');
+
+  await row(page, 'Terraria').getByRole('link').first().click();
+  await page.getByRole('button', { name: 'Edit note' }).click();
+  await page.getByRole('textbox', { name: 'My note' }).fill('');
+  await page.getByRole('button', { name: 'Delete note' }).click();
+  await expect(page.locator('.list-empty')).toContainText('Add a note');
+  await expect(page.locator('#panel-title')).toHaveText('Terraria');
+  await expect(page.getByRole('button', { name: 'Add a note' })).toBeFocused();
+  await page.goto('/');
+  await expect(page.getByRole('link', { name: 'Recently Looked Up', exact: true })).toBeVisible();
+  await expect(card).toHaveCount(0);
+});
+
+test("L7 edge: Share layout says why notes can't be shared", { tag: '@any-width' }, async ({ page }) => {
+  await asPlayer(page, ALICE, { notes: NOTES });
+  await page.goto('/lists/notes');
+  await expect(rows(page)).toHaveCount(NOTES.length);
+  await expect(page.getByRole('button', { name: 'Share layout' })).toHaveAccessibleDescription(/can't be shared/);
 });
 
 test('L7 edge: a note deleted elsewhere drops its row, leaving its open panel alone', async ({ page, context }) => {

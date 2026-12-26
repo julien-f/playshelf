@@ -1773,6 +1773,7 @@ export default function ListRoute() {
     return userList()?.kind === 'dynamic';
   }
   function shareViewFailure(): string | null {
+    if (kind === 'notes') return "Your notes can't be shared: this list's link opens the recipient's own";
     const list = userList();
     if (!list || list.kind === 'dynamic') return null;
     return `${list.kind === 'ranked' ? 'Ranked' : 'Manual'} lists can't be shared yet: their link only opens in this browser`;

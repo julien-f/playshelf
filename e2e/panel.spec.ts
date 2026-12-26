@@ -1265,6 +1265,23 @@ test('F5 edge: a reload mid-typing keeps the draft', async ({ page }) => {
   await expect(noteCard(page)).toContainText('Half a thou');
 });
 
+test('F5 edge: Esc takes back a draft saved while the page was hidden', async ({ page }) => {
+  await asPlayer(page, ALICE, { notes: [{ appid: 620, text: 'Old' }] });
+  await page.goto('/game/620');
+  await page.getByRole('button', { name: 'Edit note' }).click();
+  await noteField(page).fill('Half a thou');
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  const stored = () => page.evaluate(() => localStorage.getItem('steam.isonoe.net:prefs'));
+  expect(await stored()).toContain('Half a thou');
+  await expect(noteField(page)).toHaveValue('Half a thou'); // still editing
+  await noteField(page).press('Escape');
+  await expect(noteCard(page)).toContainText('Old');
+  expect(await stored()).not.toContain('Half a thou');
+});
+
 test('F5 edge: an editor left untouched keeps a newer note synced meanwhile', async ({ page }) => {
   await asPlayer(page, ALICE, { notes: [{ appid: 620, text: 'Old' }] });
   await page.goto('/game/620');
@@ -1330,4 +1347,15 @@ test('F5 edge: signed in, the editor says the note syncs and who can read it', a
   await addNote(page).click();
   await expect(page.getByText('Syncs with your Steam account')).toBeVisible();
   await expect(page.locator('#game-panel').getByRole('link', { name: 'Sign in with Steam' })).toHaveCount(0);
+});
+
+test('F5 edge: with an expired sign-in, the editor says the note stays here until signing in again', async ({
+  page,
+}) => {
+  await asPlayer(page, ALICE);
+  await page.addInitScript((steamid) => localStorage.setItem('steam.isonoe.net:signed-in-as', steamid), ALICE.steamid);
+  await page.goto('/game/620');
+  await addNote(page).click();
+  await expect(page.getByText('Kept in this browser: your Steam sign-in expired')).toBeVisible();
+  await expect(page.locator('#game-panel').getByRole('link', { name: 'Sign in again' })).toBeVisible();
 });

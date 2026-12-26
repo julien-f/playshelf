@@ -1983,6 +1983,17 @@ test.describe(() => {
     await expect(shown.getByRole('alert')).toHaveCount(0);
   });
 
+  test('C8 edge: the TV never receives my note on the game', async ({ page }) => {
+    await asPlayer(page, ALICE, { notes: [{ appid: 1145360, text: 'Gift for Bob' }] });
+    const { shown } = await present(page);
+    await expect(page.getByRole('region', { name: 'My note' })).toContainText('Gift for Bob');
+    const heard = await shown.evaluate(() =>
+      JSON.stringify((window as unknown as { presTest: PresTest }).presTest.heard),
+    );
+    expect(heard).toContain('Hades');
+    expect(heard).not.toContain('Gift for Bob');
+  });
+
   test('C8 edge: a trailer that fails to load says so on the presentation', async ({ page }) => {
     await mockApi(page, { states: ['broken-trailer'] });
     const { shown } = await present(page, { pick: 'Trailer 1 of 1' });
