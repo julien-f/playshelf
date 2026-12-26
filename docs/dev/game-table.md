@@ -50,7 +50,7 @@ Any formula grouped by membership adds the membership column.
 
 Every kind has a hidden **My lists** (`myLists`): the manual lists holding the game, from one memoized index of the `lists` pref (`manualListNames`), so a list edited anywhere shows at once. It's left out of the table's search, whose text a shared layout carries.
 
-Every kind also has a hidden **My note** (`note`, `gameNotes.ts`'s `getNote`): two lines of it, the rest in its tooltip and the panel. Searched; not filterable, its checklist being one entry per note. `renderNameCell` marks a noted game's name with an icon (`noteMark.ts`); both read the note in the cell's own render, so an edit shows at once. Share layout drops the column, and a search that matches a note (`searchFindsNote`), since it may quote one.
+Every kind also has **My note**, hidden except on Games with notes (`note`, `gameNotes.ts`'s `getNote`): two lines of it, the rest in its tooltip and the panel. Searched; not filterable, its checklist being one entry per note. `renderNameCell` marks a noted game's name with an icon (`noteMark.ts`); both read the note in the cell's own render, so an edit shows at once. Share layout drops the column, and a search that matches a note (`searchFindsNote`), since it may quote one.
 
 ### Default sort and grouping
 
