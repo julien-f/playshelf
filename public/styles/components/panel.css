@@ -702,9 +702,8 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: var(--space-6);
   }
-  /* Four (Rating's): Steam's two over the press's two. */
-  .panel-figs:has(> :nth-child(4)) {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .panel-fig {
+    position: relative;
   }
   .panel-fig dt {
     color: var(--muted);
@@ -717,8 +716,18 @@
     font: 600 var(--fs-figure) / 1.3 var(--font-mono);
     font-variant-numeric: tabular-nums;
   }
-  .panel-fig dd a {
+  .panel-fig-link {
     color: inherit;
+    text-decoration: none;
+  }
+  /* The whole figure is the link's target. */
+  .panel-fig-link::after {
+    position: absolute;
+    inset: 0;
+    content: '';
+  }
+  .panel-fig-link:hover {
+    text-decoration: underline;
   }
   .panel-fig .panel-fig-none {
     color: var(--muted);

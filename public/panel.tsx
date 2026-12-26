@@ -385,24 +385,33 @@ function criticsMissed(game: ReadonlyGame): 'failed' | 'refused' | undefined {
   return criticsRefusal(game.appid) ? 'refused' : 'failed';
 }
 
-// A press average linking its reviews, over how many it averages; `none` in its place when there is none.
-function CriticFig(props: { name: string; score: CriticScore | null | undefined; none: string }): JSX.Element {
+interface ScoreFig {
+  score: number;
+  text: string;
+  qualifier: string | null;
+}
+
+const criticFig = (s: CriticScore | null | undefined): ScoreFig | null =>
+  s ? { score: s.score, text: String(s.score), qualifier: s.count ? plural(s.count, 'critic') : null } : null;
+
+// A source's score linking its reviews, over how many it counts; `none` in its place when there is none.
+function RatingFig(props: { name: string; url?: string | null; fig: ScoreFig | null; none: string }): JSX.Element {
   return (
     <div class="panel-fig">
-      <dt>{props.name}</dt>
-      <Show when={props.score} fallback={<dd class="panel-fig-none">{props.none}</dd>}>
-        {(s) => (
+      <dt>
+        <Show when={safeHref(props.url)} fallback={props.name}>
+          {(href) => (
+            <a class="panel-fig-link" href={href()} target="_blank" rel="noopener">
+              {props.name} ↗
+            </a>
+          )}
+        </Show>
+      </dt>
+      <Show when={props.fig} fallback={<dd class="panel-fig-none">{props.none}</dd>}>
+        {(f) => (
           <>
-            <dd style={{ color: scoreColor(s().score) }}>
-              <Show when={safeHref(s().url)} fallback={s().score}>
-                {(href) => (
-                  <a href={href()} target="_blank" rel="noopener">
-                    {s().score}
-                  </a>
-                )}
-              </Show>
-            </dd>
-            <Show when={s().count}>{(count) => <dd class="panel-fig-none">{plural(count(), 'review')}</dd>}</Show>
+            <dd style={{ color: scoreColor(f().score) }}>{f().text}</dd>
+            <Show when={f().qualifier}>{(q) => <dd class="panel-fig-none">{q()}</dd>}</Show>
           </>
         )}
       </Show>
@@ -414,11 +423,24 @@ function RatingBody(props: { game: ReadonlyGame }): JSX.Element {
   const r = () => props.game.details?.rating;
   const weighted = () => Math.round(computeSteamdbRating(r()?.positive ?? 0, r()?.total ?? 0) ?? 0);
   const steamPct = () => (r()?.total ? Math.round((r()!.positive / r()!.total) * 100) : 0);
+  const steam = (): ScoreFig | null =>
+    r()
+      ? {
+          score: steamPct(),
+          text: `${steamPct()}%`,
+          qualifier: plural(r()!.total, 'review'),
+        }
+      : null;
   const critics = () => shownValue(panelResources.critics);
   // Steam's store page lacks many games' Metacritic score; it stands in when ITAD has none.
   const mc = (): CriticScore | null | undefined => {
-    const steam = props.game.details?.meta?.metacritic;
-    return critics()?.metacritic ?? (steam && { ...steam, count: null });
+    const meta = props.game.details?.meta?.metacritic;
+    return critics()?.metacritic ?? (meta && { ...meta, count: null });
+  };
+  const noSteam = () => {
+    if (props.game.pendingSources?.includes('rating')) return 'still loading';
+    if (props.game.refusedSources?.includes('rating')) return 'not looked up';
+    return steamRatingMissed(props.game) ? "didn't answer" : '—';
   };
   // Why a press score is missing, ITAD's answer being the last word.
   const noScore = (steamPending = false) => {
@@ -434,29 +456,33 @@ function RatingBody(props: { game: ReadonlyGame }): JSX.Element {
         <SourceFailed {...failed()} />
       </Show>
       <dl class="panel-figs">
-        <Show when={r()}>
-          <div class="panel-fig">
-            <dt>Weighted</dt>
-            <dd style={{ color: scoreColor(weighted()) }}>{weighted()}</dd>
-          </div>
-          <div class="panel-fig">
-            <dt>Steam</dt>
-            <dd>{steamPct()}%</dd>
-          </div>
-        </Show>
-        <CriticFig name="Metacritic" score={mc()} none={noScore(props.game.pendingSources?.includes('meta'))} />
+        <RatingFig
+          name="Steam"
+          url={`https://store.steampowered.com/app/${props.game.appid}/#app_reviews_hash`}
+          fig={steam()}
+          none={noSteam()}
+        />
+        <RatingFig
+          name="Metacritic"
+          url={mc()?.url}
+          fig={criticFig(mc())}
+          none={noScore(props.game.pendingSources?.includes('meta'))}
+        />
         <Show when={!(critics() === null && isItadOff())}>
-          <CriticFig name="OpenCritic" score={critics()?.opencritic} none={noScore()} />
+          <RatingFig
+            name="OpenCritic"
+            url={critics()?.opencritic?.url}
+            fig={criticFig(critics()?.opencritic)}
+            none={noScore()}
+          />
         </Show>
       </dl>
-      <a
-        class="panel-card-link"
-        href={`https://store.steampowered.com/app/${props.game.appid}/#app_reviews_hash`}
-        target="_blank"
-        rel="noopener"
-      >
-        Reviews on Steam ↗
-      </a>
+      {/* The tile's figure, explained only where it isn't Steam's own. */}
+      <Show when={r() && weighted() !== steamPct()}>
+        <p class="panel-card-text">
+          Weighted {weighted()}: Steam's {steamPct()}% pulled toward 50%, more so the fewer the reviews.
+        </p>
+      </Show>
     </>
   );
 }

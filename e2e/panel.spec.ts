@@ -251,10 +251,13 @@ test(
     await page.goto('/lists/owned?game=1145360');
     const body = await openCard(page, 'Rating');
     const fig = (name: string) => body.locator('.panel-fig', { hasText: name });
-    await expect(fig('Metacritic')).toContainText('53 reviews');
-    await expect(fig('Metacritic').getByRole('link', { name: '93' })).toHaveAttribute('href', /metacritic\.example/);
-    await expect(fig('OpenCritic')).toContainText('144 reviews');
-    await expect(fig('OpenCritic').getByRole('link', { name: '94' })).toHaveAttribute('href', /opencritic\.example/);
+    await expect(fig('Metacritic')).toContainText('9353 critics');
+    await expect(fig('Metacritic').getByRole('link')).toHaveAttribute('href', /metacritic\.example/);
+    await expect(fig('OpenCritic')).toContainText('94144 critics');
+    await expect(fig('OpenCritic').getByRole('link')).toHaveAttribute('href', /opencritic\.example/);
+
+    await expect(fig('Steam')).toContainText('250k reviews');
+    await expect(fig('Steam').getByRole('link')).toHaveAttribute('href', /app\/1145360\/#app_reviews_hash/);
 
     await page.route('**/api/game-critics/**', (route) => route.fulfill({ status: 502, json: { error: 'down' } }));
     await page.reload();
@@ -290,7 +293,25 @@ test(
     const body = await openCard(page, 'Rating');
     await expect(body).toContainText("Steam reviews didn't answer");
     await expect(body.locator('.panel-fig', { hasText: 'Metacritic' })).toContainText('85');
-    await expect(body.locator('.panel-fig', { hasText: 'Weighted' })).toHaveCount(0);
+    const steam = body.locator('.panel-fig', { hasText: 'Steam' });
+    await expect(steam).toContainText("didn't answer");
+    await expect(steam.getByRole('link')).toHaveAttribute('href', /app\/892970\//);
+    await expect(body).not.toContainText('Weighted');
+  },
+);
+
+test(
+  "F1 edge: the Rating tile's body explains the weighted score only where it differs from Steam's",
+  { tag: '@any-width' },
+  async ({ page }) => {
+    await asPlayer(page, ALICE);
+    await page.goto('/lists/owned?game=3999990'); // 40 reviews
+    const body = await openCard(page, 'Rating');
+    await expect(body).toContainText("Weighted 83: Steam's 88% pulled toward 50%");
+
+    await page.goto('/lists/owned?game=1145360'); // 250k
+    await expect(body.locator('.panel-fig', { hasText: 'Steam' })).toContainText('98%');
+    await expect(body).not.toContainText('Weighted');
   },
 );
 

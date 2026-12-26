@@ -30,6 +30,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - A shared link of players' libraries opens as a comparison: its title, mode menu, Edit players and your comparison layout
 - Looking up a game while a comparison's players are still being resolved opens it in Recently Looked Up, not over the comparison
 - A comparison saved before its players have loaded gets no name of its own: it is shown by its sources until you name it
+- A game panel's opened Rating tile puts Steam's players beside Metacritic's and OpenCritic's critics, each linking its reviews, and explains the weighted score when it differs
 
 ### Fixed
 
