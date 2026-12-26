@@ -346,3 +346,22 @@ test("R1 edge: an answer the browser can't store still moves the ranking on", as
   await page.keyboard.press('ArrowLeft');
   await expect(page.locator('.rank-card').first()).not.toHaveText(left);
 });
+
+test("R1 edge: a game looked up over the ranking's open panel closes back to the ranking", async ({ page }) => {
+  await asPlayer(page, ALICE);
+  await page.goto('/lists/owned');
+  await rankChosen(page, ['Portal 2', 'Hades']);
+  await page.getByRole('link', { name: 'Details', exact: true }).first().click();
+  const title = page.locator('#panel-title');
+  await expect(title).not.toBeEmpty();
+  const ranked = (await title.textContent())!;
+  const address = page.url();
+  await page.getByPlaceholder('Look up any game…').fill('Dead Cells');
+  await expect(page.locator('.game-search-result', { hasText: 'Dead Cells' }).first()).toBeAttached();
+  await page.getByPlaceholder('Look up any game…').press('Enter');
+  await expect(title).toHaveText('Dead Cells');
+  await expect(page).toHaveURL(/\/game\/588650$/);
+  await page.keyboard.press('Escape');
+  await expect(page).toHaveURL(address);
+  await expect(title).toHaveText(ranked);
+});

@@ -19,10 +19,10 @@ type Opened = { name: Overlay; depth: number; close: () => void; toBase: ToBase;
 const opened: Opened[] = [];
 // A self-close's landing entry and the address to give it, applied once Back lands there.
 let landing: { depth: number; url: string | null } | null = null;
-// A reopen (a held `?` repeats) before the self-close stepped back keeps the topmost entry; one
-// while it steps back pushes a new entry once Back has landed.
-let pendingPop: { entry: Opened; timer: ReturnType<typeof setTimeout> } | null = null;
-let pendingPush: { name: Overlay; toBase: ToBase; push: () => void } | null = null;
+// A reopen (a held `?` repeats) before the self-close stepped back keeps the topmost entry; any
+// other open then, or while it steps back, pushes its entry once Back has landed, in order.
+let pendingPop: { entry: Opened; timer: ReturnType<typeof setTimeout>; stepBack: () => void } | null = null;
+let pendingPushes: { name: Overlay; close: () => void; toBase: ToBase }[] = [];
 // The address of the entry Back just left. The Navigation API is the only way to read it, as
 // popstate fires once the address has already changed; without it, a Back keeps the stale one.
 let leftUrl: URL | null = null;
@@ -39,14 +39,19 @@ function currentDepth(): number {
 // A deep link arrives with the overlay already in the address, hence `toBase` for the entry below.
 export function pushOverlayEntry(name: Overlay, close: () => void, toBase: ToBase): void {
   if (opened.some((o) => o.name === name)) return;
-  if (pendingPop?.entry.name === name) {
-    clearTimeout(pendingPop.timer);
-    opened.push({ ...pendingPop.entry, close, toBase });
-    pendingPop = null;
-    return;
+  // At another depth, the close came from a navigation: its entry is the page left's.
+  if (pendingPop?.entry.depth === currentDepth()) {
+    const { entry, timer, stepBack } = pendingPop;
+    clearTimeout(timer);
+    if (entry.name === name) {
+      pendingPop = null;
+      opened.push({ ...entry, close, toBase });
+      return;
+    }
+    stepBack();
   }
   if (landing) {
-    pendingPush = { name, toBase, push: () => pushOverlayEntry(name, close, toBase) };
+    if (!pendingPushes.some((p) => p.name === name)) pendingPushes.push({ name, close, toBase });
     return;
   }
   const ownPage = name === 'panel' && !opened.length && !!(history.state as { lookup?: boolean } | null)?.lookup;
@@ -74,7 +79,7 @@ export function overlayClosesPage(name: Overlay): boolean {
 // a navigation (a link out of the panel unmounts the route): stepping back would undo it. The
 // router pushes the new page only after unmounting, hence checking on the next task.
 export function popOverlayEntry(name: Overlay): void {
-  if (pendingPush?.name === name) pendingPush = null;
+  pendingPushes = pendingPushes.filter((p) => p.name !== name);
   const i = opened.findIndex((o) => o.name === name);
   if (i < 0) return;
   const entry = opened[i];
@@ -82,23 +87,27 @@ export function popOverlayEntry(name: Overlay): void {
   const top = opened[opened.length - 1].depth;
   const url = entry.ownPage ? null : entry.toBase(location);
   opened.length = i;
-  const timer = setTimeout(() => {
+  const stepBack = () => {
     pendingPop = null;
     if (currentDepth() !== top) return;
     landing = { depth: below, url };
     history.go(below - top);
-  });
-  pendingPop = entry.depth === top ? { entry, timer } : null;
+  };
+  const timer = setTimeout(stepBack);
+  pendingPop = entry.depth === top ? { entry, timer, stepBack } : null;
 }
 
 // Registered at import, before the router's own listener, so the router reads the rewritten address.
 window.addEventListener('popstate', () => {
   const depth = currentDepth();
   let url = landing?.depth === depth ? landing.url : null;
-  // An overlay opened while stepping back wrote its address (the panel's `?game=`) on the entry left:
+  // Overlays opened while stepping back wrote their address (the panel's `?game=`) on the entry left:
   // keep it, if that's the only difference.
-  const abs = (u: string) => new URL(u, location.href).href;
-  if (url && pendingPush && leftUrl && abs(pendingPush.toBase(leftUrl)) === abs(url)) url = leftUrl.href;
+  const abs = (u: string) => new URL(u, location.href);
+  if (url && pendingPushes.length && leftUrl) {
+    const base = pendingPushes.reduceRight((left, p) => abs(p.toBase(left)), leftUrl);
+    if (base.href === abs(url).href) url = leftUrl.href;
+  }
   landing = null;
   while (opened.length && opened[opened.length - 1].depth > depth) {
     const o = opened.pop()!;
@@ -110,7 +119,7 @@ window.addEventListener('popstate', () => {
     history.replaceState(history.state, '', url);
     noteAddressWrite();
   }
-  const push = pendingPush?.push;
-  pendingPush = null;
-  push?.();
+  const pushes = pendingPushes;
+  pendingPushes = [];
+  for (const { name, close, toBase } of pushes) pushOverlayEntry(name, close, toBase);
 });

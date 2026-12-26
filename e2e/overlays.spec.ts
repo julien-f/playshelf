@@ -318,3 +318,45 @@ for (const [when, reopen] of [
     await expect(page).toHaveURL(/\?game=1145360$/);
   });
 }
+
+for (const [when, during] of [
+  ['before its close steps back', false],
+  ['while its close steps back', true],
+] as const) {
+  test(`I2 edge: a game then the shortcuts dialog opened ${when} each keep their entry`, async ({ page }) => {
+    await asPlayer(page, ALICE);
+    await page.goto('/about');
+    await page.goto('/lists/owned');
+    await expect(rows(page)).toHaveCount(6);
+    await page.keyboard.press('?');
+    const dialog = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
+    await expect(dialog).toBeVisible();
+    await page.evaluate((during) => {
+      const press = (key: string) => document.body.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+      const openBoth = () => {
+        press('r');
+        press('?');
+      };
+      const go = history.go.bind(history);
+      history.go = (delta) => {
+        history.go = go;
+        go(delta);
+        if (during) openBoth();
+      };
+      press('?');
+      if (!during) openBoth();
+    }, during);
+    await expect.poll(() => page.evaluate(() => history.state?.overlay)).toBe('shortcuts');
+    await expect(page).toHaveURL(/\/lists\/owned\?game=\d+$/);
+    await expect(dialog).toBeVisible();
+    await page.goBack();
+    await expect(dialog).toBeHidden();
+    await expect(page.locator('#game-panel')).toBeVisible();
+    await expect(page).toHaveURL(/\/lists\/owned\?game=\d+$/);
+    await page.goBack();
+    await expect(page.locator('#game-panel')).toBeHidden();
+    await expect(page).toHaveURL(/\/lists\/owned$/);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/about$/);
+  });
+}

@@ -56,6 +56,27 @@ for (const close of ['×', 'Esc', 'Back'] as const)
     },
   );
 
+// The list page's code already loaded, the game opens before the router has written its address.
+test(
+  'F1 edge: after a list was visited, a looked-up game still closes back to the page it came from',
+  { tag: '@any-width' },
+  async ({ page }) => {
+    await asPlayer(page, ALICE);
+    await page.goto('/lists/owned');
+    await expect(rows(page)).toHaveCount(6);
+    await page.getByRole('link', { name: 'Playshelf' }).click();
+    await page.getByPlaceholder('Look up any game…').fill('Hades');
+    await page.locator('.game-search-result', { hasText: 'Hades' }).first().click();
+    await expect(page.locator('#panel-title')).toHaveText('Hades');
+    await expect(page).toHaveURL(/\/game\/1145360$/);
+    await page.keyboard.press('Escape');
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.locator('.game-panel')).toBeHidden();
+    await page.goBack();
+    await expect(page).toHaveURL(/\/lists\/owned$/);
+  },
+);
+
 test(
   'F1 edge: the panel prices a game, and its bundles, in a newly picked region',
   { tag: '@any-width' },
