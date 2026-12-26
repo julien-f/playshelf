@@ -36,12 +36,6 @@ Surprising behaviors, misleading errors and their fixes. One entry each: symptom
 - **Cause**: the hook sets aside unstaged edits to tracked files but leaves untracked ones, so a new test for code you haven't staged runs against the old code.
 - **Fix**: commit a script and its new test together, and move other changes' untracked files (tests, a new skill directory) out of the tree until their commit.
 
-### A C8 presentation e2e scenario fails at `document.fullscreenElement`
-
-- **Symptom**: `expect.poll(…fullscreenElement…).toBe(true)` fails on the TV popup; there `requestFullscreen()` on a key press or click rejects with `TypeError: not granted` (the app swallows it).
-- **Cause**: since Chromium 159 (Playwright 1.65), fullscreen needs a focused window, and a headless popup opens unfocused; the main page is focused.
-- **Fix**: `await shown.bringToFront()` before the popup's first key press or click; drop it once https://github.com/microsoft/playwright/issues/44288 is fixed.
-
 ## Git, hooks and parallel agents
 
 ### `node_modules is behind package-lock.json` on a commit
