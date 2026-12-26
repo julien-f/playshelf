@@ -606,6 +606,7 @@ app.get('/api/health', (_req, res) => {
     since: startedAt,
     configured: !!process.env.STEAM_API_KEY,
     itadConfigured: isItadConfigured(),
+    signInConfigured: !!PUBLIC_ORIGIN,
     cache: { entries: Object.values(getCacheEntryCounts()).reduce((sum, n) => sum + n, 0) },
   });
 });

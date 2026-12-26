@@ -21,6 +21,11 @@ for (const path of ['/auth/steam/login', '/auth/steam/callback?state=x']) {
   });
 }
 
+test('GET /api/health says sign-in is off without PUBLIC_ORIGIN', async () => {
+  const res = await api.get('/api/health').expect(200);
+  assert.equal(res.body.signInConfigured, false);
+});
+
 test('PUBLIC_ORIGIN that is not a URL: startup fails naming the setting', () => {
   const { spawnSync } = require('node:child_process');
   const run = spawnSync(process.execPath, ['-e', "require('./lib/config')"], {

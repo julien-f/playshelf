@@ -49,6 +49,8 @@ Any formula grouped by membership adds the membership column.
 
 Every kind has a hidden **My lists** (`myLists`): the manual lists holding the game, from one memoized index of the `lists` pref (`manualListNames`), so a list edited anywhere shows at once. It's left out of the table's search, whose text a shared layout carries.
 
+Every kind also has a hidden **My note** (`note`, `gameNotes.ts`'s `getNote`): two lines of it, the rest in its tooltip and the panel. Searched; not filterable, its checklist being one entry per note. `renderNameCell` marks a noted game's name with an icon (`noteMark.ts`); both read the note in the cell's own render, so an edit shows at once. Share layout drops the column, and a search that matches a note (`searchFindsNote`), since it may quote one.
+
 ### Default sort and grouping
 
 Default sort is Weighted Rating descending, except a bundle (grouped by tier, cheapest first, then rating: `bundleTierColumn` is a Tier Price keyed on the exact tier, `tierGroupKey` — add-ons after the base tiers, unpriced games last; its sort and filter value too, so a pressed tier's range leaves add-ons out — headed by `tierGroupLabel` with the step over the tier below, a range "which tier isn't listed", or "every game" for one price, its cells hidden while grouped — see Tier value below; a Pick & mix one grouped by `PICK_OWNERSHIP_COLUMN` — wishlisted, not owned, owned — then rating, its Per pick column hidden since every row has the same rate), recent (Looked up) and a ranked list (Rank). `/bundles` is a table of bundle rows with its own small column set, reusing `gameColumns.ts`'s bucket/compare helpers so its price/date/count columns group and sort like their game-table counterparts.

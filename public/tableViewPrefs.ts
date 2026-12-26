@@ -45,7 +45,7 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
 // every change; this link is only for handing the *current* view to someone else.
 // `extraParams` are added only where the URL doesn't already set them; `dropParams` mean nothing to the recipient,
 // nor do `temporary` filters (a pressed New) and the columns they show; a temporary range (a bundle's pressed tier) is shared.
-// The user's own columns (My lists) never leave either.
+// The user's own columns (PERSONAL_COLUMNS) never leave either.
 export function shareTableView(
   table: ViewStateApi,
   btn: HTMLElement,

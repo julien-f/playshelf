@@ -27,6 +27,8 @@ import {
   type DetailSource,
 } from './utils.ts';
 import { convert } from './currency.ts';
+import { getNote } from './gameNotes.ts';
+import { noteMark } from './noteMark.ts';
 import { wishlistHeart } from './wishlistMark.ts';
 import { gameNameLink } from './gameLink.ts';
 
@@ -164,6 +166,9 @@ export function renderNameCell(v: unknown, row: Row): Node {
     b.append(wishlistHeart('On wishlist'));
     wrap.appendChild(b);
   }
+  // Read in the cell's own render, so an edit in the panel shows at once.
+  const note = getNote(row.appid);
+  if (note) wrap.appendChild(noteMark(note.text));
   // A bundle's Steam package (a game and its DLC sold as one): its rows are bought together.
   if (row.bundlePackage) {
     const note = document.createElement('small');
@@ -220,6 +225,7 @@ const compareProductionTier = compareMissingLast(compareByOrder(PRODUCTION_TIER_
 // column's own coercion (`Number(null) === 0`) makes "no data" indistinguishable from an actual
 // zero score/duration — most visibly on `steamdbRating`, the default sort column: a game with
 // zero reviews currently ties with one confirmed 0% positive instead of being set apart from it.
+export const compareTextMissingLast = compareMissingLast((a, b) => String(a).localeCompare(String(b)));
 export const compareNumMissingLast = compareMissingLast((a, b) => Number(a) - Number(b));
 
 // Steam's release_date.date only gets this coarse ("2026", "Fall 2026", "2026 or later") while

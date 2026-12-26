@@ -23,7 +23,7 @@ UX backlog from `ux-review` runs against [journeys.md](journeys.md) and [ui-guid
 - **U241 · polish · S3** — a copied `/lists/owned?view=<id>` link tells the recipient "This view no longer exists", as if deleted, though it was never in their browser. Say it isn't saved in this browser, like the user-list message.
 - **U242 · polish · Y1, S3** — a missing list says lists "live in the browser that created them", wrong for a signed-in user whose lists sync: a second device opening the link before the first sync lands is told it doesn't exist. Wait for the first sync, or reword.
 - **U266 · polish · S3** — a link recipient with no account of their own is told "Exploring Alice — your own current account is unchanged" on Home, and offered **Use my own** beside **Keep as my layout** on the shared table, though they have neither. Say "you have no account yet" and drop **Use my own** when there's no layout of their own.
-- **U243 · polish · Y1** — on an instance without `PUBLIC_ORIGIN`, the account chip still offers Sign in with Steam, which opens a bare "isn't available" text page. Hide it and say why, as the ITAD surfaces do (`/api/health`'s `itadConfigured`).
+- **U243 · polish · Y1** — on an instance without `PUBLIC_ORIGIN`, the account chip still offers Sign in with Steam, which opens a bare "isn't available" text page. Hide it and say why, as the note editor does (`isSignInConfigured`, `/api/health`'s `signInConfigured`).
 
 ## Loading and feedback
 

@@ -188,6 +188,14 @@ Clicking a screenshot or trailer (or **Enter** on it) opens it full-window:
 - Its controls show when the mouse moves or on a tap, and stay out of the way otherwise; used from the keyboard, nothing but the media shows, plus a brief counter after each step. The first time, a hint says what the arrows do.
 - The media fills the screen, its controls over it: the game's name and its place in the list top-left, then which media of the game (`3 / 12`); the Zoom button only when a screenshot is shown smaller than its real size.
 
+### Notes
+
+**Add a note** at the top of any game's panel, owned or not, in your list or a friend's: free text, up to 1,000 characters, saved when you click elsewhere, or with **Save** or **Ctrl + Enter**; **Esc** or **Cancel** drops the change. Empty it to delete it.
+
+- A small note icon follows the game's name in every table, showing the text when hovered. The **My note** column (hidden until turned on from Columns) shows it too, and the table's search finds games by it.
+- Notes are yours alone: they're never part of a shared layout, nor shown on the second screen.
+- Signed in with Steam, they [sync](#sync), and whoever runs the server can read them; otherwise they stay in this browser, and join your account when you sign in.
+
 ### Statuses
 
 **Status**, beside the release date of a game you own: mark it **Finished** or **Abandoned**, which Steam can't tell from hours (a game finished on another platform, or dropped after 20 minutes). Play next and Short games leave those games out, the Barely played count too, and the story games tile takes your word over the hours. A **Status** column (hidden by default) shows them on Owned and on your lists. Games not out yet (a pre-order) are left out of those views and the count too, by the **Availability** column (Released or Coming soon, hidden by default, on every list).
@@ -230,12 +238,12 @@ A lightbox on another screen, for showing trailers and screenshots to the people
 - Links pasted in a chat (WhatsApp, Slack, Discord, iMessage…) show a preview card; a `/game/…` link's card names the game and shows its header image once the app has looked that game up, a bundle link's names the bundle, its game count, shop and end date, with its first game's banner, once the app has listed it; a list opened on a game shows that game's card. A shared library, wishlist or comparison names its players (with the avatar for one player) once the app has looked them up; developer, publisher, PC Game Pass and bundle browse links are titled. Other links get the site's card.
 - Add `?u=` to any list link to share the account you're exploring. It never changes the recipient's own default account, and a game link deliberately doesn't carry it.
 - A comparison can be opened by naming its players the same way, `/lists/compare` with one `?u=` each; so does a Home link with several `?u=`.
-- **Share layout** copies a link with your current table layout — columns, sort, grouping, filters — baked in. On Owned and Wishlist it also carries the account (`?u=`), so the recipient sees your games, not their own. The recipient sees it for that visit only, with **Keep as my layout** to make it theirs or **Use my own** to go back; once they change that layout, the banner warns it's lost on reload unless kept. Nothing of their own setup changes otherwise. Shared from a view, the link carries its layout, not the view. **New** and **Show only these** aren't part of it, since they mean nothing to someone else, nor is **My lists**, which is yours alone; the button says so when one is on. Folded groups open in the link.
+- **Share layout** copies a link with your current table layout — columns, sort, grouping, filters — baked in. On Owned and Wishlist it also carries the account (`?u=`), so the recipient sees your games, not their own. The recipient sees it for that visit only, with **Keep as my layout** to make it theirs or **Use my own** to go back; once they change that layout, the banner warns it's lost on reload unless kept. Nothing of their own setup changes otherwise. Shared from a view, the link carries its layout, not the view. **New** and **Show only these** aren't part of it, since they mean nothing to someone else, nor are **My lists** and **My note**, which are yours alone, or a search that matches one of your notes; the button says what it left out. Folded groups open in the link.
   - A filter on **Arrived** is part of it, and shows the recipient the same games; one picking dates no game has (a link from before the server dated arrivals) says so, with a button to clear it. Your own saved lists' link only opens in your browser, so a combined list has **Share list** instead of Share layout, and on manual and ranked lists Share layout is dimmed: they can't be shared.
 
 ## Sync
 
-**Sign in with Steam** (in the nav-bar account chip) to keep your accounts, lists, views, rankings, statuses, recently looked-up games and region the same on every device. Signing in is optional; it also sets your account if you hadn't picked one. Changes sync as you make them, and the newest edit of each setting wins. A device signing in for the first time takes the account's settings rather than overwriting them.
+**Sign in with Steam** (in the nav-bar account chip) to keep your accounts, lists, views, rankings, statuses, notes, recently looked-up games and region the same on every device. Signing in is optional; it also sets your account if you hadn't picked one. Changes sync as you make them, and the newest edit of each setting wins. A device signing in for the first time takes the account's settings rather than overwriting them.
 
 A sign-in lasts as long as you keep visiting ([Session lifetime](configuration.md)). If it expires anyway, an amber dot on the account chip says so, and its menu offers **Sign in again**, which syncs the changes made in the meantime, or **Stay signed out**.
 

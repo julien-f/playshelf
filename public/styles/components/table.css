@@ -248,6 +248,18 @@
     display: block;
   }
 
+  /* My note: two lines of it, the rest in the panel. */
+  .note-cell {
+    display: -webkit-box;
+    overflow: hidden;
+    min-width: 200px;
+    max-width: 320px;
+    overflow-wrap: anywhere;
+    white-space: normal;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+
   /* A bundle's Steam package, under its rows' names: what the one purchase covers. */
   .name-package {
     display: block;

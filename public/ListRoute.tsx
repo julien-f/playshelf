@@ -72,6 +72,7 @@ import {
   type ViewStore,
 } from './tableViewPrefs.ts';
 import { personalColumnsUsed } from './tableViewSync.ts';
+import { searchFindsNote } from './gameNotes.ts';
 import { listPosition, renderPanelNav, stepGameList } from './panelNav.ts';
 import { COMPARISON_LAYOUT, KIND_LAYOUTS, PICK_BUNDLE_LAYOUT, type ListKind } from './tableViewKeys.ts';
 import { isComparison, listPlayers, remapPlayerKeys } from './playerKeys.ts';
@@ -1775,13 +1776,18 @@ export default function ListRoute() {
     // Owned/Wishlist are whoever is current — without `u=` the recipient would get their own.
     const account = kind === 'owned' || kind === 'wishlist' ? getEffectiveCurrentAccount() : null;
     const u = account && accountIdentifiers(account).map((m) => m.identifier);
+    const view = table.getViewState();
+    const searchDropped = searchFindsNote(view.searchQuery);
     const dropped = [
       ...(newOnly() ? ['New'] : []),
       ...(failedOnly('details') || failedOnly('prices') ? ['Show only these'] : []),
-      ...personalColumnsUsed(table.getViewState()),
+      ...personalColumnsUsed(view),
+      ...(searchDropped ? ['the search'] : []),
     ];
     const copied = dropped.length ? `Copied, without ${dropped.join(' and ')}` : undefined;
-    shareTableView(table, btn, u ? { u: u.join(',') } : {}, ['view'], temporaryKeys, tableDefaults, { copied });
+    if (searchDropped) delete view.searchQuery;
+    const shared = { getViewState: () => view, setViewState: table.setViewState };
+    shareTableView(shared, btn, u ? { u: u.join(',') } : {}, ['view'], temporaryKeys, tableDefaults, { copied });
   }
   function handleResetView(): void {
     const l = layout();

@@ -15,6 +15,7 @@ import {
   formatHalfDecadeBucket,
   priceTierGroup,
   compareNumMissingLast,
+  compareTextMissingLast,
   OWNERSHIP_STATUS_COLUMN,
   PICK_OWNERSHIP_COLUMN,
   failedGroups,
@@ -26,6 +27,7 @@ import { membershipColumn, MEMBERSHIP_KEY } from './membershipColumn.ts';
 import { showingMyAccount } from './accountsStore.ts';
 import { arrivedLabel } from './arrivals.ts';
 import type { GameOwner } from './accountData.ts';
+import { getNote } from './gameNotes.ts';
 import { fmtDateTime, renderDateTime } from './dateTime.ts';
 import { TIER_RANGE_TITLE, type ResolvedGame } from './bundleData.ts';
 import {
@@ -219,6 +221,25 @@ function myListsColumn(names: () => ReadonlyMap<number, string[]>): ColumnDef<Re
     category: 'Classification',
   };
 }
+
+// The user's note on the game. No filter: its checklist would be one entry per note.
+const NOTE_COLUMN: ColumnDef<Record<string, any>> = {
+  key: 'note',
+  label: PERSONAL_COLUMNS.note,
+  value: (row) => getNote(row.appid)?.text ?? null,
+  format: fmt.str,
+  render: (v) => {
+    if (!v) return document.createTextNode('—');
+    const text = document.createElement('span');
+    text.className = 'note-cell';
+    text.textContent = text.title = String(v);
+    return text;
+  },
+  compare: compareTextMissingLast,
+  filterable: false,
+  groupable: false,
+  category: 'Classification',
+};
 
 const WISHLIST_RANK_COLUMN: ColumnDef<Record<string, any>> = {
   key: 'priority',
@@ -640,6 +661,7 @@ function listColumns(traits: ListTraits, inputs: ListTableInputs, pricesShown: b
     similarityColumn(inputs.similarityScores),
     tasteFitColumn(inputs.tasteFitSource),
     myListsColumn(inputs.myLists),
+    NOTE_COLUMN,
   );
   const { groups, sourceNames } = inputs;
   const listed = columns as unknown as ColumnDef<Game>[];

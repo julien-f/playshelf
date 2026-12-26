@@ -137,12 +137,12 @@ test("L1.5: from a game's panel, tick a list to add it, or make a new list with 
   await expect(rows(page)).toHaveCount(2);
 });
 
-// Shows My lists from the Columns menu.
-async function showMyLists(page: Page) {
+// Shows My lists, or another Classification column, from the Columns menu.
+async function showMyLists(page: Page, name = 'My lists') {
   await page.getByRole('button', { name: 'Columns', exact: true }).click();
   const picker = page.locator('.dt-dd');
   await picker.getByRole('button', { name: /^Classification/ }).click();
-  await picker.getByRole('button', { name: 'My lists', exact: true }).click();
+  await picker.getByRole('button', { name, exact: true }).click();
   await page.keyboard.press('Escape');
 }
 
@@ -181,6 +181,28 @@ test('L1.6: My lists shows and filters by the lists ticked in the panel; Share l
   const link = await page.evaluate(() => (window as unknown as { copied: string[] }).copied[0]);
   expect(new URL(link).searchParams.has('tv')).toBe(false); // nothing else was changed
   expect(link).not.toMatch(/Gift|myLists/);
+});
+
+test('F5.4: My note shows as a column and is searched; Share layout carries neither it nor such a search', async ({
+  page,
+}) => {
+  await asPlayer(page, ALICE, { notes: { 620: 'Gift idea for Bob' } });
+  await page.goto('/lists/owned');
+  await expect(rows(page)).toHaveCount(ALICE.owned.length);
+  await showMyLists(page, 'My note');
+  await expect(row(page, 'Portal 2').locator('.note-cell')).toHaveText('Gift idea for Bob');
+  await page.locator('.dt-search-input').fill('gift idea');
+  await expect(rows(page)).toHaveCount(1);
+
+  await page.evaluate(() => {
+    (window as unknown as { copied: string[] }).copied = [];
+    navigator.clipboard.writeText = async (text) => void (window as unknown as { copied: string[] }).copied.push(text);
+  });
+  const share = page.getByRole('button', { name: 'Share layout' });
+  await share.click();
+  await expect(share).toHaveText('Copied, without My note and the search');
+  const link = await page.evaluate(() => (window as unknown as { copied: string[] }).copied[0]);
+  expect(link).not.toMatch(/gift|note/i);
 });
 
 test("L1 edge: a bundle's games show My lists too", async ({ page }) => {
