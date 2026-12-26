@@ -54,6 +54,7 @@ function mockUpstreams(t) {
     if (url.includes('/games/prices/')) return json([]);
     if (url.includes('/games/bundles/')) return json([]);
     if (url.includes('/games/subs/')) return json([]);
+    if (url.includes('/games/info/')) return json({});
     throw new Error(`Unexpected fetch: ${url}`);
   });
   return calls;
@@ -242,6 +243,32 @@ test('game offers limiter: counts cache misses but never counts cache hits', asy
     over: gameOffers(701),
     refresh: gameOffers('710?refresh=1'),
     hits: { 'cached bundles and subscriptions': gameOffers(710), 'null gid': gameOffers(711) },
+  });
+});
+
+test('game critics limiter: counts cache misses but never counts cache hits', async (t) => {
+  const info = { appid: 1, releaseDate: '2010-01-01', reviews: [] };
+  // Old enough for a refresh to ask again.
+  _reset([['itad-info:old-gid', { value: info, ts: Date.now() - 7 * 24 * 60 * 60 * 1000 }]]);
+  const calls = mockUpstreams(t);
+  setCache('itad-shop:steam', 61);
+  setCache('itad-gid:720', 'old-gid');
+  setCache('itad-gid:721', null);
+  setCache('itad-gid:722', 'uncached-gid');
+  setCache('itad-gid:723', 'over-gid');
+  setCache('itad-gid:724', 'fresh-gid');
+  setCache('itad-info:fresh-gid', info);
+
+  const critics = (path) => () => api.get(`/api/game-critics/${path}`);
+  await assertMissesCountHitsDont(calls, {
+    misses: { 'unresolved appid': critics(719), 'uncached info': critics(722) },
+    over: critics(723),
+    refresh: critics('720?refresh=1'),
+    hits: {
+      'cached info': critics(720),
+      'null gid': critics(721),
+      'refresh just after a fetch': critics('724?refresh=1'),
+    },
   });
 });
 

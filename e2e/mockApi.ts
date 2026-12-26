@@ -375,7 +375,7 @@ const json = (body: unknown, status = 200): MockResponse => ({
   body: JSON.stringify(body),
 });
 
-const ITAD_ROUTE = /^\/api\/(bundles|game-offers|prices|game-pass)(\/|$)/;
+const ITAD_ROUTE = /^\/api\/(bundles|game-offers|game-critics|prices|game-pass)(\/|$)/;
 
 // Plain request in, response out: shared by mockApi() below and `npm run dev:mock` (vite.config.js).
 export function respond(
@@ -652,6 +652,18 @@ export function respond(
           ]
         : [];
     return json({ bundles, pastBundles: pastBundles(appid), subscriptions });
+  }
+  const criticsOf = path.match(/^\/api\/game-critics\/(\d+)$/);
+  if (criticsOf) {
+    // Hades only: Steam's store page has no Metacritic score for it here.
+    const scores =
+      Number(criticsOf[1]) === 1145360
+        ? {
+            metacritic: { score: 93, count: 53, url: 'https://metacritic.example/hades' },
+            opencritic: { score: 94, count: 144, url: 'https://opencritic.example/hades' },
+          }
+        : { metacritic: null, opencritic: null };
+    return json({ ...scores, fetchedAt: Date.now() });
   }
   if (path === '/api/prices') {
     const keys: (string | number)[] = body.gids ?? body.appids ?? [];

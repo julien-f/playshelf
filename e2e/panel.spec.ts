@@ -244,6 +244,42 @@ test("F1 edge: the panel doesn't link an upstream URL that isn't http(s)", { tag
 });
 
 test(
+  'F1 edge: the Rating tile gives the press scores Steam lacks, each linking its reviews; IsThereAnyDeal down is said',
+  { tag: '@any-width' },
+  async ({ page }) => {
+    await asPlayer(page, ALICE);
+    await page.goto('/lists/owned?game=1145360');
+    const body = await openCard(page, 'Rating');
+    const fig = (name: string) => body.locator('.panel-fig', { hasText: name });
+    await expect(fig('Metacritic')).toContainText('53 reviews');
+    await expect(fig('Metacritic').getByRole('link', { name: '93' })).toHaveAttribute('href', /metacritic\.example/);
+    await expect(fig('OpenCritic')).toContainText('144 reviews');
+    await expect(fig('OpenCritic').getByRole('link', { name: '94' })).toHaveAttribute('href', /opencritic\.example/);
+
+    await page.route('**/api/game-critics/**', (route) => route.fulfill({ status: 502, json: { error: 'down' } }));
+    await page.reload();
+    await expect(fig('OpenCritic')).toContainText("didn't answer");
+  },
+);
+
+test('F1 edge: leaving a game while its ↻ runs never shows its press scores under the next one', async ({ page }) => {
+  await asPlayer(page, ALICE);
+  await page.goto('/lists/owned?game=1145360');
+  const openCritic = (await openCard(page, 'Rating')).locator('.panel-fig', { hasText: 'OpenCritic' });
+  await expect(openCritic).toContainText('94');
+  const refresh = await gate(page, '**/api/game-details/1145360?refresh=1');
+  const next = await gate(page, /\/api\/game-critics\/(?!1145360)/);
+  await page.getByRole('button', { name: 'Refresh details' }).click();
+  await refresh.requested;
+  await page.locator('#panel-next').click();
+  await next.requested;
+  await expect(openCritic).toContainText('still loading');
+  refresh.release();
+  next.release();
+  await expect(openCritic).toContainText('—');
+});
+
+test(
   "F1 edge: with Steam's reviews down, the Rating tile answers with the Metacritic score and its body says both",
   { tag: '@any-width' },
   async ({ page }) => {

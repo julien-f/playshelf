@@ -7,12 +7,21 @@ import type { OwnershipStatus } from './myOwnership.ts';
 import {
   achievementsAccountKey,
   fetchAchievements,
+  fetchCritics,
   fetchDlc,
   fetchNews,
   fetchOffers,
   fetchPrice,
 } from './panelData.ts';
-import type { DlcEntry, PanelAchievements, PanelDlc, PanelNews, PanelOffers, PanelPrice } from './panelData.ts';
+import type {
+  DlcEntry,
+  PanelAchievements,
+  PanelCritics,
+  PanelDlc,
+  PanelNews,
+  PanelOffers,
+  PanelPrice,
+} from './panelData.ts';
 import { isPanelCardOpen } from './panelOpenCards.ts';
 import type { OwnerPlayer } from './panelSummaries.ts';
 import { listPriced } from './priceLoading.ts';
@@ -20,8 +29,8 @@ import { currentRegion } from './region.ts';
 import type { ReadonlyGame } from './types.ts';
 
 export const [panelGame, setPanelGame] = createSignal<ReadonlyGame | null>(null);
-const [panelRefreshing, setPanelRefreshing] = createSignal(false);
-export { panelRefreshing };
+const [refreshingAppid, setRefreshingAppid] = createSignal<number | null>(null);
+export const panelRefreshing = () => refreshingAppid() !== null;
 
 export interface RouteOwners {
   // The route's own owners for a game (a comparison's players), over the current account's.
@@ -87,6 +96,10 @@ export const panelResources = createRoot(() => {
     // instead of flashing the loading skeleton at it again.
     return fetchNews(appid, { refresh: isForced(info), settled: () => openAppid() === appid });
   });
+
+  const [critics, { refetch: refetchCritics }] = createResource<PanelCritics, number>(openAppid, (appid, info) =>
+    fetchCritics(appid, { refresh: isForced(info), settled: () => openAppid() === appid }),
+  );
 
   const [achievements, { refetch: refetchAchievements }] = createResource<PanelAchievements, string>(
     appidAndAccount,
@@ -187,6 +200,8 @@ export const panelResources = createRoot(() => {
   return {
     news,
     refetchNews,
+    critics,
+    refetchCritics,
     achievements,
     refetchAchievements,
     owners,
@@ -203,9 +218,11 @@ export const panelResources = createRoot(() => {
   };
 });
 
-// While ↻ runs, a resource keeps the value shown; another game's load (the same resource, re-keyed) shows none.
+// While ↻ runs, a resource keeps the value shown; another game's load (the same resource, re-keyed) shows none,
+// also when ↻ is still running for the game left.
 export function shownValue<T>(r: { loading: boolean; latest: T }): T | undefined {
-  return r.loading && !panelRefreshing() ? undefined : r.latest;
+  const refreshingThis = panelRefreshing() && refreshingAppid() === panelGame()?.appid;
+  return r.loading && !refreshingThis ? undefined : r.latest;
 }
 
 // ↻: re-fetches the open game's details (`refreshDetails`, the route's) and what the panel fetched for itself,
@@ -213,16 +230,17 @@ export function shownValue<T>(r: { loading: boolean; latest: T }): T | undefined
 export async function refreshPanel(refreshDetails: (game: ReadonlyGame) => void): Promise<void> {
   const game = panelGame();
   if (!game || panelRefreshing()) return;
-  setPanelRefreshing(true);
+  setRefreshingAppid(game.appid);
   try {
     await Promise.all([
       refreshDetails(game),
       panelResources.refetchNews(),
+      panelResources.refetchCritics(),
       panelResources.refetchPrice(), // a no-op for a game its list already priced: its source is null
       panelResources.refetchOffers(),
       panelResources.refetchAchievements(),
     ]);
   } finally {
-    setPanelRefreshing(false);
+    setRefreshingAppid(null);
   }
 }

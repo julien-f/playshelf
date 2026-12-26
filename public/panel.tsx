@@ -22,7 +22,8 @@ import { pushOverlayEntry, popOverlayEntry } from './overlayHistory.ts';
 import { STATUS_LABELS, getStatus, setStatus, type GameStatus } from './gameStatuses.ts';
 import { sortOwners, ownerMeterPct } from './ownerList.ts';
 import { accountDisplayLabel, getEffectiveCurrentAccount, showingMyAccount } from './accountsStore.ts';
-import type { DlcEntry } from './panelData.ts';
+import { criticsRefusal, isItadOff } from './panelData.ts';
+import type { CriticScore, DlcEntry } from './panelData.ts';
 import {
   DLC_PAGE,
   hasOwnerSource,
@@ -46,6 +47,7 @@ import {
   similarSummary,
   tagsSummary,
   linuxDeckSummary,
+  plural,
   ratingSummary,
   spacedHours,
   toBeatSummary,
@@ -374,18 +376,61 @@ const detailsFailed = (source: string, sources: string[]) => () =>
     ? { message: `${source} didn't answer`, retry: () => void refreshOpenGame() }
     : { message: refusalText() };
 
+const steamRatingMissed = (game: ReadonlyGame) =>
+  !!game.failedSources?.includes('rating') || !!game.refusedSources?.includes('rating');
+
+// Why the press scores are missing: undefined when they came, are coming, or ITAD isn't configured.
+function criticsMissed(game: ReadonlyGame): 'failed' | 'refused' | undefined {
+  if (shownValue(panelResources.critics) !== null || isItadOff()) return undefined;
+  return criticsRefusal(game.appid) ? 'refused' : 'failed';
+}
+
+// A press average linking its reviews, over how many it averages; `none` in its place when there is none.
+function CriticFig(props: { name: string; score: CriticScore | null | undefined; none: string }): JSX.Element {
+  return (
+    <div class="panel-fig">
+      <dt>{props.name}</dt>
+      <Show when={props.score} fallback={<dd class="panel-fig-none">{props.none}</dd>}>
+        {(s) => (
+          <>
+            <dd style={{ color: scoreColor(s().score) }}>
+              <Show when={safeHref(s().url)} fallback={s().score}>
+                {(href) => (
+                  <a href={href()} target="_blank" rel="noopener">
+                    {s().score}
+                  </a>
+                )}
+              </Show>
+            </dd>
+            <Show when={s().count}>{(count) => <dd class="panel-fig-none">{plural(count(), 'review')}</dd>}</Show>
+          </>
+        )}
+      </Show>
+    </div>
+  );
+}
+
 function RatingBody(props: { game: ReadonlyGame }): JSX.Element {
   const r = () => props.game.details?.rating;
   const weighted = () => Math.round(computeSteamdbRating(r()?.positive ?? 0, r()?.total ?? 0) ?? 0);
   const steamPct = () => (r()?.total ? Math.round((r()!.positive / r()!.total) * 100) : 0);
-  const mc = () => props.game.details?.meta?.metacritic;
+  const critics = () => shownValue(panelResources.critics);
+  // Steam's store page lacks many games' Metacritic score; it stands in when ITAD has none.
+  const mc = (): CriticScore | null | undefined => {
+    const steam = props.game.details?.meta?.metacritic;
+    return critics()?.metacritic ?? (steam && { ...steam, count: null });
+  };
+  // Why a press score is missing, ITAD's answer being the last word.
+  const noScore = (steamPending = false) => {
+    if (critics() === undefined || steamPending) return 'still loading';
+    const missed = criticsMissed(props.game);
+    return missed ? (missed === 'refused' ? 'not looked up' : "didn't answer") : '—';
+  };
   const failed = detailsFailed('Steam reviews', ['rating']);
   return (
     <>
-      {/* Open with no Steam rating only for its Metacritic score (ratingSummary). */}
-      <Show
-        when={!r() && (props.game.failedSources?.includes('rating') || props.game.refusedSources?.includes('rating'))}
-      >
+      {/* Open with no Steam rating only for its press scores (ratingSummary). */}
+      <Show when={!r() && steamRatingMissed(props.game)}>
         <SourceFailed {...failed()} />
       </Show>
       <dl class="panel-figs">
@@ -399,29 +444,10 @@ function RatingBody(props: { game: ReadonlyGame }): JSX.Element {
             <dd>{steamPct()}%</dd>
           </div>
         </Show>
-        <div class="panel-fig">
-          <dt>Metacritic</dt>
-          <Show
-            when={mc()}
-            fallback={
-              <Show when={props.game.pendingSources?.includes('meta')} fallback={<dd class="panel-fig-none">—</dd>}>
-                <dd class="panel-fig-none">still loading</dd>
-              </Show>
-            }
-          >
-            {(m) => (
-              <dd style={{ color: scoreColor(m().score) }}>
-                <Show when={safeHref(m().url)} fallback={m().score}>
-                  {(href) => (
-                    <a href={href()} target="_blank" rel="noopener">
-                      {m().score}
-                    </a>
-                  )}
-                </Show>
-              </dd>
-            )}
-          </Show>
-        </div>
+        <CriticFig name="Metacritic" score={mc()} none={noScore(props.game.pendingSources?.includes('meta'))} />
+        <Show when={!(critics() === null && isItadOff())}>
+          <CriticFig name="OpenCritic" score={critics()?.opencritic} none={noScore()} />
+        </Show>
       </dl>
       <a
         class="panel-card-link"
@@ -482,9 +508,15 @@ function PanelTiles(props: { game: ReadonlyGame }): JSX.Element {
     card: 'rating',
     title: 'Rating',
     icon: ThumbsUp,
-    summary: () => ratingSummary(props.game),
+    summary: () => ratingSummary(props.game, shownValue(panelResources.critics), criticsMissed(props.game)),
     body: <RatingBody game={props.game} />,
-    failed: detailsFailed('Steam reviews', ['rating']),
+    failed: () => {
+      if (steamRatingMissed(props.game)) return detailsFailed('Steam reviews', ['rating'])();
+      const refusal = criticsRefusal(props.game.appid);
+      return refusal
+        ? { message: refusal }
+        : { message: "IsThereAnyDeal didn't answer", retry: () => void refreshOpenGame() };
+    },
   };
   const linuxDeck: PanelCardDef = {
     card: 'linux-deck',
@@ -1100,6 +1132,8 @@ function refreshTitle(game: ReadonlyGame): string {
   const lines = ages
     ? DETAILS_SOURCES.filter(([key]) => ages[key] !== undefined).map(([key, label]) => `${label}: ${fmtAge(ages[key])}`)
     : [];
+  const criticsAt = shownValue(panelResources.critics)?.fetchedAt;
+  if (criticsAt !== undefined) lines.push(`Critic scores: ${fmtAge(criticsAt)}`);
   // The price is deliberately conditional: a game whose list already priced it is not re-priced
   // from here (see panelResources.ts's priceSource), which is exactly the case a reader would otherwise
   // have to discover by clicking and watching nothing happen.

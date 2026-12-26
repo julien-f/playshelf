@@ -70,8 +70,11 @@ test('ratingSummary: the Weighted Rating in its score colour, over what it is an
 test('ratingSummary: loading, failed, empty', () => {
   assert.deepEqual(ratingSummary(game({ loading: true })), { kind: 'figure', state: 'loading' });
   assert.deepEqual(ratingSummary(game({ pendingSources: ['rating'] })), { kind: 'figure', state: 'loading' });
-  assert.deepEqual(ratingSummary(game({ failedSources: ['rating'] })), FAILED);
-  assert.deepEqual(ratingSummary(game()), { kind: 'figure', state: 'empty', qualifier: 'no rating' });
+  assert.deepEqual(ratingSummary(game({ failedSources: ['rating'] }), null), FAILED);
+  assert.deepEqual(ratingSummary(game(), undefined), { kind: 'figure', state: 'loading' }, 'press scores to come');
+  assert.deepEqual(ratingSummary(game(), null), { kind: 'figure', state: 'empty', qualifier: 'no rating' });
+  assert.deepEqual(ratingSummary(game(), null, 'failed'), FAILED, 'a press score may exist');
+  assert.equal(ratingSummary(game(), null, 'refused').qualifier, 'not looked up');
 });
 
 test('ratingSummary: with no Steam rating, the Metacritic score, said to be one', () => {
@@ -84,6 +87,18 @@ test('ratingSummary: with no Steam rating, the Metacritic score, said to be one'
     kind: 'figure',
     state: 'loading',
   });
+});
+
+test("ratingSummary: with no Steam rating, ITAD's Metacritic score before Steam's, then OpenCritic's", () => {
+  const steam = game({ details: { meta: meta({ metacritic: { score: 85, url: null } }) } });
+  const press = (score) => ({ score, count: 10, url: null });
+  const shown = (g, critics) => {
+    const { fig, qualifier } = ratingSummary(g, critics);
+    return [fig, qualifier];
+  };
+  assert.deepEqual(shown(steam, { metacritic: press(86), opencritic: press(90) }), ['86', 'Metacritic']);
+  assert.deepEqual(shown(steam, { metacritic: null, opencritic: press(90) }), ['85', 'Metacritic']);
+  assert.deepEqual(shown(game(), { metacritic: null, opencritic: press(90) }), ['90', 'OpenCritic']);
 });
 
 test('linuxDeckSummary: the ProtonDB tier in its colour, over the report count', () => {
@@ -169,7 +184,7 @@ test('toBeatSummary: loading, failed, empty (no match, or a match with no times)
 test("a refused source reads as not looked up, not as didn't answer", () => {
   const refused = { kind: 'figure', state: 'failed', fig: '⊘', qualifier: 'not looked up', tone: 'var(--muted)' };
   assert.deepEqual(toBeatSummary(game({ refusedSources: ['hltb'] })), refused);
-  assert.deepEqual(ratingSummary(game({ refusedSources: ['rating'] })), refused);
+  assert.deepEqual(ratingSummary(game({ refusedSources: ['rating'] }), null), refused);
   assert.deepEqual(
     aboutSummary(game({ refusedSources: ['meta'] }), (s) => s),
     {

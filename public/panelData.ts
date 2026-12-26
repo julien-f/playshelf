@@ -62,6 +62,20 @@ export type PanelOffers = {
   subscriptions: GameSubscription[] | null;
 } | null;
 
+// A press average, as ITAD has it (lib/itad.js's extractCriticScores).
+export interface CriticScore {
+  score: number;
+  count: number | null; // how many reviews it averages
+  url: string | null;
+}
+
+// GET /api/game-critics/:appid.
+export type PanelCritics = {
+  metacritic: CriticScore | null;
+  opencritic: CriticScore | null;
+  fetchedAt?: number;
+} | null;
+
 // One ended bundle the game was in, newest first (lib/itad.js's extractPastBundles).
 export interface PastBundle {
   id: number;
@@ -175,6 +189,8 @@ export function createPanelDataCache() {
   const achievementsRefused = new Map<string, string>();
   const priceRefused = new Map<string, string>();
   const offersRefused = new Map<string, string>();
+  const critics = new Map<number, Cached<NonNullable<PanelCritics>>>();
+  const criticsRefused = new Map<number, string>();
   const dlcEntries = new Map<number, DlcEntry | null>(); // null: the store has no entry for it
   const offers = new Map<string, Cached<NonNullable<PanelOffers>>>();
 
@@ -317,7 +333,27 @@ export function createPanelDataCache() {
     );
   }
 
-  // DLC — unlike the three above, not fetched when the panel opens: the collapsed card's header
+  function fetchCritics(
+    appid: number,
+    { refresh = false, settled }: LoadOptions = {},
+  ): PanelCritics | Promise<PanelCritics> {
+    return sessionCached(
+      critics,
+      appid,
+      async () => {
+        if (!(await isItadConfigured())) return null;
+        return fetchJson<NonNullable<PanelCritics>>(
+          `/api/game-critics/${appid}${refresh ? '?refresh=1' : ''}`,
+          undefined,
+          'Critic scores lookup failed',
+        );
+      },
+      { refresh, settled: itadOff ? undefined : settled },
+      criticsRefused,
+    );
+  }
+
+  // DLC — unlike the ones above, not fetched when the panel opens: the collapsed card's header
   // only needs `details.meta.dlc`'s bare appid *count* (already present for free, see
   // extractAppDetails in lib/steam.js), so the name/capsule-resolving fetch is deferred until the
   // card is actually expanded, and then covers only the entries it shows (DLC_PAGE at a time, see
@@ -384,6 +420,8 @@ export function createPanelDataCache() {
     priceRefusal: (appid: number, region: string) => priceRefused.get(`${region}:${appid}`),
     fetchOffers,
     offersRefusal: (appid: number, region: string) => offersRefused.get(`${region}:${appid}`),
+    fetchCritics,
+    criticsRefusal: (appid: number) => criticsRefused.get(appid),
     fetchDlc,
     isItadConfigured,
     isItadOff,
@@ -398,6 +436,8 @@ export const fetchPrice = defaultCache.fetchPrice;
 export const priceRefusal = defaultCache.priceRefusal;
 export const fetchOffers = defaultCache.fetchOffers;
 export const offersRefusal = defaultCache.offersRefusal;
+export const fetchCritics = defaultCache.fetchCritics;
+export const criticsRefusal = defaultCache.criticsRefusal;
 export const fetchDlc = defaultCache.fetchDlc;
 export const isItadConfigured = defaultCache.isItadConfigured;
 export const isItadOff = defaultCache.isItadOff;

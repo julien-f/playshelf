@@ -892,7 +892,7 @@ test(
     const metaAsked = gameMetaRequests(page);
     await page.goto('/lists/owned?game=1145360&shot=s1');
     await expect(page.locator('.list-status')).toContainText('Too many requests');
-    await expect(cardButton(page, 'Rating')).toContainText("didn't answer");
+    await expect(cardButton(page, 'To beat')).toContainText("didn't answer");
     // Nothing was fetched, so nothing is "just now".
     await expect(page.locator('.panel-refresh-age')).toHaveCount(0);
     const lightbox = page.locator('#screenshot-lightbox');

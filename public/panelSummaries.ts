@@ -16,7 +16,15 @@ import {
 } from './utils.ts';
 import { fmtDatePart } from './dateTime.ts';
 import { PRICES_UNAVAILABLE } from './priceLoading.ts';
-import type { DlcEntry, PanelAchievements, PanelNews, PanelOffers, PanelPrice, PastBundle } from './panelData.ts';
+import type {
+  DlcEntry,
+  PanelAchievements,
+  PanelCritics,
+  PanelNews,
+  PanelOffers,
+  PanelPrice,
+  PastBundle,
+} from './panelData.ts';
 import type { GameOwner } from './accountData.ts';
 import type { ReadonlyGame } from './types.ts';
 
@@ -73,23 +81,33 @@ export const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 export const spacedHours = (h: number) => fmtH(h).replace(/h$/, ' h');
 
-const plural = (n: number, word: string) => `${fmtCompactCount(n)} ${word}${n === 1 ? '' : 's'}`;
+export const plural = (n: number, word: string) => `${fmtCompactCount(n)} ${word}${n === 1 ? '' : 's'}`;
 
-export function ratingSummary(game: SummaryGame): CardSummary {
+// `critics`: undefined while they load, null when there's no answer; `criticsMissed`: why, unless ITAD isn't configured.
+export function ratingSummary(
+  game: SummaryGame,
+  critics: PanelCritics | undefined,
+  criticsMissed?: 'failed' | 'refused',
+): CardSummary {
   const r = game.details?.rating;
   if (!r) {
     const wait = missing(game, ['rating'], 'figure');
-    const mc = game.details?.meta?.metacritic;
-    // With no Steam rating to show, Metacritic's is the tile's only score.
-    if (mc && wait?.state !== 'loading')
+    if (wait?.state === 'loading') return wait;
+    // With no Steam rating to show, a press average is the tile's only score.
+    const metacritic = critics?.metacritic ?? game.details?.meta?.metacritic;
+    const press = metacritic ?? critics?.opencritic;
+    if (press)
       return {
         kind: 'figure',
         state: 'ready',
-        fig: String(mc.score),
-        qualifier: 'Metacritic',
-        tone: scoreColor(mc.score),
+        fig: String(press.score),
+        qualifier: metacritic ? 'Metacritic' : 'OpenCritic',
+        tone: scoreColor(press.score),
       };
-    return wait ?? empty('figure', 'no rating');
+    if (critics === undefined) return loading('figure');
+    if (wait) return wait;
+    if (criticsMissed) return criticsMissed === 'failed' ? failed('figure') : refused('figure');
+    return empty('figure', 'no rating');
   }
   const rating = Math.round(computeSteamdbRating(r.positive, r.total) ?? 0);
   return {

@@ -15,6 +15,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Step the second screen through a game's media from the nav bar's chip (‹ ›, or ←/→ once it has focus), without opening the lightbox
 - Present a game's picture or trailer on the second screen with the mouse: a Present button over the panel's picture, on hover, that doesn't open the lightbox
 - Seek the second screen's trailer from its remote, now also along the bottom of the lightbox, to pick what comes next while the TV plays
+- A game panel's Rating tile shows its OpenCritic score, and its Metacritic score even when Steam doesn't list it, each linking the reviews
 
 ### Changed
 
@@ -46,6 +47,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Refreshing a game behind the lightbox no longer resets the zoom or restarts its trailer
 - Clicking Updated while a list is still loading its games no longer leaves the ones not loaded yet missing
 - On a phone, friends' names on Home are tall enough to tap reliably
+- Moving to another game while the panel refreshes no longer shows the previous game's news, price or bundles under it
 
 ## [0.13.0] - 2026-12-19
 

@@ -19,8 +19,13 @@ const {
   getGameBundles,
   extractGameBundles,
   getGameSubs,
+  getGameInfo,
+  gameInfoCacheKey,
+  extractCriticScores,
 } = require('../lib/itad');
 const { _reset, isCached } = require('../lib/cache');
+const { MISS_CACHE_TTL_MS, EMPTY_CACHE_TTL_MS } = require('../lib/config');
+const { db } = require('../lib/db');
 
 beforeEach(() => _reset());
 
@@ -734,6 +739,82 @@ test('getGameSubs: a non-array reply is an upstream error, not cached', async (t
     );
   }
   assert.equal(fetchMock.mock.callCount(), 2);
+});
+
+const review = (source, score) => ({ source, score, count: 11, url: `https://${source}.example/` });
+
+test('getGameInfo: the whole page is cached, shared by the scores and the appid fallback', async (t) => {
+  const info = { appid: 292030, releaseDate: '2015-05-19', reviews: [review('OpenCritic', 92)], other: 'kept' };
+  const base = makeResolveFetch({
+    shopEntries: { g1: ['sub/1234'] },
+    steam: { 'sub/1234': { success: false } },
+    info: { g1: info },
+  });
+  const infoUrls = [];
+  t.mock.method(globalThis, 'fetch', async (url, opts) => {
+    if (String(url).includes('/games/info/')) infoUrls.push(String(url));
+    return base(url, opts);
+  });
+  assert.equal((await resolveSteamAppIds(['g1'])).get('g1'), 292030);
+  assert.deepEqual(await getGameInfo('g1'), info);
+  assert.equal(infoUrls.length, 1);
+});
+
+test('resolveSteamAppIds: an expired info page served after a failed refetch is no confirmed miss', async (t) => {
+  const now = Date.now();
+  _reset([[gameInfoCacheKey('g1'), { value: { appid: null }, ts: now - 2 * DAY_MS, expires: now - DAY_MS }]]);
+  const base = makeResolveFetch({ shopEntries: { g1: ['sub/1234'] }, steam: { 'sub/1234': { success: false } } });
+  t.mock.method(console, 'warn', () => {});
+  t.mock.method(globalThis, 'fetch', async (url, opts) =>
+    String(url).includes('/games/info/') ? { ok: false, status: 500 } : base(url, opts),
+  );
+  assert.equal((await resolveSteamAppIds(['g1'])).has('g1'), false);
+});
+
+test('getGameInfo: an unexpected reply or an error is an upstream error, not cached', async (t) => {
+  const replies = [
+    { ok: true, json: async () => [] },
+    { ok: false, status: 500 },
+  ];
+  t.mock.method(globalThis, 'fetch', async () => replies.shift());
+  for (let i = 0; i < 2; i++)
+    await assert.rejects(
+      () => getGameInfo('g1'),
+      (err) => err.isUpstream === true,
+    );
+  assert.equal(isCached(gameInfoCacheKey('g1')), false);
+});
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const dayFromNow = (days) => new Date(Date.now() + days * DAY_MS).toISOString();
+const scored = [review('Metascore', 85)];
+for (const [what, info, ttlMs] of [
+  ['a game 100 days old: half its age', { appid: 1, releaseDate: dayFromNow(-100), reviews: scored }, 50 * DAY_MS],
+  ['an old game: the whole tier', { appid: 1, releaseDate: '2010-01-01', reviews: scored }, null],
+  ['an old game without scores', { appid: 1, releaseDate: '2010-01-01', reviews: [] }, EMPTY_CACHE_TTL_MS],
+  ['an unreleased game', { appid: 1, releaseDate: dayFromNow(300), reviews: [] }, MISS_CACHE_TTL_MS],
+  ['neither date nor scores', { appid: 1, releaseDate: null, reviews: [] }, MISS_CACHE_TTL_MS],
+  ['no Steam appid yet', { appid: null, releaseDate: '2010-01-01', reviews: scored }, MISS_CACHE_TTL_MS],
+])
+  test(`getGameInfo: cached for — ${what}`, async (t) => {
+    t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+    t.mock.method(globalThis, 'fetch', async () => ({ ok: true, json: async () => info }));
+    await getGameInfo('g1');
+    const { ts, expires } = db.prepare('SELECT ts, expires FROM cache_meta WHERE key = ?').get(gameInfoCacheKey('g1'));
+    if (ttlMs === null) assert.equal(expires, null);
+    else assert.ok(Math.abs(expires - ts - ttlMs) < 60_000, `${(expires - ts) / DAY_MS} days`);
+  });
+
+test('extractCriticScores: the press averages only, null when missing or mistyped', () => {
+  const reviews = [review('Steam', 99), review('Metacritic User Score', 78), review('OpenCritic', 87)];
+  assert.deepEqual(extractCriticScores({ reviews: [...reviews, review('Metascore', 85)] }), {
+    metacritic: { score: 85, count: 11, url: 'https://Metascore.example/' },
+    opencritic: { score: 87, count: 11, url: 'https://OpenCritic.example/' },
+  });
+  const none = { metacritic: null, opencritic: null };
+  assert.deepEqual(extractCriticScores({ reviews: [review('Metascore', null), null] }), none);
+  assert.deepEqual(extractCriticScores({ reviews: 'x' }), none);
+  assert.deepEqual(extractCriticScores(null), none);
 });
 
 test('extractGameBundles: keeps the cheapest tier holding the game, null for a pick-and-mix tier', () => {

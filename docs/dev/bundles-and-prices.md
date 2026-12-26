@@ -6,7 +6,7 @@ Everything behind `ITAD_API_KEY`: IsThereAnyDeal's bundles and prices, Fanatical
 
 Bundle browsing (`/bundles`, `/lists/bundle/:bundleId`) and every price column come from the [IsThereAnyDeal API](https://docs.isthereanydeal.com/) via `lib/itad.js` — free, key-gated, with published (if sparse) OpenAPI docs: sanctioned tier.
 
-- **Optional**: gated on `ITAD_API_KEY`. `isItadConfigured()` (`server.js`) is checked per request; `GET /api/bundles`, `GET /api/bundles/:id`, `POST /api/bundles/resolve`, `POST /api/prices`, `GET /api/game-offers/:appid` and `GET /api/game-pass` return 503 when unset, and the frontend hides those surfaces (`GET /api/health`'s `itadConfigured`).
+- **Optional**: gated on `ITAD_API_KEY`. `isItadConfigured()` (`server.js`) is checked per request; `GET /api/bundles`, `GET /api/bundles/:id`, `POST /api/bundles/resolve`, `POST /api/prices`, `GET /api/game-offers/:appid`, `GET /api/game-critics/:appid` and `GET /api/game-pass` return 503 when unset, and the frontend hides those surfaces (`GET /api/health`'s `itadConfigured`).
 - **Batches of 200 ids** (`BATCH_MAX`) for every multi-id call: documented for `/games/prices/v3` (`gids-200`); an assumption for the two `/lookup/` endpoints, whose docs list no cap. A larger set goes out in chunks, 3 at a time (`mapChunks`, `BATCH_CONCURRENCY` in `lib/upstream.js`), each cached as it returns.
 - **Bundle shape checked before caching** (`repairBundle`, `lib/itad.js`): a mistyped field readers use is replaced (`null`, `[]` or removed) with an `[itad]` warning naming the bundle and field, the bundle kept: dropping it would shorten the page, which every walk reads as the last one. A bundle without an integer `id` and a string `title` fails its page as an upstream error.
 - **Data errors** (a wrong date, price or listing) are corrected by editing the bundle on isthereanydeal.com, with a regular account: [IsThereAnyDeal-Issues](https://github.com/IsThereAnyDeal/IsThereAnyDeal-Issues) closes them with that answer (#3576, #3578), so there's no issue to track.
@@ -39,6 +39,15 @@ Bundle browsing (`/bundles`, `/lists/bundle/:bundleId`) and every price column c
   - Optional: a failure logs `[itad] game subscriptions` and answers `subscriptions: null`, the bundles kept.
   - Assumption: the 200-gid batch limit of the other POSTs; one gid per call, so nothing depends on it yet.
 
+### Press scores
+
+**`GET /games/info/v2`** (`getGameInfo`, `GET /api/game-critics/:appid`): one game's ITAD page, whose `reviews` give the panel's Rating tile its Metacritic and OpenCritic averages (`extractCriticScores`).
+
+- Why ITAD: Steam's appdetails lacks many games' Metacritic score (The Mermaid Mask, 1696770); OpenCritic's own API needs another key, and its site's terms restrict content to personal use.
+- Checked live (2026-12-26): `reviews: [{ source, score, count, url }]`, sources `Steam`, `Metascore`, `Metacritic User Score`, `OpenCritic`; a source without a score is left out. Of 10 games, Steam gave a Metacritic score for 8: ITAD's was the same each time.
+- No batch form, so one request per opened game and never for a list: the Metacritic Score column stays Steam's, and can be empty where the panel has a score.
+- Cached whole per gid, no country, as `itad-info:` ([data.md](data.md#cache-tiers)).
+
 ### Resolving bundle games to Steam
 
 Bundle games carry only an ITAD id (uuid), slug and title. `resolveSteamAppIds` (`lib/itad.js`, `POST /api/bundles/resolve`):
@@ -50,7 +59,7 @@ Bundle games carry only an ITAD id (uuid), slug and title. `resolveSteamAppIds` 
    - `GET /actions/ajaxresolvebundles?bundleids=<id>` (`resolveSteamBundleAppids`): usually a real multi-item package (confirmed live: Steam bundle 4995, EVERSPACE - Ultimate Edition → base game + 2 DLC) → an array.
    - `resolveSteamAppIds`/`resolveBundleAppids`/`resolveBundleGames` (`public/bundleData.ts`) carry `number | number[] | null` through; an array becomes one row per appid sharing the gid's metadata. Cached as `steampkg:`/`steambundle:`.
    - This is the one place `lib/itad.js` calls into `lib/steam.js`, since a Steam package's contents are Steam's data.
-4. **`GET /games/info/v2`'s `appid` is the last resort**, only when a `sub/`/`bundle/` expansion comes up empty. Never for a gid with no shop entry at all: every live case with an `info/v2` appid also had a `sub`/`bundle` entry, and `info/v2` has no batch form, so it would spend a request per ebook or soundtrack. At most 3 at once.
+4. **`GET /games/info/v2`'s `appid` is the last resort** (the page [press scores](#press-scores) cache), only when a `sub/`/`bundle/` expansion comes up empty. Never for a gid with no shop entry at all: every live case with an `info/v2` appid also had a `sub`/`bundle` entry, and `info/v2` has no batch form, so it would spend a request per ebook or soundtrack. At most 3 at once.
 
 - Still nothing → `null`, as for a game with no Steam listing. A lookup that _failed_ rather than came up empty is left uncached, retried on the next resolve, and listed under `failed` instead of `appids`, so the bundle page says Steam didn't answer rather than "not on Steam".
 - Each gid's resolution is cached individually (`itad-appid:{gid}`), so a game seen in one bundle is never re-resolved for another.

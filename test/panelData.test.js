@@ -95,6 +95,7 @@ function mockPanelRoutes(t, data, { itadConfigured = true } = {}) {
     if (url.startsWith('/api/achievements/')) return json(data.achievements);
     if (url.startsWith('/api/prices')) return json({ prices: { 620: data.price } });
     if (url.startsWith('/api/game-offers/')) return json(data.offers);
+    if (url.startsWith('/api/game-critics/')) return json(data.critics);
     throw new Error(`Unexpected fetch: ${url}`);
   });
   return state;
@@ -108,6 +109,27 @@ const DATA = {
   price: { steamRegular: { amount: 10, currency: 'EUR' } },
   offers: { bundles: [{ title: 'Bundle' }], subscriptions: [{ id: 6, name: 'Game Pass', leaving: null }] },
 };
+
+test('critic scores: asked once per game, null with the refusal kept, not asked without ITAD', async (t) => {
+  const critics = { metacritic: null, opencritic: { score: 87, count: 28, url: null } };
+  const state = mockPanelRoutes(t, { critics });
+  const cache = createPanelDataCache();
+  assert.deepEqual(await cache.fetchCritics(620), critics);
+  assert.deepEqual(cache.fetchCritics(620), critics, 'from the cache');
+  await cache.fetchCritics(620, { refresh: true });
+  assert.deepEqual(
+    state.urls.filter((url) => url !== '/api/health'),
+    ['/api/game-critics/620', '/api/game-critics/620?refresh=1'],
+  );
+  state.limited = true;
+  assert.equal(await cache.fetchCritics(1), null);
+  assert.equal(cache.criticsRefusal(1), LIMITED);
+
+  t.mock.restoreAll();
+  const off = mockPanelRoutes(t, { critics }, { itadConfigured: false });
+  assert.equal(await createPanelDataCache().fetchCritics(620), null);
+  assert.deepEqual(off.urls, ['/api/health']);
+});
 
 test('a failed forced refresh keeps what each source last loaded', async (t) => {
   const state = mockPanelRoutes(t, DATA);

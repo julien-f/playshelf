@@ -702,6 +702,10 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: var(--space-6);
   }
+  /* Four (Rating's): Steam's two over the press's two. */
+  .panel-figs:has(> :nth-child(4)) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
   .panel-fig dt {
     color: var(--muted);
     font-size: var(--fs-label);

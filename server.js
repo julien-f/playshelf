@@ -91,6 +91,9 @@ const {
   gameBundlesCacheKey,
   getGameSubs,
   gameSubsCacheKey,
+  getGameInfo,
+  gameInfoCacheKey,
+  extractCriticScores,
   extractGameBundles,
   extractPastBundles,
 } = require('./lib/itad');
@@ -708,6 +711,16 @@ const gameOffersLimit = namedRateLimit('gameOffers', {
   },
 });
 
+const gameCriticsLimit = namedRateLimit('gameCritics', {
+  max: BUNDLES_RATE_LIMIT_MAX,
+  skip: (req) => {
+    const force = isForceRefresh(req);
+    const gid = getCached(itadIdCacheKey(req.appid), { record: false });
+    if (gid === undefined) return false;
+    return gid === null || isAnsweredFromCache(gameInfoCacheKey(gid), { force });
+  },
+});
+
 const RECENT_PLAYTIME_MS = 14 * 24 * 60 * 60 * 1000; // GetOwnedGames' playtime_2weeks
 
 app.post(
@@ -1289,6 +1302,23 @@ app.get(
       ),
       pastBundles: extractPastBundles(bundles.filter(isPast)),
       subscriptions: await subscriptions,
+    });
+  }),
+);
+
+// The press averages of one game, for the side panel's Rating tile: ITAD has them for games Steam's store page
+// gives no Metacritic for, and no batch form, so never for a whole list.
+app.get(
+  '/api/game-critics/:appid',
+  gameCriticsLimit,
+  requireItad,
+  catchRouteError('game-critics', async (req, res) => {
+    const { appid } = req;
+    const gid = (await resolveItadIds([appid])).get(appid);
+    const info = gid ? await getGameInfo(gid, { force: isForceRefresh(req) }) : null;
+    res.json({
+      ...extractCriticScores(info),
+      ...(gid && { fetchedAt: getCachedAt(gameInfoCacheKey(gid), { expired: true }) }),
     });
   }),
 );

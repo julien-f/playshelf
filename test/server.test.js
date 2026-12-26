@@ -251,6 +251,7 @@ for (const [path, body] of [
   ['/api/search-games?q=portal'],
   ['/api/bundles'],
   ['/api/game-offers/400'],
+  ['/api/game-critics/400'],
 ])
   test(`${path}: 502 when its upstream answers 503`, async (t) => {
     setCache('itad-gid:400', 'gid-1');
@@ -267,6 +268,7 @@ for (const [path, body] of [
   ['/api/bundles/resolve', { gids: [GID1] }],
   ['/api/prices', { gids: [GID1] }],
   ['/api/game-offers/400'],
+  ['/api/game-critics/400'],
 ])
   test(`${path}: 503 when ITAD_API_KEY is not configured`, async (t) => {
     const key = process.env.ITAD_API_KEY;
@@ -3275,6 +3277,35 @@ test('an unexpected error answers 500 with a generic message, an unreadable repl
   res = await api.get('/api/bundles');
   assert.equal(res.status, 502);
   assert.doesNotMatch(res.body.error, /DOCTYPE|secret/);
+});
+
+// ── GET /api/game-critics/:appid ──────────────────────────────────────────────
+
+test('GET /api/game-critics/:appid: the press scores with their age, cached', async (t) => {
+  setCache('itad-gid:400', 'gid-1');
+  const opencritic = { score: 87, count: 28, url: 'https://opencritic.example/1' };
+  const fetchMock = t.mock.method(globalThis, 'fetch', async (url) => {
+    assert.match(String(url), /\/games\/info\/v2\?.*id=gid-1/);
+    return {
+      ok: true,
+      json: async () => ({ appid: 400, releaseDate: '2007-10-10', reviews: [{ source: 'OpenCritic', ...opencritic }] }),
+    };
+  });
+  for (let i = 0; i < 2; i++) {
+    const res = await api.get('/api/game-critics/400').expect(200);
+    const { fetchedAt, ...scores } = res.body;
+    assert.deepEqual(scores, { metacritic: null, opencritic });
+    assert.equal(typeof fetchedAt, 'number');
+  }
+  assert.equal(fetchMock.mock.callCount(), 1);
+});
+
+test('GET /api/game-critics/:appid: no scores without an ITAD listing, no lookup', async (t) => {
+  setCache('itad-gid:400', null);
+  const fetchMock = t.mock.method(globalThis, 'fetch', async () => ({ ok: false, status: 500 }));
+  const res = await api.get('/api/game-critics/400').expect(200);
+  assert.deepEqual(res.body, { metacritic: null, opencritic: null });
+  assert.equal(fetchMock.mock.callCount(), 0);
 });
 
 // ── GET /api/game-offers/:appid ───────────────────────────────────────────────
