@@ -41,7 +41,7 @@ import {
 import { regionCurrency } from './region.ts';
 import type { MembershipGroup } from './combine.ts';
 import { listHasGamePassSource, listHasPriceSource } from './listsStore.ts';
-import type { ListKind } from './tableViewKeys.ts';
+import { PERSONAL_COLUMNS, type ListKind } from './tableViewKeys.ts';
 import { listPlayers, playedByKey, recentPlayedByKey } from './playerKeys.ts';
 import type { Game, GameList } from './types.ts';
 
@@ -203,6 +203,22 @@ const STATUS_COLUMN: ColumnDef<Record<string, any>> = {
   keepVisibleWhenGrouped: true,
   category: 'Play Time & Dates',
 };
+
+// The user's manual lists holding the game, whoever's list is on screen. Not searched: a search is part of a shared
+// layout, and would carry a list's name.
+function myListsColumn(names: () => ReadonlyMap<number, string[]>): ColumnDef<Record<string, any>> {
+  return {
+    key: 'myLists',
+    label: PERSONAL_COLUMNS.myLists,
+    value: (row) => names().get(row.appid) ?? [],
+    format: fmt.arr,
+    searchable: false,
+    groupable: true,
+    defaultValueSort: { by: 'count', dir: 'desc' },
+    keepVisibleWhenGrouped: true,
+    category: 'Classification',
+  };
+}
 
 const WISHLIST_RANK_COLUMN: ColumnDef<Record<string, any>> = {
   key: 'priority',
@@ -558,6 +574,7 @@ export interface ListTableInputs {
   allTags: () => boolean;
   similarityScores: () => ReadonlyMap<number, number> | null;
   tasteFitSource: () => TasteSource | null;
+  myLists: () => ReadonlyMap<number, string[]>; // listsStore.ts's manualListNames
 }
 
 export interface ListTable {
@@ -622,6 +639,7 @@ function listColumns(traits: ListTraits, inputs: ListTableInputs, pricesShown: b
     tagMatchColumn(inputs.selectedTags, inputs.allTags),
     similarityColumn(inputs.similarityScores),
     tasteFitColumn(inputs.tasteFitSource),
+    myListsColumn(inputs.myLists),
   );
   const { groups, sourceNames } = inputs;
   const listed = columns as unknown as ColumnDef<Game>[];

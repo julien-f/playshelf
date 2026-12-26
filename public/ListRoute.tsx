@@ -71,6 +71,7 @@ import {
   type TemporaryKeys,
   type ViewStore,
 } from './tableViewPrefs.ts';
+import { personalColumnsUsed } from './tableViewSync.ts';
 import { listPosition, renderPanelNav, stepGameList } from './panelNav.ts';
 import { COMPARISON_LAYOUT, KIND_LAYOUTS, PICK_BUNDLE_LAYOUT, type ListKind } from './tableViewKeys.ts';
 import { isComparison, listPlayers, remapPlayerKeys } from './playerKeys.ts';
@@ -161,6 +162,7 @@ import { applyDetailsEvent, type DetailsEvent } from './detailsEvent.ts';
 import {
   getList,
   getLists,
+  manualListNames,
   getFolders,
   createList,
   updateDynamicList,
@@ -861,6 +863,7 @@ export default function ListRoute() {
   const [selectedRows, setSelectedRows] = createSignal<Game[]>([]);
   // getLists reads a tracked pref: a list made in the panel or synced in is offered at once.
   const manualLists = createMemo(() => getLists().filter((l) => l.kind === 'manual'));
+  const myLists = createMemo(() => manualListNames(manualLists()));
   const NEW_LIST_OPTION = '__new__';
   const [addTarget, setAddTarget] = createSignal('');
   const [newListName, setNewListName] = createSignal('');
@@ -1775,6 +1778,7 @@ export default function ListRoute() {
     const dropped = [
       ...(newOnly() ? ['New'] : []),
       ...(failedOnly('details') || failedOnly('prices') ? ['Show only these'] : []),
+      ...personalColumnsUsed(table.getViewState()),
     ];
     const copied = dropped.length ? `Copied, without ${dropped.join(' and ')}` : undefined;
     shareTableView(table, btn, u ? { u: u.join(',') } : {}, ['view'], temporaryKeys, tableDefaults, { copied });
@@ -2028,6 +2032,7 @@ export default function ListRoute() {
       allTags: () => filterTable()?.filter.modes().tags === 'and',
       similarityScores,
       tasteFitSource,
+      myLists,
     });
     // Set once the stored view is restored, so restoring a tag filter keeps its saved sort.
     let leadSortArmed = false;

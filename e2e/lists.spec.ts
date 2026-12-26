@@ -3,8 +3,8 @@ import type { Locator, Page } from '@playwright/test';
 import { test, expect } from './test.ts';
 import { mockApi, respond, patchJson } from './mockApi.ts';
 import { asPlayer, gate, rowMenu, picksList } from './state.ts';
-import { row, rows } from './rows.ts';
-import { ALICE, BOB, CAROL, CATALOG } from './fixtures.ts';
+import { filterColumn, row, rows } from './rows.ts';
+import { ALICE, BOB, BUNDLE, CAROL, CATALOG } from './fixtures.ts';
 
 test('L3 edge: a table change waits for Save, survives a reload in the tab, and Discard drops it', async ({ page }) => {
   await asPlayer(page, ALICE);
@@ -135,6 +135,60 @@ test("L1.5: from a game's panel, tick a list to add it, or make a new list with 
 
   await page.goto('/lists/picks');
   await expect(rows(page)).toHaveCount(2);
+});
+
+// Shows My lists from the Columns menu.
+async function showMyLists(page: Page) {
+  await page.getByRole('button', { name: 'Columns', exact: true }).click();
+  const picker = page.locator('.dt-dd');
+  await picker.getByRole('button', { name: /^Classification/ }).click();
+  await picker.getByRole('button', { name: 'My lists', exact: true }).click();
+  await page.keyboard.press('Escape');
+}
+
+test('L1.6: My lists shows and filters by the lists ticked in the panel; Share layout names none', async ({ page }) => {
+  await asPlayer(page, ALICE, { lists: [{ ...picksList([105600]), name: 'Gift for Bob' }] });
+  await page.goto('/lists/owned');
+  await expect(rows(page)).toHaveCount(ALICE.owned.length);
+  const header = page.locator('.dt-th[data-col-key="myLists"]');
+  await expect(header).toHaveCount(0); // hidden by default
+  await showMyLists(page);
+  await expect(header).toBeVisible();
+  await expect(row(page, 'Terraria')).toContainText('Gift for Bob');
+  await expect(row(page, 'Portal 2')).not.toContainText('Gift for Bob');
+
+  await row(page, 'Portal 2').getByRole('link', { name: 'Portal 2' }).click();
+  const panel = page.locator('#game-panel');
+  await panel.getByRole('button', { name: 'Add to list' }).click();
+  await panel.getByRole('checkbox', { name: 'Gift for Bob' }).check();
+  await expect(row(page, 'Portal 2')).toContainText('Gift for Bob'); // live, no reload
+  await page.keyboard.press('Escape'); // the menu
+  await page.keyboard.press('Escape'); // the panel
+  await expect(panel).toBeHidden();
+
+  await filterColumn(page, 'My lists', 'myLists');
+  await page.locator('.dt-dd').getByText('Gift for Bob').click();
+  await page.keyboard.press('Escape');
+  await expect(rows(page)).toHaveCount(2);
+
+  await page.evaluate(() => {
+    (window as unknown as { copied: string[] }).copied = [];
+    navigator.clipboard.writeText = async (text) => void (window as unknown as { copied: string[] }).copied.push(text);
+  });
+  const share = page.getByRole('button', { name: 'Share layout' });
+  await share.click();
+  await expect(share).toHaveText('Copied, without My lists');
+  const link = await page.evaluate(() => (window as unknown as { copied: string[] }).copied[0]);
+  expect(new URL(link).searchParams.has('tv')).toBe(false); // nothing else was changed
+  expect(link).not.toMatch(/Gift|myLists/);
+});
+
+test("L1 edge: a bundle's games show My lists too", async ({ page }) => {
+  await asPlayer(page, ALICE, { lists: [picksList(CATALOG.map((g) => g.appid))] });
+  await page.goto(`/lists/bundle/${BUNDLE.id}`);
+  await expect(rows(page).first()).toBeVisible();
+  await showMyLists(page);
+  await expect(rows(page).filter({ hasText: 'Picks' }).first()).toBeVisible();
 });
 
 test("L1 edge: Esc in a game panel's Add to list menu closes it and hands focus back to Add to list", async ({

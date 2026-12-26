@@ -92,6 +92,19 @@ export function getList(id: string): GameList | undefined {
   return readLists().find((l) => l.id === id);
 }
 
+// Each game's manual lists by name, in their stored order: the My lists column's index.
+export function manualListNames(lists: GameList[] = getLists()): Map<number, string[]> {
+  const names = new Map<number, Set<string>>(); // two lists can share a name
+  for (const l of lists) {
+    if (l.kind !== 'manual') continue;
+    for (const appid of l.appids ?? []) {
+      const held = names.get(appid) ?? new Set();
+      names.set(appid, held.add(l.name ?? 'list'));
+    }
+  }
+  return new Map([...names].map(([appid, held]) => [appid, [...held]]));
+}
+
 // What a list is computed from — a dynamic list's sources, a ranked list's one source.
 export function listDeps(list: Pick<GameList, 'kind' | 'sources' | 'source'>): ListRef[] {
   if (list.kind === 'dynamic') return list.sources ?? [];

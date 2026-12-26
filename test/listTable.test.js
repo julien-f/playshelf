@@ -56,6 +56,7 @@ function table({ kind, list, lists, loaded, ...inputs }) {
     allTags: () => false,
     similarityScores: none,
     tasteFitSource: none,
+    myLists: () => new Map(),
     ...inputs,
   });
 }
@@ -67,7 +68,7 @@ const BY_RATING = [{ key: 'steamdbRating', dir: 'desc' }];
 const RATINGS = 'steamdbRating score positivePct metacritic reviewsTotal hltbAll hltbMain hltbExtra hltbCompletionist';
 const PRICES = 'steamRegular bestDealPrice bestDealCut priceStatus bestDealShop lowAll lowY1 lowM3';
 const DETAILS =
-  'availability genres categories tags tagMatch similarity tasteFit developers publishers languages type productionTier platforms protondb hasDemo achievementCount dlcCount';
+  'availability genres categories tags tagMatch similarity tasteFit myLists developers publishers languages type productionTier platforms protondb hasDemo achievementCount dlcCount';
 // `sort` is BY_RATING and `groupBy` null unless said.
 const CASES = [
   {
@@ -502,4 +503,14 @@ test('rowsToPrice: 501 lacked rows take 2 price requests', () => {
     priceChunks(lacked).map((c) => c.length),
     [500, 1],
   );
+});
+
+test('listTable: My lists reads the index live, [] for a game in no list, and is never searched', () => {
+  let names = new Map([[620, ['Picks', 'Co-op']]]);
+  const column = table({ kind: 'bundle', myLists: () => names }).columns.find((c) => c.key === 'myLists');
+  assert.deepEqual(column.value({ appid: 620 }), ['Picks', 'Co-op']);
+  assert.deepEqual(column.value({ appid: 1 }), []);
+  names = new Map();
+  assert.deepEqual(column.value({ appid: 620 }), []);
+  assert.equal(column.searchable, false); // a shared layout carries the search text
 });
