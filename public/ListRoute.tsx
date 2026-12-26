@@ -2178,16 +2178,14 @@ export default function ListRoute() {
     // navigation, an account change) — a later pass reading the by-then-stripped URL would
     // otherwise wipe a value the first pass hasn't replayed yet. Cleared only by the replay.
     const search = new URLSearchParams(routerLocation.search);
+    const gameParam = search.get('game');
+    // Not once another game was opened, or the panel closed, while the list loaded: the router's location lags that.
+    const stillNamed = new URLSearchParams(currentAddress().search).get('game') === gameParam;
     const shotParam = search.get('shot');
-    if (shotParam) pendingShot = { appid: Number(search.get('game') ?? params.appid), shot: shotParam };
+    if (shotParam && stillNamed) pendingShot = { appid: Number(gameParam ?? params.appid), shot: shotParam };
     if (kind === 'recent') {
       if (params.appid) openOrAddRecentGame(Number(params.appid));
-    } else {
-      const gameParam = search.get('game');
-      // Not once another game was opened, or the panel closed, while the list loaded: the router's location lags that.
-      const stillNamed = new URLSearchParams(currentAddress().search).get('game') === gameParam;
-      if (gameParam && stillNamed) handleOpenGameRequest(Number(gameParam));
-    }
+    } else if (gameParam && stillNamed) handleOpenGameRequest(Number(gameParam));
 
     // rowsStore, not rows: a first /game/:appid lookup just added its row above. The server refuses an empty stream.
     if (!rowsStore.length) return;

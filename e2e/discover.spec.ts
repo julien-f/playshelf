@@ -266,6 +266,25 @@ for (const closed of [true, false])
   );
 
 test(
+  "F3 edge: a link's screenshot doesn't open later, on a click of its game passed over while the list loaded",
+  { tag: '@any-width' },
+  async ({ page }) => {
+    await asPlayer(page, ALICE);
+    const held = await gate(page, LIBRARY);
+    await page.goto('/lists/owned?game=1145360&shot=s1');
+    await held.requested;
+    await lookUp(page, 'Portal 2');
+    held.release();
+    await expect(page.locator('.panel-nav-pos')).toHaveText(/^\d \/ 6$/);
+    await page.getByRole('button', { name: 'Close', exact: true }).click();
+    await row(page, 'Hades').getByText('Hades').click();
+    await expect(page.locator('#panel-title')).toHaveText('Hades');
+    await expect(page.locator('#screenshot-lightbox')).not.toHaveAttribute('open');
+    await expect(page.locator('#panel-hero .panel-hero-open')).toBeVisible();
+  },
+);
+
+test(
   "F3 edge: the panel's ↑/↓ follow the table's current search, and hide once the game is out of it",
   { tag: '@any-width' },
   async ({ page }) => {
