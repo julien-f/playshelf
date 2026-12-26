@@ -32,6 +32,10 @@ test('prodCheck: an event-loop block since the last run, past startup and not al
   const m = healthy();
   m.sinceRestart.eventLoop = { maxDelayMs: 26827, maxDelayAt: '2026-11-04T21:01:16.334Z' };
   assert.deepEqual(run(m).lines, ['prod eventLoop: blocked 26827 ms at 2026-11-04T21:01:16.334Z']);
+  m.sinceRestart.eventLoop.maxDelayCause = 'CPU 4 ms; requests: none';
+  assert.deepEqual(run(m).lines, [
+    'prod eventLoop: blocked 26827 ms at 2026-11-04T21:01:16.334Z (CPU 4 ms; requests: none)',
+  ]);
   assert.deepEqual(run(m, { last: { at: '2026-11-05T08:00:00Z' } }).lines, []);
   m.sinceRestart.eventLoop.maxDelayAt = '2026-11-03T18:01:00Z'; // loading the cache
   assert.deepEqual(run(m).lines, []);

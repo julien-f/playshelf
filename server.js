@@ -315,17 +315,20 @@ function routeKey({ method, baseUrl, mountPath = baseUrl, route }, status) {
   if (!route) return status < 400 ? '(static)' : '(no route)';
   return `${method} ${typeof route.path === 'string' ? mountPath + route.path : '(app shell)'}`;
 }
+const openRequests = new Set(); // named when the event loop blocks (startEventLoopSampling)
 // At `close`, so the details stream counts to its end and a client leaving early shows as aborted.
 app.use((req, res, next) => {
   const start = Date.now();
-  res.on('close', () =>
+  openRequests.add(req);
+  res.on('close', () => {
+    openRequests.delete(req);
     recordRequest(routeKey(req, res.statusCode), {
       status: res.headersSent ? res.statusCode : null,
       ms: Date.now() - start,
       bytes: Number(res.getHeader('content-length')) || 0,
       aborted: !res.writableFinished,
-    }),
-  );
+    });
+  });
   next();
 });
 // Express 5 leaves req.body undefined when no JSON body was parsed.
@@ -2079,7 +2082,7 @@ if (require.main === module) {
       process.exit(1);
     }
     console.log(`\nPlayshelf → http://${HOST}:${PORT}\n`);
-    startEventLoopSampling();
+    startEventLoopSampling({ openRoutes: () => [...openRequests].map((req) => routeKey(req, req.res.statusCode)) });
   });
 }
 

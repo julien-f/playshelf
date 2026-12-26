@@ -55,6 +55,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ### Development
 
 - End-to-end tests use fewer browsers when the CPU is capped, such as while a game runs
+- A server event loop blocked for 1 s or more logs what held it (CPU, SQLite, disk, routes); GET /api/metrics keeps the worst one's cause, which prod-check prints
 
 ## [0.13.0] - 2026-12-19
 

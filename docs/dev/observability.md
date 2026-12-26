@@ -30,7 +30,8 @@ No auth, same trust level as `GET /api/health`. In memory, reset on restart, exc
               heldAnswers:  { hltb: count },
               streams:      { count, games, fastUncached, storeUncached, closedEarly, closedEarlyCold, limited,
                               concurrentMax, cold, avgListedMs, maxListedMs, avgDoneMs, maxDoneMs },
-              eventLoop:    { minutes, busyPercent, maxP99DelayMs, maxDelayMs, maxDelayAt } },
+              eventLoop:    { minutes, busyPercent, maxP99DelayMs, maxDelayMs, maxDelayAt,
+                              maxDelayCause? } },
   sinceRestart: { …same shape as lastHour… },
   daily: { [day]: { [group]: { [label]: { [status]: count } } } },
   itadDates: [{ source, agree, seen }] }
@@ -92,6 +93,11 @@ What tuning the details stream's pools (`STREAM_CONCURRENCY`, server.js's `STREA
 - Is the server slow because of its own synchronous work (parsing cache rows, `node:sqlite`'s calls, gzip) rather than an upstream? An upstream's wait never blocks the loop.
 - Sampled once a minute by `startEventLoopSampling` (`lib/metrics.js`), started once the server listens; absent before the first sample.
 - `busyPercent`: share of the time the loop was busy (`eventLoopUtilization`), 0–100, one decimal. `maxP99DelayMs`: the worst minute's p99 timer delay (`monitorEventLoopDelay`); `maxDelayMs`: the single worst delay, `maxDelayAt` the end of the minute that held it (one near `since` is startup). A high delay with a high `busyPercent` = one long blocking task.
+- `maxDelayCause`, when that delay reached 1 s: what the process did meanwhile, from a 100 ms beat (up to 100 ms before the block included, in the delay too); each such block also logs it (`[event-loop]`, [below](#log-warnings)).
+  - CPU close to the delay: our own code or garbage collection. SQLite time close to it: SQLite, its slowest statement named (many calls with a small slowest = a burst of lookups).
+  - SQLite time with little CPU: it waited, for the disk (MB read), a lock (`DB_BUSY_TIMEOUT_MS`) or a checkpoint's writes (`COMMIT`).
+  - No CPU, no SQLite: the process didn't run: swapped out (major page faults), starved, or its VM or container paused. A suspended Linux host isn't counted: the monotonic clock stops with it.
+  - `requests`: route patterns open at the end or closed meanwhile; `none` points at a timer or the machine.
 
 ### Daily — `daily`
 
@@ -130,6 +136,7 @@ Logged at the moment they happen, once per event rather than once per affected r
 - **`[budget:<group>] a client spent its hourly/daily share …`** — once per window per client and service, without the client's address.
 - **`[semaphore:<name>] queue saturated …`** — every rejection, unthrottled: it should never fire, so each one matters.
 - **`[cache]`/`[auth]` expiry sweep blocked the event loop for … ms** — a sweep (`sweep`, `lib/db.js`) that took ≥ 1 s, the `eventLoop` alert's threshold: pins a block to it.
+- **`[event-loop] blocked … ms: …`** — each block ≥ 1 s once the server listens, with its cause ([Event loop](#event-loop--eventloop)).
 - **`[HLTB] search failed …`** — throttled to one per `HLTB_SEARCH_WARN_THROTTLE_MS`; the searches themselves still run and fail normally. `[HLTB] init failed` is throttled by the auth retry backoff.
 
 All are `console.warn`: degraded but recoverable. An error marked `isLogged` is not logged again by `routeErrorStatus` or the details parts (`logDetailsError`): it's set where the warning was printed — `assertClosed` while a breaker is open, `chargeBudget` past a budget, and HLTB's errors repeating the failure the last `[HLTB]` line warned about, or an auth hold whose cause was already logged. Without it, one open breaker or spent budget logs a line per game in a large load.

@@ -60,7 +60,9 @@ function prodCheck(m, { last, behind, expected, all = false, now = Date.now() })
   const loopAt = Date.parse(loop?.maxDelayAt);
   const alerted = (m.alerts ?? []).some((a) => a.where === 'eventLoop' && a.lastAt === loop?.maxDelayAt);
   if (loop?.maxDelayMs >= LOOP_DELAY_MS && loopAt > since && loopAt - m.since > STARTUP_MS && !alerted)
-    lines.push(`eventLoop: blocked ${loop.maxDelayMs} ms at ${loop.maxDelayAt}`);
+    lines.push(
+      `eventLoop: blocked ${loop.maxDelayMs} ms at ${loop.maxDelayAt}${loop.maxDelayCause ? ` (${loop.maxDelayCause})` : ''}`,
+    );
   for (const [route, r] of Object.entries(m.sinceRestart?.inbound ?? {}))
     if (r.statusClasses?.['5xx'] && Date.parse(r.lastServerErrorAt) > since)
       lines.push(`${route}: ${r.statusClasses['5xx']} server errors since restart, last at ${r.lastServerErrorAt}`);

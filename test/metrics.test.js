@@ -204,6 +204,89 @@ test('getMetrics: p50/p95 are null under 10 calls, where one call decides a buck
   assert.deepEqual({ requests, p50Ms, p95Ms, maxMs }, { requests: 9, p50Ms: null, p95Ms: null, maxMs: 7 });
 });
 
+// Sampling on a fake clock: `block(ms)` holds the loop, `usage` is what the process spent meanwhile.
+function fakeSampling(t, opts) {
+  t.mock.timers.enable({ apis: ['Date', 'setInterval'] });
+  let held = 0;
+  const usage = { userCPUTime: 0, systemCPUTime: 0, fsRead: 0, majorPageFault: 0 };
+  t.mock.method(performance, 'now', () => Date.now() + held);
+  t.mock.method(process, 'resourceUsage', () => ({ ...usage }));
+  const warn = t.mock.method(console, 'warn', () => {});
+  t.after(startEventLoopSampling(opts));
+  // Beat by beat: inside one tick(), the mocked Date already reads its end.
+  const tick = (ms) => {
+    for (let passed = 0; passed < ms; passed += 100) t.mock.timers.tick(100);
+  };
+  return { usage, warn, tick, block: (ms) => (held += ms) };
+}
+
+test('startEventLoopSampling: a block is logged with what the process did meanwhile', (t) => {
+  const { usage, warn, tick, block } = fakeSampling(t, { openRoutes: () => ['POST /api/stream'] });
+  tick(1000);
+  assert.equal(warn.mock.callCount(), 0);
+
+  recordRequest('GET /api/x', { status: 200, ms: 1, bytes: 0, aborted: false });
+  // The statement itself holds the clock: a user function called from SQL.
+  db.function('hold', () => {
+    block(8900);
+    return 1;
+  });
+  db.prepare('SELECT\n  hold()').get();
+  block(353);
+  Object.assign(usage, { userCPUTime: 100_000, systemCPUTime: 20_000, fsRead: 20_000, majorPageFault: 3 });
+  tick(100);
+  assert.deepEqual(warn.mock.calls[0].arguments, [
+    '[event-loop] blocked 9353 ms: CPU 120 ms; SQLite 8900 ms over 1 call, slowest 8900 ms (SELECT hold()); ' +
+      '10.2 MB read from disk; 3 major page faults; requests: GET /api/x, POST /api/stream',
+  ]);
+
+  tick(1000);
+  assert.equal(warn.mock.callCount(), 1, 'once per block');
+  block(900); // with the beat it delays, 1 s
+  tick(100);
+  assert.equal(
+    warn.mock.calls[1].arguments[0],
+    '[event-loop] blocked 1000 ms: CPU 0 ms; SQLite 0 ms over 0 calls; 0 MB read from disk; 0 major page faults; requests: POST /api/stream',
+    'nothing left over from the previous block',
+  );
+});
+
+test('startEventLoopSampling: the minute keeps the cause of its worst block, one under the alert threshold none', (t) => {
+  const { tick, block } = fakeSampling(t);
+  block(899);
+  tick(60 * 1000);
+  assert.equal(getMetrics().lastHour.eventLoop.maxDelayCause, undefined);
+
+  block(2900);
+  tick(100);
+  block(2000);
+  tick(60 * 1000);
+  const { lastHour, sinceRestart } = getMetrics();
+  assert.match(sinceRestart.eventLoop.maxDelayCause, /^CPU 0 ms; .*requests: none$/);
+  assert.equal(sinceRestart.eventLoop.maxDelayMs, 3000);
+  assert.deepEqual(lastHour.eventLoop, sinceRestart.eventLoop);
+  assert.equal(
+    getAlerts({ ...getMetrics(), since: Date.now() - 60 * 60 * 1000 }).find((a) => a.where === 'eventLoop').message,
+    `blocked 3000 ms in the last hour (${sinceRestart.eventLoop.maxDelayCause})`,
+  );
+});
+
+test('startEventLoopSampling: a block the delay histogram records a minute late keeps its cause', (t) => {
+  let max = 0;
+  let proto = require('node:perf_hooks').monitorEventLoopDelay();
+  while (!Object.hasOwn(proto, 'max')) proto = Object.getPrototypeOf(proto);
+  t.mock.getter(proto, 'max', () => max);
+  const { tick, block } = fakeSampling(t);
+  tick(59_900);
+  block(9300);
+  tick(100);
+  max = 9_450 * 1e6;
+  tick(60 * 1000);
+  const { maxDelayMs, maxDelayCause } = getMetrics().sinceRestart.eventLoop;
+  assert.equal(maxDelayMs, 9400);
+  assert.match(maxDelayCause, /^CPU/);
+});
+
 test('trackedFetch: a call in flight is counted in neither window until it ends', async (t) => {
   let answer;
   t.mock.method(globalThis, 'fetch', () => new Promise((resolve) => (answer = resolve)));
