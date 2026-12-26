@@ -57,6 +57,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Your first Steam sign-in stars your account even if you looked a friend up first
 - A server without Steam sign-in says so in the account menu, instead of linking to a dead page
 - A change the server was too busy to sync goes again a minute later, and one made while signing in syncs too
+- A list whose games are still loading shows its progress bar from the start and “Loading…”, not “No rows”
 
 ### Development
 

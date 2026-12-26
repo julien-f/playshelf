@@ -979,6 +979,8 @@ export default function ListRoute() {
   function tableData(): Game[] {
     return rowsStore.filter((r) => isListed(r) && (kind !== 'notes' || hasNote(r)));
   }
+  // Read while the table is empty: games are coming, none listed yet.
+  const awaitingRows = (): boolean => (loadFraction() != null || !!detailsRetry()) && gameCount() > 0;
   const gameCount = (): number => (kind === 'notes' ? rowsStore.filter(hasNote).length : rowsStore.length);
 
   // Reads tableReady so a caller tracking this list (the panel's nav bar) follows a table rebuild.
@@ -2059,12 +2061,14 @@ export default function ListRoute() {
         sorts: sort,
         ...(groupBy ? { groupBy } : {}),
       };
-      const state = createTableState<Game>(tableData, allColumns, {
+      const getRowId = (row: Game) => row.appid;
+      const state = createTableState<Game>(tableData, allColumns, () => ({
         initialViewState: tableDefaults,
         // A collapsed group would hide its games.
         defaultGroupsCollapsed: false,
-        getRowId: (row) => row.appid,
-      });
+        getRowId,
+        labels: awaitingRows() ? { noRows: 'Loading…' } : {},
+      }));
       createEffect(
         on(
           () => !!state.filter.include().tags?.size,
@@ -3344,10 +3348,8 @@ export default function ListRoute() {
         >
           No account selected — <A href="/">pick one on Home</A>.
         </Show>
-        <Show when={loadFraction()}>
-          {(fraction) => (
-            <progress class="list-progress" value={fraction()} max={1} aria-label="Loading game details" />
-          )}
+        <Show when={loadFraction() != null}>
+          <progress class="list-progress" value={loadFraction()!} max={1} aria-label="Loading game details" />
         </Show>
         <Show when={failedSummary()}>
           {(summary) => (
