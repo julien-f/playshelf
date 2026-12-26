@@ -137,6 +137,15 @@ test("L1.5: from a game's panel, tick a list to add it, or make a new list with 
   await expect(rows(page)).toHaveCount(2);
 });
 
+// Keeps what the page copies; returns how to read the first one.
+async function holdClipboard(page: Page): Promise<() => Promise<string>> {
+  await page.evaluate(() => {
+    (window as unknown as { copied: string[] }).copied = [];
+    navigator.clipboard.writeText = async (text) => void (window as unknown as { copied: string[] }).copied.push(text);
+  });
+  return () => page.evaluate(() => (window as unknown as { copied: string[] }).copied[0]);
+}
+
 // Shows My lists, or another Classification column, from the Columns menu.
 async function showMyLists(page: Page, name = 'My lists') {
   await page.getByRole('button', { name: 'Columns', exact: true }).click();
@@ -171,14 +180,12 @@ test('L1.6: My lists shows and filters by the lists ticked in the panel; Share l
   await page.keyboard.press('Escape');
   await expect(rows(page)).toHaveCount(2);
 
-  await page.evaluate(() => {
-    (window as unknown as { copied: string[] }).copied = [];
-    navigator.clipboard.writeText = async (text) => void (window as unknown as { copied: string[] }).copied.push(text);
-  });
+  const copiedLink = await holdClipboard(page);
   const share = page.getByRole('button', { name: 'Share layout' });
   await share.click();
   await expect(share).toHaveText('Copied, without My lists');
-  const link = await page.evaluate(() => (window as unknown as { copied: string[] }).copied[0]);
+  await expect(page.getByRole('status').filter({ hasText: 'Copied, without My lists' })).toHaveCount(1);
+  const link = await copiedLink();
   expect(new URL(link).searchParams.has('tv')).toBe(false); // nothing else was changed
   expect(link).not.toMatch(/Gift|myLists/);
 });
@@ -186,23 +193,20 @@ test('L1.6: My lists shows and filters by the lists ticked in the panel; Share l
 test('F5.4: My note shows as a column and is searched; Share layout carries neither it nor such a search', async ({
   page,
 }) => {
-  await asPlayer(page, ALICE, { notes: [{ appid: 620, text: 'Gift idea for Bob' }] });
+  await asPlayer(page, ALICE, { notes: [{ appid: 620, text: 'Idée cadeau for Bob' }] });
   await page.goto('/lists/owned');
   await expect(rows(page)).toHaveCount(ALICE.owned.length);
   await showMyLists(page, 'My note');
-  await expect(row(page, 'Portal 2').locator('.note-cell')).toHaveText('Gift idea for Bob');
-  await page.locator('.dt-search-input').fill('gift idea');
+  await expect(row(page, 'Portal 2').locator('.note-cell')).toHaveText('Idée cadeau for Bob');
+  await page.locator('.dt-search-input').fill('idee cadeau'); // the table's search ignores accents
   await expect(rows(page)).toHaveCount(1);
 
-  await page.evaluate(() => {
-    (window as unknown as { copied: string[] }).copied = [];
-    navigator.clipboard.writeText = async (text) => void (window as unknown as { copied: string[] }).copied.push(text);
-  });
+  const copiedLink = await holdClipboard(page);
   const share = page.getByRole('button', { name: 'Share layout' });
   await share.click();
   await expect(share).toHaveText('Copied, without My note and the search');
-  const link = await page.evaluate(() => (window as unknown as { copied: string[] }).copied[0]);
-  expect(link).not.toMatch(/gift|note/i);
+  const link = await copiedLink();
+  expect(link).not.toMatch(/cadeau|note/i);
 });
 
 test("L1 edge: a bundle's games show My lists too", async ({ page }) => {
@@ -1163,6 +1167,12 @@ test('L7 edge: a first note, on a game in no list, brings the Home card; deletin
   await expect(card).toHaveCount(0);
 });
 
+test('L7.2: the notes are in view without scrolling the table sideways', async ({ page }) => {
+  await asPlayer(page, ALICE, { notes: NOTES });
+  await page.goto('/lists/notes');
+  await expect(rows(page).first().locator('.note-cell')).toBeInViewport({ ratio: 0.9 });
+});
+
 test("L7 edge: Share layout says why notes can't be shared", { tag: '@any-width' }, async ({ page }) => {
   await asPlayer(page, ALICE, { notes: NOTES });
   await page.goto('/lists/notes');
@@ -1434,13 +1444,10 @@ test('L6 edge: a shared link filtered on Arrived shows its recipient the same ro
   await expect(rows(page)).toHaveCount(1);
   await expect(row(page, 'Hollow Knight')).toBeVisible();
 
-  await page.evaluate(() => {
-    (window as unknown as { copied: string[] }).copied = [];
-    navigator.clipboard.writeText = async (text) => void (window as unknown as { copied: string[] }).copied.push(text);
-  });
+  const copiedLink = await holdClipboard(page);
   await page.getByRole('button', { name: 'Share layout' }).click();
   await expect(page.getByRole('button', { name: 'Share layout' })).not.toHaveText(/without/);
-  const link = await page.evaluate(() => (window as unknown as { copied: string[] }).copied[0]);
+  const link = await copiedLink();
   expect(new URL(link).searchParams.get('tv') ?? '').toContain('arrived');
   const friend = await (await browser.newContext()).newPage();
   friend.on('pageerror', (err) => pageErrors.push(err.message));

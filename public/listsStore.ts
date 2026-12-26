@@ -93,9 +93,9 @@ export function getList(id: string): GameList | undefined {
 }
 
 // Each game's manual lists by name, in their stored order: the My lists column's index.
-export function manualListNames(lists: GameList[] = getLists()): Map<number, string[]> {
+export function manualListNames(): Map<number, string[]> {
   const names = new Map<number, Set<string>>(); // two lists can share a name
-  for (const l of lists) {
+  for (const l of getLists()) {
     if (l.kind !== 'manual') continue;
     for (const appid of l.appids ?? []) {
       const held = names.get(appid) ?? new Set();

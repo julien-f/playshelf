@@ -72,7 +72,6 @@ import {
   type ViewStore,
 } from './tableViewPrefs.ts';
 import { personalColumnsUsed } from './tableViewSync.ts';
-import { searchFindsNote } from './gameNotes.ts';
 import { listPosition, renderPanelNav, stepGameList } from './panelNav.ts';
 import { COMPARISON_LAYOUT, KIND_LAYOUTS, PICK_BUNDLE_LAYOUT, type ListKind } from './tableViewKeys.ts';
 import { isComparison, listPlayers, remapPlayerKeys } from './playerKeys.ts';
@@ -108,7 +107,7 @@ import { whenPrefsSynced } from './authStore.ts';
 import { getAccountOverrideState } from './accountOverride.ts';
 import { membersFromAccountId } from './accountData.ts';
 import { fmtDatePart, fmtDateTime } from './dateTime.ts';
-import { getNote } from './gameNotes.ts';
+import { getNote, searchFindsNote } from './gameNotes.ts';
 import { loadRecentGames, addRecentGame, renameRecentGame, MAX_RECENT_GAMES, lookedUpValue } from './recentGames.ts';
 import { BundleNotFoundError } from './bundleData.ts';
 import {
@@ -867,7 +866,7 @@ export default function ListRoute() {
   const [selectedRows, setSelectedRows] = createSignal<Game[]>([]);
   // getLists reads a tracked pref: a list made in the panel or synced in is offered at once.
   const manualLists = createMemo(() => getLists().filter((l) => l.kind === 'manual'));
-  const myLists = createMemo(() => manualListNames(manualLists()));
+  const myLists = createMemo(() => manualListNames());
   const NEW_LIST_OPTION = '__new__';
   const [addTarget, setAddTarget] = createSignal('');
   const [newListName, setNewListName] = createSignal('');

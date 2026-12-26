@@ -40,7 +40,7 @@ Columns, by the first trait that holds:
 - **wishlist** — Wishlist Rank, then `PRICE_COLUMNS`, plus Added.
 - **bundle** — ownership status, Tier Price, Add-on, then `PRICE_COLUMNS`.
 - **recent** — ownership status, plus Looked up (each entry's `lookedUpAt` as a date-time, an entry without one last), its default sort, newest first; grouped by day.
-- **notes** — ownership status, plus Noted (when the note was last changed, as loaded: an edit doesn't move the row being read), its default sort, newest first; My note (`note`) shown by default.
+- **notes** — ownership status, plus Noted (when the note was last changed, as loaded: an edit doesn't move the row being read), its default sort, newest first; My note (`note`) shown by default, right after the name so a phone shows it.
 - **players** — ownership status, one Played (h) per player and Group Fit shown by default, one hidden Last 2 weeks (h) per player (`recentPlaytime:<i>`), Status on a saved list, and `PRICE_COLUMNS` when priced, Best Deal the only one shown by default (the per-player columns fill the width). The current account's own Played and Last Played are left out, whether or not it's a player.
   - Per-player keys are by position (`playtime:<i>`, `playerKeys.ts`), so the comparisons' shared layout, and a 🔗 Share layout link's, fit the next comparison. Edit sources on a saved list instead moves its stored layout's and this tab's draft's per-player keys with their player, a removed player's dropped (`remapPlayerKeys`).
 - **creator** and **game-pass** — ownership status, `PRICE_COLUMNS`, and Taste Fit shown by default.
@@ -50,7 +50,7 @@ Any formula grouped by membership adds the membership column.
 
 Every kind has a hidden **My lists** (`myLists`): the manual lists holding the game, from one memoized index of the `lists` pref (`manualListNames`), so a list edited anywhere shows at once. It's left out of the table's search, whose text a shared layout carries.
 
-Every kind also has **My note**, hidden except on Games with notes (`note`, `gameNotes.ts`'s `getNote`): two lines of it, the rest in its tooltip and the panel. Searched; not filterable, its checklist being one entry per note. `renderNameCell` marks a noted game's name with an icon (`noteMark.ts`); both read the note in the cell's own render, so an edit shows at once. Share layout drops the column, and a search that matches a note (`searchFindsNote`), since it may quote one.
+Every kind also has **My note**, hidden except on Games with notes (`note`, `gameNotes.ts`'s `getNote`): two lines of it (four narrow ones on a phone), the rest in its tooltip and the panel. Searched; not filterable, its checklist being one entry per note. `renderNameCell` marks a noted game's name with an icon (`noteMark.ts`); both read the note in the cell's own render, so an edit shows at once. Share layout drops the column, and a search that matches a note (`searchFindsNote`, accents ignored like the table's), since it may quote one.
 
 ### Default sort and grouping
 

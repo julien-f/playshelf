@@ -630,7 +630,7 @@ function listColumns(traits: ListTraits, inputs: ListTableInputs, pricesShown: b
   };
   if (ranked) add('capsule', RANK_COLUMN);
   if (source === 'recent') add('capsule', LOOKED_UP_COLUMN);
-  if (source === 'notes') add('name', NOTED_COLUMN);
+  if (source === 'notes') add('name', NOTE_COLUMN, NOTED_COLUMN); // the note first: a phone shows one column past the name
 
   if (pricesShown) add('name', ...priceColumns);
   if (source === 'bundle')
@@ -667,7 +667,7 @@ function listColumns(traits: ListTraits, inputs: ListTableInputs, pricesShown: b
     similarityColumn(inputs.similarityScores),
     tasteFitColumn(inputs.tasteFitSource),
     myListsColumn(inputs.myLists),
-    NOTE_COLUMN,
+    ...(source === 'notes' ? [] : [NOTE_COLUMN]),
   );
   const { groups, sourceNames } = inputs;
   const listed = columns as unknown as ColumnDef<Game>[];

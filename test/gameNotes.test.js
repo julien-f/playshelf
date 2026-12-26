@@ -102,6 +102,14 @@ test('setNote: cuts at NOTE_MAX_LENGTH, but never below the length the note alre
   assert.equal(textOf(620).length, NOTE_MAX_LENGTH + 40);
 });
 
+test("searchFindsNote: matches as the table's search does, without accents or case", () => {
+  const { searchFindsNote, setNote } = notes();
+  setNote(620, 'Idée cadeau pour Rémi', 'Portal 2');
+  for (const query of ['idee cadeau', 'RÉMI', ' remi ', 'ide\u0301e'])
+    assert.equal(searchFindsNote(query), true, query);
+  for (const query of ['portal', ' ', '', undefined]) assert.equal(searchFindsNote(query), false, query);
+});
+
 test('setNote: the same text is not a new edit', (t) => {
   t.mock.timers.enable({ apis: ['Date'], now: 1000 });
   const { getNote, setNote } = notes();

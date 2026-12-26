@@ -44,10 +44,17 @@ export function notedGames(): GameNote[] {
   return [...shownNotes().values()].map(({ note }) => note);
 }
 
+// As the table's search compares (data-table-core's normalizeForSearch, which it doesn't export publicly).
+const searchable = (text: string): string =>
+  text
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+
 // Whether a table search matches a note: it may quote one, so Share layout leaves it out.
 export function searchFindsNote(query: string | undefined): boolean {
-  const wanted = query?.trim().toLowerCase();
-  return !!wanted && notedGames().some(({ text }) => text.toLowerCase().includes(wanted));
+  const wanted = searchable(query?.trim() ?? '');
+  return !!wanted && notedGames().some(({ text }) => searchable(text).includes(wanted));
 }
 
 // An empty text deletes the note. Returns whether the change is stored on this device.

@@ -112,7 +112,7 @@ const CASES = [
   {
     name: 'Games with notes',
     inputs: { kind: 'notes' },
-    columns: `capsule name ownershipStatus notedAt ${RATINGS} releaseDate failedLookup ${DETAILS}`,
+    columns: `capsule name ownershipStatus note notedAt ${RATINGS} releaseDate failedLookup ${DETAILS.replace(' note ', ' ')}`,
     defaultVisible: 'note notedAt capsule name steamdbRating hltbAll releaseDate genres',
     sort: [{ key: 'notedAt', dir: 'desc' }],
   },
