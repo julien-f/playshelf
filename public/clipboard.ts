@@ -6,14 +6,14 @@ import { announce } from './announce.ts';
 
 export const COPIED_MS = 1500;
 
-// Resolves true if the text reached the clipboard, false if the user was given the prompt
-// fallback instead — callers that show a "Copied!" state should only show it on true.
-export function copyText(text: string): Promise<boolean> {
+// Resolves true if the text reached the clipboard (`message` is then announced), false if the user was given the
+// prompt fallback instead — callers that show a "Copied!" state should only show it on true.
+export function copyText(text: string, message = 'Copied to clipboard'): Promise<boolean> {
   const clipboard = navigator.clipboard;
   if (!clipboard?.writeText) return Promise.resolve(promptFallback(text));
   return clipboard.writeText(text).then(
     () => {
-      announce('Copied to clipboard'); // the buttons' ✓ is visual only
+      announce(message); // the buttons' ✓ is visual only
       return true;
     },
     () => promptFallback(text),
@@ -38,7 +38,8 @@ export interface CopyFeedback {
 // use CopyButton.tsx instead, which drives the same state through a signal rather than by
 // writing to the DOM behind Solid's back.
 export function copyWithFeedback(btn: HTMLElement, text: string, opts: CopyFeedback = {}): void {
-  copyText(text).then((ok) => {
+  // A label in words may say more than "copied" (what Share layout left out).
+  copyText(text, typeof opts.copied === 'string' ? opts.copied : undefined).then((ok) => {
     if (ok) flash(btn, opts);
   });
 }
