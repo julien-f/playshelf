@@ -127,6 +127,20 @@ test('R1 edge: excluding a game from the keyboard keeps focus on its side', asyn
 
 const title = (page: Page) => page.locator('#panel-title');
 
+test('R1 edge: an answer that closes the open panel lands on the next pair, not the page', async ({ page }) => {
+  await startRanking(page);
+  await page.getByRole('link', { name: 'Details', exact: true }).nth(1).click();
+  await expect(title(page)).toBeFocused();
+  // From the keyboard: on a phone the panel covers the cards. Until the pair drops the open game.
+  while (await page.locator('#game-panel').isVisible()) {
+    await pick(page, 0).focus();
+    const before = [await shown(page, 0), await shown(page, 1)];
+    await page.keyboard.press('Enter');
+    await expect.poll(async () => [await shown(page, 0), await shown(page, 1)]).not.toEqual(before);
+  }
+  await expect(pick(page, 0)).toBeFocused();
+});
+
 test('F1 edge: opening the panel from a row focuses its title', async ({ page }) => {
   await asPlayer(page, ALICE);
   await page.goto('/lists/owned');
@@ -176,6 +190,74 @@ test('F1 edge: Enter on a search result focuses the panel title', async ({ page 
   await expect(title(page)).not.toHaveText('Left 4 Dead 2');
   const shown = (await title(page).textContent())!;
   await expect(row(page, shown)).toBeFocused();
+});
+
+// Never the search box, which would open a phone's keyboard.
+for (const [how, pickResult] of [
+  ['a click', (page: Page) => page.locator('.game-search-result', { hasText: 'Dead Cells' }).first().click()],
+  ['Enter', (page: Page) => page.getByPlaceholder('Look up any game…').press('Enter')],
+] as const) {
+  const lookUp = async (page: Page) => {
+    await page.getByPlaceholder('Look up any game…').fill('Dead Cells');
+    await expect(page.locator('.game-search-result', { hasText: 'Dead Cells' }).first()).toBeVisible();
+    await pickResult(page);
+    await expect(title(page)).toHaveText('Dead Cells');
+    await expect(title(page)).toBeFocused();
+  };
+
+  test(`F1 edge: closing a game looked up with ${how} over a list focuses the page`, async ({ page }) => {
+    await asPlayer(page, ALICE);
+    await page.goto('/lists/owned');
+    await expect(rows(page)).toHaveCount(6);
+    await lookUp(page);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('main')).toBeFocused();
+    await expect(page).toHaveURL(/\/lists\/owned$/);
+    await lookUp(page);
+    await page.locator('#panel-close').click();
+    await expect(page.locator('main')).toBeFocused();
+  });
+
+  test(`F1 edge: closing a game looked up with ${how} from Home focuses the page`, async ({ page }) => {
+    await asPlayer(page, ALICE);
+    await page.goto('/');
+    for (const close of [() => page.keyboard.press('Escape'), () => page.goBack()]) {
+      await lookUp(page);
+      await expect(page).toHaveURL(/\/game\/588650$/);
+      await close();
+      await expect(page).toHaveURL(/\/$/);
+      await expect(page.locator('#game-panel')).toBeHidden();
+      await expect(page.locator('main')).toBeFocused();
+    }
+  });
+}
+
+test("F1 edge: closing a looked-up game doesn't scroll the page", async ({ page }) => {
+  await asPlayer(page, ALICE);
+  await page.setViewportSize({ width: page.viewportSize()!.width, height: 400 });
+  await page.goto('/lists/owned');
+  await expect(rows(page)).toHaveCount(6);
+  await page.getByPlaceholder('Look up any game…').fill('Dead Cells');
+  await expect(page.locator('.game-search-result', { hasText: 'Dead Cells' }).first()).toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect(title(page)).toHaveText('Dead Cells');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('main')).toBeFocused();
+  await expect(page).toHaveURL(/\/lists\/owned$/);
+  await expect(page.locator('.app-search-wrap')).toBeInViewport({ ratio: 1 });
+});
+
+test('F1 edge: a link followed with a game open keeps the focus', async ({ page }) => {
+  await asPlayer(page, ALICE);
+  await page.goto('/lists/owned');
+  await row(page, 'Hades').getByText('Hades').click();
+  await expect(title(page)).toBeFocused();
+  const bundles = page.getByRole('link', { name: 'Bundles', exact: true });
+  await bundles.focus();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/bundles$/);
+  await expect(page.locator('#game-panel')).toBeHidden();
+  await expect(bundles).toBeFocused();
 });
 
 test('I1 edge: on a phone, the panel fills the screen', async ({ page }, testInfo) => {

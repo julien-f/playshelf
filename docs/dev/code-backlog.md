@@ -26,7 +26,6 @@ Last audited: simplify 2026-12-23 · correctness 2026-10-11 · security 2026-10-
 
 ## Correctness
 
-- **C354 · minor · S** — `public/overlayHistory.ts`'s deferred entries, from the shortcuts dialog's held-`?` fix (review of `ui-consolidation`, 2026-12-06, unconfirmed): `pendingPop` is set on every close, so a panel closed by a route change and another opened before the next task would reuse the old page's entry (its depth, `ownPage: false`); and `pendingPush` holds one slot, so two overlays opened while a close steps back keep only the last one's entry. A test opening a game then `?` while the dialog's close stepped back lost both overlays, the panel's own `?game=` navigation racing the step back, not the slot: find that first. Likely fix: `pendingPop` only for `shortcuts`, `pendingPush` a queue.
 - **C273 · minor · S** — list labels (`createDefaultNaming`) and the Taste Fit source are read when `ListRoute` loads, so an account renamed meanwhile shows its new persona only on the next load.
 
 ## Security

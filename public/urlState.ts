@@ -13,7 +13,7 @@
 // (VIEW_PARAM). Unlike most other params here, it's not
 // written automatically on every table interaction — only by the table's own "🔗 Share layout" button.
 
-import { createComputed, createSignal, on, untrack } from 'solid-js';
+import { createComputed, createEffect, createRoot, createSignal, on, untrack } from 'solid-js';
 
 // The params naming the list (`f`, `name`) and its saved table layout (`view`) come before the overlays opened on it.
 const PARAM_ORDER = ['u', 'op', 'f', 'name', 'view', 'q', 'game', 'shot', 'tv'];
@@ -106,6 +106,19 @@ export function currentAddress(): Address {
 // Every raw write of the address (and a Back, which moves the browser before the router) records itself here.
 export function noteAddressWrite(): void {
   setLastWrite({ generation: untrack(routerGeneration) });
+}
+
+// Once the navigation under way, if any, has its history entry: an overlay opened before would take the page left's.
+export function routerSettled(): Promise<void> {
+  return new Promise((resolve) =>
+    createRoot((dispose) =>
+      createEffect(() => {
+        if (router?.isRouting()) return;
+        dispose();
+        resolve();
+      }),
+    ),
+  );
 }
 
 export function bindRouter(routerLocation: Address, isRouting: () => boolean): () => void {

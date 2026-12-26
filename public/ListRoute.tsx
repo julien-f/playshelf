@@ -83,7 +83,7 @@ import { openLightbox, isLightboxOpen, lightboxOpen } from './lightbox.tsx';
 import { panelOpen, panelClose, isPanelOpen, getPanelGame } from './panel.tsx';
 import { notifyOwnersChanged } from './panelResources.ts';
 import { pickRandomFrom, clearRandomQueue, clearAllRandomQueues } from './randomPick.ts';
-import { setPanelParam, withAccountParam, compareUrl, absoluteUrl, currentAddress } from './urlState.ts';
+import { setPanelParam, withAccountParam, compareUrl, absoluteUrl, currentAddress, routerSettled } from './urlState.ts';
 import { SharedViewBanner } from './SharedViewBanner.tsx';
 import { UnsavedChangesBanner, ViewActions } from './TableViewControls.tsx';
 import { PLAY_NEXT, getListView, saveListViewTable } from './listViews.ts';
@@ -2161,6 +2161,8 @@ export default function ListRoute() {
 
     updateStatus();
 
+    await routerSettled();
+    if (isStale()) return;
     // Opens whatever this load's own URL says should be open — params.appid (a /game/:appid
     // navigation) for 'recent', or a route-local ?game= query param for every other kind (see
     // handleOpenGameRequest's own comment for why these are two different mechanisms: 'recent'

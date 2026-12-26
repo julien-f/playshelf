@@ -239,13 +239,12 @@ export default function RankRoute() {
     stack: RankingState[],
     save = true,
   ): void {
-    // eslint-disable-next-line solid/reactivity -- runs at once inside the handler, not as a tracked scope
     keepPairFocus(() => {
       setUndoStack(stack);
       showNext(next, save);
       setArmed(null);
-      syncPanel();
     });
+    syncPanel(); // after: its close would send the lost focus to the page rather than the next pair
   }
 
   // Another tab ranking the same list wrote over this tab's copy: carry on from its state, with no

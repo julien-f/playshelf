@@ -3,9 +3,9 @@
 // A focus candidate: focuses its target and says whether it could.
 export type FocusCandidate = () => boolean;
 
-export function focusVisible(el: HTMLElement | null | undefined): boolean {
+export function focusVisible(el: HTMLElement | null | undefined, options?: FocusOptions): boolean {
   if (!el?.isConnected || !el.checkVisibility()) return false;
-  el.focus();
+  el.focus(options);
   return document.activeElement === el;
 }
 
@@ -17,10 +17,12 @@ export function inViewport(el: Element): boolean {
 
 // The first visible match of `selector`, for a candidate naming its target by place.
 export function focusFirst(selector: string): FocusCandidate {
-  return () => [...document.querySelectorAll<HTMLElement>(selector)].some(focusVisible);
+  return () => [...document.querySelectorAll<HTMLElement>(selector)].some((el) => focusVisible(el));
 }
 
-const focusMain: FocusCandidate = () => focusVisible(document.querySelector<HTMLElement>('main.app-content'));
+// Starts below the nav and is taller than the window: a plain focus would scroll its top edge into place.
+const focusMain: FocusCandidate = () =>
+  focusVisible(document.querySelector<HTMLElement>('main.app-content'), { preventScroll: true });
 
 export const focusLost = () => document.activeElement === document.body || !document.activeElement?.isConnected;
 
