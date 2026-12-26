@@ -125,7 +125,15 @@ export function onStorage(e: Pick<StorageEvent, 'key' | 'oldValue' | 'newValue' 
   });
 }
 
-if (typeof window !== 'undefined') window.addEventListener('storage', onStorage);
+// A page kept for Back and Forward missed the `storage` events. Exported for test/prefsOwner.test.js.
+export function onPageShow(e: Pick<PageTransitionEvent, 'persisted'>): void {
+  if (e.persisted) isStalePage();
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', onStorage);
+  window.addEventListener('pageshow', onPageShow);
+}
 
 // Whether storage refused setPref's last write; AppShell.tsx's banner says so.
 const [writeFailing, setWriteFailing] = createSignal(false);
@@ -203,8 +211,8 @@ function writeEdit(entries: Record<string, PrefEntry>, key: string): boolean {
 
 // Returns whether the value is stored on this device.
 export function setPref(key: string, value: unknown): boolean {
-  // A note's key names its owner, so a stale page may still save one.
-  if (isStalePage() && noteKeyOwner(key) === null) return false;
+  // A note's key says whose it is, or that nobody's: a stale page may still save one.
+  if (isStalePage() && !key.startsWith('note:')) return false;
   // Unchanged: no write, push or restarted debounce. Retried after a refusal, so a success clears the banner.
   const c = readCache();
   if (!writeFailing() && key in c.entries && storedJson(c, key) === JSON.stringify(value)) return true;

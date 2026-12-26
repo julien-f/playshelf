@@ -58,7 +58,9 @@ export function searchFindsNote(query: string | undefined): boolean {
 }
 
 // Whose note an edit of this game's changes. Editing one shown while nobody is signed in leaves it its owner's.
-export function noteOwner(appid: number): string | null {
+// `opened`: whose an editor found it to be. Nobody's stays so until a sign-in claims it.
+export function noteOwner(appid: number, opened?: string | null): string | null {
+  if (opened || (opened === null && noteTextOf(appid, null))) return opened;
   const shown = shownNotes().get(appid);
   return shown ? shown.owner : lastSignedInSteamid();
 }

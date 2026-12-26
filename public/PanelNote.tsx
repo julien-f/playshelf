@@ -41,9 +41,9 @@ function NoteHint(): JSX.Element {
 function NoteEditor(props: { game: ReadonlyGame; onClose: (refocus: boolean) => void }): JSX.Element {
   // The game it was opened on, whatever the panel shows by the time it saves.
   const game = untrack(() => props.game);
-  // Whose note this is, whoever another tab signs in meanwhile; nobody's yet: the account that claims it.
+  // Whose note this is, whoever another tab signs in meanwhile.
   const openedBy = untrack(() => noteOwner(game.appid));
-  const owner = () => openedBy ?? noteOwner(game.appid);
+  const owner = () => noteOwner(game.appid, openedBy);
   const inStorage = () => untrack(() => noteTextOf(game.appid, owner()));
   const save = (text: string, limit: number) => untrack(() => setNote(game.appid, text, game.name, limit, owner()));
   let opened = inStorage(); // what Cancel puts back

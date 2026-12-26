@@ -183,8 +183,8 @@ The blob holds one account's prefs at a time (`prefsOwner.ts`); notes aside, who
   2. the blob is written once, with the new account's own merge;
   3. the new account's own set-aside copy, now in the blob, is removed, and the page reloads.
   - Refused at 1 or 2: nothing changed, sent or claimed; the page stays signed out with the storage banner, and the next load tries again.
-- **A tab left open as the previous owner** (`prefs.ts`'s `isStalePage`, checked on each write, push and `storage` event) stops writing and sending, and reloads; it can still save a note. Every write to `/api/me` names the account it is made as, and the server refuses another than the session's (403).
-- **A browser from before owners were recorded**: `signed-in-as`'s, else the only account with a `steam.isonoe.net:prefs-synced:<steamid>` flag (only read). With several flags whose they are can't be told: the next sign-in sets them aside as `prefs-aside:unknown`, which nothing restores, with an `[auth]` warning.
+- **A tab left open as the previous owner** (`prefs.ts`'s `isStalePage`, checked on each write, push and `storage` event, and when Back shows a kept page) stops writing and sending, and reloads; it can still save a note. Every write to `/api/me` names the account it is made as, and the server refuses another than the session's (403).
+- **A browser from before owners were recorded**: `signed-in-as`'s, else the only account with a `steam.isonoe.net:prefs-synced:<steamid>` flag (only read). With several flags whose they are can't be told, and `prefsOwner` says `unknown`: the next sign-in sets them aside as `prefs-aside:unknown`, which nothing restores, with an `[auth]` warning.
 
 ## Notes
 

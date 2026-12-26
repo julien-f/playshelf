@@ -3,6 +3,7 @@
 import {
   getAllPrefEntries,
   getPref,
+  isStalePage,
   OWNER_KEY,
   replacePrefEntries,
   setPref,
@@ -48,8 +49,9 @@ export const isOwnerUnknown = (): boolean => prefsOwner() === UNKNOWN_OWNER;
 export function recordOwner(lastSignedIn: string | null): void {
   if (storedOwner()) return;
   const owner = lastSignedIn ?? prefsOwner();
-  if (owner && owner !== UNKNOWN_OWNER)
-    replacePrefEntries({ ...getAllPrefEntries(), [OWNER_KEY]: { value: owner, updatedAt: Date.now() } });
+  if (!owner) return;
+  replacePrefEntries({ ...getAllPrefEntries(), [OWNER_KEY]: { value: owner, updatedAt: Date.now() } });
+  isStalePage(); // this page now shows that owner's
 }
 
 // ── The notice on Home ───────────────────────────────────────────────────────

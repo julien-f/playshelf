@@ -354,6 +354,40 @@ test("a note opened in A's expired session stays A's once B signs in elsewhere",
   );
 });
 
+for (const [name, browser] of Object.entries({
+  'last signed in as A': { signedInAs: A },
+  'where several accounts had synced': { synced: [A, B] },
+}))
+  test(`a tab open on an existing browser ${name} is reloaded by B's sign-in elsewhere`, async (t) => {
+    legacy(t, browser);
+    await loadOnce(null);
+    otherTabSignsIn(B);
+    assert.equal(prefs.setPref('region', 'FR'), false);
+    assert.equal(reloads, 1);
+  });
+
+test('a page the browser kept while someone else signed in reloads when Back shows it', async () => {
+  await load(A);
+  reloads = 0;
+  otherTabSignsIn(B);
+  prefs.onPageShow({ persisted: false });
+  assert.equal(reloads, 0);
+  prefs.onPageShow({ persisted: true });
+  assert.equal(reloads, 1);
+});
+
+test("a stale tab still saves a note nobody owns, for the sign-in's claim to take", async () => {
+  await load(A);
+  await auth.signOut();
+  notes.setNote(620, 'old', 'Portal 2');
+  otherTabSignsIn(B, { 'note:620': { value: { text: 'old', name: 'Portal 2' }, updatedAt: time } });
+  assert.equal(notes.noteOwner(620, null), null, 'not yet claimed: still the note the editor opened');
+  assert.equal(notes.setNote(620, 'old, and more', 'Portal 2', undefined, null), true);
+  assert.equal(prefs.getAllPrefEntries()['note:620'].value.text, 'old, and more');
+  prefs.replacePrefEntries({ prefsOwner: { value: B, updatedAt: time } }); // claimed
+  assert.equal(notes.noteOwner(620, null), B);
+});
+
 test("the storage event alone reloads a tab open as someone else, not one open before anyone's sign-in", async () => {
   const event = () => ({ key: BLOB, oldValue: null, newValue: localStorage.getItem(BLOB), storageArea: localStorage });
   prefs._resetPrefsState();
