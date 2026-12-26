@@ -3,7 +3,7 @@ import { createResource, createSignal, onCleanup, onMount, Show, untrack, type J
 import StickyNote from 'lucide-solid/icons/sticky-note';
 import { announce } from './announce.ts';
 import { isSessionExpired, lastSignedInSteamid } from './authStore.ts';
-import { getNote, NOTE_MAX_LENGTH, setNote } from './gameNotes.ts';
+import { getNote, NOTE_MAX_LENGTH, noteOwner, noteTextOf, setNote } from './gameNotes.ts';
 import { joinTexts } from './noteClaim.ts';
 import { isSignInConfigured } from './panelData.ts';
 import type { ReadonlyGame } from './types.ts';
@@ -41,7 +41,11 @@ function NoteHint(): JSX.Element {
 function NoteEditor(props: { game: ReadonlyGame; onClose: (refocus: boolean) => void }): JSX.Element {
   // The game it was opened on, whatever the panel shows by the time it saves.
   const game = untrack(() => props.game);
-  const inStorage = () => untrack(() => getNote(game.appid)?.text ?? '');
+  // Whose note this is, whoever another tab signs in meanwhile; nobody's yet: the account that claims it.
+  const openedBy = untrack(() => noteOwner(game.appid));
+  const owner = () => openedBy ?? noteOwner(game.appid);
+  const inStorage = () => untrack(() => noteTextOf(game.appid, owner()));
+  const save = (text: string, limit: number) => untrack(() => setNote(game.appid, text, game.name, limit, owner()));
   let opened = inStorage(); // what Cancel puts back
   let stored = opened; // what this edit last left in storage
   const [draft, setDraft] = createSignal(opened);
@@ -63,7 +67,7 @@ function NoteEditor(props: { game: ReadonlyGame; onClose: (refocus: boolean) => 
     const changed = current !== stored && current !== typed;
     const text = changed ? joinTexts(current, typed) : typed;
     const limit = Math.max(untrack(maxLength), text.length);
-    if (!setNote(game.appid, text, game.name, limit)) return false;
+    if (!save(text, limit)) return false;
     stored = text;
     if (changed) {
       opened = current;
@@ -80,7 +84,7 @@ function NoteEditor(props: { game: ReadonlyGame; onClose: (refocus: boolean) => 
   };
   const cancel = () => {
     // A draft saved while the page was hidden is taken back, unless another device's note replaced it.
-    if (stored !== opened && inStorage() === stored) setNote(game.appid, opened, game.name, untrack(maxLength));
+    if (stored !== opened && inStorage() === stored) save(opened, untrack(maxLength));
     done = true;
     props.onClose(true);
   };

@@ -4336,6 +4336,15 @@ async function loginAs(t, steamid) {
     .expect(302)
     .expect('Location', '/');
 
+  // As the app's pages do: every write names the account it is made as.
+  const { put, delete: del } = agent;
+  agent.put = (url) => {
+    const req = put.call(agent, url);
+    const { send } = req;
+    req.send = (body) => send.call(req, typeof body === 'object' ? { steamid, ...body } : body);
+    return req;
+  };
+  agent.delete = (url) => del.call(agent, url).send({ steamid });
   return agent;
 }
 
@@ -4556,6 +4565,24 @@ test('PUT /api/me/prefs/:key: 400 when the body has no value field or a non-nume
   await agent.put('/api/me/prefs/region').send({ value: 1 }).expect(400);
 });
 
+test("PUT and DELETE /api/me: refused in another account's name, or in none, changing nothing", async (t) => {
+  const [steamid, other] = ['76561198000000241', '76561198000000242'];
+  const agent = await loginAs(t, steamid);
+  await agent.put('/api/me/prefs/region').send({ value: 'DE', updatedAt: 1000 }).expect(200);
+  // A tab still open as `other`, after this browser's session changed hands, and one from before pages named theirs.
+  for (const [name, status] of [
+    [other, 403],
+    [undefined, 400],
+  ]) {
+    await agent.put('/api/me/prefs/region').send({ value: 'FR', updatedAt: 2000, steamid: name }).expect(status);
+    await agent.delete('/api/me').send({ steamid: name }).expect(status);
+  }
+  assert.deepEqual((await agent.get('/api/me').expect(200)).body, {
+    steamid,
+    prefs: { region: { value: 'DE', updatedAt: 1000 } },
+  });
+});
+
 test('PUT /api/me/prefs/:key: 401 when not signed in', async () => {
   await api.put('/api/me/prefs/region').send({ value: 1, updatedAt: 1000 }).expect(401);
 });
@@ -4737,7 +4764,7 @@ test('PUT /api/me/prefs/:key: a push whose body lands after DELETE /api/me write
     // The body parser resuming the stream means the session check before it passed: delete, then send the body.
     server.once('request', (incoming) =>
       incoming.once('resume', async () => {
-        await supertest(server).delete('/api/me').set('Cookie', `sid=${sid}`).expect(200);
+        await supertest(server).delete('/api/me').set('Cookie', `sid=${sid}`).send({ steamid }).expect(200);
         req.end(body);
       }),
     );

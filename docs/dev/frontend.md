@@ -113,7 +113,7 @@ Above [phone width](ui-guidelines.md#touch-and-phone) the shell is locked to the
 - `gamePassData.ts` — the Steam games in PC Game Pass (`/api/game-pass`), the list's title and path, and an Xbox store link for the ones not on Steam.
 - `bundleData.ts` / `bundleRows.ts` / `bundleBrowseStore.ts` — bundle fetch/flatten/resolve; the flat row shape `/bundles` sorts over; the last-browsed list `/lists/bundle/:bundleId`'s ‹/› nav steps through.
 - `fanaticalPicks.ts` — Buy on Fanatical: the purchase link carrying the picks, and the bookmarklet that adds them there.
-- `authStore.ts` / `syncedPrefKeys.ts` — Steam sign-in status and the prefs merge with the server on sign-in (`syncPrefsWithServer`); the pref keys a signed-in account syncs (the server keeps its own copy, checked equal by a test).
+- `authStore.ts` / `prefsOwner.ts` / `syncedPrefKeys.ts` — Steam sign-in status and the prefs merge with the server on sign-in (`syncPrefsWithServer`); whose prefs this browser holds, and other accounts' set aside ([lists-and-accounts.md](lists-and-accounts.md#shared-browser)); the pref keys a signed-in account syncs (the server keeps its own copy, checked equal by a test).
 
 **Table, panel, and shared plumbing**
 
@@ -181,7 +181,7 @@ Four kinds of state, four mechanisms:
   - `getPref` tracks its key: one signal per key, so a table-view write doesn't rerun a region reader. The account getters build on it; `getAuthUser()`, `getAccountOverride()` and `getAccountOverrideState()` read their own signals.
   - `myOwnership.ts`'s peeks track the account and its `accountData.ts` entries: a reader re-runs once both the library and the wishlist answered (or failed), then whenever a ↻ anywhere replaces one, the old data shown until then. Only an account change makes a peek ask again, so a failing source isn't asked in a loop. An imperative consumer (the nav search dropdown, `ListRoute`'s row stamps) subscribes with `trackMyOwnership()`, which starts no fetch. `cachedAccountFriends` tracks its entry landing, a first fetch included, so Compare's friend suggestions follow Home's fetch in flight; through a ↻ it reads the list being replaced.
   - Keyed reloads go through a primitive memo (`createMemo(currentRegion)`, an account's `?.id`), since `getPref` returns a fresh object on every read.
-  - An effect that writes prefs reads its pref inside `on(...)` or `untrack`, or it reruns on its own write. `adoptPrefEntry` and another tab's write (a `storage` event) notify the same way.
+  - An effect that writes prefs reads its pref inside `on(...)` or `untrack`, or it reruns on its own write. A sign-in's merge (`replacePrefEntries`) and another tab's write (a `storage` event) notify the same way.
 
 Every resource **source** resolves to a _primitive_ (an appid, or an `appid:account` string), never an object literal: `createResource` memoizes its source with `===`, so an object would refetch every time the source recomputed — e.g. the DLC source re-runs whenever any collapsible is toggled.
 

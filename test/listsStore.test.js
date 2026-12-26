@@ -597,9 +597,10 @@ test('setListTableView: an unchanged view leaves the lists pref untouched', (t) 
   const { getAllPrefEntries } = require('../public/prefs.ts');
   const list = createList({ name: 'M', kind: 'manual' });
   setListTableView(list.id, { sorts: [{ key: 'name', dir: 'asc' }] });
+  const { updatedAt } = getAllPrefEntries().lists;
   t.mock.timers.tick(1000);
   setListTableView(list.id, { sorts: [{ key: 'name', dir: 'asc' }], page: 2, searchQuery: 'x' });
-  assert.equal(getAllPrefEntries().lists.updatedAt, 1000);
+  assert.equal(getAllPrefEntries().lists.updatedAt, updatedAt);
 });
 
 test('manualListNames: the visible manual lists holding each game, following renames, edits and deletes', () => {

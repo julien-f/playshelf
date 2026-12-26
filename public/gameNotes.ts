@@ -3,7 +3,7 @@
 import { createMemo, createRoot } from 'solid-js';
 import { lastSignedInSteamid } from './authStore.ts';
 import { NOTE_PREFIX, noteKey, type StoredNote } from './noteClaim.ts';
-import { getPrefEntriesByPrefix, removePref, setPref } from './prefs.ts';
+import { getPref, getPrefEntriesByPrefix, removePref, setPref } from './prefs.ts';
 
 export const NOTE_MAX_LENGTH = 1000;
 
@@ -57,15 +57,28 @@ export function searchFindsNote(query: string | undefined): boolean {
   return !!wanted && notedGames().some(({ text }) => searchable(text).includes(wanted));
 }
 
-// An empty text deletes the note. Returns whether the change is stored on this device.
-// `limit`: an editor opened on a longer note (two joined by a claim) allows that length.
-export function setNote(appid: number, text: string, name: string, limit = NOTE_MAX_LENGTH): boolean {
+// Whose note an edit of this game's changes. Editing one shown while nobody is signed in leaves it its owner's.
+export function noteOwner(appid: number): string | null {
   const shown = shownNotes().get(appid);
-  const current = shown?.note.text ?? '';
+  return shown ? shown.owner : lastSignedInSteamid();
+}
+
+export function noteTextOf(appid: number, owner: string | null): string {
+  return getPref<StoredNote>(noteKey(appid, owner))?.text ?? '';
+}
+
+// An empty text deletes the note. Returns whether the change is stored on this device. An editor passes the length
+// it opened with (two joined notes) and whose the note then was: another tab may have signed someone else in since.
+export function setNote(
+  appid: number,
+  text: string,
+  name: string,
+  limit = NOTE_MAX_LENGTH,
+  owner = noteOwner(appid),
+): boolean {
+  const current = noteTextOf(appid, owner);
   const next = text.trim().slice(0, limit).trimEnd();
   if (next === current) return true;
-  // Editing a note shown while nobody is signed in leaves it its owner's.
-  const owner = shown ? shown.owner : lastSignedInSteamid();
   const key = noteKey(appid, owner);
   // Unowned, nothing on a server can bring it back, and an empty text could erase an account's note.
   if (!next && !owner) return removePref(key);

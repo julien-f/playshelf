@@ -14,6 +14,7 @@ Accounts, lists, folders and preferences live in `localStorage` (`prefs.ts`). Si
   - [Soft-delete](#soft-delete)
 - [Sign-in](#sign-in)
 - [Sync](#sync)
+  - [Shared browser](#shared-browser)
 - [Storage schema](#storage-schema)
 
 ## Accounts
@@ -147,7 +148,7 @@ Sign in with Steam (`lib/auth.js`, the `/auth/*` routes in `server.js`) is Steam
 - **Cookies** are `HttpOnly; SameSite=Lax`, and `Secure` when `PUBLIC_ORIGIN` is `https` — the scheme visitors see, while the request's own is the proxy hop's without `TRUST_PROXY`.
 - **Sessions**: a random id in the `sid` cookie, kept in `sessions` by its SHA-256, so a copy of `db.sqlite` signs no one in. One lasts `SESSION_TTL_DAYS`; `GET /api/me` slides it forward to the full length once half is gone, with no absolute cap: accepted, as a session only reaches synced prefs. Expired rows are swept at startup and hourly; `POST /auth/logout` deletes the session, refusing another site's request ([architecture.md](architecture.md), `rejectCrossSite`).
 - **In the browser** (`authStore.ts`): the account chip's popover (`AccountChip.tsx`) links to the login; `initAuth` asks `GET /api/me` on every page load, then merges prefs ([Sync](#sync)).
-- **Signing in fills `myAccount`/`currentAccount` when unset** (`autoPopulateAccountFromLogin`), via the same `resolveAccountSlot` as Home's picker; an existing pick is never overwritten, and a failed resolve retries on the next load.
+- **Signing in fills `myAccount`/`currentAccount` when unset** (`autoPopulateAccountFromLogin`), via the same `resolveAccountSlot` as Home's picker; an existing pick is never overwritten, and a failed resolve retries on the next load. One exception: the first sign-in on a browser nobody had signed in on takes the ★ from an account that isn't it (a friend looked up first), unless the account has a synced ★ of its own.
 - **An expired sign-in shows** (`authStore.ts`'s `isSessionExpired`): the `steam.isonoe.net:signed-in-as` localStorage key (its own, never synced) holds the steamid last signed in on this browser; signed out by a check or a 401 while it's set puts an amber dot on the account chip and **Sign in again** / **Stay signed out** in its popover. Sign out and Stay signed out clear the key; an `/api/me` that can't tell (offline, 429, 5xx, a non-JSON body) never sets it: that page load stays signed out with an `[auth]` warning, and the next asks again.
 - **Sign out sends pending pushes first**, then logs out, so a debounced edit still reaches the account.
 - **Delete synced copy…** (the popover, confirmed; `deleteSyncedData`) calls `DELETE /api/me`, which deletes the user's prefs, sessions and row. Before the request it drops pending pushes (`dropPendingPushes`), stops syncing and clears `signed-in-as`, so a push answering 401 meanwhile raises no expired notice in any tab; dropped edits keep their newer `updatedAt`, so the next sign-in's merge pushes them. A failure restores the sign-in and says why. Other devices find their session gone and show it as expired: telling them it was deleted would need a server-side tombstone, data kept about a user who asked for deletion.
@@ -160,17 +161,30 @@ Signing in (the account chip's popover, `AccountChip.tsx`) is optional; without 
   - `lists`, `ranking:<listId>`, `recentGames` and `gameStatuses`, written on every view change, answer, lookup or status, push after a 3 s pause instead (`DEBOUNCED_PUSH_PREFIXES`; flushed with `keepalive` when the tab is hidden), since `PUT /api/me/prefs/:key` is rate-limited (`PREFS_RATE_LIMIT_MAX`, [default.env](../../default.env)).
 - **The server always accepts a write** (`setUserPref`, `lib/auth.js`); `updatedAt` is stored for display, not a write guard — the client already decided this write wins. It refuses only a key outside `public/syncedPrefKeys.ts` (a new synced key goes there and in `lib/auth.js`'s copy, `isSyncedPrefKey`), another account's [note](#notes) and a write taking the account past `PREFS_MAX_BYTES`; a refused push leaves the change on that device.
 - **Every sign-in check merges** (`authStore.ts`'s `syncPrefsWithServer`, from `initAuth` on every page load):
-  - **First sync of a device with an account** (no `steam.isonoe.net:prefs-synced:<steamid>` localStorage flag — its own key, never synced, so an adopted blob can't carry it): server wins for every key both sides have, whatever the timestamps (a new device's local state may be leftover anonymous browsing); keys only local are pushed. [Notes](#notes) are the exception.
-  - **Every later sync**: per-key last-write-wins both ways; a key on one side propagates; a tie is left alone.
+  - **Prefs nobody had signed in for** (no `prefsOwner`) join the account's: the server wins for every key both sides have, whatever the times (a new device's local state may be leftover anonymous browsing), except that `lists`, `folders`, `recentAccounts`, `bundleSnapshots` and `gameStatuses` gain the local entries the account lacks; keys only local are pushed. [Notes](#notes) are the exception.
+  - **Every other merge**: per-key last-write-wins both ways; a key on one side propagates; a tie is left alone.
   - One key is one value: concurrent edits to it on two devices keep the newest whole, `lists` and `listViews` alike (two views added at once on two devices: one is lost).
-  - Adopting anything from the server reloads the page: `getPref`'s readers follow an adopted key, but not those that copy it at load ([below](#storage-schema), U274). An adoption storage refuses (full, disabled) is skipped with an `[auth]` warning instead, or every load would re-adopt and reload.
+  - The merge is one write of the blob. One that changes a value reloads the page before anything is sent: `getPref`'s readers follow a changed key, but not those that copy it at load ([below](#storage-schema), U274); the next load's check sends what is newer here. Storage refusing it (full, disabled) keeps the local values with an `[auth]` warning.
+  - The account counts as signed in before its pushes answer, so an edit made meanwhile is pushed too.
 - **Table-view keys sync like any key** (`TABLE_VIEW_PREF_KEYS`, `public/tableViewKeys.ts`). They're written only on **Save** (a table change is a draft until then, [game-table.md](game-table.md#layouts-and-saved-views)), so each push is one.
   - A schema v2 blob's table-view keys read as `updatedAt: 0`, so the account's saved layout wins at the next sync: v2 wrote them on every edit and never pushed them.
-- **A push answered 401** (the session ended while the page was open; `prefs.ts`'s `sessionLost`) signs out on the spot and drops pending pushes: each edit's local `updatedAt` stays newer than the server's, so the next sign-in's merge pushes it. Two limits:
-  - signing back in as another Steam account is that account's first sync on this device, so its values win over those edits;
-  - another open tab keeps its own state until it reloads.
+- **A push answered 401** (the session ended while the page was open; `prefs.ts`'s `sessionLost`) signs out on the spot and drops pending pushes: each edit's local `updatedAt` stays newer than the server's, so the next sign-in's merge pushes it.
+- **A push answered 429** goes again a minute later with the newest value, until it passes, the account changes or the page closes. A 413 isn't retried.
 - **An adopted entry with the same value** as this device's (another device pushed it) only takes the server's `updatedAt`: no reload.
 - **A user list's view is not a table-view key**: it is the list's own `tableView`, saved into `lists` on **Save** (`setListTableView`, minus `page`/`searchQuery`).
+
+### Shared browser
+
+The blob holds one account's prefs at a time (`prefsOwner.ts`); notes aside, whose keys name their owner.
+
+- **`prefsOwner`**, a device-only entry of the blob, names it, so one storage write changes the prefs and their owner together. It outlives Sign out, Stay signed out and Delete synced copy: what is changed signed out is still its owner's.
+- **Another account signing in** swaps them:
+  1. the owner's prefs, dates included, are merged into `steam.isonoe.net:prefs-aside:<steamid>` (the newer per key, so a replay never leaves a poorer copy);
+  2. the blob is written once, with the new account's own merge;
+  3. the new account's own set-aside copy, now in the blob, is removed, and the page reloads.
+  - Refused at 1 or 2: nothing changed, sent or claimed; the page stays signed out with the storage banner, and the next load tries again.
+- **A tab left open as the previous owner** (`prefs.ts`'s `isStalePage`, checked on each write, push and `storage` event) stops writing and sending, and reloads; it can still save a note. Every write to `/api/me` names the account it is made as, and the server refuses another than the session's (403).
+- **A browser from before owners were recorded**: `signed-in-as`'s, else the only account with a `steam.isonoe.net:prefs-synced:<steamid>` flag (only read). With several flags whose they are can't be told: the next sign-in sets them aside as `prefs-aside:unknown`, which nothing restores, with an `[auth]` warning.
 
 ## Notes
 

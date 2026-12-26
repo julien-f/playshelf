@@ -335,9 +335,11 @@ test('auth limiter: login and callback share one budget', async () => {
 
 // After the test above spent sign-in's budget: a first sign-in pushes every local key at once.
 test('prefs limiter: counts every write, signed in or not, apart from sign-in', async () => {
-  upsertUser('76561198000000601');
-  const alice = `${SESSION_COOKIE}=${createSession('76561198000000601')}`;
-  const put = (cookie) => api.put('/api/me/prefs/myAccount').set('Cookie', cookie).send({ value: null, updatedAt: 1 });
+  const steamid = '76561198000000601';
+  upsertUser(steamid);
+  const alice = `${SESSION_COOKIE}=${createSession(steamid)}`;
+  const put = (cookie) =>
+    api.put('/api/me/prefs/myAccount').set('Cookie', cookie).send({ value: null, updatedAt: 1, steamid });
 
   assert.equal((await put(alice)).status, 200);
   assert.equal((await put(`${SESSION_COOKIE}=forged`)).status, 401);
