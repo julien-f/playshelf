@@ -98,6 +98,7 @@ Above [phone width](ui-guidelines.md#touch-and-phone) the shell is locked to the
 - `listLabels.ts` — how an op and a source read on screen, shared by the hero, Home's combine form, and the tree.
 - `membershipColumn.ts` — the "Owned by"/"In" column a group-by-membership list is grouped by (see [game-table.md](game-table.md#other-kinds)).
 - `gameStatuses.ts` — the viewer's own Finished/Abandoned mark per game, one synced map for whoever uses the browser.
+- `gameNotes.ts` / `noteClaim.ts` — the player's own note per game (`getNote`, `setNote`, `notedGames`); its stored shape, and the move of notes written signed out to the account signing in ([lists-and-accounts.md](lists-and-accounts.md#notes)).
 - `tagTaste.ts` — tag-weight vectors: an account's `Taste`, Taste Fit, Group Fit, similarity and the profile figures built on them (see [taste.md](taste.md)).
 - `arrivals.ts` — when each game arrived in Owned or PC Game Pass, and the last Mark as seen ([lists-and-accounts.md](lists-and-accounts.md#arrivals)).
 - `bundleSnapshots.ts` — the last-known title and games of each bundle a saved list uses, kept for when ITAD stops listing it.

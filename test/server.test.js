@@ -4608,6 +4608,32 @@ test('PUT /api/me/prefs/:key: arrival seen times sync for an account or a region
   }
 });
 
+test("PUT /api/me/prefs/:key: a note only under its owner's session, as the frontend's key check says", async (t) => {
+  const { isSyncedPrefKey } = require('../public/syncedPrefKeys.ts');
+  const [steamid, other] = ['76561198000000214', '76561198000000215'];
+  const agent = await loginAs(t, steamid);
+  const put = (key) =>
+    agent
+      .put(`/api/me/prefs/${encodeURIComponent(key)}`)
+      .send({ value: { text: 'a', name: 'Portal 2' }, updatedAt: 1000 });
+  for (const key of [
+    'note:620',
+    `note:${steamid}:`,
+    `note:${steamid}:0`,
+    `note:${steamid}:12345678901`,
+    'note:1:620',
+  ]) {
+    assert.equal(isSyncedPrefKey(key), false, key);
+    await put(key).expect(400);
+  }
+  assert.equal(isSyncedPrefKey(`note:${other}:620`), true);
+  // A tab still open as `other` after this session replaced theirs.
+  await put(`note:${other}:620`).expect(403);
+  await put(`note:${steamid}:620`).expect(200);
+  assert.deepEqual(Object.keys(getUserPrefs(steamid)), [`note:${steamid}:620`]);
+  assert.deepEqual(getUserPrefs(other), {});
+});
+
 test("PUT /api/me/prefs/:key: 413 once the account's prefs would pass PREFS_MAX_BYTES", async (t) => {
   const steamid = '76561198000000212';
   const agent = await loginAs(t, steamid);

@@ -158,9 +158,9 @@ Signing in (the account chip's popover, `AccountChip.tsx`) is optional; without 
 
 - **Per key, with its own `updatedAt`** (`prefs.ts`'s storage format; `getPref`/`setPref` callers never see it). `setPref` pushes the changed key to `PUT /api/me/prefs/:key`, never a whole blob, so keys changing on different tabs/devices can't clobber each other.
   - `lists`, `ranking:<listId>`, `recentGames` and `gameStatuses`, written on every view change, answer, lookup or status, push after a 3 s pause instead (`DEBOUNCED_PUSH_PREFIXES`; flushed with `keepalive` when the tab is hidden), since `PUT /api/me/prefs/:key` is rate-limited (`PREFS_RATE_LIMIT_MAX`, [default.env](../../default.env)).
-- **The server always accepts a write** (`setUserPref`, `lib/auth.js`); `updatedAt` is stored for display, not a write guard — the client already decided this write wins. It refuses only a key outside `public/syncedPrefKeys.ts` (a new synced key goes there and in `lib/auth.js`'s copy, `isSyncedPrefKey`) and a write taking the account past `PREFS_MAX_BYTES`; a refused push leaves the change on that device.
+- **The server always accepts a write** (`setUserPref`, `lib/auth.js`); `updatedAt` is stored for display, not a write guard — the client already decided this write wins. It refuses only a key outside `public/syncedPrefKeys.ts` (a new synced key goes there and in `lib/auth.js`'s copy, `isSyncedPrefKey`), another account's [note](#notes) and a write taking the account past `PREFS_MAX_BYTES`; a refused push leaves the change on that device.
 - **Every sign-in check merges** (`authStore.ts`'s `syncPrefsWithServer`, from `initAuth` on every page load):
-  - **First sync of a device with an account** (no `steam.isonoe.net:prefs-synced:<steamid>` localStorage flag — its own key, never synced, so an adopted blob can't carry it): server wins for every key both sides have, whatever the timestamps (a new device's local state may be leftover anonymous browsing); keys only local are pushed.
+  - **First sync of a device with an account** (no `steam.isonoe.net:prefs-synced:<steamid>` localStorage flag — its own key, never synced, so an adopted blob can't carry it): server wins for every key both sides have, whatever the timestamps (a new device's local state may be leftover anonymous browsing); keys only local are pushed. [Notes](#notes) are the exception.
   - **Every later sync**: per-key last-write-wins both ways; a key on one side propagates; a tie is left alone.
   - One key is one value: concurrent edits to it on two devices keep the newest whole, `lists` and `listViews` alike (two views added at once on two devices: one is lost).
   - Adopting anything from the server reloads the page: `getPref`'s readers follow an adopted key, but not those that copy it at load ([below](#storage-schema), U274). An adoption storage refuses (full, disabled) is skipped with an `[auth]` warning instead, or every load would re-adopt and reload.
@@ -171,6 +171,18 @@ Signing in (the account chip's popover, `AccountChip.tsx`) is optional; without 
   - another open tab keeps its own state until it reloads.
 - **An adopted entry with the same value** as this device's (another device pushed it) only takes the server's `updatedAt`: no reload.
 - **A user list's view is not a table-view key**: it is the list's own `tableView`, saved into `lists` on **Save** (`setListTableView`, minus `page`/`searchQuery`).
+
+## Notes
+
+The player's free-text note on a game (`gameNotes.ts`; `NOTE_MAX_LENGTH` characters), one pref key per game **and owner**, so people sharing a browser never read, upload or overwrite each other's while signed in.
+
+- **`note:<steamid>:<appid>`** (`{ text, name }`) is synced, pushed at once; **`note:<appid>`**, written when nobody has signed in, stays on this device.
+- **Owner of a new note** (`authStore.ts`'s `lastSignedInSteamid`): the signed-in user, else `signed-in-as`, which outlives an expired session and covers a page load until `/api/me` answers.
+- **Shown**: the owner's only. With no owner (signed out), every note on this browser, the newest per game: an edit or deletion there keeps the note's owner.
+- **The merge** takes only the signing-in account's note keys, and the newer wins even at a device's first sync.
+- **Signing in claims the unowned notes** (`noteClaim.ts`): each moves to the account's key, so the next person can't claim it too. When the account has another text both are kept, the account's first, even past `NOTE_MAX_LENGTH`; its deletion doesn't erase the claimed text.
+- **A deleted note** is stored as an empty text, or the next merge would bring it back; an unowned one is removed, or its deletion could erase the account's note.
+- **The server refuses another account's note** (403): a tab still open as A after B signed in sends A's edits with B's cookie. They stay local and go up at A's next sign-in.
 
 ## Storage schema
 
@@ -192,7 +204,7 @@ ListRef      kind 'account-owned' | 'account-wishlist' | 'bundle' | 'recent-game
              accountId? (pinned explicitly, never "whichever is current") · bundleId? · listId? · name?
 ```
 
-Pref keys: `schemaVersion`, `myAccount`, `currentAccount`, `recentAccounts`, `region`, `lists`, `folders`, `listViews` (`{ owned?, wishlist? }`: `SavedView[]` each — `id` · `name` · `tableView` · `template?` — for whichever account is current, never a list or combine source), `recentGames`, `gameStatuses` (appid → `f` finished / `a` abandoned, one flat map for whoever uses the browser — not per account: a Family's or solo slot's id would split it; shown where `accountsStore.ts`'s `showingMyAccount` says the account on screen is theirs), `ranking:<listId>`, `arrivals-seen:<source>` ([Arrivals](#arrivals)), `bundleSnapshots`, `panelOpenCards` (the panel cards open; device-only: never pushed, the server refusing a key outside `syncedPrefKeys.ts`), the table-view keys above (which instances share one: [game-table.md](game-table.md#layouts-and-saved-views); a user list keeps its own `tableView`).
+Pref keys: `schemaVersion`, `myAccount`, `currentAccount`, `recentAccounts`, `region`, `lists`, `folders`, `listViews` (`{ owned?, wishlist? }`: `SavedView[]` each — `id` · `name` · `tableView` · `template?` — for whichever account is current, never a list or combine source), `recentGames`, `gameStatuses` (appid → `f` finished / `a` abandoned, one flat map for whoever uses the browser — not per account: a Family's or solo slot's id would split it; shown where `accountsStore.ts`'s `showingMyAccount` says the account on screen is theirs), `ranking:<listId>`, `note:…` ([Notes](#notes)), `arrivals-seen:<source>` ([Arrivals](#arrivals)), `bundleSnapshots`, `panelOpenCards` (the panel cards open; device-only: never pushed, the server refusing a key outside `syncedPrefKeys.ts`), the table-view keys above (which instances share one: [game-table.md](game-table.md#layouts-and-saved-views); a user list keeps its own `tableView`).
 
 Outside the blob: `steam.isonoe.net:taste:<accountId>` (`tagTaste.ts`'s `Taste`: play profile, the library's tag rarities and each owned game's top 10 tags — ~325 KB for 1,000 games), rewritten each time that account's Owned list finishes loading and read by every list's Taste Fit and the panel's similar owned games. A device-local cache (`tasteCache.ts`): never synced, and kept out of the blob that every pref read parses.
 

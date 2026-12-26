@@ -11,7 +11,8 @@ import {
   dropPendingPushes,
   type PrefEntry,
 } from './prefs.ts';
-import { isSyncedPrefKey } from './syncedPrefKeys.ts';
+import { isSyncedPrefKey, noteKeyOwner } from './syncedPrefKeys.ts';
+import { claimUnownedNotes } from './noteClaim.ts';
 import { getMyAccount, setMyAccount, getCurrentAccount, setCurrentAccount } from './accountsStore.ts';
 import { resolveAccountSlot } from './accountData.ts';
 import { announce } from './announce.ts';
@@ -31,12 +32,27 @@ export function getAuthUser(): AuthUser | null {
 // session from never having signed in. Never synced, like SYNCED_FLAG_PREFIX below.
 const SIGNED_IN_AS_KEY = 'steam.isonoe.net:signed-in-as';
 
+const [trackSignedInAs, notifySignedInAs] = createSignal(undefined, { equals: false });
+
 function readSignedInAs(): string | null {
+  trackSignedInAs();
   return storageGet('localStorage', SIGNED_IN_AS_KEY);
 }
 
 function writeSignedInAs(steamid: string | null): void {
   storageSet('localStorage', SIGNED_IN_AS_KEY, steamid || null);
+  notifySignedInAs();
+}
+
+// Another tab signed in or out. Exported for test/gameNotes.test.js, as prefs.ts's onStorage.
+export function onSignedInAsStorage(e: Pick<StorageEvent, 'key' | 'storageArea'>): void {
+  if (e.storageArea === localStorage && (e.key === SIGNED_IN_AS_KEY || e.key === null)) notifySignedInAs();
+}
+if (typeof window !== 'undefined') window.addEventListener('storage', onSignedInAsStorage);
+
+// Who this browser's edits belong to: also through an expired session and before /api/me answers.
+export function lastSignedInSteamid(): string | null {
+  return currentUser()?.steamid ?? readSignedInAs();
 }
 
 const [sessionExpired, setSessionExpired] = createSignal(false);
@@ -110,9 +126,12 @@ function markSyncedBefore(steamid: string): void {
 // autoPopulateAccountFromLogin's own comment below.
 export async function syncPrefsWithServer(steamid: string, serverEntries: Record<string, PrefEntry>): Promise<boolean> {
   const firstSync = !hasSyncedBefore(steamid);
+  claimUnownedNotes(steamid, serverEntries);
   const localEntries = getAllPrefEntries();
 
-  const keys = new Set([...Object.keys(localEntries), ...Object.keys(serverEntries)].filter(isSyncedPrefKey));
+  // A browser may hold several people's notes: only this account's take part.
+  const mergeable = (key: string) => isSyncedPrefKey(key) && (noteKeyOwner(key) ?? steamid) === steamid;
+  const keys = new Set([...Object.keys(localEntries), ...Object.keys(serverEntries)].filter(mergeable));
   let adopted = false;
   let unkept = false;
   const pushes: Promise<void>[] = [];
@@ -122,7 +141,9 @@ export async function syncPrefsWithServer(steamid: string, serverEntries: Record
     for (const key of keys) {
       const local = localEntries[key];
       const server = serverEntries[key];
-      if (server && (!local || firstSync || server.updatedAt > local.updatedAt)) {
+      // A note's key names its owner, so a local one is never anonymous clutter: the newer wins.
+      const serverWins = firstSync && noteKeyOwner(key) === null;
+      if (server && (!local || serverWins || server.updatedAt > local.updatedAt)) {
         // The same value under a newer time (a push from another device): nothing on screen changes, so no reload.
         const sameValue = !!local && JSON.stringify(local.value) === JSON.stringify(server.value);
         // Counted only once persisted: a reload re-reads storage, so an unkept adoption would reload forever.
