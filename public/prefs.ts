@@ -113,7 +113,7 @@ function notifyChanged(key: string): void {
 export function onStorage(e: Pick<StorageEvent, 'key' | 'oldValue' | 'newValue' | 'storageArea'>): void {
   if (e.storageArea !== localStorage) return;
   if (e.key === null) return batch(() => [versions, prefixVersions].forEach((map) => map.forEach((v) => v.notify())));
-  if (e.key !== PREFS_STORAGE_KEY) return;
+  if (e.key !== PREFS_STORAGE_KEY || isStalePage()) return;
   const [before, after] = [parseEntries(e.oldValue), parseEntries(e.newValue)];
   const changed = (key: string) => JSON.stringify(before[key]?.value) !== JSON.stringify(after[key]?.value);
   batch(() => {
@@ -125,7 +125,15 @@ export function onStorage(e: Pick<StorageEvent, 'key' | 'oldValue' | 'newValue' 
   });
 }
 
-if (typeof window !== 'undefined') window.addEventListener('storage', onStorage);
+// A page kept for Back and Forward missed the `storage` events. Exported for test/prefsOwner.test.js.
+export function onPageShow(e: Pick<PageTransitionEvent, 'persisted'>): void {
+  if (e.persisted) isStalePage();
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', onStorage);
+  window.addEventListener('pageshow', onPageShow);
+}
 
 // Whether storage refused setPref's last write; AppShell.tsx's banner says so.
 const [writeFailing, setWriteFailing] = createSignal(false);
@@ -134,6 +142,43 @@ export const prefsWriteFailed = (): boolean => writeFailing() && !dismissed();
 // Until a write succeeds again: the next edits would most likely fail too.
 export function dismissPrefsWriteFailure(): void {
   setDismissed(true);
+}
+
+// ── Whose prefs these are ────────────────────────────────────────────────────
+
+// The steamid the account prefs belong to; unset until someone signs in. Inside the blob, so one write changes both
+// (prefsOwner.ts). Device-only: the server refuses the key.
+export const OWNER_KEY = 'prefsOwner';
+
+const ownerIn = (entries: Record<string, PrefEntry>) => (entries[OWNER_KEY]?.value as string | undefined) ?? null;
+
+export const storedOwner = (): string | null => ownerIn(readCache().entries);
+
+// The owner this page shows the prefs of: another tab may sign someone else in meanwhile.
+let pageOwner = storedOwner();
+let leaving = false;
+
+// Reloads onto the prefs now stored. Until then this page changes and sends none: it still shows the previous ones.
+export function leaveStalePage(): void {
+  if (leaving) return;
+  leaving = true;
+  dropPendingPushes();
+  signedInSteamid = null;
+  // eslint-disable-next-line no-restricted-globals -- a reload, not a read of the address
+  location.reload();
+}
+
+// Whether the stored prefs are no longer the ones this page shows. An owner appearing (a first sign-in) or gone
+// (storage cleared) isn't someone else's.
+export function isStalePage(): boolean {
+  if (leaving) return true;
+  const owner = storedOwner();
+  if (pageOwner !== null && owner !== null && owner !== pageOwner) {
+    leaveStalePage();
+    return true;
+  }
+  pageOwner = owner;
+  return false;
 }
 
 // Returns `fallback` when the key was never set, storage is unavailable (private browsing,
@@ -166,11 +211,14 @@ function writeEdit(entries: Record<string, PrefEntry>, key: string): boolean {
 
 // Returns whether the value is stored on this device.
 export function setPref(key: string, value: unknown): boolean {
+  // A note's key says whose it is, or that nobody's: a stale page may still save one.
+  if (isStalePage() && !key.startsWith('note:')) return false;
   // Unchanged: no write, push or restarted debounce. Retried after a refusal, so a success clears the banner.
   const c = readCache();
   if (!writeFailing() && key in c.entries && storedJson(c, key) === JSON.stringify(value)) return true;
   const entries = { ...c.entries };
-  const updatedAt = Date.now();
+  // Past the previous time whatever this clock says, or an older copy could win over this edit.
+  const updatedAt = Math.max(Date.now(), (entries[key]?.updatedAt ?? 0) + 1);
   entries[key] = { value, updatedAt };
   // Not pushed either: the edit snaps back here, and a debounced push would send the stored value.
   if (!writeEdit(entries, key)) return false;
@@ -203,6 +251,24 @@ export function movePrefEntries(moves: readonly { from: string; to: string; entr
   return written;
 }
 
+// Replaces the whole blob in one write; false, changing nothing, when storage refuses it. Not pushed: for the merge.
+export function replacePrefEntries(entries: Record<string, PrefEntry>): boolean {
+  const before = readCache().entries;
+  if (!writeEntries(entries)) return false;
+  const changed = (key: string) => JSON.stringify(before[key]?.value) !== JSON.stringify(entries[key]?.value);
+  batch(() =>
+    Object.keys({ ...before, ...entries })
+      .filter(changed)
+      .forEach(notifyChanged),
+  );
+  return true;
+}
+
+// The storage-full banner, for a refused write that isn't an edit (a sign-in's).
+export function reportWriteRefused(): void {
+  setWriteFailing(true);
+}
+
 // Written per compare answer, list view change, lookup, status or list load: pushing each would trip PUT /api/me/prefs/:key's per-minute limit.
 const DEBOUNCED_PUSH_PREFIXES = ['ranking:', 'lists', 'recentGames', 'gameStatuses'];
 const PUSH_DEBOUNCE_MS = 3000;
@@ -219,6 +285,7 @@ function schedulePush(key: string): void {
 function flushPush(key: string, keepalive = false): Promise<void> | undefined {
   clearTimeout(pendingPushes.get(key));
   pendingPushes.delete(key);
+  if (isStalePage()) return;
   const entry = readCache().entries[key];
   if (entry && signedInSteamid) return pushPrefToServer(key, entry.value, entry.updatedAt, { keepalive });
 }
@@ -243,28 +310,47 @@ let signedInSteamid: string | null = null;
 export function setSignedInSteamid(steamid: string | null): Promise<void> {
   // Pending pushes belong to the account they were written under: send them before it changes.
   const flushed = steamid !== signedInSteamid ? [...pendingPushes.keys()].map((key) => flushPush(key)) : [];
+  if (steamid !== signedInSteamid) dropRetries();
   signedInSteamid = steamid;
   return Promise.all(flushed).then(() => undefined);
 }
 
 // authStore.ts's, registered rather than imported for the same reason as signedInSteamid above.
-let onSessionLost = (): void => {};
-export function setOnSessionLost(callback: () => void): void {
+let onSessionLost = (_expired: boolean): void => {};
+export function setOnSessionLost(callback: (expired: boolean) => void): void {
   onSessionLost = callback;
 }
 
-// A push answered 401: the session ended. Pending pushes are dropped, not sent into more 401s: their
+// A push answered 401 (the session ended) or 403 (it is another account's now). Pending pushes are dropped, not sent into more 401s: their
 // local `updatedAt` stays newer than the server's, so the next sign-in's merge pushes them.
-function sessionLost(): void {
+function sessionLost(expired: boolean): void {
   dropPendingPushes();
   signedInSteamid = null;
-  onSessionLost();
+  onSessionLost(expired);
 }
 
 // Cancels the debounced pushes without sending them; their keys keep their newer local `updatedAt`.
 export function dropPendingPushes(): void {
   for (const timer of pendingPushes.values()) clearTimeout(timer);
   pendingPushes.clear();
+  dropRetries();
+}
+
+// Pushes the server's per-minute limit refused. Apart from pendingPushes, which a hidden tab sends at once.
+const RETRY_MS = 60_000;
+const retries = new Map<string, ReturnType<typeof setTimeout>>();
+
+function scheduleRetry(key: string): void {
+  clearTimeout(retries.get(key));
+  retries.set(
+    key,
+    setTimeout(() => void flushPush(key), RETRY_MS),
+  );
+}
+
+function dropRetries(): void {
+  for (const timer of retries.values()) clearTimeout(timer);
+  retries.clear();
 }
 
 // Test-only (see test/prefs.test.js) — a test can't reload a TS-stripped ESM file to reset its
@@ -273,6 +359,9 @@ export function dropPendingPushes(): void {
 // naming convention as lib/cache.js/lib/metrics.js's own test-only resets.
 export function _resetPrefsState(): void {
   signedInSteamid = null;
+  dropPendingPushes();
+  leaving = false;
+  pageOwner = storedOwner();
   onSessionLost = () => {};
   cache = null;
   prefixVersions.forEach((v) => v.notify());
@@ -280,10 +369,8 @@ export function _resetPrefsState(): void {
   setDismissed(false);
 }
 
-// Fire-and-forget — a failed sync leaves the change on this device only, in localStorage.
-// Not retried here: authStore.ts's merge, which
-// runs on every sign-in check (not just the first), pushes any key whose local `updatedAt` still
-// beats the server's, so a failed push is naturally retried the next time this device checks in.
+// Fire-and-forget: a failed push leaves the change on this device, and the next sign-in check's merge (authStore.ts)
+// sends any key still newer than the server's. Only a 429 is retried sooner.
 const KEEPALIVE_MAX_BYTES = 60_000;
 
 export function pushPrefToServer(
@@ -292,7 +379,10 @@ export function pushPrefToServer(
   updatedAt: number,
   { keepalive = false } = {},
 ): Promise<void> {
-  const body = JSON.stringify({ value, updatedAt });
+  clearTimeout(retries.get(key)); // this one carries the newest value
+  retries.delete(key);
+  const steamid = signedInSteamid;
+  const body = JSON.stringify({ value, updatedAt, steamid });
   return fetch(`/api/me/prefs/${encodeURIComponent(key)}`, {
     method: 'PUT',
     // Browsers reject keepalive bodies past 64 KiB (in flight, in total): a big `lists` goes plain.
@@ -301,8 +391,13 @@ export function pushPrefToServer(
     body,
   })
     .then((res) => {
-      if (res.status === 401) sessionLost();
-      else if (!res.ok) console.warn(`[prefs] the server refused "${key}" (${res.status}); it stays on this device`);
+      if (steamid !== signedInSteamid) return; // signed out, or someone else in, meanwhile
+      if (res.status === 401) sessionLost(true);
+      else if (res.status === 403) sessionLost(false);
+      else if (!res.ok) {
+        console.warn(`[prefs] the server refused "${key}" (${res.status}); it stays on this device`);
+        if (res.status === 429) scheduleRetry(key);
+      }
     })
     .catch((err) => console.error(`[prefs] failed to sync "${key}" to the server`, err));
 }
@@ -311,15 +406,4 @@ export function pushPrefToServer(
 // against the server's own per-key map to decide, key by key, which side is newer.
 export function getAllPrefEntries(): Record<string, PrefEntry> {
   return structuredClone(readCache().entries);
-}
-
-// Writes one key's value locally without pushing it back to the server — used when a merge finds
-// the server's copy of that key is newer than this device's own. Bypasses setPref specifically to
-// avoid that echo. Returns whether the write was persisted.
-export function adoptPrefEntry(key: string, value: unknown, updatedAt: number): boolean {
-  const c = readCache();
-  const same = key in c.entries && storedJson(c, key) === JSON.stringify(value);
-  const written = writeEntries({ ...c.entries, [key]: { value, updatedAt } });
-  if (written && !same) notifyChanged(key);
-  return written;
 }

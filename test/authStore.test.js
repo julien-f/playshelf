@@ -60,10 +60,9 @@ function mockResolveFetch(steamid = '76561198000000201') {
 
 const STEAMID = '76561198000000301';
 
-// Matches authStore.ts's own SYNCED_FLAG_PREFIX format — sets up the "this device has already
-// synced with this account before" state so a test can exercise ongoing (not first-sync) merges.
+// This browser's prefs are already the account's, so a test exercises an ongoing merge, not a first one.
 function markAlreadySynced(steamid = STEAMID) {
-  global.localStorage.setItem(`steam.isonoe.net:prefs-synced:${steamid}`, '1');
+  prefs().replacePrefEntries({ ...prefs().getAllPrefEntries(), prefsOwner: { value: steamid, updatedAt: 1 } });
 }
 
 // -- first sync (never synced with this account on this browser before) --
@@ -76,9 +75,9 @@ test('syncPrefsWithServer (first sync): a local-only key is pushed to the server
     return { ok: true, json: async () => ({ ok: true }) };
   });
 
-  const adopted = await auth().syncPrefsWithServer(STEAMID, {});
+  const outcome = await auth().syncPrefsWithServer(STEAMID, {});
 
-  assert.equal(adopted, false);
+  assert.equal(outcome, 'synced');
   assert.equal(sent.url, '/api/me/prefs/region');
   assert.equal(sent.body.value, 'DE');
 });
@@ -101,9 +100,9 @@ test('syncPrefsWithServer (first sync): a server-only key is adopted locally', a
     throw new Error('should not push anything');
   });
 
-  const adopted = await auth().syncPrefsWithServer(STEAMID, { region: { value: 'GB', updatedAt: 500 } });
+  const outcome = await auth().syncPrefsWithServer(STEAMID, { region: { value: 'GB', updatedAt: 500 } });
 
-  assert.equal(adopted, true);
+  assert.equal(outcome, 'reload');
   assert.deepEqual(prefs().getAllPrefEntries().region, { value: 'GB', updatedAt: 500 });
 });
 
@@ -115,45 +114,11 @@ test('syncPrefsWithServer (first sync): server always wins a key both sides have
     return { ok: true, json: async () => ({ ok: true }) };
   });
 
-  const adopted = await auth().syncPrefsWithServer(STEAMID, { region: { value: 'GB', updatedAt: 500 } });
+  const outcome = await auth().syncPrefsWithServer(STEAMID, { region: { value: 'GB', updatedAt: 500 } });
 
-  assert.equal(adopted, true, "server's value must be adopted, not the newer-but-untrusted local one");
+  assert.equal(outcome, 'reload', "server's value must be adopted, not the newer-but-untrusted local one");
   assert.equal(pushed, false, 'local must never push over an existing server key on first sync');
   assert.equal(prefs().getPref('region'), 'GB');
-});
-
-test('syncPrefsWithServer (first sync): marks this device as synced, so a later call uses ongoing rules', async (t) => {
-  withFetch(t, async () => ({ ok: true, json: async () => ({ ok: true }) }));
-  await auth().syncPrefsWithServer(STEAMID, {});
-  assert.equal(global.localStorage.getItem(`steam.isonoe.net:prefs-synced:${STEAMID}`), '1');
-});
-
-test("syncPrefsWithServer (first sync): an adoption storage can't keep leaves the device unsynced, so its stale value can't later win", async (t) => {
-  withFetch(t, async () => ({ ok: true, json: async () => ({ ok: true }) }));
-  t.mock.method(console, 'warn', () => {});
-  const setItem = global.localStorage.setItem;
-  global.localStorage.setItem = (k, v) => {
-    if (k.includes('prefs-synced')) setItem(k, v);
-    else throw new Error('QuotaExceededError');
-  };
-  await auth().syncPrefsWithServer(STEAMID, { region: { value: 'GB', updatedAt: 500 } });
-  assert.equal(global.localStorage.getItem(`steam.isonoe.net:prefs-synced:${STEAMID}`), null);
-});
-
-test("syncPrefsWithServer (first sync): one adoption kept and another not doesn't ask for a reload", async (t) => {
-  withFetch(t, async () => ({ ok: true, json: async () => ({ ok: true }) }));
-  t.mock.method(console, 'warn', () => {});
-  const setItem = global.localStorage.setItem;
-  global.localStorage.setItem = (k, v) => {
-    if (String(v).includes('"lists"')) throw new Error('QuotaExceededError');
-    setItem(k, v);
-  };
-  const adopted = await auth().syncPrefsWithServer(STEAMID, {
-    region: { value: 'GB', updatedAt: 500 },
-    lists: { value: [], updatedAt: 500 },
-  });
-  assert.equal(prefs().getPref('region'), 'GB');
-  assert.equal(adopted, false);
 });
 
 // -- ongoing sync (this device has already synced with this account before) --
@@ -167,16 +132,19 @@ test('syncPrefsWithServer (ongoing): local newer than server for the same key pu
     return { ok: true, json: async () => ({ ok: true }) };
   });
 
-  const adopted = await auth().syncPrefsWithServer(STEAMID, { region: { value: 'GB', updatedAt: 500 } });
+  const outcome = await auth().syncPrefsWithServer(STEAMID, { region: { value: 'GB', updatedAt: 500 } });
 
-  assert.equal(adopted, false);
+  assert.equal(outcome, 'synced');
   assert.equal(pushed, true);
   assert.equal(prefs().getPref('region'), 'DE');
 });
 
 test('syncPrefsWithServer (ongoing): server newer than local for the same key adopts, does not push', async (t) => {
-  markAlreadySynced();
-  const entries = { schemaVersion: 2, region: { value: 'DE', updatedAt: 500 } };
+  const entries = {
+    schemaVersion: 2,
+    prefsOwner: { value: STEAMID, updatedAt: 1 },
+    region: { value: 'DE', updatedAt: 500 },
+  };
   global.localStorage.setItem('steam.isonoe.net:prefs', JSON.stringify(entries));
   let pushed = false;
   withFetch(t, async () => {
@@ -184,16 +152,19 @@ test('syncPrefsWithServer (ongoing): server newer than local for the same key ad
     return { ok: true, json: async () => ({ ok: true }) };
   });
 
-  const adopted = await auth().syncPrefsWithServer(STEAMID, { region: { value: 'GB', updatedAt: 999999999999 } });
+  const outcome = await auth().syncPrefsWithServer(STEAMID, { region: { value: 'GB', updatedAt: 999999999999 } });
 
-  assert.equal(adopted, true);
+  assert.equal(outcome, 'reload');
   assert.equal(pushed, false);
   assert.equal(prefs().getPref('region'), 'GB');
 });
 
 test('syncPrefsWithServer (ongoing): equal timestamps on both sides are left alone', async (t) => {
-  markAlreadySynced();
-  const entries = { schemaVersion: 2, region: { value: 'DE', updatedAt: 500 } };
+  const entries = {
+    schemaVersion: 2,
+    prefsOwner: { value: STEAMID, updatedAt: 1 },
+    region: { value: 'DE', updatedAt: 500 },
+  };
   global.localStorage.setItem('steam.isonoe.net:prefs', JSON.stringify(entries));
   let called = false;
   withFetch(t, async () => {
@@ -201,27 +172,33 @@ test('syncPrefsWithServer (ongoing): equal timestamps on both sides are left alo
     return { ok: true, json: async () => ({ ok: true }) };
   });
 
-  const adopted = await auth().syncPrefsWithServer(STEAMID, { region: { value: 'DE', updatedAt: 500 } });
+  const outcome = await auth().syncPrefsWithServer(STEAMID, { region: { value: 'DE', updatedAt: 500 } });
 
-  assert.equal(adopted, false);
+  assert.equal(outcome, 'synced');
   assert.equal(called, false);
 });
 
 test('syncPrefsWithServer (ongoing): a newer server entry with the same value takes its time without a reload', async (t) => {
-  markAlreadySynced();
-  const entries = { schemaVersion: 2, region: { value: 'DE', updatedAt: 500 } };
+  const entries = {
+    schemaVersion: 2,
+    prefsOwner: { value: STEAMID, updatedAt: 1 },
+    region: { value: 'DE', updatedAt: 500 },
+  };
   global.localStorage.setItem('steam.isonoe.net:prefs', JSON.stringify(entries));
   withFetch(t, async () => ({ ok: true, json: async () => ({ ok: true }) }));
 
-  const adopted = await auth().syncPrefsWithServer(STEAMID, { region: { value: 'DE', updatedAt: 900 } });
+  const outcome = await auth().syncPrefsWithServer(STEAMID, { region: { value: 'DE', updatedAt: 900 } });
 
-  assert.equal(adopted, false);
+  assert.equal(outcome, 'synced');
   assert.deepEqual(prefs().getAllPrefEntries().region, { value: 'DE', updatedAt: 900 });
 });
 
 test("syncPrefsWithServer (ongoing): a same-value adoption storage can't keep is warned, like any other", async (t) => {
-  markAlreadySynced();
-  const entries = { schemaVersion: 3, region: { value: 'DE', updatedAt: 500 } };
+  const entries = {
+    schemaVersion: 3,
+    prefsOwner: { value: STEAMID, updatedAt: 1 },
+    region: { value: 'DE', updatedAt: 500 },
+  };
   global.localStorage.setItem('steam.isonoe.net:prefs', JSON.stringify(entries));
   global.localStorage.setItem = () => {
     throw new DOMException('full', 'QuotaExceededError');
@@ -229,18 +206,18 @@ test("syncPrefsWithServer (ongoing): a same-value adoption storage can't keep is
   const warn = t.mock.method(console, 'warn', () => {});
   withFetch(t, async () => ({ ok: true, json: async () => ({ ok: true }) }));
 
-  const adopted = await auth().syncPrefsWithServer(STEAMID, { region: { value: 'DE', updatedAt: 900 } });
+  const outcome = await auth().syncPrefsWithServer(STEAMID, { region: { value: 'DE', updatedAt: 900 } });
 
-  assert.equal(adopted, false);
+  assert.equal(outcome, 'synced');
   assert.match(warn.mock.calls[0]?.arguments[0] ?? '', /^\[auth\]/);
 });
 
 // ── syncPrefsWithServer: table-view keys ─────────────────────────────────────────
 
 test('syncPrefsWithServer (ongoing): a table-view key merges like any other: a newer server view is adopted', async (t) => {
-  markAlreadySynced();
   const entries = {
     schemaVersion: 2,
+    prefsOwner: { value: STEAMID, updatedAt: 1 },
     ownedListView: { value: { sorts: [{ key: 'name', dir: 'asc' }] }, updatedAt: 500 },
   };
   global.localStorage.setItem('steam.isonoe.net:prefs', JSON.stringify(entries));
@@ -248,17 +225,20 @@ test('syncPrefsWithServer (ongoing): a table-view key merges like any other: a n
     throw new Error('should not push');
   });
 
-  const adopted = await auth().syncPrefsWithServer(STEAMID, {
+  const outcome = await auth().syncPrefsWithServer(STEAMID, {
     ownedListView: { value: { sorts: [{ key: 'rating', dir: 'desc' }] }, updatedAt: 900 },
   });
 
-  assert.equal(adopted, true);
+  assert.equal(outcome, 'reload');
   assert.deepEqual(prefs().getPref('ownedListView'), { sorts: [{ key: 'rating', dir: 'desc' }] });
 });
 
 test('syncPrefsWithServer (ongoing): a newer local table view is pushed', async (t) => {
-  markAlreadySynced();
-  const entries = { schemaVersion: 3, ownedListView: { value: { pageSize: 25 }, updatedAt: 900 } };
+  const entries = {
+    schemaVersion: 3,
+    prefsOwner: { value: STEAMID, updatedAt: 1 },
+    ownedListView: { value: { pageSize: 25 }, updatedAt: 900 },
+  };
   global.localStorage.setItem('steam.isonoe.net:prefs', JSON.stringify(entries));
   const urls = [];
   withFetch(t, async (url) => {
@@ -266,25 +246,28 @@ test('syncPrefsWithServer (ongoing): a newer local table view is pushed', async 
     return { ok: true, json: async () => ({ ok: true }) };
   });
 
-  const adopted = await auth().syncPrefsWithServer(STEAMID, { ownedListView: { value: {}, updatedAt: 500 } });
+  const outcome = await auth().syncPrefsWithServer(STEAMID, { ownedListView: { value: {}, updatedAt: 500 } });
 
-  assert.equal(adopted, false);
+  assert.equal(outcome, 'synced');
   assert.deepEqual(urls, ['/api/me/prefs/ownedListView']);
 });
 
 test("syncPrefsWithServer: a table view stored before Save existed (v2) loses to the account's Saved one", async (t) => {
-  markAlreadySynced();
-  const entries = { schemaVersion: 2, ownedListView: { value: { pageSize: 25 }, updatedAt: 900 } };
+  const entries = {
+    schemaVersion: 2,
+    prefsOwner: { value: STEAMID, updatedAt: 1 },
+    ownedListView: { value: { pageSize: 25 }, updatedAt: 900 },
+  };
   global.localStorage.setItem('steam.isonoe.net:prefs', JSON.stringify(entries));
   withFetch(t, async () => {
     throw new Error('should not push');
   });
 
-  const adopted = await auth().syncPrefsWithServer(STEAMID, {
+  const outcome = await auth().syncPrefsWithServer(STEAMID, {
     ownedListView: { value: { pageSize: 100 }, updatedAt: 500 },
   });
 
-  assert.equal(adopted, true);
+  assert.equal(outcome, 'reload');
   assert.deepEqual(prefs().getPref('ownedListView'), { pageSize: 100 });
 });
 
@@ -296,11 +279,11 @@ test("syncPrefsWithServer (ongoing): an evicted seen time's tombstone wins over 
   prefs().setPref(key, null);
   withFetch(t, async () => ({ ok: true, json: async () => ({ ok: true }) }));
 
-  const adopted = await auth().syncPrefsWithServer(STEAMID, {
+  const outcome = await auth().syncPrefsWithServer(STEAMID, {
     [key]: { value: { at: 'x' }, updatedAt: 500 },
   });
 
-  assert.equal(adopted, false);
+  assert.equal(outcome, 'synced');
   assert.equal(prefs().getPref(key), null);
 });
 

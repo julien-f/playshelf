@@ -4336,6 +4336,15 @@ async function loginAs(t, steamid) {
     .expect(302)
     .expect('Location', '/');
 
+  // As the app's pages do: every write names the account it is made as.
+  const { put, delete: del } = agent;
+  agent.put = (url) => {
+    const req = put.call(agent, url);
+    const { send } = req;
+    req.send = (body) => send.call(req, typeof body === 'object' ? { steamid, ...body } : body);
+    return req;
+  };
+  agent.delete = (url) => del.call(agent, url).send({ steamid });
   return agent;
 }
 
@@ -4467,7 +4476,7 @@ test('request log: the Steam callback is logged without its query, which carries
 test('login flow → GET /api/me: returns the signed-in steamid and empty prefs on first login', async (t) => {
   const agent = await loginAs(t, '76561198000000202');
   const res = await agent.get('/api/me').expect(200);
-  assert.deepEqual(res.body, { steamid: '76561198000000202', prefs: {} });
+  assert.deepEqual(res.body, { steamid: '76561198000000202', prefs: {}, signInConfigured: true });
 });
 
 test('GET /api/me: renews a session past half its lifetime, re-sending its cookie only then', async (t) => {
@@ -4487,7 +4496,7 @@ test('GET /api/me: renews a session past half its lifetime, re-sending its cooki
 
 test("GET /api/me: 200 with a null steamid/prefs when not signed in — checking status isn't an error", async () => {
   const res = await api.get('/api/me').expect(200);
-  assert.deepEqual(res.body, { steamid: null, prefs: null });
+  assert.deepEqual(res.body, { steamid: null, prefs: null, signInConfigured: true });
 });
 
 test('GET /api/me: 429 past 120 calls a minute from one client', async (t) => {
@@ -4554,6 +4563,25 @@ test('PUT /api/me/prefs/:key: 400 when the body has no value field or a non-nume
   await agent.put('/api/me/prefs/region').send({ notValue: 1, updatedAt: 1000 }).expect(400);
   await agent.put('/api/me/prefs/region').send({ value: 1, updatedAt: 'not-a-number' }).expect(400);
   await agent.put('/api/me/prefs/region').send({ value: 1 }).expect(400);
+});
+
+test("PUT and DELETE /api/me: refused in another account's name, or in none, changing nothing", async (t) => {
+  const [steamid, other] = ['76561198000000241', '76561198000000242'];
+  const agent = await loginAs(t, steamid);
+  await agent.put('/api/me/prefs/region').send({ value: 'DE', updatedAt: 1000 }).expect(200);
+  // A tab still open as `other`, after this browser's session changed hands, and one from before pages named theirs.
+  for (const [name, status] of [
+    [other, 403],
+    [undefined, 400],
+  ]) {
+    await agent.put('/api/me/prefs/region').send({ value: 'FR', updatedAt: 2000, steamid: name }).expect(status);
+    await agent.delete('/api/me').send({ steamid: name }).expect(status);
+  }
+  assert.deepEqual((await agent.get('/api/me').expect(200)).body, {
+    steamid,
+    prefs: { region: { value: 'DE', updatedAt: 1000 } },
+    signInConfigured: true,
+  });
 });
 
 test('PUT /api/me/prefs/:key: 401 when not signed in', async () => {
@@ -4737,7 +4765,7 @@ test('PUT /api/me/prefs/:key: a push whose body lands after DELETE /api/me write
     // The body parser resuming the stream means the session check before it passed: delete, then send the body.
     server.once('request', (incoming) =>
       incoming.once('resume', async () => {
-        await supertest(server).delete('/api/me').set('Cookie', `sid=${sid}`).expect(200);
+        await supertest(server).delete('/api/me').set('Cookie', `sid=${sid}`).send({ steamid }).expect(200);
         req.end(body);
       }),
     );
@@ -4813,7 +4841,7 @@ test('GET /api/me: a session past SESSION_TTL_MS is signed out and its row delet
   const expiredAt = Date.now() + SESSION_TTL_MS + 1000;
   t.mock.method(Date, 'now', () => expiredAt);
   const res = await agent.get('/api/me').expect(200);
-  assert.deepEqual(res.body, { steamid: null, prefs: null });
+  assert.deepEqual(res.body, { steamid: null, prefs: null, signInConfigured: true });
   assert.equal(countSessions(), 0);
 });
 

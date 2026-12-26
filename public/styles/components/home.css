@@ -485,6 +485,14 @@
     min-height: 30px;
     padding: 0 var(--space-6);
   }
+  .list-storage-note {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+  }
+  .list-storage-note > button {
+    flex: none;
+  }
   .home-tree > p {
     color: var(--muted);
   }

@@ -57,7 +57,8 @@ beforeEach(async (t) => {
       if (server.held) await server.held;
       const k = decodeURIComponent(url.slice('/api/me/prefs/'.length));
       server.pushes.push({ session, key: k, keepalive: opts.keepalive });
-      server.prefs[session][k] = JSON.parse(opts.body);
+      const { value, updatedAt } = JSON.parse(opts.body);
+      server.prefs[session][k] = { value, updatedAt };
     }
     return { ok: true, status: 200, json: async () => ({ ok: true }) };
   });
@@ -66,9 +67,14 @@ beforeEach(async (t) => {
   prefs().setPref('currentAccount', slot);
 });
 
-// A page load with this session.
+// A page load with this session, and the reload it may ask for.
 async function signIn(steamid) {
   server.session = steamid;
+  let reloaded = false;
+  global.location.reload = () => (reloaded = true);
+  await auth().initAuth();
+  if (!reloaded) return;
+  prefs()._resetPrefsState();
   await auth().initAuth();
 }
 const notePushes = () => server.pushes.filter((p) => p.key.startsWith('note:'));

@@ -18,6 +18,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - A game panel's Rating tile shows its OpenCritic score, and its Metacritic score even when Steam doesn't list it, each linking the reviews
 - Write a note on any game from its panel, owned, wishlisted or neither: it shows in tables, search finds it, and Games with notes on Home lists them all
 - A My lists column shows which of your lists hold each game, to filter or group by
+- A line under Home's Your lists says they are kept in this browser only until you sign in with Steam
 
 ### Changed
 
@@ -33,6 +34,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Looking up a game while a comparison's players are still being resolved opens it in Recently Looked Up, not over the comparison
 - A comparison saved before its players have loaded gets no name of its own: it is shown by its sources until you name it
 - A game panel's opened Rating tile puts Steam's players beside Metacritic's and OpenCritic's critics, each linking its reviews, and explains the weighted score when it differs
+- Several people on one browser each keep their own lists and settings: signing in with another Steam account sets the previous one's aside until it is back
+- Lists, folders and rankings made before your first sign-in on a browser join your account's, instead of being replaced by them
 
 ### Fixed
 
@@ -51,6 +54,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Clicking Updated while a list is still loading its games no longer leaves the ones not loaded yet missing
 - On a phone, friends' names on Home are tall enough to tap reliably
 - Moving to another game while the panel refreshes no longer shows the previous game's news, price or bundles under it
+- Your first Steam sign-in stars your account even if you looked a friend up first
+- A server without Steam sign-in says so in the account menu, instead of linking to a dead page
+- A change the server was too busy to sync goes again a minute later, and one made while signing in syncs too
 
 ### Development
 

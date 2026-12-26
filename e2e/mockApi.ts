@@ -444,8 +444,8 @@ export function respond(
   if (path === '/api/me')
     return json(
       states.has('signed-in')
-        ? { steamid: SIGNED_IN.steamid, prefs: signedInPrefs(NOW) }
-        : { steamid: null, prefs: null },
+        ? { steamid: SIGNED_IN.steamid, prefs: signedInPrefs(NOW), signInConfigured: true }
+        : { steamid: null, prefs: null, signInConfigured: true },
     );
   // Accepted, not stored: the next /api/me still answers the fixture prefs.
   if (states.has('signed-in') && method === 'PUT' && path.startsWith('/api/me/prefs/')) return json({ ok: true });

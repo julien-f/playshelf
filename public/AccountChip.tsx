@@ -44,6 +44,7 @@ import {
   isDeletingSyncedCopy,
   isSessionExpired,
   dismissSessionExpired,
+  isSignInOff,
   SESSION_EXPIRED_TITLE,
   SESSION_EXPIRED_DETAIL,
 } from './authStore.ts';
@@ -55,6 +56,8 @@ const DELETE_SYNCED_COPY_CONFIRM =
   'Delete your synced copy from this server? It holds your accounts, lists, rankings, game statuses, notes and layouts.\n\n' +
   'This browser keeps its own copy. Every device gets signed out, and signing in again on any device uploads that ' +
   "device's copy again.";
+
+const SIGN_IN_OFF = "Steam sign-in isn't set up on this server, so everything stays in this browser.";
 
 export function AccountChip(): JSX.Element {
   const location = useLocation();
@@ -250,19 +253,23 @@ export function AccountChip(): JSX.Element {
               ever reaching the server) instead of the real page load /auth/steam/login needs. */}
               <Switch
                 fallback={
-                  <a ref={signInLink} href="/auth/steam/login" rel="external" class="account-chip-panel-link">
-                    Sign in with Steam
-                  </a>
+                  <Show when={!isSignInOff()} fallback={<p class="account-chip-note">{SIGN_IN_OFF}</p>}>
+                    <a ref={signInLink} href="/auth/steam/login" rel="external" class="account-chip-panel-link">
+                      Sign in with Steam
+                    </a>
+                  </Show>
                 }
               >
                 <Match when={isSessionExpired()}>
                   <div class="account-chip-expired">
                     <p class="account-chip-expired-title">{SESSION_EXPIRED_TITLE}</p>
-                    <p class="account-chip-note">{SESSION_EXPIRED_DETAIL}</p>
+                    <p class="account-chip-note">{isSignInOff() ? SIGN_IN_OFF : SESSION_EXPIRED_DETAIL}</p>
                     <div class="account-chip-expired-actions">
-                      <a href="/auth/steam/login" rel="external" class="btn btn-primary">
-                        Sign in again
-                      </a>
+                      <Show when={!isSignInOff()}>
+                        <a href="/auth/steam/login" rel="external" class="btn btn-primary">
+                          Sign in again
+                        </a>
+                      </Show>
                       <button type="button" class="btn--text btn--text-account" onClick={() => dismissSessionExpired()}>
                         Stay signed out
                       </button>

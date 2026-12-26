@@ -2,7 +2,7 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from './test.ts';
 import { mockApi } from './mockApi.ts';
-import { asPlayer, cardButton, picksList, sharedUrl } from './state.ts';
+import { asPlayer, cardButton, gate, picksList, sharedUrl } from './state.ts';
 import { row, rows, rankChosen } from './rows.ts';
 import { ALICE, BOB, SIGNED_IN, SYNCED_LIST } from './fixtures.ts';
 
@@ -344,6 +344,198 @@ test(
     await expect(page.getByRole('link', { name: 'Sign in with Steam' })).toBeVisible();
     await page.reload();
     await expect(page.getByRole('button', { name: 'Account: Alice', exact: true })).toBeVisible();
+  },
+);
+
+// ── Several people on one browser ────────────────────────────────────────────
+
+const savedList = (name: string) => ({
+  id: `list-${name}`,
+  name,
+  parentId: null,
+  order: 0,
+  createdAt: 1,
+  updatedAt: 1,
+  kind: 'manual',
+  appids: [620],
+});
+const ASIDE_NOTE = 'Lists from another Steam account were set aside.';
+const ASIDE_RETURNS = 'They come back when it signs in here.';
+const LOCAL_NOTE = 'Your lists are kept in this browser only.';
+const SIGNED_OUT_NOTE = 'Changes made since you signed out stay in this browser.';
+const slotOf = ({ steamid }: { steamid: string }) => ({ id: steamid, members: [steamid], rawInputs: [steamid] });
+
+// This page's /api/me answers for `session`, whose synced prefs are `prefs`.
+async function session(page: Page, steamid: string | null, prefs: object = {}, signInConfigured = true) {
+  await page.route('**/api/me', (route) => route.fulfill({ json: { steamid, prefs, signInConfigured } }));
+  await page.route('**/api/me/prefs/**', (route) => route.fulfill({ json: { ok: true } }));
+}
+// Stored once, so what the page does with it survives reloads.
+async function seed(page: Page, prefs: Record<string, unknown>, flags: Record<string, string> = {}) {
+  const entries = Object.fromEntries(Object.entries(prefs).map(([key, value]) => [key, { value, updatedAt: 1 }]));
+  await page.addInitScript(
+    ({ blob, flags }) => {
+      if (sessionStorage.getItem('seeded')) return;
+      sessionStorage.setItem('seeded', '1');
+      localStorage.setItem('steam.isonoe.net:prefs', blob);
+      for (const [key, value] of Object.entries(flags)) localStorage.setItem(`steam.isonoe.net:${key}`, value);
+    },
+    { blob: JSON.stringify({ schemaVersion: 3, ...entries }), flags },
+  );
+}
+
+test(
+  "Y1 edge: someone else signing in sees none of the previous account's lists, and is told once",
+  { tag: '@any-width' },
+  async ({ page }) => {
+    await seed(page, { prefsOwner: ALICE.steamid, lists: [savedList("Alice's")] });
+    await session(page, BOB.steamid, { currentAccount: { value: slotOf(BOB), updatedAt: 2 } });
+    await page.goto('/');
+    const note = page.getByText(ASIDE_NOTE);
+    await expect(note).toHaveText(`${ASIDE_NOTE} ${ASIDE_RETURNS}`);
+    await expect(page.getByText('No lists yet')).toBeVisible();
+    await expect(page.getByRole('link', { name: "Alice's" })).toHaveCount(0);
+
+    await page.getByRole('button', { name: 'Dismiss' }).click();
+    await expect(note).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Your lists' })).toBeFocused();
+    await page.reload();
+    await expect(page.getByText('No lists yet')).toBeVisible();
+    await expect(note).toHaveCount(0);
+
+    await session(page, ALICE.steamid);
+    await page.reload();
+    await expect(page.getByRole('link', { name: "Alice's" })).toBeVisible();
+    await expect(note).toHaveCount(0);
+  },
+);
+
+test('Y1 edge: lists of an unknown account are set aside without a promise to come back', async ({ page }) => {
+  const synced = { [`prefs-synced:${ALICE.steamid}`]: '1', [`prefs-synced:${BOB.steamid}`]: '1' };
+  await seed(page, { lists: [savedList('Old')] }, synced);
+  await session(page, null);
+  await page.goto('/');
+  await expect(page.getByRole('link', { name: 'Old' })).toBeVisible();
+  await expect(page.getByText(/in this browser/)).toHaveCount(0); // a sign-in wouldn't sync these
+
+  await session(page, BOB.steamid);
+  await page.reload();
+  await expect(page.getByText(ASIDE_NOTE)).toHaveText(ASIDE_NOTE);
+});
+
+test("Y3 edge: a tab open as Alice reloads into Bob's once he signs in from another, keeping her note draft", async ({
+  page,
+  context,
+}) => {
+  await seed(page, { prefsOwner: ALICE.steamid, currentAccount: slotOf(ALICE), lists: [savedList("Alice's")] });
+  await session(page, ALICE.steamid);
+  await page.goto('/game/620');
+  await page.getByRole('button', { name: 'Add a note' }).click();
+  await page.getByRole('textbox', { name: 'My note' }).fill("Alice's draft");
+
+  await session(page, BOB.steamid); // one cookie for both tabs
+  const other = await context.newPage();
+  await mockApi(other);
+  await session(other, BOB.steamid);
+  await other.goto('/');
+  await expect(other.getByText(ASIDE_NOTE)).toBeVisible();
+
+  await expect(page.getByRole('button', { name: 'Add a note' })).toBeVisible();
+  await expect(page.getByText("Alice's draft")).toHaveCount(0);
+  const notes = await other.evaluate(() =>
+    Object.entries(JSON.parse(localStorage.getItem('steam.isonoe.net:prefs')!) as Record<string, { value: unknown }>)
+      .filter(([key]) => key.startsWith('note:'))
+      .map(([key, { value }]) => [key, (value as { text: string }).text]),
+  );
+  expect(notes).toEqual([[`note:${ALICE.steamid}:620`, "Alice's draft"]]);
+});
+
+test(
+  'Y2 edge: once there is a list, Home says it is kept in this browser only, until dismissed',
+  { tag: '@any-width' },
+  async ({ page }) => {
+    await seed(page, {});
+    const me = await gate(page, '**/api/me');
+    await page.goto('/');
+    await expect(page.getByText('No lists yet')).toBeVisible();
+    await page.getByRole('button', { name: 'New list' }).click();
+    await page.keyboard.type('Mine');
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('link', { name: 'Mine' })).toBeVisible();
+    const note = page.getByText(LOCAL_NOTE);
+    await expect(note, 'not before knowing who is signed in').toHaveCount(0);
+    me.release();
+    await expect(note).toHaveText(`${LOCAL_NOTE} Sign in with Steam to sync them.`);
+    await expect(note.getByRole('link', { name: 'Sign in with Steam' })).toHaveAttribute('href', '/auth/steam/login');
+
+    await page.getByRole('button', { name: 'Dismiss' }).click();
+    await expect(page.getByRole('heading', { name: 'Your lists' })).toBeFocused();
+    const answered = page.waitForResponse('**/api/me');
+    await page.reload();
+    await answered;
+    await expect(page.getByRole('link', { name: 'Mine' })).toBeVisible();
+    await expect(note).toHaveCount(0);
+  },
+);
+
+test('Y2 edge: signing out says what later changes need, without a reload', async ({ page }) => {
+  await seed(page, { prefsOwner: ALICE.steamid, currentAccount: slotOf(ALICE), lists: [savedList('Mine')] });
+  await session(page, ALICE.steamid);
+  await page.route('**/auth/logout', (route) => route.fulfill({ json: { ok: true } }));
+  await page.goto('/');
+  await page.getByRole('button', { name: /^Account:/ }).click();
+  await expect(page.getByText('Signed in — your accounts/lists/settings sync')).toBeVisible();
+  await expect(page.getByText(/in this browser/)).toHaveCount(0);
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await expect(page.getByText(SIGNED_OUT_NOTE)).toHaveText(
+    `${SIGNED_OUT_NOTE} Sign in with the same Steam account to sync them.`,
+  );
+});
+
+for (const [name, setUp] of Object.entries({
+  'only deleted lists': async (page: Page) => {
+    await seed(page, { lists: [{ ...savedList('Gone'), deletedAt: 2 }] });
+    await session(page, null);
+  },
+  'an expired sign-in': async (page: Page) => {
+    await seed(page, { lists: [savedList('Mine')] }, { 'signed-in-as': ALICE.steamid });
+    await session(page, null);
+  },
+  'no answer about who is signed in': async (page: Page) => {
+    await seed(page, { lists: [savedList('Mine')] });
+    await page.route('**/api/me', (route) => route.fulfill({ status: 500, json: { error: 'Internal error' } }));
+  },
+}))
+  test(`Y2 edge: ${name}: Home doesn't offer to sync the lists`, async ({ page }) => {
+    await setUp(page);
+    const answered = page.waitForResponse('**/api/me');
+    await page.goto('/');
+    await answered;
+    await expect(page.getByRole('heading', { name: 'Your lists' })).toBeVisible();
+    await expect(page.locator('.list-storage-note')).toHaveCount(0);
+  });
+
+test(
+  'Y1 edge: a server without Steam sign-in says so instead of linking to it, expired or not',
+  { tag: '@any-width' },
+  async ({ page }) => {
+    const off = "Steam sign-in isn't set up on this server";
+    await seed(page, { currentAccount: slotOf(ALICE), lists: [savedList('Mine')] }, { 'signed-in-as': ALICE.steamid });
+    await session(page, null, {}, false);
+    await page.goto('/');
+    await page.getByRole('button', { name: /^Account:/ }).click();
+    await expect(page.getByText(off)).toBeVisible();
+    await expect(page.getByRole('link', { name: /Sign in/ })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Stay signed out' }).click();
+    await expect(page.getByText(off)).toBeVisible();
+    await expect(page.getByRole('link', { name: /Sign in/ })).toHaveCount(0);
+    await expect(page.locator('.list-storage-note')).toHaveCount(0);
+
+    // No answer isn't a no.
+    await page.route('**/api/me', (route) => route.fulfill({ status: 500, json: { error: 'Internal error' } }));
+    await page.reload();
+    await page.getByRole('button', { name: /^Account:/ }).click();
+    await expect(page.getByRole('link', { name: 'Sign in with Steam' })).toBeVisible();
   },
 );
 

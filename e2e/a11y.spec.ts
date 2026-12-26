@@ -526,7 +526,7 @@ test('I3.1-2,4: each main page and the open game have one h1, first, skip no hea
   await expect(page).toHaveURL(/\/rank$/);
   const rank = new URL(page.url()).pathname;
   for (const [path, ready] of [
-    ['/', page.getByText('Your lists')],
+    ['/', page.getByRole('heading', { name: 'Your lists' })],
     ['/lists/owned', rows(page).first()],
     ['/about', page.getByRole('heading', { name: 'Contact' })],
     ['/search?q=hades', rows(page).first()],

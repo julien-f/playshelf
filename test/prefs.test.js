@@ -120,7 +120,7 @@ test('setPref: after migration, the blob is rewritten as v2 and a fresh setPref 
   assert.equal(getAllPrefEntries().region.updatedAt, 0); // untouched key stays migrated-but-unset
 });
 
-// ── getAllPrefEntries / adoptPrefEntry ──────────────────────────────────────────────────────────
+// ── getAllPrefEntries ──────────────────────────────────────────────────────────
 
 test('getAllPrefEntries: reflects every key set via setPref, each with its own updatedAt', () => {
   const { setPref, getAllPrefEntries } = require('../public/prefs.ts');
@@ -129,31 +129,6 @@ test('getAllPrefEntries: reflects every key set via setPref, each with its own u
   const entries = getAllPrefEntries();
   assert.equal(entries.region.value, 'DE');
   assert.ok(entries.region.updatedAt >= before);
-});
-
-test("adoptPrefEntry: sets a key's value and updatedAt directly, readable via getPref", () => {
-  const { adoptPrefEntry, getPref, getAllPrefEntries } = require('../public/prefs.ts');
-  adoptPrefEntry('region', 'GB', 12345);
-  assert.equal(getPref('region'), 'GB');
-  assert.deepEqual(getAllPrefEntries().region, { value: 'GB', updatedAt: 12345 });
-});
-
-test('adoptPrefEntry: does not push to the server, even when signed in', async (t) => {
-  const restore = globalThis.fetch;
-  let called = false;
-  globalThis.fetch = async () => {
-    called = true;
-    return { ok: true, json: async () => ({}) };
-  };
-  t.after(() => {
-    globalThis.fetch = restore;
-  });
-
-  const { adoptPrefEntry, setSignedInSteamid } = require('../public/prefs.ts');
-  setSignedInSteamid('76561198000000001');
-  adoptPrefEntry('region', 'GB', 12345);
-
-  assert.equal(called, false);
 });
 
 // ── pushPrefToServer (via setPref once signed in) ───────────────────────────────────────────────
@@ -401,7 +376,7 @@ test('a push refused for another reason warns and keeps syncing', async (t) => {
   const seen = [];
   globalThis.fetch = async (url) => {
     seen.push(url);
-    return { ok: false, status: 429, json: async () => ({}) };
+    return { ok: false, status: 413, json: async () => ({}) };
   };
   t.after(() => {
     globalThis.fetch = restore;
@@ -414,7 +389,7 @@ test('a push refused for another reason warns and keeps syncing', async (t) => {
   setSignedInSteamid('76561198000000001');
   setPref('region', 'DE');
   await until(() => warn.mock.callCount() === 1, 'the refusal warned');
-  assert.match(String(warn.mock.calls[0].arguments[0]), /^\[prefs\] .*"region".*429/);
+  assert.match(String(warn.mock.calls[0].arguments[0]), /^\[prefs\] .*"region".*413/);
 
   setPref('region', 'FR');
   assert.equal(seen.length, 2);
@@ -442,7 +417,8 @@ test('flushPendingPushes: a body over the browser keepalive limit is sent withou
 });
 
 test('getPref is reactive per key: an effect reruns on its own key only', async () => {
-  const { getPref, setPref, adoptPrefEntry } = require('../public/prefs.ts');
+  const { getPref, setPref, replacePrefEntries, getAllPrefEntries } = require('../public/prefs.ts');
+  const adopt = (value, updatedAt) => replacePrefEntries({ ...getAllPrefEntries(), region: { value, updatedAt } });
   const { createRoot, createEffect } = await import('solid-js');
   const seen = [];
   const dispose = createRoot((dispose) => {
@@ -451,8 +427,8 @@ test('getPref is reactive per key: an effect reruns on its own key only', async 
   });
   setPref('lists', []);
   setPref('region', 'GB');
-  adoptPrefEntry('region', 'DE', 1);
-  adoptPrefEntry('region', 'DE', 2); // same value, newer time: nothing to rerun
+  adopt('DE', 1);
+  adopt('DE', 2); // same value, newer time: nothing to rerun
   dispose();
   assert.deepEqual(seen, [null, 'GB', 'DE']);
 });
@@ -545,22 +521,15 @@ test('setPref: a write storage refuses is not pushed, debounced or not', async (
     globalThis.fetch = restore;
   });
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  const { setPref, setSignedInSteamid, adoptPrefEntry } = require('../public/prefs.ts');
+  const { setPref, setSignedInSteamid, replacePrefEntries } = require('../public/prefs.ts');
   setSignedInSteamid('76561198000000001');
-  adoptPrefEntry('lists', [{ id: 'a', name: 'old' }], 1);
+  replacePrefEntries({ lists: { value: [{ id: 'a', name: 'old' }], updatedAt: 1 } });
   refuseWrites();
   setPref('region', 'DE');
   setPref('lists', [{ id: 'a', name: 'renamed' }]);
   t.mock.timers.tick(3000);
   // A debounced push re-reads storage, so it would send the old value.
   assert.deepEqual(seen, []);
-});
-
-test('adoptPrefEntry: a refused write is not flagged (authStore.ts warns)', () => {
-  const { adoptPrefEntry, prefsWriteFailed } = require('../public/prefs.ts');
-  refuseWrites();
-  assert.equal(adoptPrefEntry('region', 'DE', 1), false);
-  assert.equal(prefsWriteFailed(), false);
 });
 
 // ── read cache (C204) ───────────────────────────────────────────────────────────────────────────

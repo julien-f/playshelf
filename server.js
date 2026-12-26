@@ -1781,19 +1781,31 @@ app.post('/auth/logout', rejectCrossSite, (req, res) => {
 app.get('/api/me', meLimit, (req, res) => {
   const sessionId = sessionIdOf(req);
   const steamid = getSessionSteamid(sessionId);
-  if (!steamid) return res.json({ steamid: null, prefs: null });
+  const signInConfigured = !!PUBLIC_ORIGIN;
+  if (!steamid) return res.json({ steamid: null, prefs: null, signInConfigured });
   if (touchSession(sessionId)) {
     res.setHeader(
       'Set-Cookie',
       serializeCookie(SESSION_COOKIE, sessionId, { maxAgeMs: SESSION_TTL_MS, secure: signInCookieSecure() }),
     );
   }
-  res.json({ steamid, prefs: getUserPrefs(steamid) });
+  res.json({ steamid, prefs: getUserPrefs(steamid), signInConfigured });
 });
+
+// A tab still open as someone else after this browser's session changed hands: the page says whom it shows. Answers
+// and returns true unless that is the session's account.
+function refuseOtherAccount(req, res) {
+  const steamid = req.body?.steamid;
+  if (steamid === req.steamid) return false;
+  if (typeof steamid !== 'string') res.status(400).json({ error: 'steamid is missing: reload the page' });
+  else res.status(403).json({ error: 'another account is signed in now' });
+  return true;
+}
 
 // The user's synced copy, every device's session and their row; arrival dates are kept per looked-up
 // account, not per user. A failed delete reaches the final error handler.
-app.delete('/api/me', rejectCrossSite, authLimit, requireAuth, (req, res) => {
+app.delete('/api/me', rejectCrossSite, authLimit, requireAuth, express.json(), (req, res) => {
+  if (refuseOtherAccount(req, res)) return;
   deleteUser(req.steamid);
   res.setHeader('Set-Cookie', serializeCookie(SESSION_COOKIE, '', {}));
   res.json({ ok: true });
@@ -1812,10 +1824,10 @@ prefsRouter.put('/:key', prefsLimit, requireAuth, prefsBody, (req, res) => {
   if (getSessionSteamid(sessionIdOf(req)) !== req.steamid) return res.status(401).json({ error: 'Not signed in' });
   const { value, updatedAt } = req.body;
   if (!('value' in req.body) || typeof updatedAt !== 'number') {
-    return res.status(400).json({ error: 'body must be { value, updatedAt }' });
+    return res.status(400).json({ error: 'body must be { value, updatedAt, steamid }' });
   }
+  if (refuseOtherAccount(req, res)) return;
   if (!isSyncedPrefKey(req.params.key)) return res.status(400).json({ error: 'unknown pref key' });
-  // A tab still open as someone else, after this browser's session changed hands.
   if ((noteKeyOwner(req.params.key) ?? req.steamid) !== req.steamid) {
     return res.status(403).json({ error: 'this note belongs to another account' });
   }

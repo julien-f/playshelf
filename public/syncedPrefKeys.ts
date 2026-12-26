@@ -28,3 +28,6 @@ export const isSyncedPrefKey = (key: string) =>
 
 // The steamid a synced note belongs to; null for any other key.
 export const noteKeyOwner = (key: string): string | null => NOTE_KEY_RE.exec(key)?.[1] ?? null;
+
+// A synced pref whose key doesn't say whose it is: the blob's owner's (prefsOwner.ts).
+export const isAccountPref = (key: string) => isSyncedPrefKey(key) && noteKeyOwner(key) === null;
