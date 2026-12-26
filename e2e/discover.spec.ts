@@ -2,7 +2,7 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from './test.ts';
 import { mockApi, patchJson, playTenHoursEach, svgImage } from './mockApi.ts';
-import { asPlayer, visibleBox, unfoldHeroActions, sharedUrl } from './state.ts';
+import { asPlayer, gate, visibleBox, unfoldHeroActions, sharedUrl } from './state.ts';
 import { row, rows, filterColumn } from './rows.ts';
 import { ALICE, DAVE } from './fixtures.ts';
 
@@ -179,6 +179,108 @@ test(
     const navTop = (await nav.boundingBox())!.y;
     const box = (await target.boundingBox())!;
     expect(box.y + box.height).toBeLessThanOrEqual(navTop);
+  },
+);
+
+const LIBRARY = /\/api\/common-games(\?|$)/;
+async function lookUp(page: Page, name: string): Promise<void> {
+  await page.getByPlaceholder('Look up any game…').fill(name);
+  await page.locator('.game-search-result', { hasText: name }).first().click();
+  await expect(page.locator('#panel-title')).toHaveText(name);
+}
+
+test(
+  "F3 edge: a game opened before its list is in gets the panel's ↑/↓ once its rows arrive",
+  { tag: '@any-width' },
+  async ({ page }) => {
+    await asPlayer(page, ALICE);
+    const held = await gate(page, LIBRARY);
+    await page.goto('/lists/owned');
+    await held.requested;
+    await lookUp(page, 'Portal 2');
+    await expect(page.locator('#panel-nav a')).toHaveCount(0);
+    // The panel is patched, not rebuilt: a reader keeps their place.
+    const body = page.locator('#panel-body > *').first();
+    await body.evaluate((el) => el.setAttribute('data-kept', ''));
+    held.release();
+    await expect(page.locator('.panel-nav-pos')).toHaveText(/^\d \/ 6$/);
+    await expect(page.locator('#panel-body > [data-kept]')).toHaveCount(1);
+    // Refresh details still reaches the panel, whose game is now a row too.
+    await patchJson(page, /\/api\/game-details\/620\?refresh=1$/, (reply) => void (reply.hltb.main = 777));
+    await page.getByRole('button', { name: 'Refresh details' }).click();
+    await expect(page.locator('#panel-body')).toContainText('777');
+    await page.getByRole('link', { name: 'Next game' }).click();
+    await expect(page.locator('#panel-title')).not.toHaveText('Portal 2');
+    await page.keyboard.press('ArrowUp');
+    await expect(page.locator('#panel-title')).toHaveText('Portal 2');
+  },
+);
+
+test(
+  "F3 edge: a looked-up game a refresh brings into the list gets the panel's ↑/↓",
+  { tag: '@any-width' },
+  async ({ page }) => {
+    await asPlayer(page, { ...ALICE });
+    let first = true;
+    await patchJson(page, LIBRARY, (reply) => {
+      if (first) reply.games = reply.games.filter((g: { appid: number }) => g.appid !== 620);
+      first = false;
+    });
+    await page.goto('/lists/owned');
+    await expect(rows(page)).toHaveCount(5);
+    await lookUp(page, 'Portal 2');
+    await expect(page.locator('#panel-nav a')).toHaveCount(0);
+    await page.getByRole('button', { name: /^Updated\b/ }).dispatchEvent('click'); // a phone's panel covers it
+    await expect(rows(page)).toHaveCount(6);
+    await expect(page.locator('.panel-nav-pos')).toHaveText(/^\d \/ 6$/);
+    // Again, over a table rebuilt under the open panel.
+    await page.getByRole('button', { name: /^Updated\b/ }).dispatchEvent('click');
+    await expect(page.locator('.panel-nav-pos')).toHaveText(/^\d \/ 6$/);
+    await expect(page.getByRole('link', { name: 'Next game' })).toBeVisible();
+  },
+);
+
+for (const closed of [true, false])
+  test(
+    `F3 edge: a list loading under ?game= leaves the game looked up meanwhile ${closed ? 'closed' : 'open'}`,
+    { tag: '@any-width' },
+    async ({ page }) => {
+      await asPlayer(page, ALICE);
+      const held = await gate(page, LIBRARY);
+      await page.goto('/lists/owned?game=1145360');
+      await held.requested;
+      await lookUp(page, 'Portal 2');
+      if (closed) await page.getByRole('button', { name: 'Close', exact: true }).click();
+      held.release();
+      await expect(rows(page)).toHaveCount(6);
+      if (closed) {
+        await expect(page.locator('#game-panel')).toBeHidden();
+        await expect(page.locator('#panel-nav a')).toHaveCount(0);
+        await expect(page).toHaveURL(/\/lists\/owned$/);
+      } else {
+        await expect(page.locator('.panel-nav-pos')).toHaveText(/^\d \/ 6$/);
+        await expect(page.locator('#panel-title')).toHaveText('Portal 2');
+        await expect(page).toHaveURL(/[?&]game=620\b/);
+      }
+    },
+  );
+
+test(
+  "F3 edge: a link's screenshot doesn't open later, on a click of its game passed over while the list loaded",
+  { tag: '@any-width' },
+  async ({ page }) => {
+    await asPlayer(page, ALICE);
+    const held = await gate(page, LIBRARY);
+    await page.goto('/lists/owned?game=1145360&shot=s1');
+    await held.requested;
+    await lookUp(page, 'Portal 2');
+    held.release();
+    await expect(page.locator('.panel-nav-pos')).toHaveText(/^\d \/ 6$/);
+    await page.getByRole('button', { name: 'Close', exact: true }).click();
+    await row(page, 'Hades').getByText('Hades').click();
+    await expect(page.locator('#panel-title')).toHaveText('Hades');
+    await expect(page.locator('#screenshot-lightbox')).not.toHaveAttribute('open');
+    await expect(page.locator('#panel-hero .panel-hero-open')).toBeVisible();
   },
 );
 

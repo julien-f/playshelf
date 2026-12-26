@@ -36,7 +36,7 @@ test(
   },
 );
 
-// The first details stream sends Hades whole and Portal 2 without its store part, then stays open.
+// The first details stream sends Hades whole and Portal 2 without its store part, then stays open until `cutStream()`.
 // Returns the appids of each stream after it.
 async function streamCutMidway(page: Page): Promise<number[][]> {
   const asked: number[][] = [];
@@ -58,7 +58,12 @@ async function streamCutMidway(page: Page): Promise<number[][]> {
           (window as unknown as { streamAsked(appids: number[]): void }).streamAsked(games.map((g) => g.appid));
         else {
           first = false;
-          const stream = new ReadableStream({ start: (c) => c.enqueue(new TextEncoder().encode(body)) });
+          const stream = new ReadableStream({
+            start: (c) => {
+              c.enqueue(new TextEncoder().encode(body));
+              Object.assign(window, { cutStream: () => c.close() });
+            },
+          });
           return Promise.resolve(new Response(stream));
         }
         return fetch(input, init);
@@ -102,6 +107,45 @@ test(
     await expect.poll(() => asked.map((appids) => appids.toSorted())).toEqual([NOT_IN_YET]);
     await expect(row(page, 'Stardew Valley').locator('[data-col-key="hltbAll"]')).not.toBeEmpty();
     await expect(page.getByRole('main')).toContainText('Steam request failed');
+  },
+);
+
+test(
+  'D1 edge: a refresh whose details stream is cut short fails only what a half-loaded game still lacked',
+  { tag: '@any-width' },
+  async ({ page }) => {
+    await asPlayer(page, ALICE);
+    const asked = await streamCutMidway(page);
+    await page.route('**/api/game-details/stream', (route) =>
+      route.fulfill({ contentType: 'text/event-stream', body: '' }),
+    );
+    await page.goto('/lists/owned');
+    const hltb = row(page, 'Portal 2').locator('[data-col-key="hltbAll"]');
+    await expect(hltb).toHaveText(/\d/);
+    const before = (await hltb.textContent())!;
+    await page.getByRole('button', { name: /^Updated\b/ }).click();
+    await expect.poll(() => asked.length).toBe(1);
+    await expect(page.locator('.list-status')).toContainText('HowLongToBeat');
+    await expect(hltb).toHaveText(before);
+    await expect(row(page, 'Portal 2').getByTitle(/HowLongToBeat didn't answer/)).toHaveCount(0);
+    await expect(row(page, 'Portal 2').getByTitle(/Steam store didn't answer/)).not.toHaveCount(0);
+  },
+);
+
+test(
+  'D1 edge: a details stream cut short keeps the store details an opened game loaded itself',
+  { tag: '@any-width' },
+  async ({ page }) => {
+    await asPlayer(page, ALICE);
+    await streamCutMidway(page);
+    await page.goto('/lists/owned?game=620');
+    const genres = row(page, 'Portal 2').locator('[data-col-key="genres"]');
+    await expect(genres).toHaveText(/\w/);
+    const before = (await genres.textContent())!;
+    await page.evaluate(() => (window as unknown as { cutStream(): void }).cutStream());
+    await expect(page.locator('.list-status')).toContainText("didn't answer for 4 games");
+    await expect(genres).toHaveText(before);
+    await expect(row(page, 'Portal 2').getByTitle(/didn't answer/)).toHaveCount(0);
   },
 );
 

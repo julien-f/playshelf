@@ -158,7 +158,7 @@ import { describeListRef, createDefaultNaming, listDisplayName, opLabel, OP_SYMB
 import { comparisonUrl, encodeListFormula, shareListUrl } from './listShare.ts';
 import { copyWithFeedback } from './clipboard.ts';
 import { setBaseTitle } from './pageTitle.ts';
-import type { Game, GameList, GameMeta, CombineOp, ListRef, SavedView } from './types.ts';
+import type { Game, GameList, GameMeta, CombineOp, ListRef, ReadonlyGame, SavedView } from './types.ts';
 import { applyDetailsEvent, type DetailsEvent } from './detailsEvent.ts';
 import {
   getList,
@@ -979,6 +979,8 @@ export default function ListRoute() {
   function tableData(): Game[] {
     return rowsStore.filter((r) => isListed(r) && (kind !== 'notes' || hasNote(r)));
   }
+  // Read while the table is empty: games are coming, none listed yet.
+  const awaitingRows = (): boolean => (loadFraction() != null || !!detailsRetry()) && gameCount() > 0;
   const gameCount = (): number => (kind === 'notes' ? rowsStore.filter(hasNote).length : rowsStore.length);
 
   // Reads tableReady so a caller tracking this list (the panel's nav bar) follows a table rebuild.
@@ -1106,6 +1108,20 @@ export default function ListRoute() {
     ),
   );
 
+  function showPanelNav(game: ReadonlyGame): void {
+    renderPanelNav({ hasList: !!table, game, getGameList, onStep: stepGame, onReroll: pickRandomGame });
+  }
+
+  // A game looked up before the list held it steps through it once it does, its panel left as it is.
+  createEffect(
+    on(tableReady, (ready) => {
+      const game = getPanelGame();
+      if (!ready || !game?.standalone || !rowStore.getRow(game.appid)) return;
+      setStandaloneRows(game.appid, 'standalone', false);
+      showPanelNav(game);
+    }),
+  );
+
   function openGame(game: Game, { isRandom = false }: { isRandom?: boolean } = {}): void {
     if (!isRandom) clearRandomQueue(randomQueueKey());
     const resolved = rowStore.getRow(game.appid) ?? standaloneRows[game.appid] ?? game;
@@ -1113,7 +1129,7 @@ export default function ListRoute() {
     // `pendingHopAppid` there), which is the only way the `/game/:appid` path — where the open
     // happens a whole route navigation later, from load() — could preserve one at all.
     panelOpen(resolved);
-    renderPanelNav({ hasList: !!table, game: resolved, getGameList, onStep: stepGame, onReroll: pickRandomGame });
+    showPanelNav(resolved);
     // Reveals the newly-open game in the table (expands its group, jumps to its page, scrolls it
     // into view) without stealing real DOM focus from the panel — `@vates/data-table-solid`'s
     // external focus API (>= 0.14), built for exactly this "external nav just changed the current
@@ -1483,15 +1499,18 @@ export default function ListRoute() {
       return { failure, limited };
     }
     // Rows the stream never answered (refused, dropped, cut short) would otherwise stay loading: only the
-    // missing part's sources fail.
+    // missing part's sources fail, not one the row already had (before a refresh, or from loadMedia).
     for (const appid of new Set([...unanswered.fast, ...unanswered.store])) {
-      const fast = unanswered.fast.has(appid);
-      const store = unanswered.store.has(appid);
+      const row = rowStore.getRow(appid);
+      const lacks = (sources: readonly string[]) =>
+        !row?.details || sources.some((source) => row.pendingSources?.includes(source));
+      const fast = unanswered.fast.has(appid) && lacks(FAST_DETAIL_SOURCES);
+      const store = unanswered.store.has(appid) && lacks(STORE_DETAIL_SOURCES);
       const failed = [...(fast ? FAST_DETAIL_SOURCES : []), ...(store ? STORE_DETAIL_SOURCES : [])];
       const part = fast && store ? undefined : fast ? 'fast' : 'store';
-      if (fast) counts.fast++;
-      if (store) counts.store++;
-      detailBatcher.push({ appid, ...NO_DETAILS, basics: null, part, failed }, gen);
+      if (unanswered.fast.has(appid)) counts.fast++;
+      if (unanswered.store.has(appid)) counts.store++;
+      if (failed.length) detailBatcher.push({ appid, ...NO_DETAILS, basics: null, part, failed }, gen);
       counts.done++;
     }
     detailBatcher.flushNow();
@@ -1595,17 +1614,17 @@ export default function ListRoute() {
 
   // Backs the side panel's own "↻ Refresh" button, registered with the shell (see AppShell.tsx's
   // `refreshGame`) — force-refetches this one game's rating/HLTB/store metadata/tags and writes
-  // them onto its store-backed row. Not every open game is one of this route's rows (a standalone
-  // lookup isn't), so `mutateRow` returning undefined means it's a standalone one instead, which
-  // has its own store (see standaloneRows).
+  // them onto its store-backed row. Not every open game is one of this route's rows: a standalone
+  // lookup has its own store (see standaloneRows).
   async function refreshGame(game: Game): Promise<void> {
     const unresolved = !game.details?.meta;
     const gen = loadGuard.current();
     try {
       const data: DetailsEvent = { ...(await fetchGameDetails(game.appid, { refresh: true })), appid: game.appid };
       noteLimited(gen, data.limited);
-      const updated = rowStore.mutateRow(game.appid, (draft) => applyDetailsEvent(draft, data));
-      if (!updated && standaloneRows[game.appid]) {
+      rowStore.mutateRow(game.appid, (draft) => applyDetailsEvent(draft, data));
+      // Both, for a game looked up before the list held it: the panel still shows the lookup.
+      if (standaloneRows[game.appid]) {
         setStandaloneRows(
           game.appid,
           produce((draft) => applyDetailsEvent(draft, data)),
@@ -2059,12 +2078,14 @@ export default function ListRoute() {
         sorts: sort,
         ...(groupBy ? { groupBy } : {}),
       };
-      const state = createTableState<Game>(tableData, allColumns, {
+      const getRowId = (row: Game) => row.appid;
+      const state = createTableState<Game>(tableData, allColumns, () => ({
         initialViewState: tableDefaults,
         // A collapsed group would hide its games.
         defaultGroupsCollapsed: false,
-        getRowId: (row) => row.appid,
-      });
+        getRowId,
+        labels: awaitingRows() ? { noRows: 'Loading…' } : {},
+      }));
       createEffect(
         on(
           () => !!state.filter.include().tags?.size,
@@ -2157,14 +2178,14 @@ export default function ListRoute() {
     // navigation, an account change) — a later pass reading the by-then-stripped URL would
     // otherwise wipe a value the first pass hasn't replayed yet. Cleared only by the replay.
     const search = new URLSearchParams(routerLocation.search);
+    const gameParam = search.get('game');
+    // Not once another game was opened, or the panel closed, while the list loaded: the router's location lags that.
+    const stillNamed = new URLSearchParams(currentAddress().search).get('game') === gameParam;
     const shotParam = search.get('shot');
-    if (shotParam) pendingShot = { appid: Number(search.get('game') ?? params.appid), shot: shotParam };
+    if (shotParam && stillNamed) pendingShot = { appid: Number(gameParam ?? params.appid), shot: shotParam };
     if (kind === 'recent') {
       if (params.appid) openOrAddRecentGame(Number(params.appid));
-    } else {
-      const gameParam = search.get('game');
-      if (gameParam) handleOpenGameRequest(Number(gameParam));
-    }
+    } else if (gameParam && stillNamed) handleOpenGameRequest(Number(gameParam));
 
     // rowsStore, not rows: a first /game/:appid lookup just added its row above. The server refuses an empty stream.
     if (!rowsStore.length) return;
@@ -3344,10 +3365,8 @@ export default function ListRoute() {
         >
           No account selected — <A href="/">pick one on Home</A>.
         </Show>
-        <Show when={loadFraction()}>
-          {(fraction) => (
-            <progress class="list-progress" value={fraction()} max={1} aria-label="Loading game details" />
-          )}
+        <Show when={loadFraction() != null}>
+          <progress class="list-progress" value={loadFraction()!} max={1} aria-label="Loading game details" />
         </Show>
         <Show when={failedSummary()}>
           {(summary) => (

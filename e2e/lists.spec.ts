@@ -1138,6 +1138,56 @@ test('L7 edge: games with notes are named before their details load', { tag: '@a
   await expect(rating).toHaveText(/^\d+$/);
 });
 
+test(
+  "L1 edge: a list whose games aren't in yet shows its progress from 0 and says Loading…, not No rows",
+  { tag: '@any-width' },
+  async ({ page }) => {
+    await asPlayer(page, ALICE);
+    const details = await gate(page, '**/api/game-details/stream');
+    await page.goto('/lists/owned');
+    await expect(page.locator('.list-status')).toContainText('0 / 6 games loaded');
+    await expect(page.getByRole('progressbar', { name: 'Loading game details' })).toHaveJSProperty('value', 0);
+    const table = page.locator('.table-container');
+    await expect(table).toContainText('Loading…');
+    await expect(table).not.toContainText('No rows');
+    details.release();
+    await expect(rows(page)).toHaveCount(6);
+    await expect(table).not.toContainText('Loading…');
+    await expect(page.getByRole('progressbar', { name: 'Loading game details' })).toHaveCount(0);
+    await page.locator('.dt-search-input').fill('no such game');
+    await expect(table).toContainText('No matching rows');
+  },
+);
+
+test(
+  "L1 edge: a search matching none of the games in so far says so, though others still load; an empty list isn't Loading…",
+  { tag: '@any-width' },
+  async ({ page }) => {
+    await asPlayer(page, ALICE, { lists: [picksList([])] });
+    await page.addInitScript(
+      (body) => {
+        const { fetch } = window;
+        window.fetch = (input, init) =>
+          input === '/api/game-details/stream'
+            ? Promise.resolve(
+                new Response(new ReadableStream({ start: (c) => c.enqueue(new TextEncoder().encode(body)) })),
+              )
+            : fetch(input, init);
+      },
+      `data: ${respond('GET', new URL('http://localhost/api/game-details/1145360'), null).body.replace(/^\{/, '{"appid":1145360,')}\n\n`,
+    );
+    await page.goto('/lists/owned');
+    await expect(rows(page)).toHaveCount(1);
+    await expect(page.locator('.list-status')).toContainText('1 / 6 games loaded');
+    await page.locator('.dt-search-input').fill('no such game');
+    await expect(page.locator('.table-container')).toContainText('No matching rows');
+    await expect(page.locator('.table-container')).not.toContainText('Loading…');
+    await page.goto('/lists/picks');
+    await expect(page.locator('.list-empty')).toBeVisible();
+    await expect(page.getByRole('main')).not.toContainText('Loading…');
+  },
+);
+
 test('L7 edge: a first note, on a game in no list, brings the Home card; deleting it there empties the list', async ({
   page,
 }) => {

@@ -5,7 +5,7 @@ import { createComponent, createEffect, createRoot, createSignal } from 'solid-j
 import ChevronDown from 'lucide-solid/icons/chevron-down';
 import ChevronUp from 'lucide-solid/icons/chevron-up';
 import Dices from 'lucide-solid/icons/dices';
-import type { Game } from './types.ts';
+import type { Game, ReadonlyGame } from './types.ts';
 import { pointGameLink } from './gameLink.ts';
 import { isPlainClick, pressOnSpace } from './utils.ts';
 
@@ -43,7 +43,7 @@ export function renderPanelNav({
   onReroll,
 }: {
   hasList: boolean;
-  game: Game;
+  game: ReadonlyGame;
   getGameList: () => Game[];
   onStep: (dir: 1 | -1) => void;
   onReroll: () => void;
@@ -94,7 +94,7 @@ export function listPosition(list: readonly Game[], appid: number): { index: num
 // The step through `getGameList()` ("current index, wrap around"), shared by the lightbox and the nav-bar buttons above.
 // Returns null when there's nothing to step to (a standalone lookup, or the current game
 // somehow isn't in the list).
-export function stepGameList(list: Game[], currentGame: Game | null, dir: 1 | -1): Game | null {
+export function stepGameList(list: Game[], currentGame: ReadonlyGame | null, dir: 1 | -1): Game | null {
   if (!currentGame || currentGame.standalone) return null;
   const idx = list.findIndex((g) => g.appid === currentGame.appid);
   if (idx === -1) return null;

@@ -60,6 +60,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - A list saved with a combine mode the app doesn't know opens as a union of its sources, instead of failing on every device
 - A shared or compare link with too many players or lists to load in a minute says so and what to do, instead of failing and blocking your searches
 - Link previews' image and the browser's "add as a search engine" address always use the instance's configured address (PUBLIC_ORIGIN): set it if you host your own
+- A list whose games are still loading shows its progress bar from the start and “Loading…”, not “No rows”
+- A game opened while its list is still loading gets the panel's ↑/↓ once the list is in, and is no longer replaced by the one in the link
+- When a list's details stop loading midway, a game keeps the ratings, times or store details it already had
 
 ### Development
 
