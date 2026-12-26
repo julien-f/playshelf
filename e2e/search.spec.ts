@@ -145,10 +145,10 @@ test('F2 edge: on /search, a lookup that fails says so', { tag: '@any-width' }, 
   );
   await page.goto('/search?q=hades');
   await expect(page.getByRole('status').filter({ hasText: 'Lookup failed' })).toContainText('Steam store error 500');
-  await expect(cardButton(page, 'Rating')).toContainText("didn't answer");
+  await expect(cardButton(page, 'To beat')).toContainText("didn't answer");
   await page.unrouteAll();
   await page.getByRole('button', { name: 'Refresh details' }).click();
-  await expect(cardButton(page, 'Rating')).not.toContainText("didn't answer");
+  await expect(cardButton(page, 'To beat')).not.toContainText("didn't answer");
   // Looked up after all: it joins Recently Looked Up.
   await page.goto('/game');
   await expect(row(page, 'Hades')).toBeVisible();
