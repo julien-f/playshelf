@@ -79,6 +79,7 @@ Home's combine form (`CombineForm.tsx`) picks 2+ source lists and an operation, 
 
 - `union`, `intersect`, `subtract` — a flat list. Order matters only for `subtract` (first source minus the union of the rest, `combine.ts`); the form tracks pick order and shows it as a numbered, reorderable (▲▼) list while `subtract` is selected.
 - `group-by-membership` — rows grouped by which combination of sources each game belongs to. N accounts' Owned lists combined this way is a library comparison.
+- A stored list whose `op` is none of these reads as a `union`, with one `[lists]` warning (`listsStore.ts`'s `readLists`); its next edit stores the repair.
 
 Unsaved combined lists, viewed live with "Save as a list", are at `/lists/shared`: a shared link, a comparison, a bundle's "What does this add?".
 

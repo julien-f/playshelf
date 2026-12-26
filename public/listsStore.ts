@@ -27,8 +27,19 @@ import type { Folder, GameList, ListRef, CombineOp } from './types.ts';
 const LISTS_KEY = 'lists';
 const FOLDERS_KEY = 'folders';
 
+const warnedOps = new Set<string>(); // list ids
+
+// Repaired in the copy only, so a read never writes: the next edit of a list stores the repair.
 function readLists(): GameList[] {
-  return getPref<GameList[]>(LISTS_KEY, []);
+  const lists = getPref<GameList[]>(LISTS_KEY, []);
+  for (const list of lists) {
+    if (list.op === undefined || isCombineOp(list.op)) continue;
+    if (!warnedOps.has(list.id))
+      console.warn(`[lists] ${list.id} has an unknown combine op ("${list.op}"), read as a union`);
+    warnedOps.add(list.id);
+    list.op = 'union';
+  }
+  return lists;
 }
 function writeLists(lists: GameList[]): void {
   setPref(LISTS_KEY, lists);
