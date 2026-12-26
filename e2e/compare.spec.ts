@@ -489,6 +489,7 @@ test('C1 edge: the comparison states its mode once, in its select', { tag: '@any
 test('C3 edge: a saved comparison keeps the name its page had', async ({ page }) => {
   await asPlayer(page, ALICE);
   await page.goto('/lists/compare?u=alice&u=bob');
+  await expect(page).toHaveURL(comparison('group-by-membership', ALICE, BOB)); // the title shows while still resolving
   await expect(page.getByRole('heading', { name: 'Alice vs. Bob' })).toBeVisible();
   await unfoldHeroActions(page);
   await page.getByRole('button', { name: 'Save as a list' }).click();
@@ -1139,6 +1140,7 @@ test('C1 edge: the player boxes suggest the friends Home fetched, below the stor
   await expect(page.locator('.compare-token').filter({ hasText: 'Carol' })).toHaveCount(1);
   await box.press('Escape');
   await page.getByRole('button', { name: 'Compare libraries' }).click();
+  await expect(page).toHaveURL(comparison('group-by-membership', ALICE, CAROL)); // the title shows while still resolving
   await expect(page.getByRole('heading', { name: 'Alice vs. Carol' })).toBeVisible();
   await unfoldHeroActions(page);
   // Every text the chips take from the click on: named from the first render, never by Steam ID.

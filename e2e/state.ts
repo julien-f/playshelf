@@ -125,6 +125,8 @@ export const PRIVATE_LIBRARY =
 
 // A phone folds the hero's secondary actions behind More actions; a wider screen shows them.
 export async function unfoldHeroActions(page: Page) {
+  // Until its list is known, a hero can show its title with no button yet: isVisible() alone would skip the unfolding.
+  await expect(page.locator('.list-hero-actions').getByRole('button').first()).toBeVisible();
   const more = page.getByRole('button', { name: 'More actions' });
   if (await more.isVisible()) await more.click();
 }
