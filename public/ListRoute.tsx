@@ -1499,15 +1499,18 @@ export default function ListRoute() {
       return { failure, limited };
     }
     // Rows the stream never answered (refused, dropped, cut short) would otherwise stay loading: only the
-    // missing part's sources fail.
+    // missing part's sources fail, not one the row already had (before a refresh, or from loadMedia).
     for (const appid of new Set([...unanswered.fast, ...unanswered.store])) {
-      const fast = unanswered.fast.has(appid);
-      const store = unanswered.store.has(appid);
+      const row = rowStore.getRow(appid);
+      const lacks = (sources: readonly string[]) =>
+        !row?.details || sources.some((source) => row.pendingSources?.includes(source));
+      const fast = unanswered.fast.has(appid) && lacks(FAST_DETAIL_SOURCES);
+      const store = unanswered.store.has(appid) && lacks(STORE_DETAIL_SOURCES);
       const failed = [...(fast ? FAST_DETAIL_SOURCES : []), ...(store ? STORE_DETAIL_SOURCES : [])];
       const part = fast && store ? undefined : fast ? 'fast' : 'store';
-      if (fast) counts.fast++;
-      if (store) counts.store++;
-      detailBatcher.push({ appid, ...NO_DETAILS, basics: null, part, failed }, gen);
+      if (unanswered.fast.has(appid)) counts.fast++;
+      if (unanswered.store.has(appid)) counts.store++;
+      if (failed.length) detailBatcher.push({ appid, ...NO_DETAILS, basics: null, part, failed }, gen);
       counts.done++;
     }
     detailBatcher.flushNow();

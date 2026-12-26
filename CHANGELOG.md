@@ -59,6 +59,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - A change the server was too busy to sync goes again a minute later, and one made while signing in syncs too
 - A list whose games are still loading shows its progress bar from the start and “Loading…”, not “No rows”
 - A game opened while its list is still loading gets the panel's ↑/↓ once the list is in, and is no longer replaced by the one in the link
+- When a list's details stop loading midway, a game keeps the ratings, times or store details it already had
 
 ### Development
 
