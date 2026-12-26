@@ -58,11 +58,11 @@ export function searchFindsNote(query: string | undefined): boolean {
 }
 
 // An empty text deletes the note. Returns whether the change is stored on this device.
-export function setNote(appid: number, text: string, name: string): boolean {
+// `limit`: an editor opened on a longer note (two joined by a claim) allows that length.
+export function setNote(appid: number, text: string, name: string, limit = NOTE_MAX_LENGTH): boolean {
   const shown = shownNotes().get(appid);
   const current = shown?.note.text ?? '';
-  // A claimed note that joined two texts may be longer: editing it doesn't cut it.
-  const next = text.trim().slice(0, Math.max(NOTE_MAX_LENGTH, current.length)).trimEnd();
+  const next = text.trim().slice(0, limit).trimEnd();
   if (next === current) return true;
   // Editing a note shown while nobody is signed in leaves it its owner's.
   const owner = shown ? shown.owner : lastSignedInSteamid();

@@ -232,6 +232,9 @@ export async function initAuth(): Promise<void> {
       location.reload();
       return;
     }
+    // Notes written while the merge uploaded, when this browser didn't know yet whose they were.
+    for (const [key, entry] of Object.entries(claimUnownedNotes(steamid, prefs ?? {})))
+      void pushPrefToServer(key, entry.value, entry.updatedAt);
     prefsSynced.resolve(); // before the account resolve, which a list's rows needn't wait for
     await autoPopulateAccountFromLogin(steamid);
   } catch (err) {

@@ -28,7 +28,8 @@ const stored = () =>
 // Accounts already picked, so signing in resolves none over the network.
 const slot = { id: '1', members: ['1'], rawInputs: ['1'] };
 
-// The server's side: one account's prefs per steamid, `session` naming the cookie's, `me` replacing /api/me's answer.
+// The server's side: one account's prefs per steamid, `session` naming the cookie's, `me` delaying /api/me's answer,
+// `held` the pushes'.
 let server;
 beforeEach(async (t) => {
   global.localStorage = makeMemoryLocalStorage();
@@ -52,6 +53,8 @@ beforeEach(async (t) => {
     }
     if (url.startsWith('/api/me/prefs/')) {
       if (!session) return { ok: false, status: 401 };
+      server.onPush?.();
+      if (server.held) await server.held;
       const k = decodeURIComponent(url.slice('/api/me/prefs/'.length));
       server.pushes.push({ session, key: k, keepalive: opts.keepalive });
       server.prefs[session][k] = JSON.parse(opts.body);
@@ -92,14 +95,15 @@ test('setNote: stores a trimmed note, replaces it, and lists the newest first', 
   );
 });
 
-test('setNote: cuts at NOTE_MAX_LENGTH, but never below the length the note already has', () => {
+test("setNote: cuts at NOTE_MAX_LENGTH, or at the editor's own limit whatever is stored by then", () => {
   const { setNote, NOTE_MAX_LENGTH } = notes();
   setNote(620, 'x'.repeat(NOTE_MAX_LENGTH + 5), 'Portal 2');
   assert.equal(textOf(620).length, NOTE_MAX_LENGTH);
-  // As a claim that kept both texts leaves it.
-  prefs().setPref('note:620', { text: 'x'.repeat(NOTE_MAX_LENGTH + 50), name: 'Portal 2' });
-  setNote(620, 'y'.repeat(NOTE_MAX_LENGTH + 40), 'Portal 2');
-  assert.equal(textOf(620).length, NOTE_MAX_LENGTH + 40);
+  // An editor opened on a longer claimed note, its shortened draft saved, then taken back.
+  const claimed = 'y'.repeat(NOTE_MAX_LENGTH + 50);
+  setNote(620, 'short', 'Portal 2', claimed.length);
+  setNote(620, claimed, 'Portal 2', claimed.length);
+  assert.equal(textOf(620), claimed);
 });
 
 test("searchFindsNote: matches as the table's search does, without accents or case", () => {
@@ -291,6 +295,30 @@ test('a claimed note joins the one the account has, whatever their times, and wi
   assert.equal(textOf(620), 'account\n\nlocal');
   assert.deepEqual(server.prefs[A][key(620, A)].value.text, 'account\n\nlocal');
   assert.deepEqual(stored(), { [key(620, A)]: 'account\n\nlocal' });
+});
+
+test('claiming many notes writes the storage once', (t) => {
+  for (let appid = 1; appid <= 20; appid++) notes().setNote(appid, `note ${appid}`, 'Game');
+  const setItem = t.mock.method(global.localStorage, 'setItem');
+  require('../public/noteClaim.ts').claimUnownedNotes(A, {});
+  assert.equal(setItem.mock.callCount(), 1);
+  assert.equal(Object.keys(stored()).length, 20);
+  assert.equal(stored()[key(20, A)], 'note 20');
+});
+
+test('a note written while a first sign-in uploads is claimed and pushed once it ends', async () => {
+  notes().setNote(400, 'before', 'Portal');
+  let release;
+  server.held = new Promise((resolve) => (release = resolve));
+  const uploading = new Promise((resolve) => (server.onPush = resolve));
+  const loaded = signIn(A);
+  await uploading;
+  notes().setNote(620, 'written meanwhile', 'Portal 2');
+  release();
+  await loaded;
+  assert.equal(textOf(620), 'written meanwhile');
+  assert.deepEqual(stored(), { [key(400, A)]: 'before', [key(620, A)]: 'written meanwhile' });
+  assert.equal(server.prefs[A][key(620, A)].value.text, 'written meanwhile');
 });
 
 test('a claimed note with the text the account has only drops the unowned copy', async () => {

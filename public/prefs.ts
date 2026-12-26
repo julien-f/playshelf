@@ -191,11 +191,15 @@ export function removePref(key: string): boolean {
   return !removed || writeEdit(rest, key);
 }
 
-// Replaces `from` with `to` in one write, so neither is lost if storage refuses it. Not pushed: for the merge.
-export function movePrefEntry(from: string, to: string, entry: PrefEntry): boolean {
-  const { [from]: _moved, ...rest } = readCache().entries;
-  const written = writeEntries({ ...rest, [to]: entry });
-  if (written) batch(() => [from, to].forEach(notifyChanged));
+// Replaces each `from` with its `to`, all in one write, so none is lost if storage refuses it. Not pushed: for the merge.
+export function movePrefEntries(moves: readonly { from: string; to: string; entry: PrefEntry }[]): boolean {
+  const entries = { ...readCache().entries };
+  for (const { from, to, entry } of moves) {
+    delete entries[from];
+    entries[to] = entry;
+  }
+  const written = writeEntries(entries);
+  if (written) batch(() => moves.forEach(({ from, to }) => [from, to].forEach(notifyChanged)));
   return written;
 }
 

@@ -180,7 +180,7 @@ The player's free-text note on a game (`gameNotes.ts`; `NOTE_MAX_LENGTH` charact
 - **Owner of a new note** (`authStore.ts`'s `lastSignedInSteamid`): the signed-in user, else `signed-in-as`, which outlives an expired session and covers a page load until `/api/me` answers.
 - **Shown**: the owner's only. With no owner (signed out), every note on this browser, the newest per game: an edit or deletion there keeps the note's owner.
 - **The merge** takes only the signing-in account's note keys, and the newer wins even at a device's first sync.
-- **Signing in claims the unowned notes** (`noteClaim.ts`): each moves to the account's key, so the next person can't claim it too. When the account has another text both are kept, the account's first, even past `NOTE_MAX_LENGTH`; its deletion doesn't erase the claimed text.
+- **Signing in claims the unowned notes** (`noteClaim.ts`): each moves to the account's key, so the next person can't claim it too. When the account has another text both are kept, the account's first, even past `NOTE_MAX_LENGTH`; its deletion doesn't erase the claimed text. Claimed again once the merge's uploads end, for a note written meanwhile.
 - **A deleted note** is stored as an empty text, or the next merge would bring it back; an unowned one is removed, or its deletion could erase the account's note.
 - **The server refuses another account's note** (403): a tab still open as A after B signed in sends A's edits with B's cookie. They stay local and go up at A's next sign-in.
 

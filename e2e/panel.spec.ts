@@ -1180,6 +1180,24 @@ const noteField = (page: Page) => page.getByRole('textbox', { name: 'My note' })
 const noteCard = (page: Page) => page.locator('#game-panel').getByRole('region', { name: 'My note' });
 const addNote = (page: Page) => page.getByRole('button', { name: 'Add a note' });
 
+const hidePage = (page: Page) =>
+  page.evaluate(() => {
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+
+// The note on 620, as another tab writes it.
+const writeNoteElsewhere = (page: Page, text: string) =>
+  page.evaluate((text) => {
+    const key = 'steam.isonoe.net:prefs';
+    const oldValue = localStorage.getItem(key);
+    const prefs = JSON.parse(oldValue!);
+    prefs['note:620'] = { value: { text, name: 'Portal 2' }, updatedAt: Date.now() + 1000 };
+    const newValue = JSON.stringify(prefs);
+    localStorage.setItem(key, newValue);
+    window.dispatchEvent(new StorageEvent('storage', { key, oldValue, newValue, storageArea: localStorage }));
+  }, text);
+
 test('F5.1-3: a note is added, kept over a reload, edited and deleted, its mark following it', async ({ page }) => {
   await asPlayer(page, ALICE);
   await page.goto('/lists/owned?game=620');
@@ -1225,16 +1243,17 @@ test('F5 edge: Esc or Cancel keeps the old note and the panel', async ({ page })
   }
 });
 
-test('F5 edge: a note is saved by a click elsewhere, which still acts, by another game and by a close', async ({
+test('F5 edge: a note is saved by a click or tap elsewhere, which still acts, by another game and by a close', async ({
   page,
-}) => {
+}, testInfo) => {
   await asPlayer(page, ALICE);
   await page.goto('/lists/owned?game=620');
   await addNote(page).click();
   await noteField(page).fill('one\ntwo\nthree\nfour\nfive\nsix');
   const tile = cardButton(page, 'To beat');
   const wasOpen = await tile.getAttribute('aria-expanded');
-  await tile.click();
+  // A tap moves the focus after pointerup, a click before.
+  await (testInfo.project.name === 'phone' ? tile.tap() : tile.click());
   await expect(tile).toHaveAttribute('aria-expanded', wasOpen === 'true' ? 'false' : 'true');
   await expect(noteField(page)).toHaveCount(0);
   await expect(noteCard(page)).toContainText('six');
@@ -1256,6 +1275,26 @@ test('F5 edge: a note is saved by a click elsewhere, which still acts, by anothe
   await expect(row(page, next!).locator('.status-mark.noted')).toHaveAttribute('title', 'Next one');
 });
 
+test("F5 edge: a draft typed before the sign-in check answers joins the account's note", async ({ page }) => {
+  await asPlayer(page, ALICE);
+  const key = `note:${ALICE.steamid}:620`;
+  const prefs = { [key]: { value: { text: 'From my phone', name: 'Portal 2' }, updatedAt: 1000 } };
+  await page.route('**/api/me', (route) => route.fulfill({ json: { steamid: ALICE.steamid, prefs } }));
+  await page.route('**/api/me/prefs/*', async (route) => {
+    const pushed = decodeURIComponent(route.request().url().split('/').pop()!);
+    if (pushed === key) prefs[key] = route.request().postDataJSON();
+    await route.fulfill({ json: { ok: true } });
+  });
+  const me = await gate(page, '**/api/me');
+  await page.goto('/game/620');
+  await me.requested;
+  await addNote(page).click();
+  await noteField(page).fill('Typed here');
+  me.release(); // the merge adopts the account's note and reloads
+  await expect(noteCard(page).locator('.panel-note-text')).toHaveText('From my phone\n\nTyped here');
+  await expect.poll(() => prefs[key].value.text).toBe('From my phone\n\nTyped here');
+});
+
 test('F5 edge: a reload mid-typing keeps the draft', async ({ page }) => {
   await asPlayer(page, ALICE);
   await page.goto('/game/620');
@@ -1270,10 +1309,7 @@ test('F5 edge: Esc takes back a draft saved while the page was hidden', async ({
   await page.goto('/game/620');
   await page.getByRole('button', { name: 'Edit note' }).click();
   await noteField(page).fill('Half a thou');
-  await page.evaluate(() => {
-    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
-    document.dispatchEvent(new Event('visibilitychange'));
-  });
+  await hidePage(page);
   const stored = () => page.evaluate(() => localStorage.getItem('steam.isonoe.net:prefs'));
   expect(await stored()).toContain('Half a thou');
   await expect(noteField(page)).toHaveValue('Half a thou'); // still editing
@@ -1286,19 +1322,22 @@ test('F5 edge: an editor left untouched keeps a newer note synced meanwhile', as
   await asPlayer(page, ALICE, { notes: [{ appid: 620, text: 'Old' }] });
   await page.goto('/game/620');
   await page.getByRole('button', { name: 'Edit note' }).click();
-  // As another tab writes it.
-  await page.evaluate(() => {
-    const key = 'steam.isonoe.net:prefs';
-    const oldValue = localStorage.getItem(key);
-    const prefs = JSON.parse(oldValue!);
-    prefs['note:620'] = { value: { text: 'Newer', name: 'Portal 2' }, updatedAt: Date.now() + 1000 };
-    const newValue = JSON.stringify(prefs);
-    localStorage.setItem(key, newValue);
-    window.dispatchEvent(new StorageEvent('storage', { key, oldValue, newValue, storageArea: localStorage }));
-  });
+  await writeNoteElsewhere(page, 'Newer');
   await page.locator('#panel-title').focus();
   await expect(noteField(page)).toHaveCount(0);
   await expect(noteCard(page)).toContainText('Newer');
+});
+
+test('F5 edge: a draft over a note changed meanwhile keeps both, and Esc only the other', async ({ page }) => {
+  await asPlayer(page, ALICE, { notes: [{ appid: 620, text: 'Old' }] });
+  await page.goto('/game/620');
+  await page.getByRole('button', { name: 'Edit note' }).click();
+  await noteField(page).fill('Mine');
+  await writeNoteElsewhere(page, 'Newer');
+  await hidePage(page);
+  await expect(noteField(page)).toHaveValue('Newer\n\nMine');
+  await noteField(page).press('Escape');
+  await expect(noteCard(page).locator('.panel-note-text')).toHaveText('Newer');
 });
 
 test('F5 edge: a note the browser cannot store keeps its editor and draft', async ({ page }) => {

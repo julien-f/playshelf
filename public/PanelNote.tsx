@@ -4,6 +4,7 @@ import StickyNote from 'lucide-solid/icons/sticky-note';
 import { announce } from './announce.ts';
 import { isSessionExpired, lastSignedInSteamid } from './authStore.ts';
 import { getNote, NOTE_MAX_LENGTH, setNote } from './gameNotes.ts';
+import { joinTexts } from './noteClaim.ts';
 import { isSignInConfigured } from './panelData.ts';
 import type { ReadonlyGame } from './types.ts';
 
@@ -40,11 +41,12 @@ function NoteHint(): JSX.Element {
 function NoteEditor(props: { game: ReadonlyGame; onClose: (refocus: boolean) => void }): JSX.Element {
   // The game it was opened on, whatever the panel shows by the time it saves.
   const game = untrack(() => props.game);
-  const opened = untrack(() => getNote(game.appid)?.text ?? '');
+  const inStorage = () => untrack(() => getNote(game.appid)?.text ?? '');
+  let opened = inStorage(); // what Cancel puts back
   let stored = opened; // what this edit last left in storage
   const [draft, setDraft] = createSignal(opened);
-  const maxLength = Math.max(NOTE_MAX_LENGTH, opened.length);
-  const left = () => maxLength - draft().length;
+  const [maxLength, setMaxLength] = createSignal(Math.max(NOTE_MAX_LENGTH, opened.length));
+  const left = () => maxLength() - draft().length;
   let done = false;
   let pressed = false;
   let leaving = false;
@@ -54,10 +56,20 @@ function NoteEditor(props: { game: ReadonlyGame; onClose: (refocus: boolean) => 
   // Every exit's save. Nothing typed writes nothing, or an untouched editor would overwrite a newer synced note.
   // False: not stored (prefs.ts's banner says so), so the draft must stay on screen.
   const commit = (): boolean => {
-    const text = untrack(draft).trim();
-    if (done || text === stored) return true;
-    if (!setNote(game.appid, text, game.name)) return false;
+    const typed = untrack(draft).trim();
+    if (done || typed === stored) return true;
+    // Changed under the editor (a sign-in merge, another tab), so never seen here: kept, before the draft.
+    const current = inStorage();
+    const changed = current !== stored && current !== typed;
+    const text = changed ? joinTexts(current, typed) : typed;
+    const limit = Math.max(untrack(maxLength), text.length);
+    if (!setNote(game.appid, text, game.name, limit)) return false;
     stored = text;
+    if (changed) {
+      opened = current;
+      setMaxLength(limit);
+      setDraft(text);
+    }
     return true;
   };
   const finish = (refocus: boolean) => {
@@ -68,7 +80,7 @@ function NoteEditor(props: { game: ReadonlyGame; onClose: (refocus: boolean) => 
   };
   const cancel = () => {
     // A draft saved while the page was hidden is taken back, unless another device's note replaced it.
-    if (stored !== opened && (getNote(game.appid)?.text ?? '') === stored) setNote(game.appid, opened, game.name);
+    if (stored !== opened && inStorage() === stored) setNote(game.appid, opened, game.name, untrack(maxLength));
     done = true;
     props.onClose(true);
   };
@@ -81,6 +93,7 @@ function NoteEditor(props: { game: ReadonlyGame; onClose: (refocus: boolean) => 
       leaving = commit(); // closing now would move what is being clicked from under the pointer
     else finish(false);
   };
+  // The mouse events, which a tap sends too: its focus moves on mousedown, after pointerup.
   const onPress = () => (pressed = true);
   const onRelease = () => {
     pressed = false;
@@ -92,9 +105,9 @@ function NoteEditor(props: { game: ReadonlyGame; onClose: (refocus: boolean) => 
   onMount(() => {
     field.focus();
     field.setSelectionRange(opened.length, opened.length);
-    document.addEventListener('pointerdown', onPress, true);
-    document.addEventListener('pointerup', onRelease, true);
-    document.addEventListener('pointercancel', onRelease, true);
+    document.addEventListener('mousedown', onPress, true);
+    document.addEventListener('mouseup', onRelease, true);
+    document.addEventListener('pointercancel', onRelease, true); // a press turned into a drag
     // A sign-in merge can reload the page mid-typing.
     window.addEventListener('pagehide', commit);
     document.addEventListener('visibilitychange', onHidden);
@@ -102,8 +115,8 @@ function NoteEditor(props: { game: ReadonlyGame; onClose: (refocus: boolean) => 
   onCleanup(() => {
     commit(); // the panel closed or moved to another game
     done = true;
-    document.removeEventListener('pointerdown', onPress, true);
-    document.removeEventListener('pointerup', onRelease, true);
+    document.removeEventListener('mousedown', onPress, true);
+    document.removeEventListener('mouseup', onRelease, true);
     document.removeEventListener('pointercancel', onRelease, true);
     window.removeEventListener('pagehide', commit);
     document.removeEventListener('visibilitychange', onHidden);
@@ -136,7 +149,7 @@ function NoteEditor(props: { game: ReadonlyGame; onClose: (refocus: boolean) => 
         ref={field}
         aria-labelledby={TITLE_ID}
         aria-describedby={HINT_ID}
-        maxLength={maxLength}
+        maxLength={maxLength()}
         rows={3}
         value={draft()}
         onInput={(e) => setDraft(e.currentTarget.value)}
