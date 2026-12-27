@@ -1186,6 +1186,11 @@ test(
     await expect(rows(page)).toContainText('It Takes Two');
     // A look, not a layout: nothing to save.
     await expect(page.getByText('kept in this tab until you save or discard')).toHaveCount(0);
+    await page.evaluate(() => {
+      navigator.clipboard.writeText = async () => {};
+    });
+    await page.getByRole('button', { name: 'Share layout' }).click();
+    await expect(page.getByRole('button', { name: 'Share layout' })).toHaveText('Copied, without Free now');
     await tile.click();
     await expect(rows(page)).toHaveCount(all);
 

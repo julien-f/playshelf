@@ -1822,6 +1822,7 @@ export default function ListRoute() {
     const searchDropped = searchFindsNote(view.searchQuery);
     const dropped = [
       ...(newOnly() ? ['New'] : []),
+      ...(freeOnly() ? ['Free now'] : []),
       ...(failedOnly('details') || failedOnly('prices') ? ['Show only these'] : []),
       ...personalColumnsUsed(view),
       ...(searchDropped ? ['the search'] : []),

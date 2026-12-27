@@ -667,6 +667,17 @@ test("extractPriceInfo: bestDeal carries that deal's own regular price", () => {
   assert.equal(extractPriceInfo({ deals: [{ price: { amount: 0 } }] }, 61).bestDeal.regular, null);
 });
 
+test('extractPriceInfo: a free deal whose end is past gives way to the next cheapest', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-27T17:01:00Z') });
+  const steam = { shop: { id: 61, name: 'Steam' }, price: { amount: 20 }, regular: { amount: 20 } };
+  const epic = (expiry) => ({ shop: { id: 16, name: 'Epic Game Store' }, price: { amount: 0 }, expiry });
+  const best = (...deals) => extractPriceInfo({ deals }, 61).bestDeal;
+  assert.equal(best(steam, epic('2026-12-27T17:00:00Z')).shop, 'Steam');
+  assert.equal(best(epic('2026-12-27T17:00:00Z')), null);
+  assert.equal(best(steam, epic('2026-12-27T18:00:00Z')).shop, 'Epic Game Store');
+  assert.equal(best(steam, epic(null)).shop, 'Epic Game Store');
+});
+
 test('extractPriceInfo: bestDeal.url is null when the deal has no url', () => {
   const noUrl = {
     ...PRICE_ENTRY,
