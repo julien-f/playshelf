@@ -1167,6 +1167,48 @@ test("B1 edge: the Add-on column tells a bundle's add-ons from its base games", 
   await expect(pill('Portal 2')).toHaveText('Base');
 });
 
+test(
+  'B2 edge: a game given away reads Free, and Free now narrows the wishlist to it while there is one',
+  { tag: '@any-width' },
+  async ({ page }) => {
+    await asPlayer(page, ALICE);
+    await mockApi(page, { states: ['giveaway'] });
+    await page.goto('/lists/wishlist');
+    const deal = (name: string) => row(page, name).locator('[data-col-key="bestDealPrice"]');
+    await expect(deal('It Takes Two')).toHaveText('Free 🎁');
+    await expect(deal('Apex Legends')).toHaveText('Free');
+    const all = await rows(page).count();
+    const tile = page.getByRole('button', { name: /^Free now/ });
+    await expect(tile).toHaveAccessibleName(/^Free now 1\b/);
+    await tile.click();
+    await expect(tile).toHaveAttribute('aria-pressed', 'true');
+    await expect(rows(page)).toHaveCount(1);
+    await expect(rows(page)).toContainText('It Takes Two');
+    // A look, not a layout: nothing to save.
+    await expect(page.getByText('kept in this tab until you save or discard')).toHaveCount(0);
+    await tile.click();
+    await expect(rows(page)).toHaveCount(all);
+
+    await row(page, 'It Takes Two').getByText('It Takes Two').click();
+    await expect(page.locator('#game-panel .panel-price-line')).toHaveText(
+      /^Free 🎁\s*giveaway.*Get at Epic Game Store ↗$/,
+    );
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#game-panel')).toBeHidden();
+
+    // It ends: the tile goes, and its filter with it.
+    await tile.click();
+    await expect(rows(page)).toHaveCount(1);
+    await mockApi(page);
+    await page
+      .getByRole('button', { name: /^Prices/ })
+      .filter({ hasText: 'Updated' })
+      .click();
+    await expect(tile).toHaveCount(0);
+    await expect(rows(page)).toHaveCount(all);
+  },
+);
+
 const HOUR = 3600_000;
 const setPageHidden = (page: Page, hidden: boolean) =>
   page.evaluate(

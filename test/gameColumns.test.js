@@ -25,6 +25,7 @@ const {
   withMissingGroup,
   tagMatchScore,
   CORE_COLUMNS,
+  PRICE_COLUMNS,
   availabilityOf,
 } = require('../public/gameColumns.ts');
 
@@ -117,9 +118,22 @@ test('computePriceStatus: loading, no data, record tiers, sale, full price', () 
     ['confirmed full price', { bestDealPrice: 20, lowAll: 5, bestDealCut: 0 }, 'Not Discounted'],
     ['full price that is also the low', { bestDealPrice: 20, lowAll: 20, lowM3: 20, bestDealCut: 0 }, 'Not Discounted'],
     ['no discount data', { bestDealPrice: 20, lowAll: 5, bestDealCut: null }, null],
+    ['given away', { bestDealPrice: 0, steamRegular: 20, lowAll: 0, bestDealCut: 100 }, 'Free'],
+    ['given away, not sold on Steam', { bestDealPrice: 0, steamRegular: null, bestDealRegular: 20, lowAll: 0 }, 'Free'],
+    ['free to play', { bestDealPrice: 0, steamRegular: 0, lowAll: 0, bestDealCut: null }, null],
+    ['free to play, unknown to Steam', { bestDealPrice: 0, steamRegular: null, bestDealRegular: 0, lowAll: 0 }, null],
   ]) {
     assert.equal(computePriceStatus(row), expected, name);
   }
+});
+
+test('Price Status ranks Free best, a missing price last', () => {
+  const { compare } = PRICE_COLUMNS.find((c) => c.key === 'priceStatus');
+  const labels = ['Free', 'On Sale', 'All-Time Low', '3-Month Low', 'Not Discounted', '1-Year Low'];
+  assert.deepEqual(
+    labels.sort((a, b) => compare(a, b, 'asc')),
+    ['Not Discounted', 'On Sale', '3-Month Low', '1-Year Low', 'All-Time Low', 'Free'],
+  );
 });
 
 test('computeOwnershipStatus: unknown vs. each combination', () => {

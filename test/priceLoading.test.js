@@ -17,13 +17,14 @@ test('applyPriceInfo: maps an ITAD price response onto a row', () => {
   const row = {};
   applyPriceInfo(row, {
     steamRegular: { amount: 1999, currency: 'USD' },
-    bestDeal: { price: { amount: 999 }, shop: 'Fanatical', url: 'https://example.com' },
+    bestDeal: { price: { amount: 999 }, regular: { amount: 1899 }, shop: 'Fanatical', url: 'https://example.com' },
     lowAll: { amount: 799 },
     lowY1: { amount: 899 },
     lowM3: { amount: 999 },
   });
   assert.equal(row.steamRegular, 1999);
   assert.equal(row.bestDealPrice, 999);
+  assert.equal(row.bestDealRegular, 1899);
   assert.equal(row.bestDealShop, 'Fanatical');
   assert.equal(row.bestDealUrl, 'https://example.com');
   assert.equal(row.bestDealCut, discountPct(999, 1999));

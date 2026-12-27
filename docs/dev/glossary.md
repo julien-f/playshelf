@@ -58,20 +58,21 @@ The words the UI uses, so a new label, doc line or backlog item says the same th
 
 ## Scores and prices
 
-| On screen       | Means                                                                                                                        | In code          | Avoid                                   |
-| --------------- | ---------------------------------------------------------------------------------------------------------------------------- | ---------------- | --------------------------------------- |
-| Weighted Rating | the default rating, pulled toward 50% on few reviews ([decisions.md](decisions.md#ratings--wilson-score-vs-weighted-rating)) | `steamdbRating`  | SteamDB rating, score                   |
-| To beat         | the panel tile's HowLongToBeat time: the main story, or all playstyles when that is all it has                               | `toBeatSummary`  | HLTB, length, playtime                  |
-| Taste Fit       | how close a game is to the current account's taste ([features.md](../user/features.md#lists))                                | taste fit        | match, recommendation                   |
-| Group Fit       | Taste Fit for the comparison's player it suits least ([comparing](../user/features.md#comparing-libraries))                  | group fit        | average fit                             |
-| Plays mostly    | the Steam tags an account spends its time on                                                                                 | play profile     | favourite genres                        |
-| Similarity      | how alike a game's tags are to one game the panel picked (Sort list by similarity), that game 100%                           | `similarity`     | Taste Fit (an account's taste), related |
-| Tag Match       | how strongly a game carries the tags a filter asks for, ranking its matches                                                  | `tagMatch`       | relevance                               |
-| Best Deal       | the lowest current price across stores, from IsThereAnyDeal                                                                  | `bestDealPrice`  | cheapest, lowest price                  |
-| Tier Price      | a bundle game's price: its tier's, or a Pick & mix bundle's per-game rate                                                    | `tierPrice`      | bundle price                            |
-| Price Status    | a game's Best Deal as a record low (all-time, 1-year, 3-month), On Sale or Not Discounted, to filter or group by             | `priceStatus`    | deal tier                               |
-| 🔥 ★ ☆          | a deal at or near its record low ([prices](../user/features.md#prices))                                                      | `dealRecordTier` |                                         |
-| ♥ after a name  | the game is on the account's wishlist (Home's Wishlist heart); ☆ is only a deal's 3-month low                                | wishlisted       | ☆                                       |
+| On screen       | Means                                                                                                                               | In code                 | Avoid                                   |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ----------------------- | --------------------------------------- |
+| Weighted Rating | the default rating, pulled toward 50% on few reviews ([decisions.md](decisions.md#ratings--wilson-score-vs-weighted-rating))        | `steamdbRating`         | SteamDB rating, score                   |
+| To beat         | the panel tile's HowLongToBeat time: the main story, or all playstyles when that is all it has                                      | `toBeatSummary`         | HLTB, length, playtime                  |
+| Taste Fit       | how close a game is to the current account's taste ([features.md](../user/features.md#lists))                                       | taste fit               | match, recommendation                   |
+| Group Fit       | Taste Fit for the comparison's player it suits least ([comparing](../user/features.md#comparing-libraries))                         | group fit               | average fit                             |
+| Plays mostly    | the Steam tags an account spends its time on                                                                                        | play profile            | favourite genres                        |
+| Similarity      | how alike a game's tags are to one game the panel picked (Sort list by similarity), that game 100%                                  | `similarity`            | Taste Fit (an account's taste), related |
+| Tag Match       | how strongly a game carries the tags a filter asks for, ranking its matches                                                         | `tagMatch`              | relevance                               |
+| Best Deal       | the lowest current price across stores, from IsThereAnyDeal                                                                         | `bestDealPrice`         | cheapest, lowest price                  |
+| Tier Price      | a bundle game's price: its tier's, or a Pick & mix bundle's per-game rate                                                           | `tierPrice`             | bundle price                            |
+| Price Status    | a game's Best Deal as Free (a giveaway), a record low (all-time, 1-year, 3-month), On Sale or Not Discounted, to filter or group by | `priceStatus`           | deal tier                               |
+| Free now        | the games on a list a shop is giving away, usually paid; a free-to-play game isn't one                                              | `isGiveaway`, `freeNow` | freebie, free game                      |
+| 🔥 ★ ☆          | a deal at or near its record low ([prices](../user/features.md#prices))                                                             | `dealRecordTier`        |                                         |
+| ♥ after a name  | the game is on the account's wishlist (Home's Wishlist heart); ☆ is only a deal's 3-month low                                       | wishlisted              | ☆                                       |
 
 ## Presenting
 

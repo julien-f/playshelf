@@ -78,10 +78,10 @@ test('only a template that needs prices shows price columns', () => {
   }
 });
 
-test('Bargains filters on the 1-year and all-time record tiers', () => {
+test('Bargains filters on the 1-year and all-time record tiers, and giveaways', () => {
   const { VIEW_TEMPLATES } = views();
   const bargains = VIEW_TEMPLATES.find((t) => t.id === 'bargains');
-  assert.deepEqual(bargains.view.filters, { priceStatus: ['All-Time Low', '1-Year Low'] });
+  assert.deepEqual(bargains.view.filters, { priceStatus: ['All-Time Low', '1-Year Low', 'Free'] });
 });
 
 test('suggestedTemplates: per kind, minus created ones (even renamed), priced ones only with prices', () => {
@@ -121,6 +121,17 @@ test('isPlayNextCandidate: played 2 h or less, no status, released', () => {
 // As stored by earlier versions, written out here rather than derived from the code's own list.
 const PLAY_NEXT_COLS = ['capsule', 'name', 'tasteFit', 'steamdbRating', 'hltbAll', 'playtime', 'genres'];
 const SHORT_COLS = ['capsule', 'name', 'hltbMain', 'steamdbRating', 'tasteFit', 'playtime', 'genres'];
+const BARGAINS_COLS = [
+  'capsule',
+  'name',
+  'priceStatus',
+  'bestDealCut',
+  'bestDealPrice',
+  'tasteFit',
+  'steamdbRating',
+  'hltbAll',
+  'hasDemo',
+];
 const PAST = {
   'play-next': [
     {
@@ -150,10 +161,19 @@ const PAST = {
       columnOrder: [...SHORT_COLS, 'status'],
     },
   ],
+  bargains: [
+    {
+      filters: { priceStatus: ['All-Time Low', '1-Year Low'] },
+      sorts: [{ key: 'bestDealCut', dir: 'desc' }],
+      visibleCols: BARGAINS_COLS,
+      columnOrder: BARGAINS_COLS,
+    },
+  ],
 };
 
 test("a template view stored by an earlier version reads as today's, unless it was edited", () => {
   const { getListViews, VIEW_TEMPLATES, createFromTemplate } = views();
+  const kindOf = (template) => VIEW_TEMPLATES.find((t) => t.id === template).kind;
   const stored = Object.entries(PAST).flatMap(([template, stamps]) =>
     stamps.flatMap((tableView, i) => [
       { id: `${template}-${i}`, name: 'Old', template, tableView },
@@ -165,13 +185,16 @@ test("a template view stored by an earlier version reads as today's, unless it w
       },
     ]),
   );
-  require('../public/prefs.ts').setPref('listViews', { owned: stored });
+  require('../public/prefs.ts').setPref('listViews', {
+    owned: stored.filter((v) => kindOf(v.template) === 'owned'),
+    wishlist: stored.filter((v) => kindOf(v.template) === 'wishlist'),
+  });
   const current = Object.fromEntries(
     Object.keys(PAST).map((id) => [id, createFromTemplate(VIEW_TEMPLATES.find((t) => t.id === id)).tableView]),
   );
-  for (const [i, view] of getListViews('owned').slice(0, stored.length).entries()) {
-    const expected = stored[i].id.endsWith('-edited') ? stored[i].tableView : current[view.template];
-    assert.deepEqual(view.tableView, expected, view.id);
+  for (const { id, template, tableView } of stored) {
+    const view = getListViews(kindOf(template)).find((v) => v.id === id);
+    assert.deepEqual(view.tableView, id.endsWith('-edited') ? tableView : current[template], id);
   }
 });
 

@@ -286,6 +286,13 @@ test('priceSummary: no record, no discount, one bundle', () => {
   });
 });
 
+test('priceSummary: a giveaway reads Free with its glyph, a free-to-play game Free alone', () => {
+  const p = price({ bestDealPrice: 0, bestDealCut: 100, lowAll: 0, lowY1: 0, lowM3: 0 });
+  assert.equal(priceSummary(p, offers(), false).fig, 'Free 🎁');
+  const f2p = price({ bestDealPrice: 0, bestDealCut: null, steamRegular: 0, lowAll: 0, lowY1: 0, lowM3: 0 });
+  assert.equal(priceSummary(f2p, offers(), false).fig, 'Free');
+});
+
 test('priceSummary: offers still loading or failed leave the price line alone', () => {
   assert.equal(priceSummary(price(), undefined, false).qualifier, '-75%');
   assert.equal(priceSummary(price(), null, false).qualifier, '-75%');

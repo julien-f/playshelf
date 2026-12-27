@@ -221,15 +221,25 @@ export function formatMoney(v: number, currency?: string | null): string {
 // wording lowercased to read inline in a
 // sentence ("Fanatical — 1-year low"); statusLabel is the title-cased standalone form shown as
 // the Price Status column's own cell value.
-export interface DealRecordTier {
-  tier: 'all-time' | '1yr' | '3mo';
-  low: 'lowAll' | 'lowY1' | 'lowM3';
+interface DealBadge {
   statusLabel: string;
   tooltipLabel: string;
   color: string;
   icon: string;
   bold?: boolean;
 }
+export interface DealRecordTier extends DealBadge {
+  tier: 'all-time' | '1yr' | '3mo';
+  low: 'lowAll' | 'lowY1' | 'lowM3';
+}
+// A game given away, above every record: see isGiveaway.
+export const FREE_NOW: DealBadge = {
+  statusLabel: 'Free',
+  tooltipLabel: 'giveaway',
+  color: scoreColor(90),
+  icon: '🎁',
+  bold: true,
+};
 export const DEAL_RECORD_TIERS: DealRecordTier[] = [
   {
     tier: 'all-time',
@@ -257,6 +267,18 @@ export const DEAL_RECORD_TIERS: DealRecordTier[] = [
     icon: '☆',
   },
 ];
+// Free now but not always: 0 alone is also a free-to-play game's price. Steam's regular price decides, else the deal's own.
+export function isGiveaway(p: {
+  bestDealPrice?: number | null;
+  steamRegular?: number | null;
+  bestDealRegular?: number | null;
+}): boolean {
+  return p.bestDealPrice === 0 && (p.steamRegular ?? p.bestDealRegular ?? 0) > 0;
+}
+
+export const formatDeal = (price: number, currency: string | null | undefined): string =>
+  price === 0 ? 'Free' : formatMoney(price, currency);
+
 // `lows` is any object carrying `lowAll`/`lowY1`/`lowM3` fields — a row/game object works as-is,
 // no need to destructure at the call site. `<=`, not `<` — the current deal genuinely can BE the
 // historical low itself (it's what set it), not only ever beat it. Returns `null` (not a tier)
@@ -270,9 +292,11 @@ export function dealRecordTier(
     lowM3?: number | null;
     bestDealCut?: number | null;
     steamRegular?: number | null;
+    bestDealRegular?: number | null;
   } | null,
-): DealRecordTier | null {
+): DealBadge | null {
   if (price == null) return null;
+  if (price === 0) return isGiveaway({ ...lows, bestDealPrice: price }) ? FREE_NOW : null;
   // The cut is rounded, so it decides only when Steam's regular price is unknown.
   if (lows?.steamRegular != null ? price >= lows.steamRegular : lows?.bestDealCut === 0) return null;
   for (const t of DEAL_RECORD_TIERS) {

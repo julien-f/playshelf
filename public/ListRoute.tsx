@@ -25,6 +25,8 @@ import {
   listTable,
   listTraits,
   FAILED_KEY,
+  FREE_KEY,
+  FREE_VALUE,
   GROUP_FIT_KEY,
   NEW_KEY,
   NEW_VALUE,
@@ -51,6 +53,7 @@ import {
   focusGameRow,
   gameRowEl,
   formatMoney,
+  isGiveaway,
   isPhoneWidth,
   isPlainClick,
   pressOnSpace,
@@ -1731,7 +1734,7 @@ export default function ListRoute() {
   const temporaryKeys: TemporaryKeys = {
     cols: [SIMILARITY_KEY, TAG_MATCH_KEY],
     ranges: kind === 'bundle' ? ['tierPrice'] : [],
-    filters: [NEW_KEY, FAILED_KEY],
+    filters: [NEW_KEY, FAILED_KEY, FREE_KEY],
     shown: () => Object.values(controlShown()).flat(),
   };
   // The layout on screen as a draft over its stored one, rebound on each table build and view switch.
@@ -2265,6 +2268,30 @@ export default function ListRoute() {
     };
   }
 
+  const freeCount = createMemo(() => (hasPrices() && !itadOff() ? tableData().filter(isGiveaway).length : 0));
+  const freeOnly = () => filterTable()?.filter.include()[FREE_KEY]?.has(FREE_VALUE) ?? false;
+  const setFreeOnly = (on: boolean) => filterTable()?.filter.setValues(FREE_KEY, [FREE_VALUE], on);
+  // Gone with its tile (the giveaway ended, another region): the table would be empty with nothing pressed.
+  createEffect(() => {
+    if (freeOnly() && !freeCount()) setFreeOnly(false);
+  });
+  function freeTiles(): HeroTile[] {
+    if (!freeCount()) return [];
+    return [
+      {
+        label: 'Free now',
+        value: freeCount(),
+        valueColor: scoreColor(90),
+        sub: `given away${freeOnly() ? ' · only these' : ''}`,
+        title: freeOnly()
+          ? 'Showing only these — click to clear'
+          : 'Show only the games a shop is giving away right now',
+        onClick: () => setFreeOnly(!freeOnly()),
+        active: freeOnly(),
+      },
+    ];
+  }
+
   // The open bundle's appid -> ITAD gid.
   const gids = createMemo(() => new Map((loaded()?.bundleGames ?? []).map((g) => [g.appid, g.gid])));
   const gameKey = (r: Game) => gids().get(r.appid) ?? r.appid;
@@ -2546,6 +2573,7 @@ export default function ListRoute() {
     }
     const wishlist = account ? wishlistTile(tierPrice != null) : null;
     if (wishlist) tiles.push(wishlist);
+    tiles.push(...freeTiles());
     if (meta.expiry) {
       const urgency = bundleUrgency(meta.expiry);
       const ended = urgency?.tier === 'ended';
@@ -2653,7 +2681,7 @@ export default function ListRoute() {
         disabled: refreshing(),
       });
     }
-    if (hasPrices() && !itadOff()) tiles.push(priceTile());
+    if (hasPrices() && !itadOff()) tiles.push(priceTile(), ...freeTiles());
     if (list) {
       if (list.kind === 'dynamic') {
         // A comparison names its sources "Players" — they're people, and calling them sources

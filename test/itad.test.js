@@ -23,7 +23,7 @@ const {
   gameInfoCacheKey,
   extractCriticScores,
 } = require('../lib/itad');
-const { _reset, isCached } = require('../lib/cache');
+const { _reset, isCached, GROUPS } = require('../lib/cache');
 const { MISS_CACHE_TTL_MS, EMPTY_CACHE_TTL_MS } = require('../lib/config');
 const { db } = require('../lib/db');
 
@@ -624,7 +624,47 @@ test("extractPriceInfo: bestDeal picks the cheapest current price across every s
     price: { amount: 11.24, amountInt: 1124, currency: 'USD' },
     shop: 'Fanatical',
     url: 'https://next.isthereanydeal.com/link/abc',
+    regular: { amount: 14.99, amountInt: 1499, currency: 'USD' },
   });
+});
+
+test("getPrices: a giveaway's price expires with it, only while its end is ahead", async (t) => {
+  const now = Date.now();
+  t.mock.timers.enable({ apis: ['Date'], now });
+  const iso = (ms) => new Date(now + ms).toISOString();
+  const epic = (amount, expiry) => ({
+    shop: { id: 16, name: 'Epic Game Store' },
+    price: { amount, currency: 'USD' },
+    regular: { amount: 20, currency: 'USD' },
+    expiry,
+  });
+  const steam = { shop: { id: 61, name: 'Steam' }, price: { amount: 20 }, regular: { amount: 20 } };
+  const hour = 3600_000;
+  for (const [name, deals, ttlMs] of [
+    ['a giveaway ending in an hour', [steam, epic(0, iso(hour))], hour],
+    ['one ending past the tier', [epic(0, iso(400 * 24 * hour))], null],
+    ['one whose end is past', [epic(0, iso(-hour))], null],
+    ['one with no end date', [epic(0, null)], null],
+    ['one with an unreadable end date', [epic(0, 'soon')], null],
+    ['a sale, not a giveaway', [epic(5, iso(hour))], null],
+  ]) {
+    _reset();
+    t.mock.method(globalThis, 'fetch', async (url) => ({
+      ok: true,
+      json: async () => (String(url).includes('/service/shops/') ? SHOPS : [{ id: 'gid-1', deals }]),
+    }));
+    await getPrices(['gid-1'], { country: 'US' });
+    const key = priceCacheKey('gid-1', 'US');
+    const { table } = GROUPS.find((g) => g.prefixes.includes('itad-price:'));
+    const { ts, expires } = db.prepare(`SELECT ts, expires FROM ${table} WHERE key = ?`).get(key);
+    assert.equal(expires === null ? null : expires - ts, ttlMs, name);
+  }
+});
+
+test("extractPriceInfo: bestDeal carries that deal's own regular price", () => {
+  const deals = [{ shop: { id: 16, name: 'Epic Game Store' }, price: { amount: 0 }, regular: { amount: 15 } }];
+  assert.deepEqual(extractPriceInfo({ deals }, 61).bestDeal.regular, { amount: 15 });
+  assert.equal(extractPriceInfo({ deals: [{ price: { amount: 0 } }] }, 61).bestDeal.regular, null);
 });
 
 test('extractPriceInfo: bestDeal.url is null when the deal has no url', () => {

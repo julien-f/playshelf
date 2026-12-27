@@ -336,7 +336,7 @@ Tests map to journeys by title ([testing.md](testing.md#end-to-end-tests)).
   1. Wishlist
   2. sort by discount or filter record-low badges (🔥 ★ ☆)
   3. Preferences (gear icon) to set region
-- **Or**: step 2 as Wishlist's **Bargains** view (L5).
+- **Or**: step 2 as Wishlist's **Bargains** view (L5), or its **Free now** tile when a shop gives one of its games away.
 - **Done when**: prices state their region and age; the refresh on the Prices figure refreshes them only.
 
 ### B3 What does this bundle add for the whole household?

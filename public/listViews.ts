@@ -4,7 +4,7 @@ import type { TableViewState } from '@vates/data-table-solid';
 import { getPref, setPref } from './prefs.ts';
 import { stripTransientViewFields } from './tableViewSync.ts';
 import type { SavedView } from './types.ts';
-import { DEAL_RECORD_TIERS } from './utils.ts';
+import { DEAL_RECORD_TIERS, FREE_NOW } from './utils.ts';
 import { STATUS_LABELS, type GameStatus } from './gameStatuses.ts';
 import { COMING_SOON, availabilityOf, protonDbValue } from './gameColumns.ts';
 
@@ -15,7 +15,11 @@ const LIST_VIEWS_KEY = 'listViews';
 
 function read(): ListViews {
   const views = getPref<ListViews>(LIST_VIEWS_KEY, {});
-  return { ...views, owned: views.owned?.map((v) => upgraded('owned', v)) };
+  return {
+    ...views,
+    owned: views.owned?.map((v) => upgraded('owned', v)),
+    wishlist: views.wishlist?.map((v) => upgraded('wishlist', v)),
+  };
 }
 function write(kind: ViewKind, views: SavedView[]): void {
   setPref(LIST_VIEWS_KEY, { ...read(), [kind]: views });
@@ -88,8 +92,8 @@ export const isPlayNextCandidate = (
   !(status && NOT_DONE.status.includes(STATUS_LABELS[status])) &&
   !NOT_DONE.availability.includes(availabilityOf(game));
 
-// Price Status at a 1-year low or better.
-const BARGAIN_STATUSES = DEAL_RECORD_TIERS.filter((t) => t.tier !== '3mo').map((t) => t.statusLabel);
+// Price Status at a 1-year low or better, or free for now.
+const BARGAIN_STATUSES = [...DEAL_RECORD_TIERS.filter((t) => t.tier !== '3mo'), FREE_NOW].map((t) => t.statusLabel);
 
 // Named for its source: not Steam Deck Verified. Filters AND across columns, so a native port with no report is out.
 const LINUX_NAME = 'Runs on Linux (ProtonDB)';
@@ -203,7 +207,7 @@ export function createFromTemplate(template: ViewTemplate): SavedView {
   return createListView(template.kind, template.name, stamp(template), template.id);
 }
 
-// Each Owned template's earlier stamps as stored then, key order included (compared as JSON). A stored view still equal to
+// Each template's earlier stamps as stored then, key order included (compared as JSON). A stored view still equal to
 // one was never edited, so it reads as today's stamp; an edited one is left as it is.
 const PLAYTIME_MAX_2 = { playtime: { min: '', max: '2' } };
 const SHORT_RANGES = { ...PLAYTIME_MAX_2, hltbMain: { min: '', max: '5' } };
@@ -211,6 +215,17 @@ const STATUS_ONLY = { status: ['Finished', 'Abandoned'] };
 const PLAY_NEXT_COLS = ['capsule', 'name', 'tasteFit', 'steamdbRating', 'hltbAll', 'playtime', 'genres'];
 const SHORT_COLS = ['capsule', 'name', 'hltbMain', 'steamdbRating', 'tasteFit', 'playtime', 'genres'];
 const BY_TASTE_FIT = [{ key: 'tasteFit', dir: 'desc' }];
+const BARGAINS_COLS = [
+  'capsule',
+  'name',
+  'priceStatus',
+  'bestDealCut',
+  'bestDealPrice',
+  'tasteFit',
+  'steamdbRating',
+  'hltbAll',
+  'hasDemo',
+];
 const PAST_STAMPS: Record<string, readonly unknown[]> = {
   [PLAY_NEXT]: [
     // Before statuses.
@@ -231,6 +246,15 @@ const PAST_STAMPS: Record<string, readonly unknown[]> = {
       excludeFilters: STATUS_ONLY,
       visibleCols: [...SHORT_COLS, 'status'],
       columnOrder: [...SHORT_COLS, 'status'],
+    },
+  ],
+  bargains: [
+    // Before giveaways.
+    {
+      filters: { priceStatus: ['All-Time Low', '1-Year Low'] },
+      sorts: [{ key: 'bestDealCut', dir: 'desc' }],
+      visibleCols: BARGAINS_COLS,
+      columnOrder: BARGAINS_COLS,
     },
   ],
 };

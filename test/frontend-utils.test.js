@@ -18,6 +18,9 @@ const {
   computeSteamdbRating,
   computeProductionTier,
   dealRecordTier,
+  formatDeal,
+  formatMoney,
+  isGiveaway,
   fmtAge,
   oldestFetchedAt,
   isTextEntry,
@@ -349,6 +352,31 @@ test('dealRecordTier: null for a deal with no discount, even at the historical l
   assert.equal(dealRecordTier(19, { lowAll: 20, steamRegular: 20 }).tier, 'all-time');
   // A sub-1% discount rounds its cut to 0, but it is still below Steam's regular price.
   assert.equal(dealRecordTier(59.79, { lowAll: 59.89, bestDealCut: 0, steamRegular: 59.99 }).tier, 'all-time');
+});
+
+test("isGiveaway: free with a regular price above 0, Steam's or without one the deal's own", () => {
+  for (const [name, row, expected] of [
+    ["Steam's regular", { bestDealPrice: 0, steamRegular: 20 }, true],
+    ["the deal's own, not on sale on Steam", { bestDealPrice: 0, steamRegular: null, bestDealRegular: 15 }, true],
+    ["free on Steam, whatever the deal's own", { bestDealPrice: 0, steamRegular: 0, bestDealRegular: 15 }, false],
+    ['free to play elsewhere', { bestDealPrice: 0, steamRegular: null, bestDealRegular: 0 }, false],
+    ['no regular price known', { bestDealPrice: 0 }, false],
+    ['paid', { bestDealPrice: 1, steamRegular: 20 }, false],
+    ['no price', { bestDealPrice: null, steamRegular: 20 }, false],
+    ['loading', {}, false],
+  ]) {
+    assert.equal(isGiveaway(row), expected, name);
+  }
+});
+
+test('dealRecordTier: a free price is a giveaway or nothing, never a record low', () => {
+  assert.equal(dealRecordTier(0, { steamRegular: 20, lowAll: 0, lowY1: 0, lowM3: 0 }).statusLabel, 'Free');
+  assert.equal(dealRecordTier(0, { lowAll: 0, lowY1: 0, lowM3: 0 }), null);
+});
+
+test('formatDeal: Free for 0, else the price', () => {
+  assert.equal(formatDeal(0, 'EUR'), 'Free');
+  assert.equal(formatDeal(5, 'EUR'), formatMoney(5, 'EUR'));
 });
 
 test('dealRecordTier: a missing individual low is skipped in favor of a matching one further down the list', () => {

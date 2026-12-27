@@ -84,10 +84,12 @@ A grouped list is always grouped and sorted by membership first (`withMembership
 - A currency more than 2× off USD in `currency.ts`'s rates (yen, won, rupee…) is converted to USD before bucketing, or everything lands in "100+", and its labels say so ("$5–$15"); a near one (euro, pound…) is bucketed as is, since converting would push its .99 prices across the bounds.
 - Tier Price's missing bucket reads "Varies" (`formatMissingGroup(formatPriceTier, 'Varies')`), matching `renderTierPrice`'s "Varies ≠ no data". `listTable.ts`'s `TIER_PRICE_COLUMN` reuses the bucket helpers.
 
-**Price Status** (`priceStatus`, hidden by default; `PRICE_STATUS_COLUMN`, `computePriceStatus`) makes "which games are at a record low" a filter or group: `All-Time Low` / `1-Year Low` / `3-Month Low` (`DEAL_RECORD_TIERS`' `statusLabel`, via `dealRecordTier`) / `On Sale` (a real discount, not a record) / `Not Discounted` (`bestDealCut === 0`) / `—` (no data). A `value()` function, so no extra fetch or stored field.
+**Price Status** (`priceStatus`, hidden by default; `PRICE_STATUS_COLUMN`, `computePriceStatus`) makes "which games are at a record low" a filter or group: `All-Time Low` / `1-Year Low` / `3-Month Low` (`DEAL_RECORD_TIERS`' `statusLabel`, via `dealRecordTier`) / `On Sale` (a real discount, not a record) / `Not Discounted` (`bestDealCut === 0`) / `Free` (a giveaway) / `—` (no data). A `value()` function, so no extra fetch or stored field.
 
+- **Free**: Best Deal reads "Free" for any 0 (`formatDeal`, the panel's Price card too). A giveaway (`isGiveaway`: 0 with a regular price above 0, Steam's, or without one the deal's own `bestDealRegular`) also gets `FREE_NOW`'s 🎁 and the Free status, ranked best and in Bargains; a free-to-play game gets no tier, or its 0 low would make it an all-time low.
+- **Free now tile** (`freeTiles`, every priced list's hero): counts the whole list's giveaways, absent at 0. Pressed, it filters on the hidden `freeNow` column, temporary like Show only these below: Price Status's own filter would replace Bargains'. Cleared once the count is 0.
 - `PRICE_STATUS_TIERS` is the single worst-to-best list behind its sort (`PRICE_STATUS_ORDER` → `comparePriceStatus`) and its look (`renderPriceStatus`); its record entries spread `color`/`icon`/`bold` from `DEAL_RECORD_TIERS`, so the column can't drift from the Best Deal badge. On Sale and Not Discounted stay plain text.
-- `defaultSortDir: 'desc'` puts All-Time Low first; `render` also drives group headers, so they show the badge.
+- `defaultSortDir: 'desc'` puts Free, then All-Time Low first; `render` also drives group headers, so they show the badge.
 
 ### Failed and refused sources
 

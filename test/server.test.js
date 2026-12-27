@@ -3983,7 +3983,12 @@ test('POST /api/prices: 200 with Steam regular price and historical lows, by gid
     lowAll: { amount: 1, amountInt: 100, currency: 'USD' },
     lowY1: null,
     lowM3: null,
-    bestDeal: { price: { amount: 15, amountInt: 1500, currency: 'USD' }, shop: 'Fanatical', url: null },
+    bestDeal: {
+      price: { amount: 15, amountInt: 1500, currency: 'USD' },
+      shop: 'Fanatical',
+      url: null,
+      regular: { amount: 20, amountInt: 2000, currency: 'USD' },
+    },
   });
 });
 
@@ -4072,7 +4077,12 @@ test('POST /api/prices: 200 by appids — resolves to gids first, then prices, k
     lowAll: null,
     lowY1: null,
     lowM3: null,
-    bestDeal: { price: { amount: 20, amountInt: 2000, currency: 'USD' }, shop: 'Steam', url: null },
+    bestDeal: {
+      price: { amount: 20, amountInt: 2000, currency: 'USD' },
+      shop: 'Steam',
+      url: null,
+      regular: { amount: 20, amountInt: 2000, currency: 'USD' },
+    },
   });
   assert.deepEqual(res.body.prices['500'], {
     steamRegular: null,

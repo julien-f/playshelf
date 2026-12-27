@@ -973,6 +973,16 @@ test('L5 edge: Bargains is suggested on Wishlist, and only with prices', { tag: 
   await expect(menu.getByRole('button')).toHaveText(['Runs on Linux (ProtonDB)', 'Save as view']);
 });
 
+test('L5 edge: Bargains keeps the games given away', { tag: '@any-width' }, async ({ page }) => {
+  await asPlayer(page, ALICE);
+  await mockApi(page, { states: ['giveaway'] });
+  await page.goto('/lists/wishlist');
+  const menu = await newView(page);
+  await menu.getByRole('button', { name: 'Bargains' }).click();
+  await expect(row(page, 'It Takes Two').locator('[data-col-key="priceStatus"]')).toHaveText('Free 🎁');
+  await expect(row(page, 'Apex Legends')).toHaveCount(0); // always free: no bargain
+});
+
 test('L5.3: the tabs switch views in place, each keeping its unsaved edits', async ({ page }) => {
   await asPlayer(page, ALICE, { listViews: { owned: [SHORT_VIEW, LONG_VIEW] } });
   await page.goto('/lists/owned');

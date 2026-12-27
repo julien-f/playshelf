@@ -19,6 +19,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Write a note on any game from its panel, owned, wishlisted or neither: it shows in tables, search finds it, and Games with notes on Home lists them all
 - A My lists column shows which of your lists hold each game, to filter or group by
 - A line under Home's Your lists says they are kept in this browser only until you sign in with Steam
+- Games being given away read Free in Best Deal and Price Status, join Bargains, and a Free now count in a list's header shows only them
 
 ### Changed
 
