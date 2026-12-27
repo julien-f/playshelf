@@ -18,7 +18,6 @@ import { render } from 'solid-js/web';
 import { Router, Route } from '@solidjs/router';
 import { AppShell } from './AppShell.tsx';
 import HomeRoute from './HomeRoute.tsx';
-import RankRoute from './RankRoute.tsx';
 import CompareRoute from './CompareRoute.tsx';
 import AboutRoute from './AboutRoute.tsx';
 import NotFoundRoute from './NotFoundRoute.tsx';
@@ -30,6 +29,7 @@ import { currentAddress } from './urlState.ts';
 const ListRoute = lazy(() => import('./ListRoute.tsx'));
 const BundlesBrowseRoute = lazy(() => import('./BundlesBrowseRoute.tsx'));
 const SearchRoute = lazy(() => import('./SearchRoute.tsx'));
+const RankRoute = lazy(() => import('./RankRoute.tsx')); // reached only from a ranked list
 
 // A malformed id or a fixed list's name falls through to Page not found; params keep their typed case.
 const FIXED_LISTS = [
