@@ -13,6 +13,7 @@ import {
   PROTON_TIER_COLORS,
   PROTON_TIER_UNKNOWN,
   scoreColor,
+  tagNames,
 } from './utils.ts';
 import { fmtDatePart } from './dateTime.ts';
 import { PRICES_UNAVAILABLE } from './priceLoading.ts';
@@ -273,7 +274,7 @@ export function aboutSummary(game: SummaryGame, decode: (html: string) => string
 }
 
 export function tagsSummary(game: SummaryGame): CardSummary {
-  const top = game.details?.tags?.[0];
+  const top = tagNames(game.details)[0];
   const meta = game.details?.meta;
   const items = [...new Set([top, ...(meta?.genres ?? [])].filter((v): v is string => !!v))];
   const line = items.length ? items : (meta?.categories ?? []);

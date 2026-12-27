@@ -73,8 +73,7 @@ export interface GameDetails {
   hltb: Hltb | null;
   meta: GameMeta | null;
   basics?: GameBasics | null; // absent from a reply without a fast part
-  tags: string[] | null;
-  tagWeights?: Record<string, number | null> | null; // relative to the game's top tag, 0–1
+  tagWeights: Record<string, number | null> | null; // strongest first (tagNames); relative to the game's top tag, 0–1
   protondb: ProtonDb | null;
   demo: number | null; // the free demo's appid
 }

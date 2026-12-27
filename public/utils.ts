@@ -548,7 +548,20 @@ export type DetailSource = (typeof DETAIL_SOURCES)[number];
 // Each stream part's sources (server.js's FAST_SOURCES and STORE_SOURCES).
 export const FAST_DETAIL_SOURCES: readonly DetailSource[] = ['rating', 'hltb', 'tags', 'protondb'];
 export const STORE_DETAIL_SOURCES: readonly DetailSource[] = ['meta'];
-export const NO_DETAILS = { name: null, rating: null, hltb: null, meta: null, tags: null, demo: null, protondb: null };
+export const NO_DETAILS = {
+  name: null,
+  rating: null,
+  hltb: null,
+  meta: null,
+  tagWeights: null,
+  demo: null,
+  protondb: null,
+};
+
+// A game's Steam tags, strongest first: the weights' keys, in the order the server built them.
+export function tagNames(details: { tagWeights?: object | null } | null | undefined): string[] {
+  return Object.keys(details?.tagWeights ?? {});
+}
 
 // A lookup that didn't answer at all: every source failed, so the panel says so and offers ↻.
 export function failedLookupFields(): ReturnType<typeof detailsFields> {
