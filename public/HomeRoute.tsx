@@ -36,7 +36,15 @@ import { getAccountOverrideState, adoptAccount, accountOverrideStatusText } from
 import { withAccountParam, parseUrlState, compareUrl, COMPARE_PATH } from './urlState.ts';
 import { resolveAccountSlot, fetchAccountOverview, fetchAccountWishlist, accountInfoFrom } from './accountData.ts';
 import type { AccountPlayer } from './accountData.ts';
-import { ApiError, normalizeInput, steamVanity, fmtAge, countryFlag } from './utils.ts';
+import {
+  ApiError,
+  normalizeInput,
+  steamVanity,
+  fmtAge,
+  isOldAccountCopy,
+  OLD_ACCOUNT_COPY,
+  countryFlag,
+} from './utils.ts';
 import { SteamPrivacyLink } from './SteamPrivacyLink.tsx';
 import { CopyButton } from './CopyButton.tsx';
 import { AccountFriends } from './AccountFriends.tsx';
@@ -735,11 +743,13 @@ export default function HomeRoute() {
                   <button
                     type="button"
                     class="btn--text btn--text-updated"
+                    classList={{ 'is-old': !refreshing() && isOldAccountCopy(fetchedAt()) }}
                     disabled={refreshing()}
                     title="How old the server's cached copy of this account is — click to re-fetch its games, wishlist and profile from Steam"
                     onClick={() => loadAccountData(account(), { refresh: true })}
                   >
-                    Updated {refreshing() ? 'Refreshing…' : fmtAge(fetchedAt())}{' '}
+                    Updated {refreshing() ? 'Refreshing…' : fmtAge(fetchedAt())}
+                    <Show when={!refreshing() && isOldAccountCopy(fetchedAt())}> — {OLD_ACCOUNT_COPY}</Show>{' '}
                     <RefreshCw class="account-updated-icon" />
                   </button>
                 </div>

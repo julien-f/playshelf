@@ -537,7 +537,7 @@ Tests map to journeys by title ([testing.md](testing.md#end-to-end-tests)).
   2. notice the **Updated** age
   3. click it
   4. the game appears
-- **Done when**: an age older than a few days is highlighted ◇ U250, so the fix is suggested before I wonder; on a dynamic list or comparison, Updated re-fetches every source account.
+- **Done when**: a library's or wishlist's age is highlighted from 7 days, so the fix is suggested before I wonder; on a dynamic list or comparison, Updated re-fetches every source account.
 - **Edges**: a single bundle's page, where the age can't be refreshed (features.md explains why).
 
 ### D2 An upstream is down

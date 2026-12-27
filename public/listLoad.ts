@@ -130,6 +130,7 @@ interface ListSource {
 // What a load produced beside its rows, replaced whole when the next one lands.
 export interface LoadedList {
   fetchedAt?: number | null; // null: fetched fresh; undefined: no server-cached data. The oldest source's.
+  accountsFetchedAt?: number | null; // the oldest library's or wishlist's
   players?: ListPlayer[]; // in the formula's order (listTable.ts' traits)
   sources?: ListSource[];
   groups?: MembershipGroup[];
@@ -198,6 +199,7 @@ async function resolveFormula(
   },
 ): Promise<{ rows: Game[]; list: LoadedList }> {
   let fetchedAt: number | undefined;
+  let accountsFetchedAt: number | undefined;
   const owners = new Map<string, Map<number, GameOwner[]>>();
   const members = new Map<string, AccountPlayer[]>();
   const tiers: ReturnType<typeof bundleTierFields> = new Map();
@@ -209,6 +211,7 @@ async function resolveFormula(
     ...createDefaultFetchers({
       refresh,
       onFetchedAt: (at) => (fetchedAt = oldestFetchedAt(fetchedAt, at)),
+      onAccountFetchedAt: (at) => (accountsFetchedAt = oldestFetchedAt(accountsFetchedAt, at)),
       onOwners: (byAppid, accountId) => owners.set(accountId, byAppid),
       onPlayers: (accountId, named) => {
         members.set(accountId, named);
@@ -258,6 +261,7 @@ async function resolveFormula(
     })),
     list: {
       fetchedAt,
+      accountsFetchedAt,
       players,
       sources: sources.map((source, i) => {
         const ref = list.sources?.[i];
@@ -479,7 +483,12 @@ export async function loadAccountList(run: LoadRun, kind: 'owned' | 'wishlist'):
         playtime: hoursFromMinutes(g.playtimeMinutes),
         lastPlayed: fmtLastPlayed(g.lastPlayedUnix),
       })),
-      list: { fetchedAt, arrivals: !!arrivals, newSource: arrivals && `account-owned:${account.id}` },
+      list: {
+        fetchedAt,
+        accountsFetchedAt: fetchedAt,
+        arrivals: !!arrivals,
+        newSource: arrivals && `account-owned:${account.id}`,
+      },
     };
   }
   const { items, fetchedAt } = await fetchAccountWishlist(account.members, { refresh });
@@ -487,6 +496,10 @@ export async function loadAccountList(run: LoadRun, kind: 'owned' | 'wishlist'):
   const countsNew = items.length > 0 && account.id !== getMyAccount()?.id;
   return {
     rows: items.map(({ appid, priority, dateAdded }) => ({ ...placeholder(appid), priority, dateAdded })),
-    list: { fetchedAt, newSource: countsNew ? `account-wishlist:${account.id}` : undefined },
+    list: {
+      fetchedAt,
+      accountsFetchedAt: fetchedAt,
+      newSource: countsNew ? `account-wishlist:${account.id}` : undefined,
+    },
   };
 }

@@ -26,7 +26,7 @@ UX backlog from `ux-review` runs against [journeys.md](journeys.md) and [ui-guid
 
 ## Loading and feedback
 
-- **U250 · minor · D1** — the **Updated** age reads the same at an hour or three weeks, so a missing recent purchase gives no hint that a refresh would fix it. Highlight an age older than a few days. Decided 2026-12-27: highlight from 7 days, only the library and wishlist ages (Home, Owned, Wishlist and lists built from them; other data is cached for up to a year). Text as well as colour.
+None open.
 
 ## Lists and selection
 

@@ -51,6 +51,8 @@ import {
   fetchGameDetails,
   fetchJson,
   fmtAge,
+  isOldAccountCopy,
+  OLD_ACCOUNT_COPY,
   focusGameRow,
   gameRowEl,
   formatMoney,
@@ -2792,9 +2794,12 @@ export default function ListRoute() {
       kind === 'game-pass' ||
       (!!list && listHasRefreshableSource(list, getFormulaList))
     ) {
+      const old = !refreshing() && isOldAccountCopy(loaded()?.accountsFetchedAt);
       tiles.push({
         label: 'Updated',
         value: refreshTileValue(refreshing() ? 'Refreshing…' : fetchedAt() === undefined ? '—' : fmtAge(fetchedAt())),
+        valueColor: old ? 'var(--warn)' : undefined,
+        sub: old ? OLD_ACCOUNT_COPY : undefined,
         title:
           kind === 'owned' || kind === 'wishlist'
             ? "How old the server's cached copy of this account's list is — click to force a fresh fetch"
