@@ -588,22 +588,39 @@ export default function BundlesBrowseRoute() {
     () => tableContainer,
   );
   slideRowsOnViewChange(table, () => tableContainer);
-  // A row a tick moves loses focus: given back, the page's scroll with it, since the table scrolls to a row it sees focused.
-  let focusedKey: string | undefined;
+  // A tick that regroups or reorders the rows redraws them, which can shorten the page mid-way and drops or scrolls
+  // to the focused row: the scroll and focus are given back.
+  let before: { rowKey?: string; gkey?: string; scrolled: { el: Element; top: number }[] } | undefined;
   createComputed(
     on(clock, () => {
-      const el = document.activeElement;
-      focusedKey = el instanceof HTMLElement && tableContainer?.contains(el) ? el.dataset.rowKey : undefined;
+      if (!tableContainer) return;
+      const active = document.activeElement;
+      const { rowKey, gkey } = (tableContainer.contains(active) && active?.closest('tr')?.dataset) || {};
+      // The page's scroller: `.app-scroll`, or the document on a phone (AppShell.tsx's pageScrollTop).
+      const scrollers = [tableContainer.closest('.app-scroll'), document.scrollingElement];
+      before = { rowKey, gkey, scrolled: scrollers.flatMap((el) => (el ? [{ el, top: el.scrollTop }] : [])) };
     }),
   );
   createEffect(
     on(clock, () => {
-      if (focusedKey === undefined || document.activeElement !== document.body) return;
-      tableContainer
-        ?.querySelector<HTMLElement>(`tr[data-row-key="${CSS.escape(focusedKey)}"]`)
-        ?.focus({ preventScroll: true });
-      const top = scrollY;
-      queueMicrotask(() => scrollTo({ top, behavior: 'instant' }));
+      if (!before) return;
+      const { rowKey, gkey, scrolled } = before;
+      const find = (selector: string) => tableContainer?.querySelector<HTMLElement>(selector);
+      const header = (key: string | undefined) =>
+        key === undefined ? null : find(`tr[data-gkey="${CSS.escape(key)}"] .dt-group-toggle`);
+      if (rowKey !== undefined || gkey !== undefined) {
+        // A row now in a collapsed group leaves its focus to the group's header.
+        const target =
+          rowKey === undefined
+            ? header(gkey)
+            : (find(`tr[data-row-key="${CSS.escape(rowKey)}"]`) ??
+              header(table.groupedData().find((g) => g.rows.some((r) => String(r.id) === rowKey))?.key ?? undefined));
+        // Its group gone or its row on another page: the table's own keyboard stop.
+        const to = target ?? (document.activeElement === document.body ? find('tbody [tabindex="0"]') : null);
+        if (!to?.contains(document.activeElement)) to?.focus({ preventScroll: true });
+      }
+      // Last: the table scrolls to a row it sees focused.
+      queueMicrotask(() => scrolled.forEach(({ el, top }) => el.scrollTo({ top, behavior: 'instant' })));
     }),
   );
   // The layout as a draft until Save; a 🔗 Share layout link's layout is shown but not saved until kept.

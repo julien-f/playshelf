@@ -690,7 +690,7 @@ export function tierGroupLabel(
   const step = prev ? price - prev.price! : price;
   const stepText = prev ? `+${formatMoney(step, currency)}` : '';
   if (!what) return prev ? `${head} · ${stepText} over ${formatMoney(prev.price!, currency)}` : head;
-  // The verdict first: on a phone the header shows its first ~30 characters only.
+  // The verdict before its detail: on a phone the header wraps, to three lines or more.
   const verdict = what.deals == null ? null : verdictText(what.deals - step, currency, target, model === 'tiered');
   const detail = what.fresh ? [stepText && `${stepText} for`, what.games].filter(Boolean).join(' ') : stepText;
   return [head, verdict ?? (what.fresh ? null : 'nothing new'), detail].filter(Boolean).join(' · ');

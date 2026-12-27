@@ -257,6 +257,17 @@ test('B1.4: a tier shows what paying it gets, and what of that is new to me', as
   await expect(hero).toContainText('the more you pick, the less each');
 });
 
+test("B1 edge: a tier priced in another currency names it with its estimate in the hero's saving", async ({ page }) => {
+  await asPlayer(page, ALICE);
+  await patchJson(page, /\/api\/bundles\/\d+/, (body) => {
+    for (const tier of body.bundle.tiers) tier.price.currency = 'USD';
+  });
+  await page.goto(`/lists/bundle/${BUNDLE.id}`);
+  await expect(page.locator('.list-hero .bundle-tier-saving')).toHaveText(
+    /^saves \$[\d.]+ \(≈ €[\d.]+\) on the whole \$12\.00 \(≈ €[\d.]+\) tier$/,
+  );
+});
+
 test(
   'B1 edge: an add-on tier is bought apart: grouped after the tiers, never in what a tier gets',
   { tag: '@any-width' },
@@ -1267,68 +1278,108 @@ const bundlesLayout = (page: Page, view: object) =>
     localStorage.setItem(key, JSON.stringify({ ...prefs, bundlesBrowseView: { value, updatedAt: 1 } }));
   }, view);
 
+// Enough bundles to scroll the page, half in "This week", half in "Later"; the last goes from the first to "Within 48h" in the hour.
+const MOVER = 'Ending soon';
+const manyBundles = (page: Page) =>
+  patchJson(page, /\/api\/bundles\?/, (body) => {
+    const [bundle] = body.bundles;
+    const ending = (id: number, title: string, hours: number) => ({
+      ...bundle,
+      id,
+      title,
+      expiry: new Date(new Date(bundle.publish).getTime() + (48 + hours) * HOUR).toISOString(),
+    });
+    body.bundles = [
+      ...Array.from({ length: 40 }, (_, i) => ending(i + 1, `Staying ${i + 1}.`, i < 20 ? 100 : 400)),
+      ending(99, MOVER, 48.5),
+    ];
+  });
+
+// The page's scroller: `.app-scroll` on a wide screen, the document on a phone.
+const pageScroll = (page: Page, to?: number) =>
+  page.evaluate((to) => {
+    const wide = matchMedia('(min-width: 769px)').matches;
+    const el = wide ? document.querySelector('.app-scroll')! : document.scrollingElement!;
+    if (to !== undefined) el.scrollTop = to;
+    return el.scrollTop;
+  }, to);
+
+const BY_ENDS_IN = [{ key: 'endsIn', dir: 'asc' }];
+const groupHeader = (page: Page, name: string) => groupRows(page).filter({ hasText: name }).locator('.dt-group-toggle');
+
+for (const [what, grouped, focused, after] of [
+  ['regroups the bundles, nothing focused', true, null, null],
+  ['regroups the bundles, one that stays focused', true, (p: Page) => row(p, 'Staying 20.'), null],
+  ['regroups the bundles, a group header focused', true, (p: Page) => groupHeader(p, 'This week'), null],
+  [
+    'moves the focused bundle into a collapsed group',
+    true,
+    (p: Page) => row(p, MOVER),
+    (p: Page) => groupHeader(p, 'Within 48h'),
+  ],
+  ['reorders the bundles, the one that moves focused', false, (p: Page) => row(p, MOVER), null],
+] as const)
+  test(`B1 edge: a clock tick that ${what}, keeps the scroll and focus`, async ({ page }) => {
+    await page.clock.install();
+    await asPlayer(page, ALICE);
+    await manyBundles(page);
+    await bundlesLayout(page, { sorts: BY_ENDS_IN, ...(grouped && { groupBy: ['endsIn'] }) });
+    await page.goto('/bundles');
+    if (grouped) for (const name of ['This week', 'Later']) await groupHeader(page, name).click();
+    await expect(rows(page)).toHaveCount(41);
+    if (focused) await focused(page).focus();
+    else await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+    expect(await pageScroll(page, 900)).toBe(900);
+
+    await page.clock.fastForward(HOUR);
+    if (grouped) await expect(groupRows(page)).toHaveText([/Within 48h/, /This week/, /Later/]);
+    else await expect(rows(page).first()).toContainText(MOVER);
+    await expect.poll(() => pageScroll(page)).toBe(900);
+    await expect((after ?? focused)?.(page) ?? page.locator('body')).toBeFocused();
+  });
+
 test(
-  'B1 edge: a bundle a clock tick moves to another group keeps its focus and the scroll',
+  "B1 edge: a clock tick that ends the focused group's last bundle leaves the focus in the table",
   { tag: '@any-width' },
   async ({ page }) => {
     await page.clock.install();
     await asPlayer(page, ALICE);
-    await bundlesLayout(page, { groupBy: ['endsIn'], sorts: [{ key: 'endsIn', dir: 'asc' }] });
+    await bundlesLayout(page, { groupBy: ['endsIn'], sorts: BY_ENDS_IN });
     await page.goto('/bundles');
     await expect(groupRows(page)).toHaveText([/Within 48h/, /Later/]);
-    for (const name of [/Within 48h/, /Later/]) await groupRows(page).filter({ hasText: name }).click();
-    await expect(rows(page)).toHaveCount(2);
-    await row(page, BUNDLE.title).focus();
-    await page.evaluate(() => {
-      document.body.style.minHeight = '3000px';
-      scrollTo(0, document.body.scrollHeight);
-    });
-    const scrolled = await page.evaluate(() => scrollY);
-
-    await page.clock.fastForward(8.5 * 24 * HOUR);
-    await expect(groupRows(page)).toHaveText([/Within 48h/, /Ended/]);
-    await expect(row(page, BUNDLE.title)).toBeFocused();
-    expect(await page.evaluate(() => scrollY)).toBe(scrolled);
+    await groupHeader(page, 'Later').focus();
+    // Shown again after 11 days: both bundles have ended, in one group.
+    await page.clock.fastForward(11 * 24 * HOUR);
+    await expect(groupRows(page)).toHaveText([/Ended/]);
+    await expect(groupHeader(page, 'Ended')).toBeFocused();
   },
 );
 
-test(
-  'B1 edge: a clock tick that changes no bundle leaves the table alone; one that reorders it keeps focus and scroll',
-  { tag: '@any-width' },
-  async ({ page }) => {
-    await page.clock.install();
-    await asPlayer(page, ALICE);
-    await bundlesLayout(page, { sorts: [{ key: 'endsIn', dir: 'asc' }] });
-    await page.goto('/bundles');
-    await expect(rows(page)).toHaveText([new RegExp(PICK_BUNDLE.title), new RegExp(BUNDLE.title)]);
-    await row(page, PICK_BUNDLE.title).focus();
-    const scrolled = await page.evaluate(() => {
-      document.body.style.minHeight = '3000px';
-      scrollTo(0, 40);
-      const w = window as unknown as { tableChanges: number };
-      w.tableChanges = 0;
-      new MutationObserver((l) => (w.tableChanges += l.length)).observe(document.querySelector('.table-container')!, {
-        subtree: true,
-        childList: true,
-        attributes: true,
-        characterData: true,
-      });
-      return scrollY;
+test('B1 edge: a clock tick that changes no bundle leaves the table alone', { tag: '@any-width' }, async ({ page }) => {
+  await page.clock.install();
+  await asPlayer(page, ALICE);
+  await bundlesLayout(page, { sorts: BY_ENDS_IN });
+  await page.goto('/bundles');
+  await expect(rows(page)).toHaveText([new RegExp(PICK_BUNDLE.title), new RegExp(BUNDLE.title)]);
+  // The end of the rows' arrival changes them too.
+  await expect(page.locator('.dt-tr--arrive')).toHaveCount(0);
+  await row(page, PICK_BUNDLE.title).focus();
+  await page.evaluate(() => {
+    const w = window as unknown as { tableChanges: number };
+    w.tableChanges = 0;
+    new MutationObserver((l) => (w.tableChanges += l.length)).observe(document.querySelector('.table-container')!, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      characterData: true,
     });
-    expect(scrolled).toBe(40);
+  });
 
-    await page.clock.fastForward(60_000);
-    await expect(page.getByRole('button', { name: /^Updated/ })).toContainText('1 min ago');
-    expect(await page.evaluate(() => (window as unknown as { tableChanges: number }).tableChanges)).toBe(0);
-    await expect(row(page, PICK_BUNDLE.title)).toBeFocused();
-
-    // The one that ended sorts last.
-    await page.clock.fastForward(8.5 * 24 * HOUR);
-    await expect(rows(page)).toHaveText([new RegExp(BUNDLE.title), new RegExp(PICK_BUNDLE.title)]);
-    await expect(row(page, PICK_BUNDLE.title)).toBeFocused();
-    expect(await page.evaluate(() => scrollY)).toBe(40);
-  },
-);
+  await page.clock.fastForward(60_000);
+  await expect(page.getByRole('button', { name: /^Updated/ })).toContainText('1 min ago');
+  expect(await page.evaluate(() => (window as unknown as { tableChanges: number }).tableChanges)).toBe(0);
+  await expect(row(page, PICK_BUNDLE.title)).toBeFocused();
+});
 
 test.describe('with motion on', () => {
   test.use({ reducedMotion: 'no-preference' });
