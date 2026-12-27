@@ -65,6 +65,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - When a list's details stop loading midway, a game keeps the ratings, times or store details it already had
 - Closing a game looked up from Home, Bundles or a ranking returns there even after a list was visited, instead of landing on Recently Looked Up
 - Closing a game opened from the search box moves keyboard focus to the page instead of losing it
+- Comparing players: picking a suggestion closes the list, which no longer covers **Add player** and **Compare libraries** on a phone; click the box to open it again
 
 ### Development
 

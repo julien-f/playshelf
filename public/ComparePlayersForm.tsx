@@ -146,9 +146,7 @@ export function ComparePlayersForm(props: ComparePlayersFormProps): JSX.Element 
 
   function addEntry(slotIdx: number, entry: SlotEntry): void {
     setSlots((prev) => prev.map((slot, i) => (i === slotIdx ? [...slot, entry] : slot)));
-    setQuery('');
-    setHighlight(0);
-    setPointed(false);
+    closeDropdown();
   }
 
   function removeEntry(slotIdx: number, entryIdx: number): void {
@@ -174,17 +172,19 @@ export function ComparePlayersForm(props: ComparePlayersFormProps): JSX.Element 
   }
 
   function handleKeyDown(e: KeyboardEvent, slotIdx: number): void {
-    const list = matches();
     switch (e.key) {
       case 'ArrowDown':
         e.preventDefault();
         if (openSlot() !== slotIdx) openDropdown(slotIdx);
-        setHighlight((h) => (list.length === 0 || activeIdx() == null ? 0 : (h + 1) % list.length));
+        setHighlight((h) => (matches().length === 0 || activeIdx() == null ? 0 : (h + 1) % matches().length));
         setPointed(true);
         break;
       case 'ArrowUp':
         e.preventDefault();
-        setHighlight((h) => (list.length === 0 ? 0 : ((activeIdx() == null ? 0 : h) - 1 + list.length) % list.length));
+        if (openSlot() !== slotIdx) openDropdown(slotIdx);
+        setHighlight((h) =>
+          matches().length === 0 ? 0 : ((activeIdx() == null ? 0 : h) - 1 + matches().length) % matches().length,
+        );
         setPointed(true);
         break;
       case 'Enter':
@@ -221,7 +221,7 @@ export function ComparePlayersForm(props: ComparePlayersFormProps): JSX.Element 
   function handleFocusOut(slotIdx: number): void {
     const value = query().trim();
     if (value) addEntry(slotIdx, { kind: 'typed', value });
-    closeDropdown();
+    else closeDropdown();
   }
 
   function handleSubmit(e: Event): void {
@@ -312,6 +312,10 @@ export function ComparePlayersForm(props: ComparePlayersFormProps): JSX.Element 
                 placeholder={slot().length > 0 ? 'Add another account…' : 'Steam name, profile URL, or 64-bit ID…'}
                 value={openSlot() === slotIdx ? query() : ''}
                 onFocus={() => openDropdown(slotIdx)}
+                // Focus stays here after a pick or Escape, so a click then brings no focus event.
+                onClick={() => {
+                  if (openSlot() !== slotIdx) openDropdown(slotIdx);
+                }}
                 onInput={(e) => {
                   setQuery(e.currentTarget.value);
                   openDropdown(slotIdx);
@@ -328,7 +332,8 @@ export function ComparePlayersForm(props: ComparePlayersFormProps): JSX.Element 
                         aria-selected={activeIdx() === optionIdx()}
                         classList={{ active: activeIdx() === optionIdx() }}
                         onMouseDown={(e) => e.preventDefault()} // keep focus on the input, so focusout doesn't beat the click
-                        onMouseEnter={() => {
+                        // Not mouseenter: the list opening under a resting mouse isn't pointing at a row.
+                        onMouseMove={() => {
                           setHighlight(optionIdx());
                           setPointed(true);
                         }}
