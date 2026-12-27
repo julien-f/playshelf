@@ -134,15 +134,16 @@ test("S3 edge: a tag filter or a similarity sort come and gone isn't a change to
 });
 
 test(
-  "S3 edge: another browser's list link explains lists are local, under its own heading, and links Home",
+  "S3 edge: another browser's list link says how lists reach this one, under its own heading, and links Home",
   {
     tag: '@any-width',
   },
   async ({ page }) => {
     await page.goto('/lists/not-in-this-browser');
     await expect(page.getByRole('heading', { level: 1, name: 'List not found' })).toBeVisible();
-    await expect(page.getByText("This list isn't in this browser")).toBeVisible();
-    await expect(page.getByText('Share list')).toBeVisible();
+    const why = page.getByText("This list isn't in this browser");
+    await expect(why).toContainText('Your own lists sync once you sign in with Steam in both browsers');
+    await expect(why).toContainText('Share list');
     await page.getByRole('link', { name: 'Go to Home' }).click();
     await expect(page).toHaveURL('/');
   },

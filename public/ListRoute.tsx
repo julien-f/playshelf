@@ -3499,9 +3499,9 @@ export default function ListRoute() {
       <Show when={identity().dead === 'list'}>
         <ListHero title="List not found" />
         <p>
-          This list isn't in this browser: it was deleted, or it was made in another one — lists live in the browser
-          that created them. Ask for its Share list link instead (combined lists only, for now).{' '}
-          <A href="/">Go to Home</A>.
+          This list isn't in this browser: it was deleted, or it was made in another one. Your own lists sync once you
+          sign in with Steam in both browsers; the first sync can take a moment. For someone else's, ask for its Share
+          list link (combined lists only, for now). <A href="/">Go to Home</A>.
         </p>
       </Show>
       <Show when={identity().dead === 'bundle'}>
