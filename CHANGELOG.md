@@ -37,6 +37,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Several people on one browser each keep their own lists and settings: signing in with another Steam account sets the previous one's aside until it is back
 - Lists, folders and rankings made before your first sign-in on a browser join your account's, instead of being replaced by them
 - On a phone, a search from the address bar with several matches shows them all, the first marked Closest match, instead of covering them with that game's panel
+- On a phone, Home shows Your lists before Explore once you have a list, and its cards two to a row; Owned and Wishlist cards wait for an account
 
 ### Fixed
 
@@ -67,6 +68,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Closing a game looked up from Home, Bundles or a ranking returns there even after a list was visited, instead of landing on Recently Looked Up
 - Closing a game opened from the search box moves keyboard focus to the page instead of losing it
 - Comparing players: picking a suggestion closes the list, which no longer covers **Add player** and **Compare libraries** on a phone; click the box to open it again
+- With Add Steam Family account, a screen reader tells the lookup fields apart: "Family member 1", "Family member 2"
 
 ### Development
 

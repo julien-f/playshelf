@@ -274,13 +274,15 @@ export default function HomeRoute() {
   }
 
   // Home's ways into the lists that aren't the user's own; `name` is each link's accessible name.
-  const exploreCards = () => [
+  // A memo, filtered where shown: an account resolving mustn't rebuild the cards and drop the focus one has.
+  const exploreCards = createMemo(() => [
     {
       name: 'Owned',
       href: accountLink('/lists/owned'),
       icon: LibraryBig,
       description: "The current account's games",
       views: viewLinks('owned'),
+      needsAccount: true,
     },
     {
       name: 'Wishlist',
@@ -288,6 +290,7 @@ export default function HomeRoute() {
       icon: Heart,
       description: "The current account's wishlist",
       views: viewLinks('wishlist'),
+      needsAccount: true,
     },
     // No `?u=`: a comparison names its own players in the URL, and carrying an unrelated
     // account override alongside them would be two different claims about whose games are on screen.
@@ -315,7 +318,44 @@ export default function HomeRoute() {
           },
         ]
       : []),
-  ];
+  ]);
+
+  // On a phone, a list there on arrival puts Your lists above the fold. Read once: a section must not move mid-visit.
+  const listsFirst = untrack(() => lists().length > 0) && window.matchMedia('(max-width: 768px)').matches;
+
+  function ExploreSection(): JSX.Element {
+    return (
+      <section class="home-explore">
+        <h2>Explore</h2>
+        <ul class="explore-cards">
+          <For each={exploreCards().filter((card) => !card.needsAccount || currentAccount())}>
+            {(card) => (
+              <li class="explore-card">
+                <span class="explore-icon">
+                  <card.icon />
+                </span>
+                <h3>
+                  <A href={card.href}>{card.name}</A>
+                </h3>
+                <p>{card.description}</p>
+                <Show when={card.views?.length}>
+                  <ul class="explore-views" aria-label={`${card.name} views`}>
+                    <For each={card.views}>
+                      {(view) => (
+                        <li>
+                          <A href={view.href}>{view.name}</A>
+                        </li>
+                      )}
+                    </For>
+                  </ul>
+                </Show>
+              </li>
+            )}
+          </For>
+        </ul>
+      </section>
+    );
+  }
 
   // What the tree's inline name field is naming: a new folder or list (no id), or an existing row.
   type NameTarget = { kind: 'folder' | 'list'; id?: string };
@@ -729,7 +769,7 @@ export default function HomeRoute() {
                 ref={(el) => (i > 0 ? queueMicrotask(() => el.focus()) : (lookupField = el))}
                 value={value()}
                 placeholder="Steam name, profile URL, or 64-bit ID…"
-                aria-label="Steam name, profile URL, or 64-bit ID"
+                aria-label={`${resolveInputs().length > 1 ? `Family member ${i + 1}: ` : ''}Steam name, profile URL, or 64-bit ID`}
                 onInput={(e) =>
                   setResolveInputs((prev) => prev.map((v, idx) => (idx === i ? e.currentTarget.value : v)))
                 }
@@ -832,35 +872,9 @@ export default function HomeRoute() {
         </Show>
       </section>
 
-      <section class="home-explore">
-        <h2>Explore</h2>
-        <ul class="explore-cards">
-          <For each={exploreCards()}>
-            {(card) => (
-              <li class="explore-card">
-                <span class="explore-icon">
-                  <card.icon />
-                </span>
-                <h3>
-                  <A href={card.href}>{card.name}</A>
-                </h3>
-                <p>{card.description}</p>
-                <Show when={card.views?.length}>
-                  <ul class="explore-views" aria-label={`${card.name} views`}>
-                    <For each={card.views}>
-                      {(view) => (
-                        <li>
-                          <A href={view.href}>{view.name}</A>
-                        </li>
-                      )}
-                    </For>
-                  </ul>
-                </Show>
-              </li>
-            )}
-          </For>
-        </ul>
-      </section>
+      <Show when={!listsFirst}>
+        <ExploreSection />
+      </Show>
 
       <section class="home-tree">
         <h2 ref={treeHeading} tabindex="-1">
@@ -937,6 +951,10 @@ export default function HomeRoute() {
           </ul>
         </Show>
       </section>
+
+      <Show when={listsFirst}>
+        <ExploreSection />
+      </Show>
     </div>
   );
 }

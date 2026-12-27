@@ -2,7 +2,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { test, expect } from './test.ts';
 import { mockApi, patchJson, playTenHoursEach } from './mockApi.ts';
-import { asPlayer, gate, visibleBox, PRIVATE_LIBRARY } from './state.ts';
+import { asPlayer, gate, picksList, visibleBox, PRIVATE_LIBRARY } from './state.ts';
 import { row, rows, groupRows } from './rows.ts';
 import { ALICE, BOB, DAVE } from './fixtures.ts';
 
@@ -111,10 +111,97 @@ test('A1 edge: an Explore card opens its list from anywhere on the card', async 
   await asPlayer(page, ALICE);
   await page.goto('/');
   const card = page.locator('.explore-card').filter({ has: page.getByRole('link', { name: 'Wishlist', exact: true }) });
-  // At the description, which the link's stretched ::after covers.
-  const box = await visibleBox(card.getByText("The current account's wishlist"));
-  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  // Off the link's text, where only its stretched ::after is.
+  const box = await visibleBox(card);
+  await page.mouse.click(box.x + box.width - 8, box.y + box.height - 8);
   await expect(page).toHaveURL(/\/lists\/wishlist$/);
+});
+
+const exploreLinks = (page: Page) => page.locator('.explore-card h3').getByRole('link');
+
+test(
+  "A1 edge: Home's Owned and Wishlist cards wait for an account, a `?u=` link's included",
+  { tag: '@any-width' },
+  async ({ page }) => {
+    const others = ['Compare', 'Bundles', 'PC Game Pass', 'Recently Looked Up'];
+    await page.goto('/');
+    await expect(exploreLinks(page)).toHaveText(others);
+    await page.goto('/?u=bob');
+    await expect(exploreLinks(page)).toHaveText(['Owned', 'Wishlist', ...others]);
+    await expect(exploreLinks(page).first()).toHaveAttribute('href', '/lists/owned?u=bob');
+  },
+);
+
+for (const stored of [true, false])
+  test(
+    `A2 edge: a \`?u=\` link resolving keeps the focus an Explore card has — ${stored ? 'over my account' : 'no account yet'}`,
+    { tag: '@any-width' },
+    async ({ page }) => {
+      if (stored) await asPlayer(page, ALICE);
+      const held = await gate(page, '**/api/common-games', (req) => !!req.postData()?.includes('bob'));
+      await page.goto('/?u=bob');
+      await held.requested;
+      const compare = exploreLinks(page).filter({ hasText: 'Compare' });
+      await compare.focus();
+      held.release();
+      await expect(page.getByRole('button', { name: 'Set as my current account' })).toBeVisible();
+      await expect(exploreLinks(page).first()).toHaveText('Owned');
+      await expect(compare).toBeFocused();
+    },
+  );
+
+const sections = (page: Page) => page.getByRole('main').getByRole('heading', { level: 2 });
+
+for (const { name, options } of [
+  { name: 'one account', options: {} },
+  { name: 'five accounts', options: { otherAccounts: ['Dana', 'Erin', 'Gus', 'Hal'] } },
+])
+  test(`I1 edge: on a phone, Your lists shows without scrolling once there is a list — ${name}`, async ({
+    page,
+  }, testInfo) => {
+    test.skip(testInfo.project.name !== 'phone', 'phone layout');
+    await asPlayer(page, ALICE, { ...options, lists: [picksList([620])] });
+    await page.goto('/');
+    await expect(page.getByText('Friends (3)')).toBeVisible(); // the account card has its full height
+    await expect(page.getByRole('heading', { name: 'Your lists' })).toBeInViewport({ ratio: 1 });
+    await expect(sections(page)).toHaveText(['Account', 'Your lists', 'Explore']);
+  });
+
+test('I1 edge: on a phone, Explore stays first until there is a list, and does not move as the first one is made', async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'phone', 'phone layout');
+  await asPlayer(page, ALICE);
+  await page.goto('/');
+  await expect(sections(page)).toHaveText(['Account', 'Explore', 'Your lists']);
+  await page.getByRole('button', { name: 'New list' }).click();
+  await page.keyboard.type('Mine');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('link', { name: 'Mine' })).toBeVisible();
+  await expect(sections(page)).toHaveText(['Account', 'Explore', 'Your lists']);
+  await page.reload();
+  await expect(sections(page)).toHaveText(['Account', 'Your lists', 'Explore']);
+});
+
+test('I1 edge: on a phone, the Explore cards sit two to a row without description, an odd last one full width', async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'phone', 'phone layout');
+  const listViews = { owned: [{ id: 'short', name: 'Short', tableView: {} }] };
+  await asPlayer(page, ALICE, { listViews, notes: [{ appid: 620, text: 'Co-op' }] });
+  await page.goto('/');
+  await expect(exploreLinks(page)).toHaveCount(7);
+  const cards = page.locator('.explore-card');
+  const [first, second, last] = [
+    await visibleBox(cards.nth(0)),
+    await visibleBox(cards.nth(1)),
+    await visibleBox(cards.nth(6)),
+  ];
+  expect(second.y).toBe(first.y);
+  expect(second.x).toBeGreaterThan(first.x + first.width);
+  expect(last.width).toBeCloseTo(second.x + second.width - first.x, 0);
+  await expect(page.getByText("The current account's games")).toBeHidden();
+  await expect(cards.first().getByRole('link', { name: 'Short' })).toBeVisible();
 });
 
 const heroContrast = (label: Locator) =>
@@ -397,6 +484,16 @@ test('A3 edge: Add Steam Family account focuses the field it adds', { tag: '@any
   const fields = page.getByPlaceholder('Steam name, profile URL, or 64-bit ID…');
   await expect(fields).toHaveCount(2);
   await expect(fields.nth(1)).toBeFocused();
+});
+
+test('A3 edge: a Family lookup numbers its fields', { tag: '@any-width' }, async ({ page }) => {
+  await page.goto('/');
+  const hint = 'Steam name, profile URL, or 64-bit ID';
+  const lookup = page.locator('.home-lookup');
+  await expect(lookup.getByRole('textbox')).toHaveAccessibleName(hint);
+  await page.getByRole('button', { name: 'Add Steam Family account' }).click();
+  await expect(lookup.getByRole('textbox').nth(0)).toHaveAccessibleName(`Family member 1: ${hint}`);
+  await expect(lookup.getByRole('textbox').nth(1)).toHaveAccessibleName(`Family member 2: ${hint}`);
 });
 
 test(
