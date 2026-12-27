@@ -504,6 +504,9 @@
     align-items: center;
     gap: var(--space-4);
   }
+  .list-storage-note-reserved {
+    visibility: hidden;
+  }
   .list-storage-note > button {
     flex: none;
   }

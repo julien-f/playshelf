@@ -463,7 +463,7 @@ test(
     await page.keyboard.press('Enter');
     await expect(page.getByRole('link', { name: 'Mine' })).toBeVisible();
     const note = page.getByText(LOCAL_NOTE);
-    await expect(note, 'not before knowing who is signed in').toHaveCount(0);
+    await expect(note, 'not before knowing who is signed in').toBeHidden();
     me.release();
     await expect(note).toHaveText(`${LOCAL_NOTE} Sign in with Steam to sync them.`);
     await expect(note.getByRole('link', { name: 'Sign in with Steam' })).toHaveAttribute('href', '/auth/steam/login');
@@ -477,6 +477,20 @@ test(
     await expect(note).toHaveCount(0);
   },
 );
+
+test("Y2 edge: Home's line about where lists live moves nothing when who is signed in is known", async ({ page }) => {
+  await seed(page, { currentAccount: slotOf(ALICE), lists: [savedList('Mine')] });
+  const me = await gate(page, '**/api/me');
+  await page.goto('/');
+  const list = page.getByRole('link', { name: 'Mine' });
+  const explore = page.getByRole('heading', { name: 'Explore' });
+  await expect(page.getByText('Owned: 6')).toBeVisible();
+  const tops = async () => [(await list.boundingBox())!.y, (await explore.boundingBox())!.y];
+  const before = await tops();
+  me.release();
+  await expect(page.getByText(LOCAL_NOTE)).toBeVisible();
+  expect(await tops()).toEqual(before);
+});
 
 test('Y2 edge: signing out says what later changes need, without a reload', async ({ page }) => {
   await seed(page, { prefsOwner: ALICE.steamid, currentAccount: slotOf(ALICE), lists: [savedList('Mine')] });

@@ -1,7 +1,7 @@
 // Under Home's Your lists: where they are kept, once there is one to lose, and that a sign-in set someone else's aside.
-import { Show, type JSX } from 'solid-js';
+import { createSignal, Show, type JSX } from 'solid-js';
 import X from 'lucide-solid/icons/x';
-import { isSessionExpired, isSignedOut, isSignInOff } from './authStore.ts';
+import { isSessionExpired, isSignedOut, isSignInOff, lastSignedInSteamid, whenPrefsSynced } from './authStore.ts';
 import { keepFocus, type FocusCandidate } from './focusHandoff.ts';
 import { getLists } from './listsStore.ts';
 import { getPref, setPref } from './prefs.ts';
@@ -9,9 +9,14 @@ import { dismissAsideNotice, getAsideNotice, isOwnerUnknown, prefsOwner } from '
 
 const LOCAL_LISTS_DISMISSED_KEY = 'localListsNoteDismissed'; // device-only
 
-function Note(props: { onDismiss: () => void; focusAfter: FocusCandidate; children: JSX.Element }): JSX.Element {
+function Note(props: {
+  onDismiss: () => void;
+  focusAfter: FocusCandidate;
+  hidden?: boolean;
+  children: JSX.Element;
+}): JSX.Element {
   return (
-    <p class="list-storage-note">
+    <p class="list-storage-note" classList={{ 'list-storage-note-reserved': props.hidden }}>
       <span>{props.children}</span>
       <button
         type="button"
@@ -27,9 +32,13 @@ function Note(props: { onDismiss: () => void; focusAfter: FocusCandidate; childr
 }
 
 export function ListStorageNotes(props: { focusAfter: FocusCandidate }): JSX.Element {
+  const [answered, setAnswered] = createSignal(false);
+  void whenPrefsSynced().then(() => setAnswered(true));
+  // Until the server says who is signed in, the line most likely to follow holds its place: nothing moves under a tap.
+  const reserved = () => !answered() && !lastSignedInSteamid();
   // Prefs of an unknown owner would be set aside, not synced, by a sign-in: nothing to promise.
   const local = () =>
-    isSignedOut() &&
+    (isSignedOut() || reserved()) &&
     !isSessionExpired() &&
     !isSignInOff() &&
     !isOwnerUnknown() &&
@@ -51,7 +60,11 @@ export function ListStorageNotes(props: { focusAfter: FocusCandidate }): JSX.Ele
         )}
       </Show>
       <Show when={local()}>
-        <Note onDismiss={() => setPref(LOCAL_LISTS_DISMISSED_KEY, true)} focusAfter={props.focusAfter}>
+        <Note
+          hidden={!isSignedOut()}
+          onDismiss={() => setPref(LOCAL_LISTS_DISMISSED_KEY, true)}
+          focusAfter={props.focusAfter}
+        >
           <Show
             when={prefsOwner()}
             fallback={<>Your lists are kept in this browser only. {signIn('Sign in with Steam')} to sync them.</>}
