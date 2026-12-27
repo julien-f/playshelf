@@ -262,3 +262,17 @@ test('sweep: warns only when it blocked the event loop for a second or more', (t
   sweep('cache', () => now.mock.mockImplementation(() => 1000));
   assert.deepEqual(warn.mock.calls[0].arguments, ['[cache] expiry sweep blocked the event loop for 1000 ms']);
 });
+
+test('migrate: version 15 adds the daily latency table and keeps the daily status counts', () => {
+  const db = new DatabaseSync(':memory:');
+  migrate(
+    db,
+    MIGRATIONS.filter((m) => m.version <= 14),
+  );
+  db.exec("INSERT INTO metrics_daily VALUES ('2026-11-02', 'grp', 'getA', '200', 3)");
+
+  migrate(db, MIGRATIONS);
+
+  assert.equal(db.prepare('SELECT count FROM metrics_daily').get().count, 3);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM metrics_daily_latency').get().n, 0);
+});
