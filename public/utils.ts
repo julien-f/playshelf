@@ -163,11 +163,12 @@ export function isPhoneWidth(): boolean {
   return matchMedia('(max-width: 768px)').matches;
 }
 
-// A game's thumbnail trying each source in turn, then its placeholder; never a broken-image icon.
+// A game's thumbnail trying each source in turn, then its placeholder; never a broken-image icon. `load` sets the first.
 export function gameThumb(
   className: string,
   name: string,
   sources: (string | null | undefined)[],
+  load = (img: HTMLImageElement, src: string): void => void (img.src = src),
 ): HTMLImageElement | HTMLSpanElement {
   const urls = [...new Set(sources.filter((url) => !!url))] as string[];
   if (!urls.length) return thumbPlaceholder(className, name);
@@ -175,7 +176,7 @@ export function gameThumb(
   img.className = className;
   img.alt = '';
   img.loading = 'lazy';
-  img.src = urls[0];
+  load(img, urls[0]);
   let tried = 0;
   img.addEventListener('error', () => {
     if (++tried < urls.length) img.src = urls[tried];

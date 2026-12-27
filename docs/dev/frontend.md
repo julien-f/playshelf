@@ -123,6 +123,7 @@ Above [phone width](ui-guidelines.md#touch-and-phone) the shell is locked to the
 - `rowStore.ts` — `createRowStore`: the appid→index bookkeeping and the `getRow`/`mutateRow` pair over a route's Solid store array.
 - `streamBatcher.ts` — batches a high-frequency mutation stream into one `batch()` per flush.
 - `detailsEvent.ts` — `applyDetailsEvent`: merges one details-stream part into a row and flattens it into the table's fields.
+- `thumbHold.ts` — holds a table's thumbnails back while its details stream in.
 - `staleGuard.ts` — generation counters for "a newer load superseded this one".
 - `detailsMemory.ts` — each game's details as last loaded into a list, reused by the next list for `CLIENT_CACHE_MAX_AGE_MS`.
 - `loadProgress.ts` — the details stream's progress bar and time left.
@@ -212,6 +213,8 @@ Still deliberately imperative: `panelNav.ts` rendering the prev/next/random bar 
   - **Spread over time** (the SSE `/api/game-details/stream` loop, `ListRoute.tsx`'s `streamGameDetails`) — `streamBatcher.ts`'s `createStreamBatcher` queues events and applies them in one `batch()` per ~150 ms flush; its `onFlush` runs `updateStatus`. Each queued event carries its load's generation (`loadGuard`, `staleGuard.ts`) and is dropped if stale by flush time, since two overlapping loads share the queue.
   - **One synchronous burst** (a price response processed in one loop — `loadPrices`) — the loop is wrapped in a bare `batch()`.
   - Deliberately **not** built into `mutateRow`: one-off writes (an achievements load, a DLC toggle, a Refresh details click) must apply immediately.
+- **Thumbnails wait out the stream** (`thumbHold.ts`): each flush re-sorts the table, so rows cross the first page and the browser's lazy loading would fetch each one's image, on a phone's bandwidth the stream needs. Until the stream ends, a row's thumbnail loads only once it has been in view for `HOLD_MS`; then native lazy loading takes over.
+  - Not held until the stream ends: a list of games never seen before streams for minutes.
 - **Only what's missing is streamed**: a load fills its rows from `detailsMemory.ts`, so coming back to a list within `CLIENT_CACHE_MAX_AGE_MS` downloads no details; past it, everything streams again.
   - Only details cross from one list to another, never a row's own fields (playtime, price, ownership). A game with a failed, refused or pending source isn't remembered.
   - Remembered details and rows share their nested objects: replace `row.details`, never write inside it.

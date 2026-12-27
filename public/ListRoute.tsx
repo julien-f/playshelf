@@ -162,6 +162,7 @@ import { setBaseTitle } from './pageTitle.ts';
 import type { Game, GameList, GameMeta, CombineOp, ListRef, ReadonlyGame, SavedView } from './types.ts';
 import { applyDetailsEvent, type DetailsEvent } from './detailsEvent.ts';
 import { recallDetails, rememberDetails } from './detailsMemory.ts';
+import { holdThumbs } from './thumbHold.ts';
 import {
   getList,
   getLists,
@@ -461,6 +462,13 @@ export default function ListRoute() {
   // up by the one appid being opened.
   const [standaloneRows, setStandaloneRows] = createStore<Record<number, Game>>({});
   const loadGuard = createStaleGuard();
+  // Ends a superseded load's streams at once, rather than at their next event, which can be long in coming.
+  let streamAbort = new AbortController();
+  function supersedeLoad(): number {
+    streamAbort.abort();
+    streamAbort = new AbortController();
+    return loadGuard.next();
+  }
   // A `{ limited }` reply marks only the load it was asked for, not one stepped to since.
   function noteLimited(gen: number, limited: string | undefined): void {
     noteLimitMessage(limited);
@@ -1440,11 +1448,13 @@ export default function ListRoute() {
     let retried = 0;
     const counts = loadProgress; // this load's: a newer one starts its own
     if (!retry) setListStreams((n) => n + 1);
+    const releaseThumbs = retry ? null : holdThumbs();
     try {
       const resp = await fetch('/api/game-details/stream', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ games: games.map((g) => ({ appid: g.appid })) }),
+        signal: streamAbort.signal,
       });
       if (!resp.ok) {
         const data = await resp.json().catch(() => null);
@@ -1494,6 +1504,7 @@ export default function ListRoute() {
       failure = (err as Error).message;
     } finally {
       if (!retry) setListStreams((n) => n - 1);
+      releaseThumbs?.();
     }
     if (loadGuard.isStale(gen)) return { failure, limited };
     // A Retry cut short keeps its rows as they were: what it never answered still didn't answer.
@@ -1966,7 +1977,7 @@ export default function ListRoute() {
       else if (focusAppid == null && isPanelOpen()) panelClose();
       return;
     }
-    const gen = loadGuard.next();
+    const gen = supersedeLoad();
     const isStale = () => loadGuard.isStale(gen);
     startLoadTiming();
     // A ↻ refresh keeps the list on screen until the new one is in; a failed one leaves it there.
@@ -3238,7 +3249,7 @@ export default function ListRoute() {
     // prev/next list that no longer exists once disposeTable runs just below.
     if (isPanelOpen()) panelClose({ leavingRoute: true });
     setBaseTitle(null); // this route's own document.title context — see load()'s setBaseTitle calls
-    loadGuard.next(); // invalidate any still-in-flight fetch/stream from this mount
+    supersedeLoad(); // invalidate any still-in-flight fetch/stream from this mount
     if (disposeTable) disposeTable();
     if (unsyncView) unsyncView();
   });
