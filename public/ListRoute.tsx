@@ -161,6 +161,7 @@ import { copyWithFeedback } from './clipboard.ts';
 import { setBaseTitle } from './pageTitle.ts';
 import type { Game, GameList, GameMeta, CombineOp, ListRef, ReadonlyGame, SavedView } from './types.ts';
 import { applyDetailsEvent, type DetailsEvent } from './detailsEvent.ts';
+import { recallDetails, rememberDetails } from './detailsMemory.ts';
 import {
   getList,
   getLists,
@@ -1392,6 +1393,7 @@ export default function ListRoute() {
       const hadName = !!rowStore.getRow(event.appid)?.name;
       const row = rowStore.mutateRow(event.appid, (draft) => applyDetailsEvent(draft, event));
       if (!row) return;
+      rememberDetails(row);
       const capsule = row.capsule ?? null;
       // Recorded once it has a name, or nothing more is coming to give it one.
       if (pendingRecentFocus === event.appid && (row.name || !row.pendingSources?.includes('meta'))) {
@@ -2015,12 +2017,15 @@ export default function ListRoute() {
     const itad = !!result && hasPrices() && (await itadConfiguredPromise);
     if (isStale() || !result) return;
 
-    // A refresh keeps its rows' details and the selection, and streams only the games whose details aren't in.
+    // A refresh keeps its rows' details and the selection; any load streams only the games whose details aren't in.
     const { rows, list } = result;
     const kept = new Map(refresh ? rowsStore.map((r) => [r.appid, r]) : []);
-    const toStream = rows.filter(({ appid }) => !kept.has(appid) || !detailsIn(kept.get(appid)!));
     const keptSelection = new Set(refresh ? selectedRows().map((r) => r.appid) : []);
     const initialRows = rows.map((row) => withKept(row, kept.get(row.appid)));
+    // A nameless recent entry is streamed anyway: its event is what names it for good.
+    const toStream = initialRows.filter(
+      (row) => !detailsIn(row) && ((kind === 'recent' && !row.name) || !recallDetails(row)),
+    );
     loadProgress.total = rows.length;
     loadProgress.done = loadProgress.fast = loadProgress.store = rows.length - toStream.length;
     batch(() => {

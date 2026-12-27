@@ -55,7 +55,8 @@ test("F1 edge: the banner's frame takes a banner's shape while it loads", async 
   await steamCdn(page);
   await gate(page, /\/1145360\/header\.jpg/);
   await page.clock.install();
-  await page.goto('/game/1145360?shot=s1');
+  // The held banner can hold the load event too.
+  await page.goto('/game/1145360?shot=s1', { waitUntil: 'commit' });
   const img = page.locator('#screenshot-lightbox .lb-img');
   await expect(img).toHaveAttribute('src', /ss_1\.1920x1080/);
   await page.clock.pauseAt(Date.now() + 60_000);
@@ -134,7 +135,8 @@ test("F1 edge: the banner's frame is the box a 920×430 banner takes", async ({ 
   await steamCdn(page);
   await page.route(/\/1145360\/header\.jpg/, (route) => route.fulfill(svgImage(920, 430)));
   const banner = await gate(page, /\/1145360\/header\.jpg/);
-  await page.goto('/game/1145360?shot=s1');
+  // The held banner can hold the load event too.
+  await page.goto('/game/1145360?shot=s1', { waitUntil: 'commit' });
   const img = page.locator('#screenshot-lightbox .lb-img');
   await expect(img).toHaveAttribute('src', /ss_1\.1920x1080/);
 

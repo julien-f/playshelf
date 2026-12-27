@@ -28,6 +28,7 @@ import { initPanel, isPanelOpen, getPanelGame } from './panel.tsx';
 import { bindPanelKeyboardShortcuts } from './panelKeyboard.ts';
 import { initGameSearch } from './gameSearch.ts';
 import { addRecentGame, loadRecentGames } from './recentGames.ts';
+import { forgetDetails } from './detailsMemory.ts';
 import type { OwnerPlayer } from './panelSummaries.ts';
 import { setPanelParam, setLightboxParam, withAccountParam, bindRouter, COMPARE_PATH } from './urlState.ts';
 import { decodeListFormula } from './listShare.ts';
@@ -313,7 +314,10 @@ export function AppShell(props: RouteSectionProps): JSX.Element {
       // The panel's own "↻ Refresh" button (force-refreshes this game's details, news, price and
       // DLC). Delegated to the mounted route rather than implemented here: the refreshed details
       // have to land on that route's own store-backed row, not just on the panel's plain copy.
-      onRefresh: (game) => routeHandlers.refreshGame?.(game),
+      onRefresh: async (game) => {
+        await routeHandlers.refreshGame?.(game);
+        forgetDetails(game.appid); // once answered: a list opened meanwhile may have streamed the old value
+      },
       onRetryPrice: (game) => routeHandlers.retryPrice?.(game),
       canRetryPrice: () => routeHandlers.canRetryPrice?.() ?? true,
       onListChanged: (listId) => routeHandlers.onListChanged?.(listId),
