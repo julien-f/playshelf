@@ -257,6 +257,17 @@ test('B1.4: a tier shows what paying it gets, and what of that is new to me', as
   await expect(hero).toContainText('the more you pick, the less each');
 });
 
+test("B1 edge: a tier priced in another currency names it with its estimate in the hero's saving", async ({ page }) => {
+  await asPlayer(page, ALICE);
+  await patchJson(page, /\/api\/bundles\/\d+/, (body) => {
+    for (const tier of body.bundle.tiers) tier.price.currency = 'USD';
+  });
+  await page.goto(`/lists/bundle/${BUNDLE.id}`);
+  await expect(page.locator('.list-hero .bundle-tier-saving')).toHaveText(
+    /^saves \$[\d.]+ \(≈ €[\d.]+\) on the whole \$12\.00 \(≈ €[\d.]+\) tier$/,
+  );
+});
+
 test(
   'B1 edge: an add-on tier is bought apart: grouped after the tiers, never in what a tier gets',
   { tag: '@any-width' },

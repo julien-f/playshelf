@@ -172,7 +172,7 @@ The bundle page's hero: Ends (with a countdown), Games, the price tile, Publishe
   - "…" while lows load, ⚠ with a retry when IsThereAnyDeal didn't answer, "1 without a 1-year low" instead of a verdict (the count stays: what the best way in holds of the games that have one); "…" while ownership loads; "—" with why when a gid failed to resolve or Steam didn't answer for the library or wishlist; no tile without an account or with nothing wanted.
   - It ignores a pressed tier ("whole bundle"): a press below the wanted games would leave nothing to compare.
 - **Tier value** (`tierValues`, through the `tierValueMap` memo): once ownership is known, each tier header says what its step buys the account — its own new games (not the cheaper tiers'), their best deals summed in the tier's currency once per gid, against the step (the first tier: its price): "€12.00 tier · this step saves €10.00 · +€7.00 for 2 new worth €17.00".
-  - The verdict comes first: on a phone the header shows its first ~30 characters only (the label scrolls with the table).
+  - The verdict comes before its detail: on a phone the header wraps to the table's visible width, three lines at 390 px, four with converted prices, and stays in place when the table scrolls sideways.
   - It counts every row of the tier, not the filtered ones, like New to you; a filtered group can show fewer rows than its "N new".
   - Per step, unlike New to you's saving, which is over the whole tier price: each names its baseline ("this step saves €10.00", "saves €5.00 on the whole €12.00 tier"), except on a one-price bundle, where they're the same.
   - No verdict for an add-on or a range group (which tier holds them is unknown), none while a new game is unpriced ("2 new · 1 unpriced").
