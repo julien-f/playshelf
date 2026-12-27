@@ -255,6 +255,36 @@ test('C7 edge: at 768 px, the widest phone width, Players starts folded', { tag:
   await expect(players).toHaveJSProperty('open', false);
 });
 
+test('C7 edge: Players stays as I last left it, on this device, and only my click is remembered', async ({
+  page,
+}, testInfo) => {
+  const stored = () =>
+    page.evaluate(() => JSON.parse(localStorage.getItem('steam.isonoe.net:prefs') ?? '{}').playersOpen?.value);
+  const byDefault = testInfo.project.name !== 'phone';
+  const players = page.locator('.list-players');
+  await asPlayer(page, ALICE);
+  await page.goto('/lists/compare?u=dave&u=erin');
+  await expect(players).toHaveJSProperty('open', byDefault);
+  // Neither the default nor the one-line Players of a group without profiles is a choice.
+  await page.goto('/lists/compare?u=alice&u=bob&u=carol');
+  await expect(page.getByText(/^Players \(3\): too few games/)).toBeVisible();
+  expect(await stored()).toBeUndefined();
+
+  await page.goto('/lists/compare?u=dave&u=erin');
+  await players.locator('summary').click();
+  await expect(players).toHaveJSProperty('open', !byDefault);
+  expect(await stored()).toBe(!byDefault);
+  await page.goto('/lists/compare?u=alice&u=bob&u=carol');
+  await expect(page.getByText(/^Players \(3\): too few games/)).toBeVisible();
+  expect(await stored()).toBe(!byDefault);
+  // Another comparison opens the same way; the keyboard counts as a click.
+  await page.goto('/lists/compare?u=alice&u=dave&u=erin');
+  await expect(players).toHaveJSProperty('open', !byDefault);
+  await players.locator('summary').press('Enter');
+  await expect(players).toHaveJSProperty('open', byDefault);
+  expect(await stored()).toBe(byDefault);
+});
+
 test('C1 edge: Players says what each player has been playing lately, each game opening its panel', async ({
   page,
 }) => {

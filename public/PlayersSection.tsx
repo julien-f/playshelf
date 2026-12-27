@@ -35,6 +35,7 @@ export function PlayersSection(props: {
   comparison: GameList | null; // its mode can be switched from here; a saved list's is changed from Edit sources
   open: boolean;
   onToggle: (open: boolean) => void;
+  onChoose: (open: boolean) => void; // the viewer's own click: a toggle also fires for a default or a find in page
   game: (appid: number) => Readonly<Game> | undefined; // the list's row
   onGame: (appid: number) => void;
   isTagActive: (tag: string) => boolean;
@@ -155,7 +156,7 @@ export function PlayersSection(props: {
       <Show when={props.anyProfile && profiles()}>
         {(shown) => (
           <details class="list-players" open={props.open} onToggle={(e) => props.onToggle(e.currentTarget.open)}>
-            <summary>{playersSummary(shown())}</summary>
+            <summary onClick={() => props.onChoose(!props.open)}>{playersSummary(shown())}</summary>
             <ul class="players-cards">
               <For each={shown().players}>
                 {(p, i) => (

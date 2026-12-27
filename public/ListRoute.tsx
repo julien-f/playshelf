@@ -62,6 +62,7 @@ import {
   resetLimitMessage,
 } from './utils.ts';
 import { inViewport, keepFocus, type FocusCandidate } from './focusHandoff.ts';
+import { getPref, setPref } from './prefs.ts';
 import {
   shareTableView,
   resetTableView,
@@ -268,6 +269,9 @@ const newProgress = () => ({
 });
 
 const NO_PLAYERS: ListPlayer[] = [];
+
+// Whether the viewer last opened or folded Players: device-only, unset until their first click.
+const PLAYERS_OPEN_KEY = 'playersOpen';
 
 export default function ListRoute() {
   const params = useParams();
@@ -2846,7 +2850,7 @@ export default function ListRoute() {
   );
   // Profiles need every player's whole library among the rows: Intersect and Subtract drop some.
   const wholeLibraries = () => combineList()?.op === 'group-by-membership' || combineList()?.op === 'union';
-  const [playersOpen, setPlayersOpen] = createSignal(!isPhoneWidth());
+  const [playersOpen, setPlayersOpen] = createSignal(getPref(PLAYERS_OPEN_KEY, !isPhoneWidth()));
   // The table's score columns explained in the status line, since a cell's title is hover-only.
   const [tasteFitSource, setTasteFitSource] = createSignal<TasteSource | null>(null);
   const scoreNotes = createMemo(() => {
@@ -2910,6 +2914,7 @@ export default function ListRoute() {
           comparison={comparison()}
           open={playersOpen()}
           onToggle={setPlayersOpen}
+          onChoose={(open) => setPref(PLAYERS_OPEN_KEY, open)}
           game={rowStore.getRow}
           onGame={(appid) => openGame(rowStore.getRow(appid)!)}
           isTagActive={(tag) => tableReady() && isTagActive('tags', tag)}
