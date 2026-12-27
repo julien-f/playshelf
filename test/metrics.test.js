@@ -581,7 +581,7 @@ test('trackedFetch: a failed daily-count write still returns the response', asyn
   assert.equal((await createTrackedFetch('grp')('getA', 'https://example.com/')).marker, 'res');
   assert.deepEqual(
     warn.mock.calls.map((c) => c.arguments.join(' ')),
-    ['[metrics] daily count not saved: disk full'],
+    ['[metrics] daily metrics not saved: disk full'],
   );
 });
 
@@ -593,7 +593,10 @@ test('trackedFetch: a failed daily-latency write still returns the response, and
   );
   t.after(() => db.exec('DROP TRIGGER fail_latency'));
   assert.equal((await createTrackedFetch('grp')('getA', 'https://example.com/')).marker, 'res');
-  assert.equal(warn.mock.callCount(), 1);
+  assert.deepEqual(
+    warn.mock.calls.map((c) => c.arguments.join(' ')),
+    ['[metrics] daily metrics not saved: disk full'],
+  );
   const { daily, dailyLatency } = getMetrics();
   assert.deepEqual(Object.values(daily), [{ grp: { getA: { 200: 1 } } }]);
   assert.deepEqual(dailyLatency, {});
