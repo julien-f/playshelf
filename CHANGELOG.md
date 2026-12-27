@@ -36,6 +36,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - A game panel's opened Rating tile puts Steam's players beside Metacritic's and OpenCritic's critics, each linking its reviews, and explains the weighted score when it differs
 - Several people on one browser each keep their own lists and settings: signing in with another Steam account sets the previous one's aside until it is back
 - Lists, folders and rankings made before your first sign-in on a browser join your account's, instead of being replaced by them
+- On a phone, Home shows Your lists before Explore once you have a list, and its cards two to a row; Owned and Wishlist cards wait for an account
 
 ### Fixed
 

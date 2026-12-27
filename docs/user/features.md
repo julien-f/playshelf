@@ -34,7 +34,7 @@ A private library is named, with the Steam setting that makes it public and a li
 
 ## Lists
 
-- **Owned** and **Wishlist** for the current account, and one list per **bundle** you browse, follow their source — nothing to maintain. Their "Updated" figure says how old they are (see [How fresh is this?](#how-fresh-is-this)).
+- **Owned** and **Wishlist** for the current account, and one list per **bundle** you browse, follow their source — nothing to maintain. Home's cards for them show once there is an account. Their "Updated" figure says how old they are (see [How fresh is this?](#how-fresh-is-this)).
 - **Views** of Owned and Wishlist keep several named layouts of one list (columns, sort, grouping, filters), opened as tabs under its header: **All games**, then each view.
   - **New view** (beside Rank this list) saves the table as it is now, or offers ready-made ones, each showing only the columns that matter to it:
     - **Recently played** (Owned): last played first.
