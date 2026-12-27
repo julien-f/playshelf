@@ -3,7 +3,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { test, expect } from './test.ts';
 import { asPlayer } from './state.ts';
-import { row } from './rows.ts';
+import { row, rows } from './rows.ts';
 import { ALICE, BOB, BUNDLE } from './fixtures.ts';
 
 const PICKS = {
@@ -71,7 +71,9 @@ const HOSTS: Host[] = [
     load: async (page) => {
       await asPlayer(page, ALICE);
       await page.goto('/search?q=dead');
-      // A `?q=` landing opens its top match by itself: closed, to open one the way a user does.
+      await expect(rows(page)).toHaveCount(3);
+      // Above phone width, a `?q=` landing opens its closest match by itself: closed, to open one the way a user does.
+      if (page.viewportSize()!.width <= 768) return;
       await expect(page.locator('#panel-title')).toBeVisible();
       await page.getByRole('button', { name: 'Close', exact: true }).click();
       await expect(page.locator('#game-panel')).toBeHidden();

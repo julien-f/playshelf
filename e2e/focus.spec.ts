@@ -179,8 +179,8 @@ test('F1 edge: with slow media, focus stays on the title once the hero renders',
 
 test('F1 edge: Enter on a search result focuses the panel title', async ({ page }) => {
   await asPlayer(page, ALICE);
-  await page.goto('/search?q=dead');
-  await expect(title(page)).not.toBeEmpty();
+  await page.goto('/search?q=dead&game=588650');
+  await expect(title(page)).toHaveText('Dead Cells');
   await row(page, 'Left 4 Dead 2').focus();
   await page.keyboard.press('Enter');
   await expect(title(page)).toHaveText('Left 4 Dead 2');

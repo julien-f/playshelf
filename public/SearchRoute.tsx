@@ -22,7 +22,14 @@ import { peekMyOwnershipStatus } from './myOwnership.ts';
 import { GAME_SEARCH_DEBOUNCE_MS, GAME_SEARCH_MIN_CHARS, ownershipMarkersHtml, searchGames } from './gameSearch.ts';
 import type { GameSearchResult } from './gameSearch.ts';
 import type { Game } from './types.ts';
-import { detailsFields, failedLookupFields, fetchGameDetails, gameThumb, noteLimitMessage } from './utils.ts';
+import {
+  detailsFields,
+  failedLookupFields,
+  fetchGameDetails,
+  gameThumb,
+  isPhoneWidth,
+  noteLimitMessage,
+} from './utils.ts';
 import { SearchClearButton } from './SearchClearButton.tsx';
 import { gameNameLink } from './gameLink.ts';
 import { createStaleGuard } from './staleGuard.ts';
@@ -32,15 +39,22 @@ function renderThumb(_value: unknown, row: GameSearchResult): Node {
   return gameThumb('game-search-thumb', row.name, [row.tinyImage]);
 }
 
-function renderName(_value: unknown, row: GameSearchResult): Node {
+function renderName(row: GameSearchResult, closest: GameSearchResult | null): Node {
   const wrap = document.createElement('span');
   wrap.className = 'game-search-name';
   wrap.appendChild(gameNameLink(row.appid, row.name));
   wrap.insertAdjacentHTML('beforeend', ownershipMarkersHtml(peekMyOwnershipStatus(row.appid)));
+  if (row === closest) {
+    // Shown at phone width only (chip.css): above it, the closest match opens by itself.
+    const mark = document.createElement('span');
+    mark.className = 'chip--label chip--label-closest';
+    mark.textContent = 'Closest match';
+    wrap.append(' ', mark);
+  }
   return wrap;
 }
 
-const SEARCH_COLUMNS: ColumnDef<GameSearchResult>[] = [
+const searchColumns = (closest: () => GameSearchResult | null): ColumnDef<GameSearchResult>[] => [
   {
     key: 'thumb',
     label: '',
@@ -53,11 +67,15 @@ const SEARCH_COLUMNS: ColumnDef<GameSearchResult>[] = [
     render: renderThumb,
   },
   // Steam's best matches, in relevance order, narrowed by the search box itself: no sort or filter to add.
-  { key: 'name', label: 'Name', sortable: false, filterable: false, groupable: false, render: renderName },
+  {
+    key: 'name',
+    label: 'Name',
+    sortable: false,
+    filterable: false,
+    groupable: false,
+    render: (_value, row) => renderName(row, closest()),
+  },
 ];
-
-// Results without any image (Steam omitted them all) get no empty thumbnail column.
-const NAME_ONLY_COLUMNS = SEARCH_COLUMNS.slice(1);
 
 // A fixed queue key: pickRandomFrom (randomPick.ts) already self-heals when the underlying list
 // changes (it validates its queue against the current appid set), so there's no need for a
@@ -126,7 +144,12 @@ export default function SearchRoute() {
   );
 
   const hasImages = createMemo(() => results().some((r) => r.tinyImage));
-  const table = createTableState<GameSearchResult>(results, () => (hasImages() ? SEARCH_COLUMNS : NAME_ONLY_COLUMNS), {
+  const closest = createMemo(() => (results().length > 1 ? results()[0] : null));
+  // eslint-disable-next-line solid/reactivity -- read by the Name cell's render, a tracked scope.
+  const columns = searchColumns(closest);
+  // Results without any image (Steam omitted them all) get no empty thumbnail column.
+  const nameOnlyColumns = columns.slice(1);
+  const table = createTableState<GameSearchResult>(results, () => (hasImages() ? columns : nameOnlyColumns), {
     getRowId: (row) => row.appid,
   });
   // The first results only: a cascade on every query would flicker as one types.
@@ -239,6 +262,8 @@ export default function SearchRoute() {
     const list = results();
     if (hasAutoOpened || !list.length) return;
     hasAutoOpened = true;
+    // A phone's panel would cover the other matches and the box to refine them.
+    if (list.length > 1 && isPhoneWidth()) return;
     openResult(list[0].appid, list[0].name, list[0].tinyImage);
   });
 

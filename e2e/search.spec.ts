@@ -8,8 +8,8 @@ import { ALICE } from './fixtures.ts';
 test('F2 edge: a search shows the Owned by tile with an account, and DLC alone as a row without one', async ({
   page,
 }) => {
-  await page.goto('/search?q=dead');
-  await expect(page.locator('#panel-title')).not.toBeEmpty();
+  await page.goto('/search?q=dead&game=588650');
+  await expect(page.locator('#panel-title')).toHaveText('Dead Cells');
   const dlcRow = page.locator('.panel-card--wide#panel-section-dlc');
   await expect(dlcRow).toHaveCount(1);
   await expect(cardButton(page, 'Owned by')).toHaveCount(0);
@@ -136,6 +136,70 @@ test(
     await page.goto('/search?q=dead&game=550');
     await expect(page.locator('#panel-title')).toHaveText('Left 4 Dead 2');
     await expect(page.locator('#panel-reroll')).toBeVisible();
+  },
+);
+
+test('F2 edge: on a phone, a search with several matches lands on the results, the first marked as the closest match', async ({
+  page,
+}, testInfo) => {
+  const phone = testInfo.project.name === 'phone';
+  await page.goto('/search?q=dead');
+  await expect(rows(page)).toHaveCount(3);
+  const title = page.locator('#panel-title');
+  const mark = page.getByText('Closest match', { exact: true });
+  if (!phone) {
+    await expect(title).toHaveText('Dead Cells');
+    await expect(mark).toBeHidden();
+    return;
+  }
+  await expect(mark).toHaveCount(1);
+  await expect(page.getByRole('row', { name: /Dead Cells.*Closest match/ })).toBeInViewport({ ratio: 1 });
+  await expect(page.locator('#game-panel')).toBeHidden();
+  await expect(page).toHaveURL(/\/search\?q=dead$/);
+
+  // Back from an opened result returns to the results, still closed.
+  await row(page, 'Left 4 Dead 2').click();
+  await expect(title).toHaveText('Left 4 Dead 2');
+  await page.goBack();
+  await expect(page).toHaveURL(/\/search\?q=dead$/);
+  await expect(page.locator('#game-panel')).toBeHidden();
+  await expect(mark).toBeVisible();
+
+  // Refining never opens the panel, even down to one match, which needs no mark.
+  await page.getByPlaceholder('Search for a game…').fill('dead cells');
+  await expect(rows(page)).toHaveCount(1);
+  await expect(mark).toHaveCount(0);
+  await expect(page.locator('#game-panel')).toBeHidden();
+});
+
+test('F2 edge: on a phone, a search with a single match, or a game in the address, opens the panel', async ({
+  page,
+}) => {
+  await page.goto('/search?q=hades');
+  await expect(page.locator('#panel-title')).toHaveText('Hades');
+  await page.goto('/search?q=dead&game=550');
+  await expect(page.locator('#panel-title')).toHaveText('Left 4 Dead 2');
+});
+
+test(
+  'F2 edge: on /search, resizing across the phone width neither opens nor closes the panel',
+  { tag: '@any-width' },
+  async ({ page }) => {
+    const panel = page.locator('#game-panel');
+    const mark = page.getByText('Closest match', { exact: true });
+    await page.setViewportSize({ width: 768, height: 900 });
+    await page.goto('/search?q=dead');
+    await expect(mark).toBeVisible();
+    await expect(panel).toBeHidden();
+    await page.setViewportSize({ width: 769, height: 900 });
+    await expect(mark).toBeHidden();
+    await expect(panel).toBeHidden();
+
+    await page.goto('/search?q=dead');
+    await expect(page.locator('#panel-title')).toHaveText('Dead Cells');
+    await page.setViewportSize({ width: 768, height: 900 });
+    await expect(mark).toHaveCSS('display', 'flex');
+    await expect(panel).toBeVisible();
   },
 );
 

@@ -84,7 +84,7 @@ Above [phone width](ui-guidelines.md#touch-and-phone) the shell is locked to the
 - `SearchRoute.tsx` — `/search?q=`, so a URL (e.g. a Firefox keyword bookmark) can jump to a game.
   - Not a `ListRoute` kind (results have no ratings/HLTB/price), but renders through `@vates/data-table-solid`'s `DataTableView` with a two-column config (thumb + name); `showSearch={false}` and `showColumns={false}` leave no toolbar control, so none renders.
   - Opening a result reuses `ListRoute.tsx`'s `openStandaloneInPlace`-style placeholder-then-fetch, and registers `stepGame`/`pickRandom`/`gamePosition` with the shell (via `panelNav.ts`'s `stepGameList`/`renderPanelNav` and `randomPick.ts`'s `pickRandomFrom`), so ↑/↓/R, the panel nav and lightbox game-stepping work here too.
-  - A debounced on-page search box keeps `?q=` in sync, auto-opening the closest match only on the initial landing. The nav-bar box's "See all results for …" row (`gameSearch.ts`) is the other way in.
+  - A debounced on-page search box keeps `?q=` in sync, auto-opening the closest match only on the initial landing, and at phone width (`isPhoneWidth`, `utils.ts`, read as the results land) only when it is the sole match. The nav-bar box's "See all results for …" row (`gameSearch.ts`) is the other way in.
 - `AboutRoute.tsx`, `NotFoundRoute.tsx`, `ShortcutsModal.tsx`, `ListHero.tsx` — static about page; unknown-path page; the `?` shortcuts dialog (a `<Dialog>`, rendered once by the shell); the hero every list route opens with.
 
 **Account and list model** (modules over `prefs.ts`, some owning a signal of their own — see [Reactivity](#reactivity) and [lists-and-accounts.md](lists-and-accounts.md))
