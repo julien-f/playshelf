@@ -2514,8 +2514,11 @@ export default function ListRoute() {
       const freshBase = fresh.filter((r) => !r.addon);
       const payTier = meta.model === 'pick' ? null : savingTier(freshBase, meta.tiers, tierPrice);
       const payDeals = payTier?.currency ? sumBestDeals(freshBase, payTier.currency) : null;
+      const wholeTier = payTier && meta.model === 'tiered' ? tierText(payTier) : undefined;
       const saving =
-        payTier && payDeals != null ? savingsText(payTier.price!, payDeals, payTier.currency!, target) : null;
+        payTier && payDeals != null
+          ? savingsText(payTier.price!, payDeals, payTier.currency!, target, wholeTier)
+          : null;
       tiles.push({
         label: tier ? `New at ${tierText(tier)}` : 'New to you',
         value: `${fresh.length} of ${rows.length}`,
@@ -2532,7 +2535,6 @@ export default function ListRoute() {
                       title="Against the Steam games' best deals; games not on Steam aren't counted"
                     >
                       {s().text}
-                      {meta.model === 'tiered' && tierPrice == null ? ` at ${tierText(payTier!)}` : ''}
                     </span>
                   </>
                 )}

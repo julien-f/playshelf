@@ -215,10 +215,10 @@ test('B1.4: a tier shows what paying it gets, and what of that is new to me', as
   // Grouped by tier, each header saying what its step over the one below buys Alice: she owns the €5 games.
   await expect(groupRows(page)).toHaveText([
     /€5\.00 tier · nothing new/,
-    /€12\.00 tier · saves €10\.00 · \+€7\.00 for 2 new worth €17\.00/,
+    /€12\.00 tier · this step saves €10\.00 · \+€7\.00 for 2 new worth €17\.00/,
   ]);
   // Alice's two new games (€7 + €10 at best deals) are both in the €12 tier.
-  await expect(hero.locator('.bundle-tier-saving')).toHaveText('saves €5.00 at €12.00');
+  await expect(hero.locator('.bundle-tier-saving')).toHaveText('saves €5.00 on the whole €12.00 tier');
   const five = hero.getByRole('button', { name: /5\.00.* tier$/ });
   await five.focus();
   await five.press('Enter');
@@ -234,7 +234,7 @@ test('B1.4: a tier shows what paying it gets, and what of that is new to me', as
   await expect(rows(page)).toHaveCount(4);
   await expect(five).toHaveAttribute('aria-pressed', 'false');
   await expect(hero).toContainText(/New at .*12\.00.*2 of 4\s*≈ .+ at best deals/i);
-  await expect(hero.locator('.bundle-tier-saving')).toHaveText('saves €5.00');
+  await expect(hero.locator('.bundle-tier-saving')).toHaveText('saves €5.00 on the whole €12.00 tier');
   await twelve.click();
   await expect(twelve).toHaveAttribute('aria-pressed', 'false');
   await expect(hero).toContainText(/New to you\s*2 of 4/i);

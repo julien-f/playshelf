@@ -39,6 +39,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - On a phone, a search from the address bar with several matches shows them all, the first marked Closest match, instead of covering them with that game's panel
 - On a phone, Home shows Your lists before Explore once you have a list, and its cards two to a row; Owned and Wishlist cards wait for an account
 - Lists show their first games a little sooner on a phone, and coming back to a list within 10 minutes no longer downloads its games' details again
+- A bundle's savings say what they compare: the whole tier in the summary, that tier's step in its group header
 
 ### Fixed
 
