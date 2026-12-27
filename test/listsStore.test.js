@@ -649,3 +649,26 @@ test('manualListNames: the visible manual lists holding each game, following ren
   assert.equal(s.deleteList(picks.id).softDeleted, true); // hidden, kept for the lists built on it
   assert.deepEqual(names(), { 400: ['Picks'] });
 });
+
+test("listDefinition: changes with a list's games or formula, its source lists' too, not with a name or layout", () => {
+  const { createList, addAppidsToList, updateDynamicList, renameList, setListTableView, listDefinition } = store();
+  const picks = createList({ name: 'Picks', kind: 'manual', appids: [1] });
+  const inner = createList({ kind: 'dynamic', op: 'union', sources: [{ kind: 'user', listId: picks.id }] });
+  const outer = createList({ kind: 'ranked', source: { kind: 'user', listId: inner.id } });
+  const ids = [picks.id, inner.id, outer.id];
+  let before = ids.map(listDefinition);
+  const changed = () => {
+    const after = ids.map(listDefinition);
+    const which = after.map((d, i) => d !== before[i]);
+    before = after;
+    return which;
+  };
+  renameList(picks.id, 'Renamed');
+  setListTableView(inner.id, { pageSize: 25 });
+  assert.deepEqual(changed(), [false, false, false]);
+  addAppidsToList(picks.id, [2]);
+  assert.deepEqual(changed(), [true, true, true]);
+  updateDynamicList(inner.id, 'intersect', [{ kind: 'user', listId: picks.id }]);
+  assert.deepEqual(changed(), [false, true, true]);
+  assert.equal(listDefinition('gone'), 'null');
+});

@@ -388,19 +388,15 @@ test('L1 edge: deleting a folder moves its lists up in its place, and says so, w
   await expect(note).toHaveCount(0);
 });
 
-test("Y3: Home's tree follows another tab's edits, leaving a rename and an open menu alone", async ({
-  page,
-  pageErrors,
-}) => {
-  const list = (id: string, order: number, rest: object = {}) => ({ ...picksList([]), id, name: id, order, ...rest });
-  await asPlayer(page, ALICE, { lists: [list('Picks', 0), list('Later', 1)] });
-  await page.goto('/');
-  const other = await page.context().newPage(); // same context: the tabs share localStorage
+const PREFS = 'steam.isonoe.net:prefs';
+
+// Writes the `lists` pref from a second tab, which shares the page's localStorage.
+async function otherTab(page: Page, pageErrors: string[]): Promise<(lists: object[]) => Promise<void>> {
+  const other = await page.context().newPage();
   other.on('pageerror', (err) => pageErrors.push(err.message));
   await mockApi(other);
   await other.goto('/about');
-  const PREFS = 'steam.isonoe.net:prefs';
-  const write = (lists: object[]) =>
+  return (lists) =>
     other.evaluate(
       ([key, value]) => {
         const blob = JSON.parse(localStorage.getItem(key)!);
@@ -409,6 +405,120 @@ test("Y3: Home's tree follows another tab's edits, leaving a rename and an open 
       },
       [PREFS, JSON.stringify(lists)],
     );
+}
+
+// The appids each details stream and price lookup asks for from now on.
+function lookups(page: Page) {
+  const sent = { details: [] as number[], prices: [] as number[] };
+  page.on('request', (req) => {
+    const { pathname } = new URL(req.url());
+    if (pathname === '/api/game-details/stream')
+      sent.details.push(...req.postDataJSON().games.map((g: { appid: number }) => g.appid));
+    if (pathname === '/api/prices') sent.prices.push(...req.postDataJSON().appids);
+  });
+  return sent;
+}
+
+test("Y3 edge: an open list follows another tab's games, its scroll, selection, panel and unsaved layout kept", async ({
+  page,
+  pageErrors,
+}) => {
+  const all = CATALOG.map((g) => g.appid).filter((appid) => appid !== 620);
+  await page.setViewportSize({ width: page.viewportSize()!.width, height: 500 });
+  await asPlayer(page, ALICE, { lists: [picksList(all)] });
+  await page.goto('/lists/picks');
+  await expect(rows(page)).toHaveCount(all.length);
+  const write = await otherTab(page, pageErrors);
+  await page.locator('.dt-th[data-col-key="releaseDate"] .dt-th-sort').click();
+  const banner = page.locator('.pref-unsaved-banner');
+  await expect(banner).toContainText('Unsaved changes');
+  await row(page, 'Hades').getByRole('checkbox').check();
+  await row(page, 'Celeste').getByRole('checkbox').check();
+  const title = page.locator('#panel-title');
+  const phone = page.viewportSize()!.width < 768; // the panel covers the list there
+  if (!phone) {
+    await row(page, 'Terraria').locator('td').nth(2).click();
+    await expect(title).toHaveText('Terraria');
+  }
+  const scroller = page.locator(phone ? 'html' : '.app-scroll');
+  await scroller.evaluate((el) => (el.scrollTop = 300));
+  await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBe(300);
+  const sent = lookups(page);
+
+  await write([picksList([...all.filter((appid) => appid !== 504230), 620])]);
+  await expect(row(page, 'Portal 2')).toHaveCount(1);
+  await expect(row(page, 'Celeste')).toHaveCount(0);
+  await expect(rows(page)).toHaveCount(all.length);
+  expect(sent.details).toEqual([620]);
+  expect(await scroller.evaluate((el) => el.scrollTop)).toBe(300);
+  await expect(page.locator('.dt-th[data-col-key="releaseDate"]')).toHaveAttribute('aria-sort', /ascending|descending/);
+  await expect(banner).toContainText('Unsaved changes');
+  await expect(row(page, 'Hades').getByRole('checkbox')).toBeChecked();
+  await expect(rows(page).getByRole('checkbox', { checked: true })).toHaveCount(1);
+  if (!phone) await expect(title).toHaveText('Terraria');
+});
+
+test("Y3 edge: another tab's new name or layout for an open list leaves its table alone", async ({
+  page,
+  pageErrors,
+}) => {
+  await asPlayer(page, ALICE, { lists: [picksList([620, 105600])] });
+  await page.goto('/lists/picks');
+  await expect(rows(page)).toHaveCount(2);
+  const write = await otherTab(page, pageErrors);
+  const first = rows(page).first();
+  await first.evaluate((el) => el.setAttribute('data-kept', ''));
+  const other = { ...picksList([1145360]), id: 'other', name: 'Other', order: 1 };
+  await write([{ ...picksList([620, 105600]), name: 'Elsewhere', tableView: { pageSize: 25 } }, other]);
+  // The other tab's list is offered here: this one has seen the write.
+  await first.getByRole('checkbox').check();
+  await expect(page.getByRole('option', { name: 'Other' })).toHaveCount(1);
+  await expect(first).toHaveAttribute('data-kept', '');
+});
+
+test("Y3 edge: an open combined list follows another tab's formula, and its source list's games", async ({
+  page,
+  pageErrors,
+}) => {
+  const wishlist = (p: typeof ALICE) => ({ kind: 'account-wishlist', accountId: p.steamid });
+  const mix = (sources: object[]) => ({
+    id: 'mix',
+    name: 'Mix',
+    kind: 'dynamic',
+    op: 'union',
+    sources,
+    parentId: null,
+    order: 1,
+    createdAt: 0,
+    updatedAt: 0,
+  });
+  const picks = { kind: 'user', listId: 'picks' };
+  await asPlayer(page, ALICE, { lists: [picksList([620]), mix([wishlist(ALICE), picks])] });
+  await page.goto('/lists/mix');
+  await expect(rows(page)).toHaveCount(5);
+  const write = await otherTab(page, pageErrors);
+  await expect(page.locator('.dt-td[data-col-key="bestDealPrice"]', { hasText: '…' })).toHaveCount(0);
+  const sent = lookups(page);
+
+  await write([picksList([620, 367520]), mix([wishlist(ALICE), picks])]);
+  await expect(row(page, 'Hollow Knight')).toHaveCount(1);
+  await expect.poll(() => sent).toEqual({ details: [367520], prices: [367520] });
+
+  await write([picksList([620, 367520]), mix([wishlist(BOB), picks])]); // Stardew Valley and Hades
+  await expect(row(page, 'Hades')).toHaveCount(1);
+  await expect(rows(page)).toHaveCount(4);
+  await expect.poll(() => sent.prices).toEqual([367520, 413150, 1145360]);
+  expect(sent.details).toEqual([367520, 413150, 1145360]);
+});
+
+test("Y3: Home's tree follows another tab's edits, leaving a rename and an open menu alone", async ({
+  page,
+  pageErrors,
+}) => {
+  const list = (id: string, order: number, rest: object = {}) => ({ ...picksList([]), id, name: id, order, ...rest });
+  await asPlayer(page, ALICE, { lists: [list('Picks', 0), list('Later', 1)] });
+  await page.goto('/');
+  const write = await otherTab(page, pageErrors);
   const stored = () =>
     page.evaluate((key) => JSON.parse(localStorage.getItem(key)!).lists.value as { id: string; name: string }[], PREFS);
   const names = page.locator('.list-tree .tree-name');

@@ -66,7 +66,7 @@ import {
   resetLimitMessage,
 } from './utils.ts';
 import { inViewport, keepFocus, type FocusCandidate } from './focusHandoff.ts';
-import { getPref, setPref } from './prefs.ts';
+import { getPref, isStalePage, PREFS_STORAGE_KEY, setPref } from './prefs.ts';
 import {
   shareTableView,
   resetTableView,
@@ -148,6 +148,7 @@ import {
   applyPriceInfo,
   nullMissingPriceFields,
   setPricesNotAsked,
+  listPriced,
   pricesFailedText,
   PRICES_KEPT,
   PRICES_UNAVAILABLE,
@@ -182,6 +183,7 @@ import {
   setListTableView,
   getRanking,
   setRanking,
+  listDefinition,
   listHasRefreshableSource,
   listHasBundleSource,
   rankingsOf,
@@ -272,6 +274,19 @@ interface PriceLoad {
   limited?: boolean; // refused for this client's spent share: retrying would be refused too
 }
 const NO_PRICES: PriceLoad = { text: '' };
+
+// What a saved list's formula says of a game (listLoad.ts's resolveFormula), unset by one that doesn't.
+const listFields = (row: Game): Partial<Game> => ({
+  rank: row.rank,
+  membership: row.membership,
+  tierPrice: row.tierPrice,
+  tierCurrency: row.tierCurrency,
+  tierPerGame: row.tierPerGame,
+  tierPriceMax: row.tierPriceMax,
+  bundlePackage: row.bundlePackage,
+  addon: row.addon,
+  tierIndex: row.tierIndex,
+});
 
 // How far a list's details stream is: games with each part in (the store part trails, under Steam's cap) and with both.
 const newProgress = () => ({
@@ -1075,6 +1090,28 @@ export default function ListRoute() {
       ([key, v]) => v !== undefined && key !== 'loading' && key !== 'details' && !(key === 'name' && !v),
     );
     return { ...old, ...Object.fromEntries(fresh) } as Game;
+  }
+
+  // The rows of a list another tab changed: a game already on screen keeps its row object, so the panel and the
+  // selection still hold it, and takes only what the list says of it.
+  function followedRows(rows: Game[]): Game[] {
+    const old = new Map(unwrap(rowsStore).map((r) => [r.appid, r]));
+    batch(() => {
+      for (const row of rows) rowStore.mutateRow(row.appid, (draft) => Object.assign(draft, listFields(row)));
+    });
+    return rows.map((row) => old.get(row.appid) ?? row);
+  }
+
+  // How far the page and the table are scrolled, for a table built again: the page's scroller is `.app-scroll`, or the
+  // document on a phone (AppShell.tsx's pageScrollTop).
+  function scrollPositions(): () => { el: Element; top: number; left: number }[] {
+    const scrollers = () => [
+      tableContainer.closest('.app-scroll'),
+      document.scrollingElement,
+      tableContainer.querySelector('.dt-table-wrap'),
+    ];
+    const at = scrollers().map((el) => ({ top: el?.scrollTop ?? 0, left: el?.scrollLeft ?? 0 }));
+    return () => scrollers().flatMap((el, i) => (el ? [{ el, ...at[i] }] : []));
   }
 
   function updateStatus(): void {
@@ -1985,7 +2022,7 @@ export default function ListRoute() {
 
   // Disarms the ‹/› focus hand-back for a load stepBundle didn't start, and for one ending with no
   // title, else a later load (Back) would pull focus to the button.
-  async function load(opts: { refresh?: boolean } = {}): Promise<void> {
+  async function load(opts: { refresh?: boolean; follow?: boolean } = {}): Promise<void> {
     if (opts.refresh || bundleStepFocus?.id !== Number(params.bundleId)) bundleStepFocus = undefined;
     const step = bundleStepFocus;
     const run = loadList(opts);
@@ -2009,7 +2046,23 @@ export default function ListRoute() {
     return loadAccountList(run, kind);
   }
 
-  async function loadList({ refresh = false }: { refresh?: boolean } = {}): Promise<void> {
+  // The open saved list's games and formula as this tab last read them.
+  let definition = '';
+  const readDefinition = () => {
+    if (kind === 'user') definition = listDefinition(params.listId!);
+  };
+  // Another tab changed them: only the rows follow. Its name, its layout and its deletion don't touch what's on screen.
+  function followOtherTab(e: StorageEvent): void {
+    if (e.storageArea !== localStorage || e.key !== PREFS_STORAGE_KEY || isStalePage()) return;
+    if (!getList(params.listId!) || listDefinition(params.listId!) === definition) return;
+    void load({ follow: tableReady(), refresh: refreshing() }); // a ↻ under way isn't lost
+  }
+
+  // `refresh` asks the sources again; `follow` is another tab's edit of the list. Both keep the list on screen meanwhile.
+  async function loadList({
+    refresh = false,
+    follow = false,
+  }: { refresh?: boolean; follow?: boolean } = {}): Promise<void> {
     // /game/:appid? is one route for every appid: a list already built only opens the one it names, unless openGame,
     // which navigates here too, already did.
     if (kind === 'recent' && tableReady()) {
@@ -2020,9 +2073,11 @@ export default function ListRoute() {
     }
     const gen = supersedeLoad();
     const isStale = () => loadGuard.isStale(gen);
+    readDefinition();
     startLoadTiming();
-    // A ↻ refresh keeps the list on screen until the new one is in; a failed one leaves it there.
-    if (!refresh) {
+    // Kept on screen until the new one is in; a failed load leaves it there.
+    const keep = refresh || follow;
+    if (!keep) {
       batch(() => {
         dropList();
         setIdentity({ title: '' }); // <title> keeps naming the last list until the next one is known
@@ -2043,11 +2098,13 @@ export default function ListRoute() {
     setSelectionActionStatus(null);
 
     let result: LoadResult;
+    // Followed, the new formula waits for its rows: until then the old ones are on screen.
+    let followed: ListIdentity | undefined;
     try {
       result = await fetchList({
         refresh,
         isStale,
-        identify: (next) => isStale() || identify(next),
+        identify: (next) => isStale() || (follow ? (followed = next) : identify(next)),
         setStatus: (text) => isStale() || setStatusText(text),
       });
     } catch (err) {
@@ -2061,19 +2118,26 @@ export default function ListRoute() {
         });
       else if (err instanceof BundleNotFoundError) identify({ title: '', dead: 'bundle' });
       else setStatusText(loadFailureText(kind, err));
-      // This refresh stopped the stream of the rows it leaves on screen.
-      if (refresh) void retryDetails(rowsStore.filter((row) => !detailsIn(row)));
+      // This load stopped the stream of the rows it leaves on screen.
+      if (keep) void retryDetails(rowsStore.filter((row) => !detailsIn(row)));
       return;
     }
+    const before = userList();
+    if (followed && !isStale()) identify(followed);
     // Without IsThereAnyDeal, no price columns at all rather than a column of "—" (the status line says why).
     const itad = !!result && hasPrices() && (await itadConfiguredPromise);
     if (isStale() || !result) return;
+    readDefinition(); // this load may have rewritten it (orphanBundle)
 
     // A refresh keeps its rows' details and the selection; any load streams only the games whose details aren't in.
     const { rows, list } = result;
     const kept = new Map(refresh ? rowsStore.map((r) => [r.appid, r]) : []);
-    const keptSelection = new Set(refresh ? selectedRows().map((r) => r.appid) : []);
-    const initialRows = rows.map((row) => withKept(row, kept.get(row.appid)));
+    const keptSelection = new Set(keep ? selectedRows().map((r) => r.appid) : []);
+    const initialRows = follow ? followedRows(rows) : rows.map((row) => withKept(row, kept.get(row.appid)));
+    const scrolled = follow ? scrollPositions() : () => [];
+    const focusedRow = tableContainer.contains(document.activeElement)
+      ? document.activeElement!.closest<HTMLElement>('tr')?.dataset.rowKey
+      : undefined;
     // A nameless recent entry is streamed anyway: its event is what names it for good.
     const toStream = initialRows.filter(
       (row) => !detailsIn(row) && ((kind === 'recent' && !row.name) || !recallDetails(row)),
@@ -2088,6 +2152,11 @@ export default function ListRoute() {
       setRowsStore(initialRows);
       rowStore.load(initialRows);
     });
+    // This tab's unsaved layout follows its players too, as updateDynamicList moves the stored one.
+    if (follow && before) {
+      const [from, to] = [listPlayers(before), listPlayers(userList())];
+      updateDraft(listDraftId(before.id), (view) => remapPlayerKeys(view, from, to));
+    }
     if (list.newSource) seedSeen(list.newSource, gen, rows);
     if (kind === 'bundle' && !rows.length) return; // the status says why; no table
     const tasteAccount = getEffectiveCurrentAccount();
@@ -2171,7 +2240,7 @@ export default function ListRoute() {
           setSelectedRows(rows);
         }),
       );
-      if (!refresh)
+      if (!keep)
         cascadeFirstRows(
           () => state.processedData().length,
           () => tableContainer,
@@ -2211,12 +2280,16 @@ export default function ListRoute() {
       activeTierPrice(tierRange, bundleInfo()?.tiers ?? []) == null
     )
       table.filter.clearColumn('tierPrice', 'range');
-    // A similarity sort isn't kept: its target was this table's predecessor's.
-    setSimilarTo(null);
-    syncLeadColumn(table, SIMILARITY_KEY, false, savedOrder());
+    // A similarity sort isn't kept, its target being this table's predecessor's, unless this is the same list followed.
+    if (!follow) {
+      setSimilarTo(null);
+      syncLeadColumn(table, SIMILARITY_KEY, false, savedOrder());
+    }
     leadSortArmed = true;
     if (keptSelection.size) table.selection.setAll(tableData().filter((row) => keptSelection.has(row.appid)));
     setTableReady(true);
+    for (const { el, top, left } of scrolled()) el.scrollTo({ top, left, behavior: 'instant' });
+    if (follow && focusedRow) gameRowEl(tableContainer, Number(focusedRow))?.focus({ preventScroll: true });
 
     updateStatus();
 
@@ -2243,8 +2316,11 @@ export default function ListRoute() {
     // Not once another game was opened, or the panel closed, while the list loaded: the router's location lags that.
     const stillNamed = new URLSearchParams(currentAddress().search).get('game') === gameParam;
     const shotParam = search.get('shot');
-    if (shotParam && stillNamed) pendingShot = { appid: Number(gameParam ?? params.appid), shot: shotParam };
-    if (kind === 'recent') {
+    if (shotParam && stillNamed && !(follow && isPanelOpen()))
+      pendingShot = { appid: Number(gameParam ?? params.appid), shot: shotParam };
+    if (follow && isPanelOpen()) {
+      // Left as it is.
+    } else if (kind === 'recent') {
       if (params.appid) openOrAddRecentGame(Number(params.appid));
     } else if (gameParam && stillNamed) handleOpenGameRequest(Number(gameParam));
 
@@ -2254,7 +2330,9 @@ export default function ListRoute() {
     const targets = priceTargets();
     // Only a load changes the rows or the players' owners; Refresh, Retry and a region change re-price the same targets.
     if (targets && traits().pricedByPlayers) markUnasked(targets);
-    if (targets) loadPrices(targets, gen); // runs concurrently, not awaited
+    // Followed, only what's new has no price yet; the rest keep theirs, and the line its age.
+    const unpriced = follow ? targets?.filter(({ appid }) => !listPriced(rowStore.getRow(appid)!)) : targets;
+    if (unpriced && (unpriced.length || !follow)) loadPrices(unpriced, gen, false, follow); // runs concurrently, not awaited
     if (stampsOwnership) stampMyOwnership(); // a reload can keep the row count
     if (toStream.length) await streamGameDetails(toStream, gen);
     if (loadGuard.isStale(gen)) return;
@@ -3265,7 +3343,9 @@ export default function ListRoute() {
       similarTo,
       setSimilarTo,
     });
+    if (kind === 'user') window.addEventListener('storage', followOtherTab);
     onCleanup(() => {
+      window.removeEventListener('storage', followOtherTab);
       unregister();
       if (players().length) notifyOwnersChanged();
     });

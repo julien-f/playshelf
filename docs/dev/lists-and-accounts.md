@@ -239,4 +239,5 @@ Also outside it, device-local: `steam.isonoe.net:lightbox-hint-seen` and `steam.
 
 - Rank keeps its state in memory between answers, so it follows the stored ranking instead (`followStored`, `RankRoute.tsx`): when another tab's answer changes it, the screen carries on from that state, asks its pair and drops the undo stack; an answer racing that change is not applied, and the current pair is shown instead.
 - A `storage` event from another tab reruns the readers of each key it changed (`prefs.ts`): the region, the accounts, Home's list tree, a game panel's lists and the rank screen follow it on screen.
-- Readers that copy a pref at load wait for a reload (U274): an open list's rows, a table's layout.
+- An open saved list compares its definition (`listDefinition`: its games or formula, its source lists' included) at each such event, and reloads its rows when that changed (`followOtherTab`, `ListRoute.tsx`): kept rows, scroll, selection, panel and unsaved layout stay, and only new games' details and prices are asked for. Its name and deletion show at the next load.
+- A table's layout is copied at load, so it waits for a reload (U274).

@@ -45,6 +45,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - A comparison's Players section stays open or folded as you last left it, on this device
 - Filtering by tag shows Tag Match beside the game's name while the filter lasts, as does sorting by similarity, instead of off-screen past the last columns
 - Back from comparing friends picked on Home finds the friends list open with the same friends ticked, until the tab closes
+- An open list follows the games or formula another tab changes, without a reload: your scroll, selection, open game and unsaved layout stay
 
 ### Fixed
 

@@ -150,6 +150,20 @@ export function listReaches(
   });
 }
 
+// A list's games or formula, its source lists' included, to compare: a name or a layout isn't part of it.
+export function listDefinition(id: string): string {
+  const lists = readLists();
+  const seen = new Set<string>();
+  const define = (listId: string): unknown => {
+    const list = lists.find((l) => l.id === listId);
+    if (!list || seen.has(listId)) return null;
+    seen.add(listId);
+    const deps = listDeps(list);
+    return [list.kind, list.appids, list.op, deps, deps.map((ref) => (ref.listId ? define(ref.listId) : null))];
+  };
+  return JSON.stringify(define(id));
+}
+
 const isCreatorRef = (ref: ListRef): boolean => ref.kind === 'developer' || ref.kind === 'publisher';
 
 // Whether a list is built, at any depth, from a source that has prices (a wishlist, a bundle, a store search, Game Pass); `get` as listHasRefreshableSource's.
