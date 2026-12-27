@@ -1,7 +1,7 @@
 // Lists, their table and views (journeys L1-L6).
 import type { Locator, Page } from '@playwright/test';
 import { test, expect } from './test.ts';
-import { mockApi, respond, patchJson } from './mockApi.ts';
+import { mockApi, respond, patchJson, patchReply } from './mockApi.ts';
 import { asPlayer, closeSteppingBack, gate, rowMenu, picksList } from './state.ts';
 import { filterColumn, row, rows } from './rows.ts';
 import { ALICE, BOB, BUNDLE, CAROL, CATALOG } from './fixtures.ts';
@@ -1575,4 +1575,188 @@ test("L6 edge: a friend's Wishlist opened from a `?u=` link counts New too", asy
   added = true;
   await page.getByRole('button', { name: /^Updated\b/ }).click();
   await expect(newTile(page)).toContainText('1');
+});
+
+// The account requests' members, by path, in order.
+function accountRequests(page: Page): string[] {
+  const asked: string[] = [];
+  page.on('request', (req) => {
+    const { pathname } = new URL(req.url());
+    if (/^\/api\/(common-games|wishlist)$/.test(pathname)) asked.push(`${pathname} ${req.postDataJSON().members}`);
+  });
+  return asked;
+}
+const LIST_ROUTE_CHUNK = /\/assets\/ListRoute-[^/]*\.js$/;
+
+for (const [path, request, count] of [
+  ['/lists/owned', `/api/common-games ${ALICE.steamid}`, 6],
+  ['/lists/wishlist', `/api/wishlist ${ALICE.steamid}`, ALICE.wishlist!.length],
+] as const)
+  test(`L1 edge: ${path} asks for its games before the table's code is in, once`, async ({ page }) => {
+    await asPlayer(page, ALICE);
+    const asked = accountRequests(page);
+    const chunk = await gate(page, LIST_ROUTE_CHUNK);
+    await page.goto(path, { waitUntil: 'commit' });
+    await chunk.requested;
+    await expect.poll(() => asked).toEqual([request]);
+    chunk.release();
+    await expect(rows(page)).toHaveCount(count);
+    expect(asked.filter((r) => r === request)).toHaveLength(1);
+  });
+
+test("L1 edge: a library that failed before the table's code is in is told without asking again", async ({ page }) => {
+  await asPlayer(page, ALICE);
+  let asked = 0;
+  await page.route('**/api/common-games', (route) => {
+    asked++;
+    return route.fulfill({ status: 429, json: { error: 'Too many searches. Wait a minute.' } });
+  });
+  const chunk = await gate(page, LIST_ROUTE_CHUNK);
+  const failed = page.waitForResponse('**/api/common-games');
+  await page.goto('/lists/owned', { waitUntil: 'commit' });
+  await (await failed).finished();
+  chunk.release();
+  await expect(page.locator('.list-status')).toContainText('Too many searches');
+  expect(asked).toBe(1);
+});
+
+test("L1 edge: a page left before the table's code is in leaves its early failure behind", async ({ page }) => {
+  await asPlayer(page, ALICE);
+  let down = true;
+  await page.route('**/api/common-games', (route) =>
+    down ? route.fulfill({ status: 502, json: { error: 'Steam API error 503' } }) : route.fallback(),
+  );
+  const chunk = await gate(page, LIST_ROUTE_CHUNK);
+  const failed = page.waitForResponse('**/api/common-games');
+  await page.goto('/lists/owned', { waitUntil: 'commit' });
+  await (await failed).finished();
+  down = false;
+  await page.getByRole('link', { name: 'Home', exact: true }).click();
+  await expect(page).toHaveURL('/');
+  chunk.release();
+  await goInApp(page, '/lists/owned');
+  await expect(rows(page)).toHaveCount(6);
+});
+
+test("L1 edge: the early request is the shown account's only: a `?u=` link's, or none without one", async ({
+  page,
+}) => {
+  const asked = accountRequests(page);
+  const chunk = await gate(page, LIST_ROUTE_CHUNK);
+  await page.goto('/lists/owned', { waitUntil: 'commit' });
+  await chunk.requested;
+  chunk.release();
+  await expect(page.locator('main')).toContainText(/account/i);
+  expect(asked).toEqual([]);
+  await asPlayer(page, ALICE);
+  await page.goto('/lists/owned?u=bob');
+  await expect(rows(page).first()).toBeVisible();
+  expect(asked.filter((r) => r.startsWith('/api/common-games'))).toEqual(['/api/common-games bob']);
+});
+
+// The appids of each details stream asked for from now on.
+function streamedAppids(page: Page): number[][] {
+  const streams: number[][] = [];
+  page.on('request', (req) => {
+    if (new URL(req.url()).pathname === '/api/game-details/stream')
+      streams.push(req.postDataJSON().games.map((g: { appid: number }) => g.appid));
+  });
+  return streams;
+}
+// Navigates inside the app, as a link does; the router follows popstate.
+const goInApp = (page: Page, url: string) =>
+  page.evaluate((to) => {
+    history.pushState(null, '', to);
+    dispatchEvent(new PopStateEvent('popstate'));
+  }, url);
+async function leaveForHome(page: Page): Promise<void> {
+  await goInApp(page, '/');
+  await expect(page.locator('.table-container')).toHaveCount(0);
+}
+const ratings = (page: Page) => rows(page).locator('.dt-td[data-col-key="steamdbRating"]').allTextContents();
+const progress = (page: Page) => page.getByRole('progressbar', { name: 'Loading game details' });
+
+test("L1 edge: a list opened again streams none of its games' details, nor does another list with them", async ({
+  page,
+}) => {
+  await asPlayer(page, ALICE);
+  const streams = streamedAppids(page);
+  await page.goto('/lists/owned');
+  await expect(rows(page)).toHaveCount(6);
+  await expect(progress(page)).toHaveCount(0);
+  const shown = await ratings(page);
+  await leaveForHome(page);
+  await goInApp(page, '/lists/owned?game=1145360&shot=s2');
+  await expect(rows(page)).toHaveCount(6);
+  expect(await ratings(page)).toEqual(shown);
+  // Its media aren't remembered: they load, and the link's shot opens, with no stream to wait for.
+  await expect(page.locator('#screenshot-lightbox')).toBeVisible();
+  await expect(page).toHaveURL(/shot=s2/);
+  await page.keyboard.press('Escape');
+  await expect(page).not.toHaveURL(/shot=/);
+  await closeSteppingBack(page);
+  await leaveForHome(page);
+  await goInApp(page, '/lists/wishlist?u=bob');
+  await expect(rows(page)).toHaveCount(BOB.wishlist!.length);
+  await expect(row(page, 'Hades').locator('.dt-td[data-col-key="steamdbRating"]')).toHaveText(/^\d+$/);
+  expect(streams).toHaveLength(1);
+});
+
+test('L1 edge: a list left before its details were all in streams only the rest', async ({ page }) => {
+  await asPlayer(page, ALICE);
+  const streams = streamedAppids(page);
+  // Cut short: the first two games, and no end.
+  await patchReply(page, '**/api/game-details/stream', (body) => body.split('\n\n').slice(0, 2).join('\n\n') + '\n\n');
+  await page.goto('/lists/owned');
+  await expect(rows(page)).toHaveCount(6);
+  await expect(progress(page)).toHaveCount(0);
+  await leaveForHome(page);
+  await page.unroute('**/api/game-details/stream');
+  const rest = await gate(page, '**/api/game-details/stream');
+  await goInApp(page, '/lists/owned');
+  await expect(page.locator('.list-status')).toContainText('2 / 6 games loaded');
+  rest.release();
+  await expect(progress(page)).toHaveCount(0);
+  expect(streams).toEqual([expect.any(Array), streams[0].slice(2)]);
+  await expect(page.locator('.list-failed')).toHaveCount(0);
+});
+
+test('L1 edge: a game refreshed from another page is streamed again, not remembered from before', async ({ page }) => {
+  await asPlayer(page, ALICE);
+  const streams = streamedAppids(page);
+  const refresh = await gate(page, /\/api\/game-details\/620\?refresh=1$/);
+  await page.goto('/search?q=portal'); // its only match opens by itself
+  await page.getByRole('button', { name: 'Refresh details' }).click();
+  await refresh.requested;
+  // Asked meanwhile, the list gets and remembers the old value.
+  await goInApp(page, '/lists/owned');
+  await expect(rows(page)).toHaveCount(6);
+  await expect(progress(page)).toHaveCount(0);
+  const answered = page.waitForResponse(/\/api\/game-details\/620\?refresh=1$/);
+  refresh.release();
+  await (await answered).finished();
+  await leaveForHome(page);
+  await goInApp(page, '/lists/owned');
+  await expect(rows(page)).toHaveCount(6);
+  await expect.poll(() => streams.slice(1)).toEqual([[620]]);
+});
+
+test('L7 edge: a nameless recent game another list already loaded still gets its name for good', async ({ page }) => {
+  await asPlayer(page, ALICE, { recentGames: [620] });
+  await page.addInitScript(() => {
+    const key = 'steam.isonoe.net:prefs';
+    const prefs = JSON.parse(localStorage.getItem(key)!);
+    prefs.recentGames.value[0].name = '';
+    localStorage.setItem(key, JSON.stringify(prefs));
+  });
+  await page.goto('/lists/owned');
+  await expect(rows(page)).toHaveCount(6);
+  await expect(progress(page)).toHaveCount(0);
+  await goInApp(page, '/game');
+  await expect(row(page, 'Portal 2')).toBeVisible();
+  await expect
+    .poll(() =>
+      page.evaluate(() => JSON.parse(localStorage.getItem('steam.isonoe.net:prefs')!).recentGames.value[0].name),
+    )
+    .toBe('Portal 2');
 });

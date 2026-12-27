@@ -12,7 +12,7 @@ const { execFileSync, spawn } = require('node:child_process');
 const { record } = require('./dev-metrics');
 
 const UI =
-  /^(public|e2e)\/|^(playwright\.config\.ts|vite\.config\.js|tsconfig[^/]*\.json|eslint\.config\.[^/]*|package(-lock)?\.json)$/;
+  /^(public|e2e)\/|^(playwright\.config\.ts|vite\.config\.js|scripts\/list-route-preload\.js|tsconfig[^/]*\.json|eslint\.config\.[^/]*|package(-lock)?\.json)$/;
 
 // Whether `files` include anything typecheck, lint, the CSS check or the e2e suite covers.
 const touchesUi = (files) => files.some((f) => UI.test(f));

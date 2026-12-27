@@ -924,6 +924,82 @@ test('POST /api/common-games: recentPlaytime leaves out a library cached over 14
   assert.deepEqual(stale.body.recentPlaytime, {});
 });
 
+// ── Server-Timing ────────────────────────────────────────────────────────────
+
+// Its metrics by name, each { desc, dur }.
+const timings = (header) =>
+  Object.fromEntries(
+    [...header.matchAll(/(\w+);(?:desc="([^"]*)";)?dur=(\d+\.\d)/g)].map(([, name, desc, dur]) => [
+      name,
+      { desc, dur: Number(dur) },
+    ]),
+  );
+const libraryTiming = async (members, query = '') => {
+  const res = await api.post(`/api/common-games${query}`).send({ members });
+  return { status: res.status, ...timings(res.headers['server-timing']) };
+};
+
+test('POST /api/common-games: Server-Timing says whether the libraries came from the cache', async (t) => {
+  t.mock.method(globalThis, 'fetch', makeLibraryFetch());
+  const first = await libraryTiming([ID1]);
+  assert.equal(first.library.desc, 'miss');
+  assert.ok(first.total.dur >= first.library.dur && first.resolve.dur >= 0);
+  assert.equal((await libraryTiming([ID1])).library.desc, 'hit');
+  assert.equal((await libraryTiming([ID1, ID2])).library.desc, 'miss', 'one member cached');
+  assert.equal((await libraryTiming([ID1], '?refresh=1')).library.desc, 'miss');
+  ageCache(1000 * 24 * 60 * 60 * 1000);
+  assert.equal((await libraryTiming([ID1])).library.desc, 'miss', 'an expired row');
+});
+
+test("POST /api/common-games: Server-Timing counts a vanity name's lookup apart from a cached library", async (t) => {
+  const library = makeLibraryFetch();
+  let clock = 0;
+  t.mock.method(performance, 'now', () => clock);
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    if (!url.includes('ResolveVanityURL')) return library(url);
+    clock += 700;
+    return { ok: true, json: async () => ({ response: { success: 1, steamid: ID1 } }) };
+  });
+  await libraryTiming([ID1]);
+  const { resolve, library: read } = await libraryTiming(['gabe']);
+  assert.equal(resolve.dur, 700);
+  assert.deepEqual(read, { desc: 'hit', dur: 0 });
+});
+
+test('POST /api/common-games: a failure carries its Server-Timing', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  mockLibraries(t, { privateIds: [ID1], downIds: [ID2] });
+  for (const [id, status] of [
+    [ID1, 400],
+    [ID2, 502],
+  ]) {
+    const res = await libraryTiming([id]);
+    assert.equal(res.status, status);
+    assert.equal(res.library.desc, 'miss');
+    assert.equal(res.total, undefined);
+  }
+});
+
+test('POST /api/game-details/stream: Server-Timing counts the games cached, per part', async (t) => {
+  _resetAuth();
+  for (const appid of [1001, 1002]) {
+    setCache(`rating:${appid}`, { total_reviews: 10, total_positive: 9, review_score_desc: 'Positive' });
+    setCache(`hltb:${appid}`, []);
+    setCache(`browse:${appid}`, { tagids: TAG_IDS });
+    setCache(`protondb:${appid}`, null);
+  }
+  setCache('appdetails:1001', { name: 'Cached' });
+  setCache('tagnames:all', TAG_NAME_MAP);
+  t.mock.method(globalThis, 'fetch', makeDetailsFetch());
+  const server = app.listen(0);
+  t.after(() => new Promise((r) => server.close(r)));
+  await new Promise((r) => server.once('listening', r));
+  const { headers } = await ssePost(server.address().port, '/api/game-details/stream', {
+    games: [{ appid: 1001 }, { appid: 1002 }, { appid: 700 }],
+  });
+  assert.equal(timings(headers['server-timing']).cache.desc, 'fast 2/3, store 1/3');
+});
+
 // ── POST /api/common-games — upstream / user errors ──────────────────────────
 
 test('POST /api/common-games: 502 when GetOwnedGames answers {}', async (t) => {

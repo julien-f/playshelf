@@ -22,6 +22,7 @@ import {
   type AccountPlayer,
   type GameOwner,
 } from './accountData.ts';
+import { settleEarlyList } from './earlyList.ts';
 import { loadRecentGames, lookedUpValue } from './recentGames.ts';
 import { notedGames } from './gameNotes.ts';
 import { fetchBundleById, loadErrorText, resolveBundleGames, type ResolvedGame } from './bundleData.ts';
@@ -439,6 +440,7 @@ export async function loadAccountList(run: LoadRun, kind: 'owned' | 'wishlist'):
   run.identify({ title: `${accountDisplayLabel(account)}'s ${label}`, account });
   run.setStatus(kind === 'wishlist' ? 'Fetching wishlist…' : 'Fetching library…');
   const { refresh } = run;
+  await settleEarlyList(kind, account.id);
   if (kind === 'owned') {
     const { games, fetchedAt, arrivals } = await fetchAccountOverview(account.members, { refresh });
     const arrivedFields = arrivedFieldsOf(arrivals);

@@ -103,6 +103,7 @@ Above [phone width](ui-guidelines.md#touch-and-phone) the shell is locked to the
 - `tagTaste.ts` — tag-weight vectors: an account's `Taste`, Taste Fit, Group Fit, similarity and the profile figures built on them (see [taste.md](taste.md)).
 - `arrivals.ts` — when each game arrived in Owned or PC Game Pass, and the last Mark as seen ([lists-and-accounts.md](lists-and-accounts.md#arrivals)).
 - `bundleSnapshots.ts` — the last-known title and games of each bundle a saved list uses, kept for when ITAD stops listing it.
+- `earlyList.ts` — on Owned and Wishlist, sends the list's request as `main` runs; the page's first list joins it, failure included.
 - `myOwnership.ts` — the effective account's owned/wishlisted status, derived from `accountData.ts`'s cache (it holds no data itself), behind both the panel's badge and the search dropdown's markers.
 - `recentGames.ts` — the recently-looked-up list backing `/game`.
 - `OwnedProfile.tsx` — Owned's profile, from the list's rows; `PlayersSection.tsx` — a comparison's Players: cards, In common, Suggest. Both keep what's open or picked in them, built once per `ListRoute` mount (see [taste.md](taste.md)).
@@ -123,6 +124,7 @@ Above [phone width](ui-guidelines.md#touch-and-phone) the shell is locked to the
 - `streamBatcher.ts` — batches a high-frequency mutation stream into one `batch()` per flush.
 - `detailsEvent.ts` — `applyDetailsEvent`: merges one details-stream part into a row and flattens it into the table's fields.
 - `staleGuard.ts` — generation counters for "a newer load superseded this one".
+- `detailsMemory.ts` — each game's details as last loaded into a list, reused by the next list for `CLIENT_CACHE_MAX_AGE_MS`.
 - `loadProgress.ts` — the details stream's progress bar and time left.
 - `loadTiming.ts` — a list load's User Timing measures from `list:start`: `list:rows` (the table is built), `list:listed` (every row's fast part received), `list:done` (store parts too); the latest load's only. Read them in DevTools' Performance panel or with `performance.getEntriesByType('measure')`.
 - `priceLoading.ts` — the `POST /api/prices` call and the row-field mapping/fallbacks around it.
@@ -210,6 +212,9 @@ Still deliberately imperative: `panelNav.ts` rendering the prev/next/random bar 
   - **Spread over time** (the SSE `/api/game-details/stream` loop, `ListRoute.tsx`'s `streamGameDetails`) — `streamBatcher.ts`'s `createStreamBatcher` queues events and applies them in one `batch()` per ~150 ms flush; its `onFlush` runs `updateStatus`. Each queued event carries its load's generation (`loadGuard`, `staleGuard.ts`) and is dropped if stale by flush time, since two overlapping loads share the queue.
   - **One synchronous burst** (a price response processed in one loop — `loadPrices`) — the loop is wrapped in a bare `batch()`.
   - Deliberately **not** built into `mutateRow`: one-off writes (an achievements load, a DLC toggle, a Refresh details click) must apply immediately.
+- **Only what's missing is streamed**: a load fills its rows from `detailsMemory.ts`, so coming back to a list within `CLIENT_CACHE_MAX_AGE_MS` downloads no details; past it, everything streams again.
+  - Only details cross from one list to another, never a row's own fields (playtime, price, ownership). A game with a failed, refused or pending source isn't remembered.
+  - Remembered details and rows share their nested objects: replace `row.details`, never write inside it.
 - **Media load on open, not with the stream**: the stream leaves out each game's screenshots and trailers (`lib/streamEvent.mjs`), most of its bytes yet only ever shown for the open game.
   - Opening a list row loads its own from `GET /api/game-meta` (a cache hit after the stream), and its neighbours' in list order so ↑/↓ land on media at once (`ListRoute.tsx`'s `loadMedia`).
   - Until they're in, `detailsPending` holds a link's `&shot=`, the TV rejoin and the lightbox's TV latch. A failed load marks the row (`mediaFailed`): those settle on the Cover, and opening the game again retries.

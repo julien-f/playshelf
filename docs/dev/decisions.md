@@ -62,6 +62,11 @@ It is also one dimension (`tier:<tier>`, weight 1) of `tagTaste.ts`'s tag vector
 - Firefox for Android's own player then picks the quality, and stays low: 480p for a whole 60 s trailer on a Galaxy S10 over Wi-Fi, never climbing (2026-10-31). hls.js reached 1080p from the start on the same phone, landscape lock intact.
 - Kept native anyway: no visible difference on a phone screen, about 4× the data (Steam's 1080p variant is 5.8 Mbit/s vs. 1.4 for 480p, and hls.js buffered up to 140 s ahead vs. ~10 s), hls.js's ~130 KB gzipped on the first trailer, and the fullscreen orientation workaround (`holdLbTrailerForFullscreen`, [lightboxTrailer.ts](../../public/lightboxTrailer.ts)) tested only with native playback across a step.
 
+## The panel and the lightbox stay in `main`
+
+- They are 95 KB raw, 32 KB gzipped of it (source maps, 2026-12-27): lazy, they would save a phone at 1.6 Mbps about 160 ms at best, on its first load of a release only.
+- The cost: `panelOpen` and `openLightbox` are called synchronously, then focus the title or call `showModal()`; every open and every `?game=`/`&shot=` link would become asynchronous.
+
 ## Linting: Babel, not typescript-eslint
 
 - `eslint.config.mjs` parses with `@babel/eslint-parser`: TypeScript 7 (`tsgo`) ships no JavaScript compiler API, so `@typescript-eslint/parser` can't run here, and its peer range refuses `typescript@7`. None of the Solid rules are type-aware, so a syntax-only parser loses nothing.

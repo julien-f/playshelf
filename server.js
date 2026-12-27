@@ -729,6 +729,9 @@ const gameCriticsLimit = namedRateLimit('gameCritics', {
 
 const RECENT_PLAYTIME_MS = 14 * 24 * 60 * 60 * 1000; // GetOwnedGames' playtime_2weeks
 
+// One Server-Timing metric, which the browser's DevTools and PerformanceResourceTiming show beside the network's time.
+const serverTiming = (name, ms, desc) => `${name};${desc ? `desc="${desc}";` : ''}dur=${ms.toFixed(1)}`;
+
 app.post(
   '/api/common-games',
   searchLimit,
@@ -741,10 +744,20 @@ app.post(
     // changed display name shows up immediately, without waiting out the TTL.
     const refresh = isForceRefresh(req);
 
+    const start = performance.now();
     const ids = await resolveSteamIds(members);
+    const resolved = performance.now();
+    const hit = ids
+      .flatMap((id) => [ownedGamesCacheKey(id), playerCacheKey(id)])
+      .every((key) => isAnsweredFromCache(key, { force: refresh }));
     const [summaries, ...owned] = await Promise.allSettled([
       getPlayerSummaries(ids, { force: refresh }),
       ...ids.map((id) => getOwnedGames(id, { force: refresh })),
+    ]);
+    // Before the throws below: a failure tells its wait too.
+    res.append('Server-Timing', [
+      serverTiming('resolve', resolved - start),
+      serverTiming('library', performance.now() - resolved, hit ? 'hit' : 'miss'),
     ]);
     // An upstream failure first: a private library isn't the user's to fix if Steam didn't answer.
     const failed = owned.flatMap((r) => (r.status === 'rejected' ? [r.reason] : []));
@@ -816,6 +829,7 @@ app.post(
     });
     const arrivals = answerArrivals(holders);
 
+    res.append('Server-Timing', serverTiming('total', performance.now() - start));
     res.json({
       games,
       players,
@@ -1519,6 +1533,15 @@ app.post('/api/game-details/stream', detailsLimit, async (req, res) => {
     });
   }
 
+  // Each game's cachedness, read once: every row's timestamp costs a lookup. Before any header, so a throw answers JSON.
+  const checkStart = performance.now();
+  const cached = {
+    fast: new Set(validated.filter((appid) => sourcesCached(FAST_SOURCES, appid))),
+    store: new Set(validated.filter((appid) => sourcesCached(STORE_SOURCES, appid))),
+  };
+  const counts = `fast ${cached.fast.size}/${validated.length}, store ${cached.store.size}/${validated.length}`;
+  res.setHeader('Server-Timing', serverTiming('cache', performance.now() - checkStart, counts));
+
   res.setHeader('Content-Type', 'text/event-stream');
   res.setHeader('Cache-Control', 'no-cache');
   res.setHeader('Connection', 'keep-alive');
@@ -1564,11 +1587,6 @@ app.post('/api/game-details/stream', detailsLimit, async (req, res) => {
   // queues that every other user's requests then wait behind.
   // A game cached throughout goes out as one event; any other as a fast part, ahead, and a store part, behind,
   // since appdetails runs under Steam's store details cap (lib/steam.js). Cached games lead each pool.
-  // Each game's cachedness, read once: every row's timestamp costs a lookup.
-  const cached = {
-    fast: new Set(validated.filter((appid) => sourcesCached(FAST_SOURCES, appid))),
-    store: new Set(validated.filter((appid) => sourcesCached(STORE_SOURCES, appid))),
-  };
   const whole = cached.fast.intersection(cached.store);
   const cachedFirst = (appids, part) => {
     const groups = Map.groupBy(appids, (appid) => cached[part].has(appid));

@@ -38,6 +38,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Lists, folders and rankings made before your first sign-in on a browser join your account's, instead of being replaced by them
 - On a phone, a search from the address bar with several matches shows them all, the first marked Closest match, instead of covering them with that game's panel
 - On a phone, Home shows Your lists before Explore once you have a list, and its cards two to a row; Owned and Wishlist cards wait for an account
+- Lists show their first games a little sooner on a phone, and coming back to a list within 10 minutes no longer downloads its games' details again
 
 ### Fixed
 
@@ -74,6 +75,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 - End-to-end tests use fewer browsers when the CPU is capped, such as while a game runs
 - A server event loop blocked for 1 s or more logs what held it (CPU, SQLite, disk, routes); GET /api/metrics keeps the worst one's cause, which prod-check prints
+- `/api/common-games` and the details stream send `Server-Timing`, telling the server's share of a list's wait from the network's
 
 ## [0.13.0] - 2026-12-19
 

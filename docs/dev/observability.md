@@ -113,6 +113,13 @@ What tuning the details stream's pools (`STREAM_CONCURRENCY`, server.js's `STREA
 - `server.process` (`getProcessStats`, `lib/metrics.js`): memory now (`rssMb`, `heapUsedMb`, `externalMb`), the largest RSS since start (`maxRssMb`), and the size of `db.sqlite` and its WAL (`null` for an in-memory database, or no WAL right after a checkpoint). A heap that only grows across reads is a leak; a WAL that keeps growing, a checkpoint that can't run.
 - `budget`: current usage per outbound group, listed from startup (0 used); `budgetCeilings` holds the ceilings, the same for every group (`null` = disabled). See below.
 
+## Server-Timing
+
+Splits a list load's wait into server and network time, in the browser that made it (DevTools' Network → Timing, or `PerformanceResourceTiming.serverTiming`), on success and failure alike:
+
+- `POST /api/common-games`: `resolve` (identifiers to Steam IDs), `library` (libraries and profiles; `hit` when all came from the cache, else `miss`, as for a ↻), `total` (up to the reply, without its serialization; absent from a failure).
+- `POST /api/game-details/stream`: `cache`, the pass that checks which games are cached before the first byte (`fast 1190/1200, store 1180/1200`). The rest comes in the body, which a header can't time: see `streams` above.
+
 ## Outbound budgets
 
 - `chargeBudget(group)` runs at the top of `trackedFetch` and caps calls per service per hour and per day (`OUTBOUND_HOURLY_MAX`/`OUTBOUND_DAILY_MAX`, see [configuration.md](../user/configuration.md); `0` disables).
