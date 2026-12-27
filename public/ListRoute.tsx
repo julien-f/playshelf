@@ -193,6 +193,7 @@ import {
 } from './listsStore.ts';
 import { ranks, progress, pendingFocus, rerank, exclude, type RankingState, type RankingProgress } from './ranking.ts';
 import type { RankState } from './RankRoute.tsx';
+import './RankRoute.tsx'; // AppRoot waits for it with this route: in its chunks, so preloaded with them
 import {
   loadAccountList,
   loadBundleList,

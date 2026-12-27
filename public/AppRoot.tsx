@@ -26,10 +26,14 @@ import { currentAddress } from './urlState.ts';
 
 // The table routes carry the data-table library and the column definitions, about half the app:
 // loaded on first use, so Home and About don't wait for them.
-const ListRoute = lazy(() => import('./ListRoute.tsx'));
+const RankRoute = lazy(() => import('./RankRoute.tsx'));
+// Ready with the list it opens from: a key pressed while it loaded (Esc, an answer) would be lost.
+const ListRoute = lazy(async () => {
+  const [route] = await Promise.all([import('./ListRoute.tsx'), RankRoute.preload()]);
+  return route;
+});
 const BundlesBrowseRoute = lazy(() => import('./BundlesBrowseRoute.tsx'));
 const SearchRoute = lazy(() => import('./SearchRoute.tsx'));
-const RankRoute = lazy(() => import('./RankRoute.tsx')); // reached only from a ranked list
 
 // A malformed id or a fixed list's name falls through to Page not found; params keep their typed case.
 const FIXED_LISTS = [

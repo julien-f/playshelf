@@ -1,6 +1,6 @@
 // Ranking (journeys R1-R3).
 import { test, expect } from './test.ts';
-import { asPlayer, cardButton, visibleBox } from './state.ts';
+import { asPlayer, cardButton, gate, visibleBox } from './state.ts';
 import { row, rows, rankChosen } from './rows.ts';
 import { ALICE } from './fixtures.ts';
 
@@ -267,6 +267,17 @@ test(
     await expect(page.getByRole('main').getByRole('button', { name: /^Compare/ })).toHaveCount(0);
   },
 );
+
+test('R1 edge: Esc right after Rank this list stops, however slow the network', async ({ page }) => {
+  await asPlayer(page, ALICE);
+  await page.goto('/lists/wishlist');
+  await expect(rows(page)).not.toHaveCount(0);
+  const code = await gate(page, /\/RankRoute[^/]*\.js/);
+  await page.getByRole('button', { name: /Rank this list/ }).click();
+  await page.keyboard.press('Escape');
+  code.release();
+  await expect(page.getByRole('link', { name: 'Continue ranking' })).toBeVisible();
+});
 
 test(
   "R1 edge: Continue ranking and the rank menu's rankings are links that open on their own",
