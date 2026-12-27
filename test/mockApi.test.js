@@ -37,7 +37,7 @@ test('mockApi: the details stream leaves out media and keeps the banner, as the 
   assert.equal((await ask('/api/game-meta/1145360')).body.meta.screenshots.length, 3);
 });
 
-// Sized like a real warm stream (measured 2026-11-02 on 300 cached games: 3.2 KB raw, 570 B gzipped a game), ±25%.
+// Sized like a real warm stream (measured 2026-11-02 on 300 cached games: 3.2 KB raw, 570 B gzipped a game, before `tags` left it), ±25%.
 test('mockApi: big-library adds 1200 synthetic games, streamed at a real event size', async () => {
   const zlib = require('node:zlib');
   const { respond } = await import('../e2e/mockApi.ts');

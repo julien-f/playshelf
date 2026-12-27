@@ -13,6 +13,7 @@ import {
   isPlainClick,
   isTextEntry,
   refusalText,
+  tagNames,
 } from './utils.ts';
 import { lightboxOpen } from './lightbox.tsx';
 import { prefersReducedMotion } from './motion.ts';
@@ -775,7 +776,7 @@ function TagsBody(props: { game: ReadonlyGame }): JSX.Element {
     const genres = [...(meta?.genres ?? [])].sort((a, b) => a.localeCompare(b));
     const items = {
       genres,
-      tags: (props.game.details?.tags ?? []).filter((t) => !genres.includes(t)),
+      tags: tagNames(props.game.details).filter((t) => !genres.includes(t)),
       categories: [...(meta?.categories ?? [])].sort((a, b) => a.localeCompare(b)),
     };
     return TAG_GROUPS.map((g) => ({ ...g, items: items[g.key] })).filter((g) => g.items.length);
@@ -838,7 +839,7 @@ function SimilarBody(props: {
   library: SimilarLibrary;
   account: string;
 }): JSX.Element {
-  const hasTags = () => !!props.game.details?.tags?.length;
+  const hasTags = () => tagNames(props.game.details).length > 0;
   return (
     <>
       <MoreFrom game={props.game} />
@@ -964,7 +965,7 @@ function PanelLowerCards(props: { game: ReadonlyGame }): JSX.Element {
     summary: () =>
       similarSummary(props.game, {
         library:
-          similarShown() && props.game.details?.tags?.length
+          similarShown() && tagNames(props.game.details).length
             ? library().taste && {
                 size: library().taste!.games.length,
                 closest: library().similar?.map((s) => s.game.name) ?? [],

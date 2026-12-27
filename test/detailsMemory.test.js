@@ -21,7 +21,6 @@ const event = (appid, extra = {}) => ({
   basics: null,
   rating: { score: 9, desc: 'Overwhelmingly Positive', positive: 900, total: 1000 },
   hltb: { id: 1, main: 8, extra: 12, completionist: 20, all: 10 },
-  tags: ['Puzzle'],
   tagWeights: { Puzzle: 1 },
   demo: null,
   protondb: { tier: 'platinum', confidence: 'strong', total: 10 },

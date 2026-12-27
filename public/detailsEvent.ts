@@ -7,6 +7,7 @@ import {
   NO_DETAILS,
   STORE_DETAIL_SOURCES,
   steamAppAsset,
+  tagNames,
 } from './utils.ts';
 import { protonDbValue, TYPE_LABELS } from './gameColumns.ts';
 import type { Game, GameDetails, GameDetailsReply } from './types.ts';
@@ -22,7 +23,7 @@ export interface DetailsEvent extends Partial<GameDetailsReply> {
 
 // The fields each stream part carries (server.js's fetchFastDetails and fetchStoreDetails); an event without a part has both.
 const PART_FIELDS = {
-  fast: ['name', 'basics', 'rating', 'hltb', 'tags', 'tagWeights', 'demo', 'protondb'],
+  fast: ['name', 'basics', 'rating', 'hltb', 'tagWeights', 'demo', 'protondb'],
   store: ['meta'],
 } as const;
 const PART_SOURCES = { fast: FAST_DETAIL_SOURCES, store: STORE_DETAIL_SOURCES };
@@ -85,7 +86,7 @@ export function applyDetailsEvent(row: Game, event: DetailsEvent) {
   row.developers = store?.developers ?? [];
   row.publishers = store?.publishers ?? [];
   row.categories = meta?.categories ?? [];
-  row.tags = details.tags ?? [];
+  row.tags = tagNames(details);
   row.protondb = protonDbValue(details.protondb?.tier);
   row.protondbPending = details.protondb?.pending ?? false;
   row.achievementCount = meta?.achievementCount ?? null;

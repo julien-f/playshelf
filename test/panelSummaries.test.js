@@ -39,7 +39,7 @@ const game = ({ details = {}, ...rest } = {}) => ({
   pendingSources: [],
   failedSources: [],
   ...rest,
-  details: { rating: null, hltb: null, meta: null, basics: null, tags: null, protondb: null, ...details },
+  details: { rating: null, hltb: null, meta: null, basics: null, tagWeights: null, protondb: null, ...details },
 });
 const meta = (fields = {}) => ({ genres: [], categories: [], developers: [], publishers: [], dlc: [], ...fields });
 
@@ -451,12 +451,14 @@ test('aboutSummary: no store page, loading, failed, empty', () => {
 });
 
 test('tagsSummary: the top tag, then the genres, each once', () => {
-  const g = game({ details: { tags: ['Action', 'RPG', 'Indie'], meta: meta({ genres: ['Action', 'Adventure'] }) } });
+  const g = game({
+    details: { tagWeights: { Action: 1, RPG: 0.8, Indie: null }, meta: meta({ genres: ['Action', 'Adventure'] }) },
+  });
   assert.deepEqual(tagsSummary(g), { kind: 'text', state: 'ready', text: 'Action · Adventure' });
 });
 
 test('tagsSummary: the top tag alone while genres are coming; features when nothing else', () => {
-  const pending = game({ pendingSources: ['meta'], details: { tags: ['Puzzle'] } });
+  const pending = game({ pendingSources: ['meta'], details: { tagWeights: { Puzzle: 1 } } });
   assert.deepEqual(tagsSummary(pending), { kind: 'text', state: 'ready', text: 'Puzzle' });
   const featuresOnly = game({ details: { meta: meta({ categories: ['Single-player', 'Steam Cloud'] }) } });
   assert.deepEqual(tagsSummary(featuresOnly), { kind: 'text', state: 'ready', text: 'Single-player · Steam Cloud' });
@@ -465,7 +467,7 @@ test('tagsSummary: the top tag alone while genres are coming; features when noth
 test('tagsSummary: loading, failed, empty', () => {
   assert.deepEqual(tagsSummary(game({ pendingSources: ['tags', 'meta'] })), { kind: 'text', state: 'loading' });
   assert.deepEqual(tagsSummary(game({ failedSources: ['tags', 'meta'] })), FAILED_TEXT);
-  assert.deepEqual(tagsSummary(game({ details: { tags: [], meta: meta() } })), {
+  assert.deepEqual(tagsSummary(game({ details: { tagWeights: {}, meta: meta() } })), {
     kind: 'text',
     state: 'empty',
     text: 'no tags',
@@ -473,7 +475,7 @@ test('tagsSummary: loading, failed, empty', () => {
 });
 
 test("similarSummary: the closest owned games when the account's taste is cached", () => {
-  const g = game({ details: { tags: ['RPG'], meta: meta() } });
+  const g = game({ details: { tagWeights: { RPG: 1 }, meta: meta() } });
   assert.deepEqual(similarSummary(g, { library: { size: 40, closest: ['Alpha', 'Beta'] }, account: 'Alice' }), {
     kind: 'text',
     state: 'ready',
@@ -487,7 +489,7 @@ test("similarSummary: the closest owned games when the account's taste is cached
 });
 
 test("similarSummary: names the Owned list it needs when the taste isn't cached", () => {
-  const g = game({ details: { tags: ['RPG'], meta: meta() } });
+  const g = game({ details: { tagWeights: { RPG: 1 }, meta: meta() } });
   assert.deepEqual(similarSummary(g, { library: null, account: 'Alice' }), {
     kind: 'text',
     state: 'ready',
@@ -496,7 +498,7 @@ test("similarSummary: names the Owned list it needs when the taste isn't cached"
 });
 
 test('similarSummary: a cached taste of an empty library still needs the Owned list, as the body says', () => {
-  const g = game({ details: { tags: ['RPG'], meta: meta() } });
+  const g = game({ details: { tagWeights: { RPG: 1 }, meta: meta() } });
   assert.equal(
     similarSummary(g, { library: { size: 0, closest: [] }, account: 'Alice' }).text,
     "needs Alice's Owned list",

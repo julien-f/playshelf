@@ -215,7 +215,6 @@ function details(appid: number, states: ReadonlySet<string>) {
       rating: null,
       hltb: null,
       meta: null,
-      tags: [],
       tagWeights: {},
       demo: null,
       protondb: null,
@@ -267,10 +266,10 @@ function details(appid: number, states: ReadonlySet<string>) {
       priceInitial: null,
     },
     ...(g.tags
-      ? { tags: Object.keys(g.tags), tagWeights: g.tags }
+      ? { tagWeights: g.tags }
       : g.categories.includes('Co-op')
-        ? { tags: ['Action', 'Co-op'], tagWeights: { Action: 1, 'Co-op': COOP_WEIGHT[appid] ?? 0.5 } }
-        : { tags: ['Singleplayer'], tagWeights: { Singleplayer: 1 } }),
+        ? { tagWeights: { Action: 1, 'Co-op': COOP_WEIGHT[appid] ?? 0.5 } }
+        : { tagWeights: { Singleplayer: 1 } }),
     demo: DEMO_OF[appid] ?? null,
     protondb: g.protondb ? { tier: g.protondb, confidence: 'strong', total: 100 } : null,
   };
@@ -420,7 +419,7 @@ export function respond(
           : states.has('hltb-two-down') && HLTB_DOWN_APPIDS.includes(appid)
             ? { ...details(appid, states), hltb: null, failed: ['hltb'] }
             : states.has('tagless')
-              ? { ...details(appid, states), tags: [], tagWeights: {} }
+              ? { ...details(appid, states), tagWeights: {} }
               : details(appid, states);
   const mediaPath = path.match(/^\/api\/mock-media\/(.+)\.svg$/);
   if (mediaPath)

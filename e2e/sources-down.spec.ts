@@ -93,6 +93,28 @@ test(
 );
 
 test(
+  "D1 edge: while details stream, a row's thumbnail waits until the row has stayed in view",
+  { tag: '@any-width' },
+  async ({ page }) => {
+    await page.route('**/capsule_231x87.jpg', (route) => route.fulfill(svgImage(231, 87)));
+    await page.setViewportSize({ width: page.viewportSize()!.width, height: 300 }); // the rows start below it
+    await asPlayer(page, ALICE);
+    await streamCutMidway(page);
+    await page.goto('/lists/owned');
+    await expect(row(page, 'Hades')).toContainText('44.5');
+    const thumb = (name: string) => row(page, name).locator('img.game-thumb');
+    await expect(row(page, 'Hades')).not.toBeInViewport();
+    await expect(thumb('Hades')).not.toHaveAttribute('src');
+    await thumb('Hades').scrollIntoViewIfNeeded();
+    await expect(thumb('Hades')).toHaveAttribute('src', /capsule_231x87/);
+    await expect(page.locator('.list-status')).toContainText('2 / 6 games loaded');
+    // The stream over, every row's image is the browser's to load.
+    await page.evaluate(() => (window as unknown as { cutStream(): void }).cutStream());
+    await expect(thumb('Portal 2')).toHaveAttribute('src', /capsule_231x87/);
+  },
+);
+
+test(
   'D1 edge: a failed Updated refresh while details still stream loads the rest of them',
   { tag: '@any-width' },
   async ({ page }) => {

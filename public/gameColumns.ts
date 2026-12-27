@@ -31,6 +31,7 @@ import { getNote } from './gameNotes.ts';
 import { noteMark } from './noteMark.ts';
 import { wishlistHeart } from './wishlistMark.ts';
 import { gameNameLink } from './gameLink.ts';
+import { loadThumb } from './thumbHold.ts';
 
 // Rows are assembled from several independent async sources (the game-details stream, price lookups, ...), so
 // `any`-valued access is the honest shape here; strictness is enforced on the pure logic below.
@@ -183,7 +184,7 @@ export function renderNameCell(v: unknown, row: Row): Node {
 // Ignores `value` and reads `row.thumb`/`row.capsule` directly — `value` is forced to null on this column
 // (see CORE_COLUMNS below) so the raw image URL never surfaces in full-text search matches.
 export function renderThumb(_value: unknown, row: Row): Node {
-  const thumb = gameThumb('game-thumb', row.name, [row.thumb, row.capsule]);
+  const thumb = gameThumb('game-thumb', row.name, [row.thumb, row.capsule], loadThumb);
   if (thumb instanceof HTMLImageElement) {
     thumb.width = 160;
     thumb.height = 60;

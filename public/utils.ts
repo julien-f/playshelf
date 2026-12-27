@@ -163,11 +163,12 @@ export function isPhoneWidth(): boolean {
   return matchMedia('(max-width: 768px)').matches;
 }
 
-// A game's thumbnail trying each source in turn, then its placeholder; never a broken-image icon.
+// A game's thumbnail trying each source in turn, then its placeholder; never a broken-image icon. `load` sets the first.
 export function gameThumb(
   className: string,
   name: string,
   sources: (string | null | undefined)[],
+  load = (img: HTMLImageElement, src: string): void => void (img.src = src),
 ): HTMLImageElement | HTMLSpanElement {
   const urls = [...new Set(sources.filter((url) => !!url))] as string[];
   if (!urls.length) return thumbPlaceholder(className, name);
@@ -175,7 +176,7 @@ export function gameThumb(
   img.className = className;
   img.alt = '';
   img.loading = 'lazy';
-  img.src = urls[0];
+  load(img, urls[0]);
   let tried = 0;
   img.addEventListener('error', () => {
     if (++tried < urls.length) img.src = urls[tried];
@@ -548,7 +549,20 @@ export type DetailSource = (typeof DETAIL_SOURCES)[number];
 // Each stream part's sources (server.js's FAST_SOURCES and STORE_SOURCES).
 export const FAST_DETAIL_SOURCES: readonly DetailSource[] = ['rating', 'hltb', 'tags', 'protondb'];
 export const STORE_DETAIL_SOURCES: readonly DetailSource[] = ['meta'];
-export const NO_DETAILS = { name: null, rating: null, hltb: null, meta: null, tags: null, demo: null, protondb: null };
+export const NO_DETAILS = {
+  name: null,
+  rating: null,
+  hltb: null,
+  meta: null,
+  tagWeights: null,
+  demo: null,
+  protondb: null,
+};
+
+// A game's Steam tags, strongest first: the weights' keys, in the order the server built them.
+export function tagNames(details: { tagWeights?: object | null } | null | undefined): string[] {
+  return Object.keys(details?.tagWeights ?? {});
+}
 
 // A lookup that didn't answer at all: every source failed, so the panel says so and offers ↻.
 export function failedLookupFields(): ReturnType<typeof detailsFields> {

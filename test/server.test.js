@@ -1265,8 +1265,10 @@ test('GET /api/game-details/:appid: 200 from cache without fetching', async (t) 
   assert.equal(res.body.name, 'Portal');
   assert.equal(res.body.hltb?.main, 10);
   assert.deepEqual(res.body.meta?.genres, ['Action']);
-  assert.deepEqual(res.body.tags, ['Action', 'Co-op']);
-  assert.deepEqual(res.body.tagWeights, { Action: 1, 'Co-op': 0.25 });
+  assert.deepEqual(Object.entries(res.body.tagWeights), [
+    ['Action', 1],
+    ['Co-op', 0.25],
+  ]); // strongest first: the client reads the tags' order off the keys
   assert.equal(res.body.demo, 1714800);
   assert.equal(res.body.protondb?.tier, 'gold');
   assert.equal(fetchCalled, false);
@@ -1296,7 +1298,7 @@ test('GET /api/game-details/:appid: a warm request reads each cached meta-tier r
   const metaHits = () => getMetrics().sinceRestart.cache.meta.hits;
   const before = metaHits();
   const res = await api.get('/api/game-details/404');
-  assert.deepEqual(res.body.tags, ['Action', 'Co-op']);
+  assert.deepEqual(Object.keys(res.body.tagWeights), ['Action', 'Co-op']);
   assert.equal(res.body.demo, 1);
   // hltb, meta, browse and protondb: the browse row serves tags, demo and the HLTB name, the tag names stay parsed
   assert.equal(metaHits() - before, 4);
@@ -1361,8 +1363,7 @@ test('GET /api/game-details/:appid: 200 fetching fresh rating, HLTB, meta and ta
   assert.equal(res.body.hltb?.main, 10);
   assert.deepEqual(res.body.meta?.genres, ['Action']);
   assert.deepEqual(res.body.meta?.categories, ['Co-op']);
-  assert.ok(Array.isArray(res.body.tags), 'tags should be an array');
-  assert.ok(res.body.tags.includes('Action'));
+  assert.ok('Action' in res.body.tagWeights);
   assert.equal(res.body.demo, DEMO_APPID);
 });
 
@@ -1502,7 +1503,7 @@ test('GET /api/game-details/:appid: 200 with null tags and null demo when the St
   assert.equal(res.status, 200);
   assert.equal(typeof res.body.rating?.score, 'number');
   assert.ok(res.body.meta !== undefined, 'meta should still be present');
-  assert.equal(res.body.tags, null);
+  assert.equal(res.body.tagWeights, null);
   assert.equal(res.body.demo, null);
 });
 
@@ -1549,7 +1550,7 @@ test('GET /api/game-details/:appid: only fetches sources not already cached', as
   assert.equal(res.body.rating?.total, 1000);
   assert.deepEqual(res.body.meta?.genres, ['Action']);
   assert.equal(res.body.hltb?.main, 10);
-  assert.ok(Array.isArray(res.body.tags));
+  assert.ok(res.body.tagWeights);
   assert.ok(!fetchedUrls.some((u) => u.includes('GetAppReviews')), 'rating should not be re-fetched');
   assert.ok(
     !fetchedUrls.some((u) => u.includes('steampowered.com') && u.includes('appdetails')),
@@ -2477,7 +2478,7 @@ test('POST /api/game-details/stream: a cold list fetches its store browse items 
   assert.deepEqual(browseCalls, [50, 50, 20]);
   const streamed = streamedGames(body);
   assert.equal(streamed.size, 120);
-  assert.deepEqual(streamed.get(3119).tags, ['Action', 'Co-op']);
+  assert.deepEqual(Object.keys(streamed.get(3119).tagWeights), ['Action', 'Co-op']);
 });
 
 test('POST /api/game-details/stream: streams one event per game plus a done event from cache', async (t) => {

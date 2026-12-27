@@ -1702,6 +1702,16 @@ test("L1 edge: a list opened again streams none of its games' details, nor does 
   expect(streams).toHaveLength(1);
 });
 
+test('L1 edge: leaving a list ends its details stream at once, though it has sent nothing yet', async ({ page }) => {
+  await asPlayer(page, ALICE);
+  const held = await gate(page, '**/api/game-details/stream');
+  await page.goto('/lists/owned');
+  await held.requested;
+  const ended = page.waitForEvent('requestfailed', (req) => req.url().endsWith('/api/game-details/stream'));
+  await leaveForHome(page);
+  await ended;
+});
+
 test('L1 edge: a list left before its details were all in streams only the rest', async ({ page }) => {
   await asPlayer(page, ALICE);
   const streams = streamedAppids(page);
