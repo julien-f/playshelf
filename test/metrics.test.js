@@ -581,8 +581,64 @@ test('trackedFetch: a failed daily-count write still returns the response', asyn
   assert.equal((await createTrackedFetch('grp')('getA', 'https://example.com/')).marker, 'res');
   assert.deepEqual(
     warn.mock.calls.map((c) => c.arguments.join(' ')),
-    ['[metrics] daily count not saved: disk full'],
+    ['[metrics] daily metrics not saved: disk full'],
   );
+});
+
+test('trackedFetch: a failed daily-latency write still returns the response, and keeps the status count', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () => ({ ok: true, status: 200, marker: 'res' }));
+  const warn = t.mock.method(console, 'warn', () => {});
+  db.exec(
+    "CREATE TEMP TRIGGER fail_latency BEFORE INSERT ON metrics_daily_latency BEGIN SELECT RAISE(FAIL, 'disk full'); END",
+  );
+  t.after(() => db.exec('DROP TRIGGER fail_latency'));
+  assert.equal((await createTrackedFetch('grp')('getA', 'https://example.com/')).marker, 'res');
+  assert.deepEqual(
+    warn.mock.calls.map((c) => c.arguments.join(' ')),
+    ['[metrics] daily metrics not saved: disk full'],
+  );
+  const { daily, dailyLatency } = getMetrics();
+  assert.deepEqual(Object.values(daily), [{ grp: { getA: { 200: 1 } } }]);
+  assert.deepEqual(dailyLatency, {});
+});
+
+test('getMetrics: dailyLatency gives p50/p95 over a day of calls, failures included', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-11-02T08:00:00Z') });
+  let ms;
+  t.mock.method(globalThis, 'fetch', async () => {
+    t.mock.timers.tick(ms);
+    if (ms > 1000) throw new TypeError('fetch failed');
+    return { ok: true, status: 200 };
+  });
+  const call = createTrackedFetch('grp');
+  for (let i = 0; i < 10; i++) {
+    if (i === 5) t.mock.timers.tick(60 * 60 * 1000); // this file's hourly budget is 5 calls
+    ms = i < 9 ? 80 : 2000;
+    await call('getA', 'https://example.com/').catch(() => {});
+  }
+  assert.deepEqual(getMetrics().dailyLatency, {
+    '2026-11-02': { grp: { getA: { calls: 10, p50Ms: 100, p95Ms: 2500 } } },
+  });
+});
+
+test('getMetrics: dailyLatency reads null under 10 calls, and 10000 for anything over 5 s', () => {
+  const insert = db.prepare("INSERT INTO metrics_daily_latency VALUES (?, 'grp', ?, ?, ?)");
+  insert.run('2026-11-01', 'few', 'le100', 9);
+  insert.run('2026-11-02', 'enough', 'le100', 10);
+  insert.run('2026-11-02', 'slow', 'le10000', 10);
+  insert.run('2026-11-02', 'timeouts', 'over', 10);
+  const { dailyLatency } = getMetrics();
+  assert.deepEqual(dailyLatency, {
+    '2026-11-02': {
+      grp: {
+        enough: { calls: 10, p50Ms: 100, p95Ms: 100 },
+        slow: { calls: 10, p50Ms: 10000, p95Ms: 10000 },
+        timeouts: { calls: 10, p50Ms: 10000, p95Ms: 10000 },
+      },
+    },
+    '2026-11-01': { grp: { few: { calls: 9, p50Ms: null, p95Ms: null } } },
+  });
+  assert.deepEqual(Object.keys(dailyLatency), ['2026-11-02', '2026-11-01'], 'newest first');
 });
 
 test('getMetrics: daily drops days older than 30 at the first call of a day', async (t) => {
@@ -591,8 +647,12 @@ test('getMetrics: daily drops days older than 30 at the first call of a day', as
   const insert = db.prepare("INSERT INTO metrics_daily VALUES (?, 'grp', 'getA', '302', 1)");
   insert.run(daysAgo(31));
   insert.run(daysAgo(29));
+  const insertLatency = db.prepare("INSERT INTO metrics_daily_latency VALUES (?, 'grp', 'getA', 'le100', 1)");
+  insertLatency.run(daysAgo(31));
+  insertLatency.run(daysAgo(29));
   await createTrackedFetch('grp')('getA', 'https://example.com/');
   assert.deepEqual(Object.keys(getMetrics().daily), [daysAgo(0), daysAgo(29)], 'newest first');
+  assert.deepEqual(Object.keys(getMetrics().dailyLatency), [daysAgo(0), daysAgo(29)]);
 });
 
 test('startEventLoopSampling: records one sample per minute under eventLoop, absent before the first', (t) => {

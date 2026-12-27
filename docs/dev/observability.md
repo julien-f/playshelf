@@ -4,7 +4,7 @@ Outbound-request metrics, budgets, and the warnings the app logs on its own. Cac
 
 ## GET /api/metrics
 
-No auth, same trust level as `GET /api/health`. In memory, reset on restart, except `cacheEntries` and `daily`, the only history beyond the trailing hour. Keys in reading order: what's wrong now, what's live per upstream, the server, the two windows, history. Is all quiet: `curl -s <host>/api/metrics | jq .alerts` (empty); `node scripts/prod-check.js` (run by `session-end.js`) lists production's warnings, event-loop blocks, inbound 5xx and upstream statuses no call declares `expected`, new since its last run, and an undeployed `origin/main`; `--all` lists them over the whole `daily` window, for a review, without moving that baseline.
+No auth, same trust level as `GET /api/health`. In memory, reset on restart, except `cacheEntries`, `daily` and `dailyLatency`, the only history beyond the trailing hour. Keys in reading order: what's wrong now, what's live per upstream, the server, the two windows, history. Is all quiet: `curl -s <host>/api/metrics | jq .alerts` (empty); `node scripts/prod-check.js` (run by `session-end.js`) lists production's warnings, event-loop blocks, inbound 5xx and upstream statuses no call declares `expected`, new since its last run, and an undeployed `origin/main`; `--all` lists them over the whole `daily` window, for a review, without moving that baseline.
 
 - Locally, `dev:mock` answers `e2e mock: no fixture for GET /api/metrics`: it mocks every `/api` route. Run the real server on a scratch database instead: `PORT=<free> DB_FILE=<scratch>.sqlite STEAM_API_KEY=x node server.js` (no upstream call is made until a route needs one).
 
@@ -26,7 +26,7 @@ No auth, same trust level as `GET /api/health`. In memory, reset on restart, exc
               limiterTrips: { [name]: count },
               dedupHits:    { [name]: count },
               cache:        { [group]: { hits, misses, forced } },
-              windowWaits:  { 'store-details' | 'hltb-search': { waits, avgWaitMs, maxWaitMs } },
+              windowWaits:  { [window or semaphore]: { waits, avgWaitMs, maxWaitMs, maxWaitAt } },
               heldAnswers:  { hltb: count },
               streams:      { count, games, fastUncached, storeUncached, closedEarly, closedEarlyCold, limited,
                               concurrentMax, cold, avgListedMs, maxListedMs, avgDoneMs, maxDoneMs },
@@ -34,6 +34,7 @@ No auth, same trust level as `GET /api/health`. In memory, reset on restart, exc
                               maxDelayCause? } },
   sinceRestart: { …same shape as lastHour… },
   daily: { [day]: { [group]: { [label]: { [status]: count } } } },
+  dailyLatency: { [day]: { [group]: { [label]: { calls, p50Ms, p95Ms } } } },
   itadDates: [{ source, agree, seen }] }
 ```
 
@@ -84,9 +85,12 @@ What tuning the details stream's pools (`STREAM_CONCURRENCY`, server.js's `STREA
   - `closedEarly`: the client left before the end; `closedEarlyCold` of those, ones with something to fetch — the slowest loads, missing from the timings.
   - `concurrentMax`: streams open (every client's) when one started, the largest; `server.openStreams` is the live count.
   - Timings only from `cold` streams (something to fetch, ran to the end): `listed` when every game's fast part was sent (all rows listed), `done` at the end (store parts too). `null` with no cold stream. Absent from `lastHour` with no stream in it.
-- `windowWaits`: reservations that queued for a rolling cap's place (`createWindow`, `lib/upstream.js`), and how long. Counted per attempt: a 429's retry reserves again. Waits with no 429s on `getAppDetails` (or HLTB's `search`) mean the cap, not the upstream, is the limit; 429s with no waits, a cap too high.
+- `windowWaits`: calls that queued for a rolling cap's place (`createWindow`: `store-details`, `hltb-search`) or a semaphore's slot (`createSemaphore`: `store`, `tag`, `proton`, `reviews`, `hltb`, `itad-info`), and how long. One that went straight through isn't counted, nor one still queued; a 429's retry queues again; a call through both counts under each. `maxWaitAt`: when the longest wait ended.
+  - Rolling cap: waits with no 429s on `getAppDetails` (or HLTB's `search`) mean the cap, not the upstream, is the limit; 429s with no waits, a cap too high.
+  - Semaphore: any cold load queues there by design, so read the wait with the label's latency. Long waits with normal latency = our own cap and pacing (`UPSTREAM_MIN_INTERVAL_MS`, `STORE_MIN_INTERVAL_MS`); with high latency = a slow upstream, whose calls hold the slots longer.
+  - A 429's pause holds the slots, so it lengthens the waits behind it; the paused call's own is in neither its wait nor its latency. A call an open breaker refuses at its turn counts as a wait, not as a request.
 - `heldAnswers.hltb`: lookups HLTB's failed-lookup hold answered without a request; `upstreams.hltb.held`, games held now.
-- Already answered elsewhere: appdetails 429s (`outbound['steam-store'].getAppDetails.statuses`), whether `UPSTREAM_MIN_INTERVAL_MS` is the limit (`upstreams[group].semaphores`' queues and the labels' latency).
+- Already answered elsewhere: appdetails 429s (`outbound['steam-store'].getAppDetails.statuses`), the semaphores' queues right now (`upstreams[group].semaphores`).
 
 ### Event loop — `eventLoop`
 
@@ -99,9 +103,13 @@ What tuning the details stream's pools (`STREAM_CONCURRENCY`, server.js's `STREA
   - No CPU, no SQLite: the process didn't run: swapped out (major page faults), starved, or its VM or container paused. A suspended Linux host isn't counted: the monotonic clock stops with it.
   - `requests`: route patterns open at the end or closed meanwhile; `none` points at a timer or the machine.
 
-### Daily — `daily`
+### Daily — `daily`, `dailyLatency`
 
 - Outbound status counts per UTC day (newest first), group and label, kept in `db.sqlite` (`metrics_daily`) for 30 days: dates when an upstream's answers changed (a 200 turning into 302s or 429s), across restarts. `status` is the HTTP status as text, `network` for a `networkErrors` call, or `not-json` for a 2xx whose body isn't JSON on a call that asked for it (`json: true`: a bot-challenge page).
+- `dailyLatency`: when an upstream slowed down, same days and labels, every outcome included. One label over time: `jq '.dailyLatency | map_values(.hltb.search)'`.
+  - Each quantile is its bucket's upper bound (`lastHour`'s buckets, `metrics_daily_latency`), with no maximum kept to cap it: a shift within one bucket (260 to 490 ms) doesn't show, and 10000 means over 5 s, timeouts included.
+  - `null` under 10 `calls` that day, so labels called a few times a day (library loading) are rarely dated; at 10–19 calls, p95 is the slowest call's bucket.
+  - `calls` below `daily`'s total: the day the server first ran with it. Earlier days are absent.
 - Written on every outbound call, as part of `trackedFetch`; a failed write warns `[metrics]` and never fails the call. Days past 30 are deleted on the first call of each day.
 - Labels are published and kept for a month, so they stay function names, never built from a request.
 
@@ -109,7 +117,7 @@ What tuning the details stream's pools (`STREAM_CONCURRENCY`, server.js's `STREA
 
 - `breaker` (`lib/circuitBreaker.js`; Steam store, HLTB search, ProtonDB): `blockedUntil` (open while in the future; 0 = never tripped), `tripCount` (lifetime, tells "once long ago" from "every 20 minutes"), `consecutive403s` (one more trips it; HLTB also counts a 401 on a fresh token, [integrations.md](integrations.md#hltb--no-npm-package)).
 - `windows` (one per named `createWindow`): `inWindow` sends in the trailing window, `reserved` places taken but not sent, `waiting` queued for one, `maxQueueSeen` (lifetime).
-- `semaphores` (one per `createSemaphore`): `active`/`queued` now, `maxQueueSeen` (lifetime high-water mark), `rejected` (calls turned away by the `SEMAPHORE_MAX_QUEUE` valve; should stay 0). High latency with low `queued` = slow upstream; high `queued` = our own concurrency cap.
+- `semaphores` (one per `createSemaphore`): `active`/`queued` now, `maxQueueSeen` (lifetime high-water mark), `rejected` (calls turned away by the `SEMAPHORE_MAX_QUEUE` valve; should stay 0). High latency with low `queued` = slow upstream; high `queued` with normal latency = our own concurrency cap. Past waits: [`windowWaits`](#list-loading--streams-windowwaits-heldanswers).
 - `server.process` (`getProcessStats`, `lib/metrics.js`): memory now (`rssMb`, `heapUsedMb`, `externalMb`), the largest RSS since start (`maxRssMb`), and the size of `db.sqlite` and its WAL (`null` for an in-memory database, or no WAL right after a checkpoint). A heap that only grows across reads is a leak; a WAL that keeps growing, a checkpoint that can't run.
 - `budget`: current usage per outbound group, listed from startup (0 used); `budgetCeilings` holds the ceilings, the same for every group (`null` = disabled). See below.
 
