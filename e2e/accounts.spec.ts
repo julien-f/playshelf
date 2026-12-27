@@ -658,6 +658,24 @@ test('A4 edge: Back from the comparison finds the friends list open and ticked, 
   await expect(page.locator('.account-friends')).toHaveJSProperty('open', false);
 });
 
+test("A4 edge: a tick made before the account's own friends load keeps the ones kept for it", async ({ page }) => {
+  await asPlayer(page, ALICE);
+  await page.addInitScript(
+    ([key, kept]) => sessionStorage.setItem(key, kept),
+    [`steam.isonoe.net:friends:${BOB.steamid}`, JSON.stringify({ open: true, selected: [ALICE.steamid] })],
+  );
+  const bobs = await gate(page, '**/api/friends**', (req) => req.postData()!.includes(BOB.steamid));
+  await openFriends(page);
+  const list = page.locator('.account-friends-list');
+  await list.locator('li').filter({ hasText: 'Bob' }).getByRole('link', { name: 'Explore' }).click();
+  await bobs.requested;
+  await expect(page.locator('.btn--avatar-account')).toHaveAccessibleName(/Bob/);
+  await list.getByRole('checkbox', { name: 'Select Carol' }).check(); // Alice's list is still on screen
+  bobs.release();
+  await expect(page.getByRole('link', { name: 'Compare with Bob (2)' })).toBeVisible();
+  await expect(list.getByRole('checkbox', { name: 'Select Alice' })).toBeChecked();
+});
+
 test("A4 edge: a kept friend who left the friends list isn't counted nor compared", async ({ page }) => {
   let friends = [friendJson(BOB.steamid, 'Bob'), friendJson(CAROL.steamid, 'Carol')];
   await page.route('**/api/friends**', (route) =>

@@ -83,7 +83,8 @@ export function AccountFriends(props: {
     return new Set(kept().selected.filter((steamid) => listed.has(steamid)));
   });
   const toggle = (steamid: string, on: boolean) => {
-    const others = [...selected()].filter((id) => id !== steamid);
+    // From what is kept, not `selected`: until this account's list loads, that one is read against the previous one's.
+    const others = kept().selected.filter((id) => id !== steamid);
     keep({ selected: on ? [...others, steamid] : others });
   };
   const compareHref = createMemo(() =>
