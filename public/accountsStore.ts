@@ -32,6 +32,21 @@ export function accountDisplayLabel(account: AccountSlot): string {
   return account.label || account.rawInputs.join(' + ') || account.members.join(' + ');
 }
 
+// An account as stored anywhere here: among the recents (a hidden one included), mine, or the one shown.
+export function knownAccount(id: string): AccountSlot | undefined {
+  return [...readRecents(), getMyAccount(), getEffectiveCurrentAccount()].find((a) => a?.id === id) ?? undefined;
+}
+
+// `account` as a load read it, until its stored name or avatar changes: then as stored.
+export function followAccount(account: AccountSlot): () => AccountSlot {
+  const look = (a?: AccountSlot) => a && JSON.stringify([accountDisplayLabel(a), a.avatarUrl, a.memberAvatars]);
+  const atLoad = look(knownAccount(account.id));
+  return () => {
+    const now = knownAccount(account.id);
+    return now && look(now) !== atLoad ? now : account;
+  };
+}
+
 // The nicest identifier each member of a slot copies as: its Steam custom-URL name when the
 // account set one, its steam64 id otherwise. Both forms resolve back to the same account — in
 // this app's own account field (utils.ts's normalizeInput) and in a steamcommunity.com URL — but

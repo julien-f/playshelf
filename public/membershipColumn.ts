@@ -15,7 +15,7 @@ export function membershipKey(group: MembershipGroup): string {
 
 // `sourceKeys`: every source in formula order; `names`: each source key's on-screen label. Read
 // after the column's own label in a group header ("Owned by: All 3").
-export function membershipLabel(keys: string[], sourceKeys: string[], names: Map<string, string>): string {
+export function membershipLabel(keys: string[], sourceKeys: string[], names: ReadonlyMap<string, string>): string {
   const name = (key: string) => names.get(key) ?? key;
   if (keys.length === sourceKeys.length) return sourceKeys.length === 2 ? 'Both' : `All ${sourceKeys.length}`;
   if (keys.length === 1) return `Only ${name(keys[0])}`;
@@ -26,15 +26,18 @@ export function membershipLabel(keys: string[], sourceKeys: string[], names: Map
 export function membershipColumn(
   groups: MembershipGroup[],
   sourceKeys: string[],
-  names: Map<string, string>,
+  names: () => ReadonlyMap<string, string>,
   players: boolean,
 ): ColumnDef<Game> {
   const rank = new Map(groups.map((group, i) => [membershipKey(group), i]));
-  const labels = new Map(groups.map((group) => [membershipKey(group), membershipLabel(group.keys, sourceKeys, names)]));
+  const keysOf = new Map(groups.map((group) => [membershipKey(group), group.keys]));
   return {
     key: MEMBERSHIP_KEY,
     label: players ? 'Owned by' : 'In',
-    format: (value) => labels.get(String(value)) ?? String(value ?? ''),
+    format: (value) => {
+      const keys = keysOf.get(String(value));
+      return keys ? membershipLabel(keys, sourceKeys, names()) : String(value ?? '');
+    },
     compare: (a, b) => (rank.get(String(a)) ?? Infinity) - (rank.get(String(b)) ?? Infinity),
     groupable: true,
   };

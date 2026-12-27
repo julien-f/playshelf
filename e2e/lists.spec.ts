@@ -388,6 +388,330 @@ test('L1 edge: deleting a folder moves its lists up in its place, and says so, w
   await expect(note).toHaveCount(0);
 });
 
+const PREFS = 'steam.isonoe.net:prefs';
+
+// A second tab, sharing the page's localStorage.
+async function otherTab(page: Page, pageErrors: string[]): Promise<Page> {
+  const other = await page.context().newPage();
+  other.on('pageerror', (err) => pageErrors.push(err.message));
+  await mockApi(other);
+  await other.goto('/about');
+  return other;
+}
+const writeLists = (tab: Page, lists: object[]) =>
+  tab.evaluate(
+    ([key, value]) => {
+      const blob = JSON.parse(localStorage.getItem(key)!);
+      blob.lists = { value: JSON.parse(value), updatedAt: Date.now() };
+      localStorage.setItem(key, JSON.stringify(blob));
+    },
+    [PREFS, JSON.stringify(lists)],
+  );
+
+// The appids each details stream and price lookup asks for from now on.
+function lookups(page: Page) {
+  const sent = { details: [] as number[], prices: [] as number[] };
+  page.on('request', (req) => {
+    const { pathname } = new URL(req.url());
+    if (pathname === '/api/game-details/stream')
+      sent.details.push(...req.postDataJSON().games.map((g: { appid: number }) => g.appid));
+    if (pathname === '/api/prices') sent.prices.push(...req.postDataJSON().appids);
+  });
+  return sent;
+}
+
+test("Y3 edge: an open list follows another tab's games, its scroll, selection, panel and unsaved layout kept", async ({
+  page,
+  pageErrors,
+}) => {
+  const all = CATALOG.map((g) => g.appid).filter((appid) => appid !== 620);
+  await page.setViewportSize({ width: page.viewportSize()!.width, height: 500 });
+  await asPlayer(page, ALICE, { lists: [picksList(all)] });
+  await page.goto('/lists/picks');
+  await expect(rows(page)).toHaveCount(all.length);
+  const other = await otherTab(page, pageErrors);
+  const write = (lists: object[]) => writeLists(other, lists);
+  await page.locator('.dt-th[data-col-key="releaseDate"] .dt-th-sort').click();
+  const banner = page.locator('.pref-unsaved-banner');
+  await expect(banner).toContainText('Unsaved changes');
+  await row(page, 'Hades').getByRole('checkbox').check();
+  await row(page, 'Celeste').getByRole('checkbox').check();
+  const title = page.locator('#panel-title');
+  const phone = page.viewportSize()!.width < 768; // the panel covers the list there
+  if (!phone) {
+    await row(page, 'Terraria').locator('td').nth(2).click();
+    await expect(title).toHaveText('Terraria');
+  }
+  const scroller = page.locator(phone ? 'html' : '.app-scroll');
+  await scroller.evaluate((el) => (el.scrollTop = 300));
+  await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBe(300);
+  const sent = lookups(page);
+
+  await write([picksList([...all.filter((appid) => appid !== 504230), 620])]);
+  await expect(row(page, 'Portal 2')).toHaveCount(1);
+  await expect(row(page, 'Celeste')).toHaveCount(0);
+  await expect(rows(page)).toHaveCount(all.length);
+  expect(sent.details).toEqual([620]);
+  expect(await scroller.evaluate((el) => el.scrollTop)).toBe(300);
+  await expect(page.locator('.dt-th[data-col-key="releaseDate"]')).toHaveAttribute('aria-sort', /ascending|descending/);
+  await expect(banner).toContainText('Unsaved changes');
+  await expect(row(page, 'Hades').getByRole('checkbox')).toBeChecked();
+  await expect(rows(page).getByRole('checkbox', { checked: true })).toHaveCount(1);
+  if (!phone) await expect(title).toHaveText('Terraria');
+});
+
+test("Y3 edge: another tab's new name or layout for an open list leaves its table alone", async ({
+  page,
+  pageErrors,
+}) => {
+  await asPlayer(page, ALICE, { lists: [picksList([620, 105600])] });
+  await page.goto('/lists/picks');
+  await expect(rows(page)).toHaveCount(2);
+  const other = await otherTab(page, pageErrors);
+  const write = (lists: object[]) => writeLists(other, lists);
+  const first = rows(page).first();
+  await first.evaluate((el) => el.setAttribute('data-kept', ''));
+  const added = { ...picksList([1145360]), id: 'other', name: 'Other', order: 1 };
+  await write([{ ...picksList([620, 105600]), name: 'Elsewhere', tableView: { pageSize: 25 } }, added]);
+  // The other tab's list is offered here: this one has seen the write.
+  await first.getByRole('checkbox').check();
+  await expect(page.getByRole('option', { name: 'Other' })).toHaveCount(1);
+  await expect(first).toHaveAttribute('data-kept', '');
+});
+
+const ownedBy = (p: { steamid: string }) => ({ kind: 'account-owned', accountId: p.steamid });
+const wishlist = (p: { steamid: string }) => ({ kind: 'account-wishlist', accountId: p.steamid });
+const picks = { kind: 'user', listId: 'picks' };
+const mix = (sources: object[], rest: object = {}) => ({
+  id: 'mix',
+  name: 'Mix',
+  kind: 'dynamic',
+  op: 'union',
+  sources,
+  parentId: null,
+  order: 1,
+  createdAt: 0,
+  updatedAt: 0,
+  ...rest,
+});
+
+test("Y3 edge: an open combined list follows another tab's formula, and its source list's games", async ({
+  page,
+  pageErrors,
+}) => {
+  await asPlayer(page, ALICE, { lists: [picksList([620]), mix([wishlist(ALICE), picks])] });
+  await page.goto('/lists/mix');
+  await expect(rows(page)).toHaveCount(5);
+  const other = await otherTab(page, pageErrors);
+  const write = (lists: object[]) => writeLists(other, lists);
+  await expect(page.locator('.dt-td[data-col-key="bestDealPrice"]', { hasText: '…' })).toHaveCount(0);
+  const sent = lookups(page);
+
+  await write([picksList([620, 367520]), mix([wishlist(ALICE), picks])]);
+  await expect(row(page, 'Hollow Knight')).toHaveCount(1);
+  await expect.poll(() => sent).toEqual({ details: [367520], prices: [367520] });
+
+  await write([picksList([620, 367520]), mix([wishlist(BOB), picks])]); // Stardew Valley and Hades
+  await expect(row(page, 'Hades')).toHaveCount(1);
+  await expect(rows(page)).toHaveCount(4);
+  await expect.poll(() => sent.prices).toEqual([367520, 413150, 1145360]);
+  expect(sent.details).toEqual([367520, 413150, 1145360]);
+});
+
+test("Y3 edge: another tab's edit during a price refresh asks every price again, still fresh", async ({
+  page,
+  pageErrors,
+}) => {
+  const sources = [wishlist(ALICE), picks];
+  await asPlayer(page, ALICE, { lists: [picksList([620]), mix(sources)] });
+  await page.goto('/lists/mix');
+  await expect(rows(page)).toHaveCount(5);
+  const other = await otherTab(page, pageErrors);
+  await expect(page.locator('.dt-td[data-col-key="bestDealPrice"]', { hasText: '…' })).toHaveCount(0);
+  const held = await gate(page, '**/api/prices**');
+  await page
+    .locator('.list-stat', { hasText: /^Prices/ })
+    .getByRole('button')
+    .last()
+    .click();
+  await held.requested;
+  const again = page.waitForRequest((req) => req.url().includes('/api/prices'));
+  await writeLists(other, [picksList([620, 367520]), mix(sources)]);
+  const req = await again;
+  expect(req.postDataJSON().appids).toHaveLength(6);
+  expect(new URL(req.url()).searchParams.get('refresh')).toBe('1');
+  held.release();
+});
+
+test('Y3 edge: a priced source added in another tab prices the games every player owns', async ({
+  page,
+  pageErrors,
+}) => {
+  const visibleCols = ['name', 'bestDealPrice'];
+  const both = [ownedBy(ALICE), ownedBy(BOB)];
+  await asPlayer(page, ALICE, { lists: [picksList([]), mix(both, { tableView: { visibleCols } })] });
+  await page.goto('/lists/mix');
+  const price = row(page, 'Portal 2').locator('.dt-td[data-col-key="bestDealPrice"]');
+  await expect(price.getByTitle('Everyone here owns it')).toHaveCount(1);
+  const other = await otherTab(page, pageErrors);
+  await writeLists(other, [picksList([]), mix([...both, wishlist(ALICE)], { tableView: { visibleCols } })]);
+  await expect(price).toContainText(/\d/);
+  // Priced now: the next edit asks only for the game it adds.
+  const sent = lookups(page);
+  await writeLists(other, [
+    picksList([504230]),
+    mix([...both, wishlist(ALICE), picks], { tableView: { visibleCols } }),
+  ]);
+  await expect(row(page, 'Celeste')).toHaveCount(1);
+  await expect.poll(() => sent.prices).toEqual([504230]);
+});
+
+test("Y3 edge: another tab's edit keeps a sort by similarity, and the search being typed", async ({
+  page,
+  pageErrors,
+}) => {
+  await asPlayer(page, ALICE, { lists: [picksList([620, 105600, 1145360])], openCards: ['similar'] });
+  await page.goto('/lists/picks');
+  await expect(rows(page)).toHaveCount(3);
+  const other = await otherTab(page, pageErrors);
+  await row(page, 'Portal 2').locator('td').nth(2).click();
+  await page.getByRole('button', { name: 'Sort list by similarity' }).click();
+  await page.keyboard.press('Escape');
+  const similarity = page.locator('.dt-th[data-col-key="similarity"]');
+  await expect(similarity).toHaveAttribute('aria-sort', 'descending');
+  await writeLists(other, [picksList([620, 105600, 1145360, 413150])]);
+  await expect(rows(page)).toHaveCount(4);
+  await expect(similarity).toHaveAttribute('aria-sort', 'descending');
+
+  const search = page.locator('.dt-search-input');
+  await search.fill('Hoow');
+  await search.press('ArrowLeft');
+  await search.press('ArrowLeft');
+  await writeLists(other, [picksList([620, 105600, 1145360, 413150, 367520])]);
+  await expect(page.locator('.list-stat', { hasText: /^Games/ })).toContainText('5');
+  await expect(search).toBeFocused();
+  await page.keyboard.type('ll'); // where the caret was: Ho|ow
+  await expect(search).toHaveValue('Hollow');
+  await expect(rows(page)).toHaveCount(1);
+});
+
+test("Y3 edge: another tab's edit that fails to load is tried again, the prices it cut off asked", async ({
+  page,
+  pageErrors,
+}) => {
+  await asPlayer(page, ALICE, { lists: [picksList([620]), mix([wishlist(ALICE), picks])] });
+  const prices = await gate(page, '**/api/prices**');
+  await page.goto('/lists/mix');
+  await expect(rows(page)).toHaveCount(5);
+  await prices.requested;
+  const other = await otherTab(page, pageErrors);
+  let down = true;
+  await page.route('**/api/wishlist**', (route) =>
+    down ? route.fulfill({ status: 502, json: { error: 'Steam is down' } }) : route.fallback(),
+  );
+  const edited = [picksList([620]), mix([wishlist(BOB), picks])];
+  await writeLists(other, edited);
+  await expect(page.getByText(/Steam is down/)).toBeVisible();
+  prices.release();
+  await expect(rows(page)).toHaveCount(5);
+  await expect(page.locator('.dt-td[data-col-key="bestDealPrice"]', { hasText: '…' })).toHaveCount(0);
+
+  down = false;
+  await writeLists(other, [{ ...edited[0], name: 'Renamed' }, edited[1]]);
+  await expect(row(page, 'Hades')).toHaveCount(1);
+});
+
+test('Y3 edge: the open game stays usable once another tab takes it off the list', async ({ page, pageErrors }) => {
+  await asPlayer(page, ALICE, { lists: [picksList([620, 105600])] });
+  await page.goto('/lists/picks?game=105600');
+  const title = page.locator('#panel-title');
+  await expect(title).toHaveText('Terraria');
+  const other = await otherTab(page, pageErrors);
+  await writeLists(other, [picksList([620])]);
+  await expect(page.locator('tbody tr[data-row-key="105600"]')).toHaveCount(0);
+  await expect(title).toHaveText('Terraria');
+  await patchJson(page, /\/api\/game-details\/105600\?refresh=1$/, (reply) => void (reply.hltb.main = 777));
+  await page.getByRole('button', { name: 'Refresh details' }).click();
+  await expect(page.locator('#panel-body')).toContainText('777');
+});
+
+test("Y3 edge: Updated reads Refreshing until the refresh another tab's edit took over ends", async ({
+  page,
+  pageErrors,
+}) => {
+  await asPlayer(page, ALICE, { lists: [picksList([620]), mix([wishlist(ALICE), picks])] });
+  await page.goto('/lists/mix');
+  await expect(rows(page)).toHaveCount(5);
+  const other = await otherTab(page, pageErrors);
+  const held: (() => void)[] = [];
+  await page.route('**/api/wishlist**', async (route) => {
+    await new Promise<void>((resolve) => held.push(resolve));
+    await route.fallback();
+  });
+  const updated = page.locator('.list-stat', { hasText: /^Updated/ });
+  await updated.getByRole('button').click();
+  await expect.poll(() => held.length).toBe(1);
+  await writeLists(other, [picksList([620, 367520]), mix([wishlist(ALICE), picks])]);
+  await expect.poll(() => held.length).toBe(2);
+  const first = page.waitForResponse('**/api/wishlist**');
+  held[0]();
+  await (await first).finished();
+  await page.evaluate(() => new Promise((resolve) => setTimeout(resolve))); // the superseded load's own end
+  await expect(updated).toContainText('Refreshing');
+  held[1]();
+  await expect(rows(page)).toHaveCount(6);
+  await expect(updated).not.toContainText('Refreshing');
+});
+
+// As a Home opened in the other tab stores an account's new Steam name.
+const renameAccount = (tab: Page, from: string, to: string) =>
+  tab.evaluate(
+    ([key, from, to]) =>
+      localStorage.setItem(key, localStorage.getItem(key)!.replaceAll(`"label":"${from}"`, `"label":"${to}"`)),
+    [PREFS, from, to],
+  );
+
+test("Y3 edge: an account's new name reaches an open combined list, everywhere it is named, without a reload", async ({
+  page,
+  pageErrors,
+}) => {
+  const both = {
+    ...picksList([]),
+    id: 'both',
+    name: undefined,
+    kind: 'dynamic',
+    op: 'group-by-membership',
+    sources: [ownedBy(ALICE), ownedBy(BOB)],
+    tableView: { visibleCols: ['name', 'playtime:0', 'recentPlaytime:0', 'tasteFit'] },
+  };
+  await asPlayer(page, ALICE, { lists: [both] });
+  await page.goto('/lists/both');
+  await expect(page.locator('.dt-th[data-col-key="playtime:0"]')).toContainText('Alice');
+  await rows(page)
+    .first()
+    .evaluate((el) => el.setAttribute('data-kept', ''));
+  await renameAccount(await otherTab(page, pageErrors), 'Alice', 'Alicia');
+  await expect(page.locator('h1')).toContainText('Alicia — Owned ∪ Bob — Owned');
+  await expect(page).toHaveTitle(/^Alicia — Owned/);
+  await expect(page.locator('.list-formula-source').first()).toContainText('Alicia — Owned');
+  await expect(page.locator('.dt-th[data-col-key="playtime:0"]')).toContainText('Alicia');
+  await expect(page.locator('.dt-th[data-col-key="recentPlaytime:0"]')).toContainText('Alicia');
+  await expect(page.locator('.dt-group-row', { hasText: 'Only Alicia' })).toHaveCount(1);
+  await expect(page.getByText("Taste Fit needs Alicia's Owned list")).toBeVisible();
+  await expect(page.locator('main')).not.toContainText(/\bAlice\b/);
+  await expect(page.locator('[data-kept]')).toHaveCount(1);
+});
+
+test("Y3 edge: an account's new name reaches its open Owned list", async ({ page, pageErrors }) => {
+  await asPlayer(page, ALICE);
+  await page.goto('/lists/owned');
+  await expect(rows(page)).toHaveCount(6);
+  await renameAccount(await otherTab(page, pageErrors), 'Alice', 'Alicia');
+  await expect(page.locator('h1')).toHaveText("Alicia's Owned games");
+  await expect(page).toHaveTitle("Alicia's Owned games — Playshelf");
+  await expect(page.locator('.list-hero-account')).toContainText('Alicia');
+});
+
 test("Y3: Home's tree follows another tab's edits, leaving a rename and an open menu alone", async ({
   page,
   pageErrors,
@@ -395,20 +719,8 @@ test("Y3: Home's tree follows another tab's edits, leaving a rename and an open 
   const list = (id: string, order: number, rest: object = {}) => ({ ...picksList([]), id, name: id, order, ...rest });
   await asPlayer(page, ALICE, { lists: [list('Picks', 0), list('Later', 1)] });
   await page.goto('/');
-  const other = await page.context().newPage(); // same context: the tabs share localStorage
-  other.on('pageerror', (err) => pageErrors.push(err.message));
-  await mockApi(other);
-  await other.goto('/about');
-  const PREFS = 'steam.isonoe.net:prefs';
-  const write = (lists: object[]) =>
-    other.evaluate(
-      ([key, value]) => {
-        const blob = JSON.parse(localStorage.getItem(key)!);
-        blob.lists = { value: JSON.parse(value), updatedAt: Date.now() };
-        localStorage.setItem(key, JSON.stringify(blob));
-      },
-      [PREFS, JSON.stringify(lists)],
-    );
+  const other = await otherTab(page, pageErrors);
+  const write = (lists: object[]) => writeLists(other, lists);
   const stored = () =>
     page.evaluate((key) => JSON.parse(localStorage.getItem(key)!).lists.value as { id: string; name: string }[], PREFS);
   const names = page.locator('.list-tree .tree-name');
@@ -1043,7 +1355,7 @@ test('L5.5: Home opens a view from its list card, for the account being explored
   await page.getByRole('list', { name: 'Owned views' }).getByRole('link', { name: 'Short' }).click();
   await expect(page).toHaveURL(/\/lists\/owned\?.*view=short/);
   await expect(page).toHaveURL(/u=bob/);
-  await expect(page.getByRole('heading', { name: "Bob's Library" })).toBeVisible();
+  await expect(page.getByRole('heading', { name: "Bob's Owned games" })).toBeVisible();
   await expect(page.getByRole('navigation', { name: 'Views' }).getByRole('link', { name: 'Short' })).toHaveAttribute(
     'aria-current',
     'page',

@@ -95,7 +95,7 @@ Unsaved combined lists, viewed live with "Save as a list", are at `/lists/shared
 
 - **A link needing more searches than a visitor gets a minute is refused** before any is sent, rather than failing whole and spending the visitor's budget: `accountSearches` (`listResolve.ts`) counts each account's Owned and Wishlist once, nested lists included, as `/api/common-games` and `/api/wishlist` share `SEARCH_RATE_LIMIT_MAX`. A comparison lands on `/lists/compare`'s form to remove players; its `?u=` links are counted by player there.
   - It's a ceiling: the server doesn't count accounts it has cached, which the page can't know, so a link that would have loaded can be refused.
-  - The limit is in the page: `sendAppShell` writes a `searches-per-minute` meta tag (`searchLimit.ts`), so no request and no wait. Vite's dev server writes none: nothing is refused there.
+  - The limit is in the page: `sendPage` writes a `searches-per-minute` meta tag (`searchLimit.ts`), so no request and no wait. Vite's dev server writes none: nothing is refused there.
   - Saved lists aren't checked.
 
 `ListRef`s into account-scoped system lists (`account-owned`/`account-wishlist`) always pin an explicit `accountId`, so a saved "Alice ∩ Bob" keeps meaning that whatever `currentAccount` becomes.
@@ -239,4 +239,6 @@ Also outside it, device-local: `steam.isonoe.net:lightbox-hint-seen` and `steam.
 
 - Rank keeps its state in memory between answers, so it follows the stored ranking instead (`followStored`, `RankRoute.tsx`): when another tab's answer changes it, the screen carries on from that state, asks its pair and drops the undo stack; an answer racing that change is not applied, and the current pair is shown instead.
 - A `storage` event from another tab reruns the readers of each key it changed (`prefs.ts`): the region, the accounts, Home's list tree, a game panel's lists and the rank screen follow it on screen.
-- Readers that copy a pref at load wait for a reload (U274): an open list's rows, a table's layout.
+- An open saved list compares its definition (`listDefinition`: its games or formula, its source lists' included) at each such event, and reloads its rows when that changed (`followOtherTab`, `ListRoute.tsx`): kept rows, scroll, selection, panel and unsaved layout stay, and only new games' details and prices are asked for, plus any price lookup the reload cut off (`resumePrices`). One that fails leaves the old rows, and the other tab's next write tries again. Its name and deletion show at the next load.
+- An open list's names (title, formula, players, columns, Taste Fit's account) are getters over the stored accounts (`followAccount`), so a renamed account's reaches them without a load.
+- A table's layout is copied at load, so it waits for a reload (U274).

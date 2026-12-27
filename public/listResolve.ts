@@ -198,6 +198,7 @@ export function flattenCombineResult(result: CombineResult): Set<number> {
 export interface DefaultFetchersOptions {
   refresh?: boolean;
   onFetchedAt?: (fetchedAt: number | null) => void;
+  onAccountFetchedAt?: (fetchedAt: number | null) => void; // the libraries' and wishlists' alone
   onOwners?: (owners: Map<number, GameOwner[]>, accountId: string) => void; // each account-owned source's members who own each game
   onPlayers?: (accountId: string, players: AccountPlayer[]) => void; // each account-owned source's members, named
   onBundleLeftOut?: (bundleId: string, notOnSteam: number) => void; // a bundle's games with no Steam listing
@@ -250,6 +251,7 @@ async function titled<T>(title: string, promise: Promise<T>): Promise<T> {
 export function createDefaultFetchers({
   refresh = false,
   onFetchedAt,
+  onAccountFetchedAt,
   onOwners,
   onPlayers,
   onBundleLeftOut,
@@ -263,6 +265,7 @@ export function createDefaultFetchers({
     accountOwned: async (accountId) => {
       const { gamesById, owners, players, fetchedAt } = await overview(accountId);
       onFetchedAt?.(fetchedAt);
+      onAccountFetchedAt?.(fetchedAt);
       onOwners?.(owners, accountId);
       onPlayers?.(accountId, players);
       return new Set(gamesById.keys());
@@ -270,6 +273,7 @@ export function createDefaultFetchers({
     accountWishlist: async (accountId) => {
       const { appids, fetchedAt } = await wishlist(accountId);
       onFetchedAt?.(fetchedAt);
+      onAccountFetchedAt?.(fetchedAt);
       return appids;
     },
     // No refresh and no age for the other two: GET /api/bundles/:id has no force path at all

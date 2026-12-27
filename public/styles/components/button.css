@@ -86,6 +86,10 @@
     min-height: 24px;
     font-size: var(--fs-meta);
   }
+  /* A copy old enough to lack a recent purchase (utils.ts's isOldAccountCopy). */
+  .btn--text-updated.is-old {
+    color: var(--warn);
+  }
   /* "‹ <game>": back along a DLC trail (panelHistory.ts). */
   .btn--text-back {
     display: block;

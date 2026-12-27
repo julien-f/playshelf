@@ -8,6 +8,7 @@ import {
   getEffectiveCurrentAccount,
   accountDisplayLabel,
   getMyAccount,
+  followAccount,
   keepAccountForLists,
   refreshAccountInfo,
 } from './accountsStore.ts';
@@ -96,7 +97,8 @@ export interface BundleInfo {
   fetchedAt: number | null;
 }
 
-// Which list this is, set as soon as known, before its games are in.
+// Which list this is, set as soon as known, before its games are in. Names here and in LoadedList are getters where they
+// come from the stores, so that a renamed account's reaches the screen without a load.
 export interface ListIdentity {
   title: string; // the hero's and the document's; empty: no hero
   dead?: 'list' | 'bundle'; // a link to a list this browser doesn't have, or a bundle the server can't find
@@ -128,6 +130,7 @@ interface ListSource {
 // What a load produced beside its rows, replaced whole when the next one lands.
 export interface LoadedList {
   fetchedAt?: number | null; // null: fetched fresh; undefined: no server-cached data. The oldest source's.
+  accountsFetchedAt?: number | null; // the oldest library's or wishlist's
   players?: ListPlayer[]; // in the formula's order (listTable.ts' traits)
   sources?: ListSource[];
   groups?: MembershipGroup[];
@@ -196,6 +199,7 @@ async function resolveFormula(
   },
 ): Promise<{ rows: Game[]; list: LoadedList }> {
   let fetchedAt: number | undefined;
+  let accountsFetchedAt: number | undefined;
   const owners = new Map<string, Map<number, GameOwner[]>>();
   const members = new Map<string, AccountPlayer[]>();
   const tiers: ReturnType<typeof bundleTierFields> = new Map();
@@ -207,6 +211,7 @@ async function resolveFormula(
     ...createDefaultFetchers({
       refresh,
       onFetchedAt: (at) => (fetchedAt = oldestFetchedAt(fetchedAt, at)),
+      onAccountFetchedAt: (at) => (accountsFetchedAt = oldestFetchedAt(accountsFetchedAt, at)),
       onOwners: (byAppid, accountId) => owners.set(accountId, byAppid),
       onPlayers: (accountId, named) => {
         members.set(accountId, named);
@@ -227,16 +232,21 @@ async function resolveFormula(
   const players = listPlayers(list).map((id): ListPlayer => {
     const named = members.get(id);
     const account = named && accountSlotFrom(named, membersFromAccountId(id));
+    const followed = account && followAccount(account);
     return {
       id,
-      label: account ? accountDisplayLabel(account) : (opts.naming.account(id)?.label ?? id),
+      get label() {
+        return followed ? accountDisplayLabel(followed()) : (opts.naming.account(id)?.label ?? id);
+      },
       account,
-      avatarUrl: account?.avatarUrl ?? account?.members.map((m) => account.memberAvatars?.[m]).find(Boolean),
+      get avatarUrl() {
+        const now = followed?.();
+        return now?.avatarUrl ?? now?.members.map((m) => now.memberAvatars?.[m]).find(Boolean);
+      },
       family: membersFromAccountId(id).length > 1,
       owners: owners.get(id) ?? new Map(),
     };
   });
-  const described = describeSources(list, opts.naming);
 
   const ranked = list.kind === 'ranked';
   const appids = flattenCombineResult(result);
@@ -251,15 +261,21 @@ async function resolveFormula(
     })),
     list: {
       fetchedAt,
+      accountsFetchedAt,
       players,
       sources: sources.map((source, i) => {
         const ref = list.sources?.[i];
-        const player = ref?.kind === 'account-owned' ? players.find((p) => p.id === ref.accountId)?.label : undefined;
-        const { label } = described[i];
+        const player = ref?.kind === 'account-owned' ? players.find((p) => p.id === ref.accountId) : undefined;
+        const describe = () => describeSources(list, opts.naming)[i];
         return {
           ...source,
-          desc: { ...described[i], label: (opts.compared && player) || label },
-          groupName: player ?? label,
+          get desc() {
+            const desc = describe();
+            return opts.compared && player ? { ...desc, label: player.label } : desc;
+          },
+          get groupName() {
+            return player?.label ?? describe().label;
+          },
           leftOut: leftOut.get(source.key),
           capped: capped.get(source.key),
         };
@@ -279,12 +295,14 @@ export async function loadSavedList(run: LoadRun, listId: string): Promise<LoadR
     return null;
   }
   const naming = createDefaultNaming();
-  const identify = () => run.identify({ title: listDisplayName(list, naming), list });
-  identify();
+  run.identify({
+    get title() {
+      return listDisplayName(list, naming);
+    },
+    list,
+  });
   run.setStatus('Resolving list…');
-  const result = await resolveFormula(run, list, { naming, get: getList, onPlayers: nameListAccount });
-  identify(); // an unnamed list is titled by its formula, whose accounts may just have been named
-  return result;
+  return resolveFormula(run, list, { naming, get: getList, onPlayers: nameListAccount });
 }
 
 // `formula`: another dynamic list's, straight from ?f= (listShare.ts).
@@ -311,8 +329,13 @@ export async function loadSharedList(run: LoadRun, formula: string): Promise<Loa
   const identify = (players: ListPlayer[] = []) => {
     const named = (id: string) => players.find((p) => p.id === id)?.label ?? naming.account(id)?.label ?? id;
     const versus = list.op === 'subtract' ? ` ${OP_SYMBOLS.subtract} ` : ' vs. ';
-    const title = compared ? listPlayers(list).map(named).join(versus) : listDisplayName(list, naming);
-    run.identify({ title, list, nested });
+    run.identify({
+      get title() {
+        return compared ? listPlayers(list).map(named).join(versus) : listDisplayName(list, naming);
+      },
+      list,
+      nested,
+    });
   };
   if (!(compared && run.refresh)) identify(); // a refresh keeps the title naming its players
   if (tooMany) throw new Error('Too many players'); // CompareRoute.tsx says so, over its form
@@ -425,7 +448,6 @@ export async function loadBundleList(run: LoadRun, bundleId: number, from: strin
 }
 
 export async function loadAccountList(run: LoadRun, kind: 'owned' | 'wishlist'): Promise<LoadResult> {
-  const label = kind === 'wishlist' ? 'Wishlist' : 'Library';
   // A `?u=` link is authoritative: while it resolves, or once it failed, the stored account isn't loaded in its
   // place, which would show someone else's library under a URL naming a specific account.
   const override = getAccountOverrideState();
@@ -433,11 +455,19 @@ export async function loadAccountList(run: LoadRun, kind: 'owned' | 'wishlist'):
   const account = linkPending ? null : getEffectiveCurrentAccount();
   if (!account) {
     const overrideText = accountOverrideStatusText(override);
-    run.identify({ title: label, needsAccount: !overrideText });
+    run.identify({ title: kind === 'wishlist' ? 'Wishlist' : 'Owned', needsAccount: !overrideText });
     run.setStatus(overrideText ?? '');
     return null;
   }
-  run.identify({ title: `${accountDisplayLabel(account)}'s ${label}`, account });
+  const followed = followAccount(account);
+  run.identify({
+    get title() {
+      return `${accountDisplayLabel(followed())}'s ${kind === 'wishlist' ? 'Wishlist' : 'Owned games'}`;
+    },
+    get account() {
+      return followed();
+    },
+  });
   run.setStatus(kind === 'wishlist' ? 'Fetching wishlist…' : 'Fetching library…');
   const { refresh } = run;
   await settleEarlyList(kind, account.id);
@@ -452,7 +482,12 @@ export async function loadAccountList(run: LoadRun, kind: 'owned' | 'wishlist'):
         playtime: hoursFromMinutes(g.playtimeMinutes),
         lastPlayed: fmtLastPlayed(g.lastPlayedUnix),
       })),
-      list: { fetchedAt, arrivals: !!arrivals, newSource: arrivals && `account-owned:${account.id}` },
+      list: {
+        fetchedAt,
+        accountsFetchedAt: fetchedAt,
+        arrivals: !!arrivals,
+        newSource: arrivals && `account-owned:${account.id}`,
+      },
     };
   }
   const { items, fetchedAt } = await fetchAccountWishlist(account.members, { refresh });
@@ -460,6 +495,10 @@ export async function loadAccountList(run: LoadRun, kind: 'owned' | 'wishlist'):
   const countsNew = items.length > 0 && account.id !== getMyAccount()?.id;
   return {
     rows: items.map(({ appid, priority, dateAdded }) => ({ ...placeholder(appid), priority, dateAdded })),
-    list: { fetchedAt, newSource: countsNew ? `account-wishlist:${account.id}` : undefined },
+    list: {
+      fetchedAt,
+      accountsFetchedAt: fetchedAt,
+      newSource: countsNew ? `account-wishlist:${account.id}` : undefined,
+    },
   };
 }

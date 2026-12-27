@@ -405,6 +405,11 @@ export function fmtAge(fetchedAt: number | null | undefined, now: number = Date.
   return `${months} month${months === 1 ? '' : 's'} ago`;
 }
 
+// A library's or wishlist's copy old enough to lack a recent purchase: its Updated age says to refresh.
+export const isOldAccountCopy = (fetchedAt: number | null | undefined, now: number = Date.now()): boolean =>
+  fetchedAt != null && now - fetchedAt >= 7 * 86400_000;
+export const OLD_ACCOUNT_COPY = 'refresh to see recent changes';
+
 export function esc(s: unknown): string {
   return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }

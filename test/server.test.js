@@ -488,7 +488,7 @@ test("GET /lists/bundle/:id: a pick-and-mix bundle's preview takes Fanatical's e
   assert.equal(fetchMock.mock.callCount(), 0);
 });
 
-test('GET /lists/*?game=: a list opened on a cached game previews that game, before the list itself', async (t) => {
+test('GET /lists/*?game= and /search?game=: a page opened on a cached game previews that game, before the list itself', async (t) => {
   const fetchMock = t.mock.method(globalThis, 'fetch', async () => assert.fail('no upstream request'));
   _reset();
   setCache('appdetails:620', {
@@ -496,7 +496,11 @@ test('GET /lists/*?game=: a list opened on a cached game previews that game, bef
     header_image: 'https://cdn.example/620.jpg',
     short_description: 'Think',
   });
-  for (const route of ['/lists/owned?u=76561197960287930&game=620', '/lists/bundle/42?game=620&game=1']) {
+  for (const route of [
+    '/lists/owned?u=76561197960287930&game=620',
+    '/lists/bundle/42?game=620&game=1',
+    '/search?q=portal&game=620',
+  ]) {
     const res = await api.get(route);
     assert.match(res.text, /<meta property="og:title" content="Portal 2" \/>/, route);
   }
@@ -528,7 +532,7 @@ test('GET /lists/owned|wishlist?u=: names a cached account, with its avatar in a
   const fetchMock = t.mock.method(globalThis, 'fetch', async () => assert.fail('no upstream request'));
   seedPlayers();
   const owned = await api.get(`/lists/owned?u=${ALICE}`);
-  assert.match(owned.text, /<meta property="og:title" content="Alice's Library" \/>/);
+  assert.match(owned.text, /<meta property="og:title" content="Alice's Owned games" \/>/);
   assert.match(owned.text, /<meta property="og:description" content="Alice's Steam games, with [^"]+" \/>/);
   assert.match(owned.text, /<meta property="og:image" content="https:\/\/avatars\.example\/a\.jpg" \/>/);
   assert.match(owned.text, /<meta name="twitter:card" content="summary" \/>/);
@@ -538,7 +542,7 @@ test('GET /lists/owned|wishlist?u=: names a cached account, with its avatar in a
   const wishlist = await api.get('/lists/wishlist?u=https://steamcommunity.com/id/bobby/');
   assert.match(wishlist.text, /<meta property="og:title" content="Bob's Wishlist" \/>/);
   const family = await api.get(`/lists/owned?u=${ALICE},bobby`);
-  assert.match(family.text, /<meta property="og:title" content="Alice \+ Bob's Library" \/>/);
+  assert.match(family.text, /<meta property="og:title" content="Alice \+ Bob's Owned games" \/>/);
   assert.match(family.text, /<meta name="twitter:card" content="summary_large_image" \/>/);
 
   // No account, several slots, a cached miss, an unknown vanity name, an unnamed steam64: the site card.
@@ -588,17 +592,80 @@ test('GET /lists/shared?f=: a comparison names its cached players, a Family as o
   for (const f of [
     `union:(o:${members(9)};${b})`, // past the cache reads a link may cost
     `union:(${a};o:76561197960287999)`, // not cached
-    `union:(${a})`,
-    `union:(${a};${a})`,
-    `union:(${a};${b};w:${ALICE})`,
     `bogus:(${a};${b})`,
     `union:(${a};o:%E0%A4%A)`,
     `union:(${a};o:%2B)`,
+    `union:(${a};w:%E0%A4%A)`,
     'union:(',
+    'union:(z)',
     '',
   ])
     assert.equal(await titleOf(f), 'Playshelf', f);
+  // Any other formula: one player's games, a source that isn't Owned, a nested one.
+  for (const f of [
+    `union:(${a})`,
+    `union:(${a};${a})`,
+    `union:(${a};${b};w:${ALICE})`,
+    'intersect:(r;x)',
+    `subtract:(g:union:(${a};b:12);d:Valve`,
+  ])
+    assert.equal(await titleOf(f), 'A combined Steam list', f);
   assert.equal(fetchMock.mock.callCount(), 0);
+});
+
+test('GET /search?q=: names the search, its text escaped, without searching', async (t) => {
+  const fetchMock = t.mock.method(globalThis, 'fetch', async () => assert.fail('no upstream request'));
+  const titleOf = async (q) =>
+    /property="og:title" content="([^"]*)"/.exec((await api.get(`/search?q=${encodeURIComponent(q)}`)).text)[1];
+  assert.equal(await titleOf(' portal '), 'Steam games matching “portal”');
+  assert.equal(await titleOf('"><script>'), 'Steam games matching “&quot;&gt;&lt;script&gt;”');
+  // String.replace's own patterns, which would paste the page's head into the tag.
+  assert.equal(await titleOf("$& $` $' $$"), "Steam games matching “$&amp; $` $' $$”");
+  assert.match(await titleOf('x'.repeat(300)), /^Steam games matching “x+…”$/);
+  assert.equal(await titleOf(' '), 'Playshelf');
+  assert.equal(fetchMock.mock.callCount(), 0);
+});
+
+test('og:url and the canonical link: the page on PUBLIC_ORIGIN, without the game, screenshot or layout on screen', async () => {
+  const urlsOf = async (route) => {
+    const { text } = await api.get(route).set('Host', 'evil.example');
+    return [
+      /<meta property="og:url" content="([^"]*)" \/>/.exec(text)?.[1],
+      /<link rel="canonical" href="([^"]*)" \/>/.exec(text)?.[1],
+    ];
+  };
+  _reset();
+  for (const [route, expected] of [
+    ['/', '/'],
+    ['/?game=440', '/'],
+    ['/game/620?shot=2&tv=abc', '/game/620'],
+    ['/Game/620/', '/game/620'],
+    [`/lists/owned?u=${ALICE}&game=620&shot=1&tv=x`, `/lists/owned?u=${ALICE}`],
+    ['/lists/compare?u=a&game=1&u=b', '/lists/compare?u=a&amp;u=b'],
+    ['/lists/shared?f=union:(o:1;w:2)&game=1', '/lists/shared?f=union:(o:1;w:2)'],
+    ['/search?q=a%22%3E%26b&%67ame=1', '/search?q=a%22%3E%26b'],
+  ])
+    assert.deepEqual(await urlsOf(route), Array(2).fill(`http://app.example${expected}`), route);
+  assert.deepEqual(await urlsOf('/nope'), [undefined, undefined]);
+
+  // A game's card keeps its game in og:url: a crawler that reads the card there would show the list's.
+  setCache('appdetails:620', { name: 'Portal 2', header_image: null, short_description: null });
+  assert.deepEqual(await urlsOf('/lists/owned?game=620&shot=1&tv=x'), [
+    'http://app.example/lists/owned?game=620',
+    'http://app.example/lists/owned',
+  ]);
+});
+
+test('/index.html goes to Home, and the presentation page carries the site card', async () => {
+  const index = await api.get('/index.html?u=1');
+  assert.equal(index.status, 301);
+  assert.equal(index.headers.location, '/?u=1');
+
+  const present = await api.get('/present.html?main=abc');
+  assert.equal(present.status, 200);
+  assert.match(present.text, /<div id="presentation">/);
+  assert.match(present.text, /<meta property="og:title" content="Playshelf" \/>/);
+  assert.match(present.text, /<link rel="canonical" href="http:\/\/app\.example\/present\.html" \/>/);
 });
 
 test('GET /lists/developer|publisher?name= and fixed pages: titled from the URL alone', async () => {
@@ -757,7 +824,9 @@ test('GET /api/metrics: times inbound requests per route pattern, never per URL'
     `the router error recorded: ${Object.keys(routes())}`,
   );
   assert.equal(routes()['PUT /:key'], undefined);
-  await api.get('/present.html').expect(200); // in both public/ and dist/, whichever is served
+  // Whichever is served: robots.txt is in dist/ alone, style.css in public/.
+  const built = fs.existsSync(path.join(__dirname, '../dist/index.html'));
+  await api.get(built ? '/robots.txt' : '/style.css').expect(200);
   await until(() => routes()['(static)'], 'a static file recorded apart from 404s');
 });
 

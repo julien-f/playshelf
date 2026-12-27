@@ -22,6 +22,7 @@ const {
   formatMoney,
   isGiveaway,
   fmtAge,
+  isOldAccountCopy,
   oldestFetchedAt,
   isTextEntry,
   isPlainClick,
@@ -392,6 +393,15 @@ test('oldestFetchedAt: keeps the oldest age, a fresh fetch counting as now', () 
   const age = pages.reduce((prev, at) => oldestFetchedAt(prev, at, now), undefined);
   assert.equal(age, now - 3 * 86_400_000);
   assert.equal(oldestFetchedAt(undefined, null, now), now);
+});
+
+test('isOldAccountCopy: from 7 days on; fetched fresh or unknown is not old', () => {
+  const now = 1_800_000_000_000;
+  const week = 7 * 86400_000;
+  assert.equal(isOldAccountCopy(now - week, now), true);
+  assert.equal(isOldAccountCopy(now - week + 1, now), false);
+  assert.equal(isOldAccountCopy(null, now), false);
+  assert.equal(isOldAccountCopy(undefined, now), false);
 });
 
 // ── fmtAge ────────────────────────────────────────────────────────────────────

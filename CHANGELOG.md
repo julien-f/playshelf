@@ -20,6 +20,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - A My lists column shows which of your lists hold each game, to filter or group by
 - A line under Home's Your lists says they are kept in this browser only until you sign in with Steam
 - Games being given away read Free in Best Deal and Price Status, join Bargains, and a Free now count in a list's header shows only them
+- Link previews name a shared combined list and a search, show the open game's card on a search, and give the page's address
 
 ### Changed
 
@@ -45,6 +46,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - A comparison's Players section stays open or folded as you last left it, on this device
 - Filtering by tag shows Tag Match beside the game's name while the filter lasts, as does sorting by similarity, instead of off-screen past the last columns
 - Back from comparing friends picked on Home finds the friends list open with the same friends ticked, until the tab closes
+- An open list follows the games or formula another tab changes, without a reload: your scroll, selection, open game and unsaved layout stay
+- A library or wishlist last read 7 days ago or more shows its Updated age in amber and says to refresh, on Home and on lists built from it
+- Owned is titled "Alice's Owned games" on its page, its tab and its link's preview, as the nav and Home name it, instead of "Alice's Library"
 
 ### Fixed
 
@@ -79,6 +83,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - On a phone, a long list finishes loading in about half the time: images of games only passing through view are no longer downloaded
 - Fanatical Pick & mix bundles no longer show day-old prices as current when Fanatical stops answering: they read "Varies" until it is back
 - Bundles' countdowns, New and Ending soon counts stay current while the page is left open
+- A player's new Steam name reaches an open list's title, formula and columns as soon as another tab picks it up, without a reload
 
 ### Development
 
@@ -90,6 +95,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - `GET /api/metrics` keeps each day's answers per route for 30 days (`dailyInbound`), so a burst of server errors can be dated after a restart, and `prod-check.js` reports it
 - An end-to-end test holding back an image fails at once, saying why, when it opens its page waiting for the full load
 - The server's request log has no colour codes, and times each reply to its end instead of its headers
+- The rank screen's code loads with the first list, not on Home: 4 KB (gzip) less in the first download
 
 ## [0.13.0] - 2026-12-19
 

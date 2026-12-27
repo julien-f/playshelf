@@ -36,6 +36,59 @@ test(
   },
 );
 
+// The Updated figure of a list's header, or Home's account card.
+const updated = (page: Page) =>
+  page.locator('.list-stat', { hasText: /^Updated/ }).or(page.locator('.btn--text-updated'));
+const AMBER = 'rgb(242, 184, 75)'; // --warn
+const OLD_COPY = 'refresh to see recent changes';
+
+test("D1.2-3: a library's or wishlist's age stands out from 7 days, in words too, until refreshed", async ({
+  page,
+}) => {
+  await mockApi(page, { states: ['stale'] }); // 12 days
+  const sources = [
+    { kind: 'account-owned', accountId: ALICE.steamid },
+    { kind: 'user', listId: 'picks' },
+  ];
+  await asPlayer(page, ALICE, {
+    lists: [picksList([620]), { ...picksList([]), id: 'mix', name: 'Mix', kind: 'dynamic', op: 'union', sources }],
+  });
+  for (const path of ['/', '/lists/owned', '/lists/wishlist', '/lists/mix']) {
+    await page.goto(path);
+    await expect(updated(page)).toContainText('12 days ago');
+    await expect(updated(page)).toContainText(OLD_COPY);
+    await expect(updated(page).getByText('12 days ago')).toHaveCSS('color', AMBER);
+    await page.getByRole('button', { name: /12 days ago/ }).click();
+    await expect(updated(page)).toContainText('just now');
+    await expect(updated(page)).not.toContainText(OLD_COPY);
+    await expect(updated(page).getByText('just now')).not.toHaveCSS('color', AMBER);
+  }
+});
+
+test("D1 edge: a 6-day-old library, or another source's old copy, isn't highlighted", async ({ page }) => {
+  const days = (n: number) => Date.now() - n * 86400_000;
+  await patchJson(page, '**/api/common-games**', (body) => void (body.fetchedAt = days(6)));
+  await patchJson(page, '**/api/creator-games**', (body) => void (body.fetchedAt = days(200)));
+  const sources = [
+    { kind: 'account-owned', accountId: ALICE.steamid },
+    { kind: 'developer', name: 'Re-Logic' },
+  ];
+  await asPlayer(page, ALICE, {
+    lists: [{ ...picksList([]), id: 'mix', name: 'Mix', kind: 'dynamic', op: 'union', sources }],
+  });
+  for (const [path, age] of [
+    ['/', '6 days ago'],
+    ['/lists/owned', '6 days ago'],
+    ['/lists/mix', '6 months ago'],
+    ['/lists/developer?name=Re-Logic', '6 months ago'],
+  ]) {
+    await page.goto(path);
+    await expect(updated(page)).toContainText(age);
+    await expect(updated(page)).not.toContainText(OLD_COPY);
+    await expect(updated(page).getByText(age)).not.toHaveCSS('color', AMBER);
+  }
+});
+
 // The first details stream sends Hades whole and Portal 2 without its store part, then stays open until `cutStream()`.
 // Returns the appids of each stream after it.
 async function streamCutMidway(page: Page): Promise<number[][]> {
@@ -282,11 +335,11 @@ test('D1 edge: a refresh keeps the title and the scroll position', { tag: '@any-
   await page.evaluate(`(${scrollers})().forEach((el) => (el.scrollTop = 300))`);
   const scrollTop = () => page.evaluate<number>(`(${scrollers})().reduce((top, el) => Math.max(top, el.scrollTop), 0)`);
   await expect.poll(scrollTop).toBe(300);
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText("Alice's Library");
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText("Alice's Owned games");
   held.release();
   await expect(page.locator('.list-stat', { hasText: /^Updated/ })).not.toContainText('Refreshing');
   await expect(rows(page)).toHaveCount(6);
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText("Alice's Library");
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText("Alice's Owned games");
   // The progress line above the rows goes, which the browser may scroll by.
   expect(Math.abs((await scrollTop()) - 300)).toBeLessThan(50);
 });
@@ -301,7 +354,7 @@ test('D1 edge: a failed refresh keeps the title, the rows and the selection', as
   );
   await page.getByRole('button', { name: /^Updated\b/ }).click();
   await expect(page.locator('.list-status')).toContainText('Steam request failed');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText("Alice's Library");
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText("Alice's Owned games");
   await expect(rows(page)).toHaveCount(6);
   await expect(row(page, 'Portal 2').getByRole('checkbox')).toBeChecked();
 });
@@ -314,11 +367,11 @@ test('D1 edge: a slow, then failed, first load keeps the title', async ({ page }
   const held = await gate(page, '**/api/common-games'); // registered last: runs first
   await page.goto('/lists/owned');
   await held.requested;
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText("Alice's Library");
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText("Alice's Owned games");
   await expect(page.locator('.list-status')).toContainText('Fetching library…');
   held.release();
   await expect(page.locator('.list-status')).toContainText('Steam request failed');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText("Alice's Library");
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText("Alice's Owned games");
 });
 
 test('D1 edge: a list landing after its page was left is ignored', async ({ page }) => {

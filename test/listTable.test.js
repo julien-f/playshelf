@@ -47,7 +47,7 @@ function table({ kind, list, lists, loaded, ...inputs }) {
     newSource: false,
     tastePresent: true,
     groups: null,
-    sourceNames: new Map(),
+    sourceNames: () => new Map(),
     players: [],
     tierValues: none,
     groupFits: none,
@@ -226,10 +226,11 @@ const CASES = [
       list: formula('group-by-membership', owned('a'), owned('b')),
       players: [player('Alice'), player('Bob')],
       groups: [{ keys: ['a', 'b'], appids: [1] }],
-      sourceNames: new Map([
-        ['a', 'Alice'],
-        ['b', 'Bob'],
-      ]),
+      sourceNames: () =>
+        new Map([
+          ['a', 'Alice'],
+          ['b', 'Bob'],
+        ]),
     },
     columns: `capsule name ownershipStatus ${RATINGS} playtime:0 playtime:1 recentPlaytime:0 recentPlaytime:1 groupFit releaseDate failedLookup ${DETAILS} membership`,
     defaultVisible: 'capsule name steamdbRating hltbAll releaseDate genres playtime:0 playtime:1 groupFit',
@@ -548,4 +549,25 @@ test('columnBefore: where a lead column goes back, whatever moved meanwhile', ()
   assert.equal(back('tagMatch', own, ['name', 'tagMatch', 'rating', 'note']), 'rating');
   // A saved order doesn't list it: last.
   assert.equal(back('tagMatch', ['tags', 'name', 'note'], ['tags', 'name', 'tagMatch', 'note']), 'note');
+});
+
+test('groupFitColumn: names a player only in its cells, their name being read from storage each time', () => {
+  let reads = 0;
+  const players = [70, 40].map(() => ({
+    owners: new Map(),
+    get label() {
+      reads++;
+      return 'Alice';
+    },
+  }));
+  const { columns } = table({
+    kind: 'shared',
+    list: formula('group-by-membership', owned('a'), owned('b')),
+    players,
+    groupFits: () => ({ byGame: new Map([[1, [70, 40]]]) }),
+  });
+  const column = columns.find((c) => c.key === 'groupFit');
+  reads = 0;
+  assert.equal(column.value({ appid: 1 }), 40);
+  assert.equal(reads, 0);
 });

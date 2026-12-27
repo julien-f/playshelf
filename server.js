@@ -371,6 +371,9 @@ if (usingDist) {
   // refetched, not cached alongside them.
   app.use('/assets', express.static(path.join(DIST_DIR, 'assets'), { immutable: true, maxAge: '1y' }));
 }
+// The two HTML entries, before express.static would send them without the link-preview tags.
+app.get('/index.html', (req, res) => res.redirect(301, `/${new URL(req.url, 'http://x').search}`));
+app.get('/present.html', (req, res) => sendPage(req, res, 'present.html', {}, '/present.html'));
 // `index: false`: `/` must reach the SPA fallback, which injects the link-preview tags.
 // Icons and images for a day: at max-age 0 a lightbox step re-checked the favicon (each `replaceState`); HTML stays fresh.
 const staticCacheControl = (file) => (/\.(svg|png|jpe?g|gif|webp|ico)$/i.test(file) ? 'public, max-age=86400' : null);
@@ -1869,14 +1872,24 @@ const decodeEntities = (s) =>
     const codePoint = parseInt(dec ?? hex, dec ? 10 : 16);
     return codePoint <= 0x10ffff ? String.fromCodePoint(codePoint) : match;
   });
-async function sendAppShell(
+// `canonical`: the page's own path and query, absent for a page not found.
+async function sendPage(
   req,
   res,
-  { title = SITE_NAME, description = SITE_DESCRIPTION, image = '/og-image.jpg', card = 'summary_large_image' } = {},
-  status = 200,
+  file,
+  {
+    title = SITE_NAME,
+    description = SITE_DESCRIPTION,
+    image = '/og-image.jpg',
+    card = 'summary_large_image',
+    address, // the card's own, when it isn't the canonical page's: Facebook reads the card again at og:url
+  },
+  canonical,
 ) {
   // Read per request, as sendFile did: a rebuild replaces the hashed asset names it links.
-  const shellHtml = await fs.promises.readFile(path.join(STATIC_DIR, 'index.html'), 'utf8');
+  const html = await fs.promises.readFile(path.join(STATIC_DIR, file), 'utf8');
+  const url = canonical && siteOrigin(req) + canonical;
+  const cardUrl = canonical && siteOrigin(req) + (address ?? canonical);
   const tags = [
     ['name', 'description', description],
     ['property', 'og:site_name', SITE_NAME],
@@ -1884,12 +1897,12 @@ async function sendAppShell(
     ['property', 'og:description', description],
     ['property', 'og:image', image.startsWith('/') ? siteOrigin(req) + image : image],
     ['name', 'twitter:card', card],
+    ...(cardUrl ? [['property', 'og:url', cardUrl]] : []),
     ['name', 'searches-per-minute', String(SEARCH_RATE_LIMIT_MAX)], // public/searchLimit.ts reads it
   ].map(([attr, key, value]) => `<meta ${attr}="${key}" content="${escapeXml(value)}" />`);
-  res
-    .status(status)
-    .type('html')
-    .send(shellHtml.replace('</head>', `${tags.join('\n')}\n</head>`));
+  if (url) tags.push(`<link rel="canonical" href="${escapeXml(url)}" />`);
+  // A replacer function: a string's `$&` or `$'`, typed in a link, would paste the page into its tags.
+  res.type('html').send(html.replace('</head>', () => `${tags.join('\n')}\n</head>`));
 }
 
 // Not recorded: a page load isn't a meta-tier lookup the cache metrics should count.
@@ -1964,7 +1977,7 @@ function accountListPreview(query, kind) {
   const name = slotName(members);
   const avatar = members.length === 1 && members[0].avatarfull;
   return {
-    title: capTitle(`${name}'s ${kind === 'owned' ? 'Library' : 'Wishlist'}`),
+    title: capTitle(`${name}'s ${kind === 'owned' ? 'Owned games' : 'Wishlist'}`),
     description: `${name}'s Steam ${kind === 'owned' ? 'games' : 'wishlist'}, with ratings, completion times and current prices.`,
     ...(typeof avatar === 'string' && { image: avatar, card: 'summary' }),
   };
@@ -1981,17 +1994,25 @@ function comparePreview(slots, op) {
   };
 }
 
-// A shared formula (public/listShare.ts) over players' Owned lists alone; any other gets the site's card.
+// A shared formula (public/listShare.ts): a comparison names its players, any other is a combined list.
+const FORMULA_START = /^(union|intersect|subtract|group-by-membership):\(([owbdp]:[^;()]|[rx]([;)]|$)|g:\w)/;
 function sharedPreview(query) {
   const formula = /^(union|intersect|subtract|group-by-membership):\((o:[^;()]+(?:;o:[^;()]+)*)\)?$/;
-  const [, op, sources] = formula.exec(query.get('f') ?? '') ?? [];
-  if (!op) return {};
+  const f = query.get('f') ?? '';
+  const [, op, sources] = formula.exec(f) ?? [];
+  const combined = {
+    title: 'A combined Steam list',
+    description: 'Steam games combined from several lists, with ratings, completion times and current prices.',
+  };
   try {
+    decodeURIComponent(f); // throws on a malformed escape
+    if (!op) return FORMULA_START.test(f) ? combined : {};
     const ids = new Set(sources.split(';').map((source) => decodeURIComponent(source.slice(2))));
     const slots = [...ids].map((id) => id.split('+').filter(Boolean)); // a Family's members (membersFromAccountId)
-    return slots.every((slot) => slot.length) ? comparePreview(slots, op) : {};
+    if (!slots.every((slot) => slot.length)) return {};
+    return slots.length >= 2 ? comparePreview(slots, op) : combined;
   } catch {
-    return {}; // a malformed escape
+    return {};
   }
 }
 
@@ -2003,6 +2024,15 @@ function creatorPreview(query, role) {
   return {
     title: capTitle(role === 'developer' ? `Games by ${name}` : `Published by ${name}`),
     description: `Every Steam game ${by} ${capTitle(name)}, with ratings, completion times and current prices.`,
+  };
+}
+
+function searchPreview(query) {
+  const term = query.get('q')?.trim();
+  if (!term) return {};
+  return {
+    title: `Steam games matching “${capTitle(term)}”`,
+    description: 'Search results from the Steam store, with ratings, completion times and current prices.',
   };
 }
 
@@ -2036,15 +2066,27 @@ const PAGE_PATHS = [
 ];
 const isPagePath = (pathname) => PAGE_PATHS.some((re) => re.test(pathname));
 
+// The page's address without what's open over it and its table layout (public/urlState.ts), otherwise as typed.
+function pageAddress(req, dropped = ['game', 'shot', 'tv']) {
+  const kept = new URL(req.url, 'http://x').search
+    .slice(1)
+    .split('&')
+    .filter((param) => param && !dropped.includes([...new URLSearchParams(param).keys()][0]));
+  return routedPath(req) + (kept.length ? `?${kept.join('&')}` : '');
+}
+
 // The page's card for chat apps' link previews; {} is the site's card. Cache only: a preview
 // mustn't cost an upstream request (integrations.md's trust tiers).
 async function linkPreview(req) {
   // Not req.query: Express 5 makes a repeated param an array.
   const query = new URL(req.url, 'http://x').searchParams;
   const pathname = routedPath(req);
-  // A list opened on a game: that game is what the page shows first.
+  // A list or a search opened on a game: that game is what the page shows first (no other route reopens it).
   const openGame = Number(query.get('game'));
-  if (pathname.startsWith('/lists/') && Number.isInteger(openGame) && openGame > 0) return gamePreview(openGame);
+  if (/^\/(lists\/|search$)/.test(pathname) && Number.isInteger(openGame) && openGame > 0) {
+    const game = gamePreview(openGame);
+    return game.title ? { ...game, address: pageAddress(req, ['shot', 'tv']) } : game;
+  }
   const bundleId = /^\/lists\/bundle\/(\d+)$/.exec(pathname)?.[1];
   if (bundleId) return bundlePreview(Number(bundleId));
   const appid = /^\/game\/(\d+)$/.exec(pathname)?.[1];
@@ -2055,6 +2097,7 @@ async function linkPreview(req) {
   if (pathname === '/lists/shared') return sharedPreview(query);
   if (pathname === '/lists/developer') return creatorPreview(query, 'developer');
   if (pathname === '/lists/publisher') return creatorPreview(query, 'publisher');
+  if (pathname === '/search') return searchPreview(query);
   return FIXED_PREVIEWS[pathname] ?? {};
 }
 
@@ -2084,8 +2127,8 @@ app.get('/about.html', (_req, res) => res.redirect(301, '/about'));
 // A path no client route matches still gets the shell, for its Page not found, but with a 404 so
 // crawlers and chat apps don't take it for a page.
 app.get(/^\/(?!.*\.[a-zA-Z0-9]+$).*/, async (req, res) => {
-  if (!isPagePath(routedPath(req))) return sendAppShell(req, res, {}, 404);
-  await sendAppShell(req, res, await linkPreview(req));
+  if (!isPagePath(routedPath(req))) return sendPage(req, res.status(404), 'index.html', {});
+  await sendPage(req, res, 'index.html', await linkPreview(req), pageAddress(req));
 });
 
 // Anything a route didn't catch, body-parser's malformed or oversized JSON included: Express's own
