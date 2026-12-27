@@ -94,7 +94,6 @@ UX backlog from `ux-review` runs against [journeys.md](journeys.md) and [ui-guid
 
 ## Accounts and first visit
 
-- **U181 · minor · A3, I3** — with **Add Steam Family account**, both lookup fields are named "Steam name, profile URL, or 64-bit ID", so a screen reader can't tell them apart. Number them ("Family member 2").
 - **U269 · polish · A1, S3** — `/lists/owned?u=frank` (a private profile) shows the named private-library message in the status line ("Couldn't resolve frank from this link: Frank's games aren't public…") without the **Steam privacy settings ↗** link Home, Compare and the friends list give it (`SteamPrivacyLink.tsx`); the status line is a string. Give it the link when the error carries `accounts`.
 - **U251 · minor · D3** — Home says nothing about what changed since the last visit: wishlist games now at a record low, new bundles holding wishlist games, owned games not yet in a ranking. Each item links to its list; "last visit" lives in localStorage (and Sync), nothing server-side.
 

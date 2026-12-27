@@ -399,6 +399,16 @@ test('A3 edge: Add Steam Family account focuses the field it adds', { tag: '@any
   await expect(fields.nth(1)).toBeFocused();
 });
 
+test('A3 edge: a Family lookup numbers its fields', { tag: '@any-width' }, async ({ page }) => {
+  await page.goto('/');
+  const hint = 'Steam name, profile URL, or 64-bit ID';
+  const lookup = page.locator('.home-lookup');
+  await expect(lookup.getByRole('textbox')).toHaveAccessibleName(hint);
+  await page.getByRole('button', { name: 'Add Steam Family account' }).click();
+  await expect(lookup.getByRole('textbox').nth(0)).toHaveAccessibleName(`Family member 1: ${hint}`);
+  await expect(lookup.getByRole('textbox').nth(1)).toHaveAccessibleName(`Family member 2: ${hint}`);
+});
+
 test(
   'A2 edge: an account picked mid-refresh does not read "Refreshing…" while it loads',
   { tag: '@any-width' },

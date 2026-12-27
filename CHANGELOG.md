@@ -65,6 +65,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - When a list's details stop loading midway, a game keeps the ratings, times or store details it already had
 - Closing a game looked up from Home, Bundles or a ranking returns there even after a list was visited, instead of landing on Recently Looked Up
 - Closing a game opened from the search box moves keyboard focus to the page instead of losing it
+- With Add Steam Family account, a screen reader tells the lookup fields apart: "Family member 1", "Family member 2"
 
 ### Development
 

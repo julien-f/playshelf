@@ -729,7 +729,7 @@ export default function HomeRoute() {
                 ref={(el) => (i > 0 ? queueMicrotask(() => el.focus()) : (lookupField = el))}
                 value={value()}
                 placeholder="Steam name, profile URL, or 64-bit ID…"
-                aria-label="Steam name, profile URL, or 64-bit ID"
+                aria-label={`${resolveInputs().length > 1 ? `Family member ${i + 1}: ` : ''}Steam name, profile URL, or 64-bit ID`}
                 onInput={(e) =>
                   setResolveInputs((prev) => prev.map((v, idx) => (idx === i ? e.currentTarget.value : v)))
                 }
