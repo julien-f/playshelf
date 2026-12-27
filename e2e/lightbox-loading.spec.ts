@@ -332,7 +332,8 @@ test(
     await mockApi(page, { states: ['slow-media'] });
     const full = await gate(page, '**/Screenshot%201.svg?full**'); // after its thumbnail, wherever that comes from
     await asPlayer(page, ALICE);
-    await page.goto('/lists/owned?game=1145360');
+    // The full image is only asked for once the lightbox opens, below.
+    await page.goto('/lists/owned?game=1145360', { waitUntil: 'load' });
     // The panel's filmstrip (desktop) has the thumbnails by the time the full image is asked for.
     await expect
       .poll(() =>
@@ -394,7 +395,8 @@ test("F1 edge: a game's media landing under its banner keeps the banner until th
   await gate(page, /\/105600\/ss_1\./);
   const terrariaMedia = await holdTerrariaMedia(page);
   await page.clock.install();
-  await page.goto('/lists/owned?game=1145360&shot=s1');
+  // Terraria's screenshot is only asked for once its media are released, below.
+  await page.goto('/lists/owned?game=1145360&shot=s1', { waitUntil: 'load' });
   const img = page.locator('#screenshot-lightbox .lb-img');
   await expect(img).toHaveAttribute('src', /1145360\/ss_1\.1920x1080/);
   await page.keyboard.press('ArrowDown');

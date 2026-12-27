@@ -72,10 +72,16 @@ export async function asPlayer(
 
 // Holds every request to `url` (those passing `when`) until `release()`, then lets the mock, or a route registered
 // before this one, answer it: register before the page asks. `requested` settles on the first; `count` says how many
-// came. The page closing releases it.
+// came. The page closing releases it. Until released, one that isn't an /api call makes a `goto` waiting for the load
+// event throw: an image or a script asked for before that event holds it too, a 30 s timeout on some runs only.
 export async function gate(page: Page, url: string | RegExp, when: (req: Request) => boolean = () => true) {
-  let release!: () => void;
-  const released = new Promise<void>((resolve) => (release = resolve));
+  let holding = true;
+  let resolveReleased!: () => void;
+  const released = new Promise<void>((resolve) => (resolveReleased = resolve));
+  const release = () => {
+    holding = false;
+    resolveReleased();
+  };
   let hit!: () => void;
   const held = { requested: new Promise<void>((resolve) => (hit = resolve)), count: 0, release };
   await page.route(url, async (route) => {
@@ -86,7 +92,29 @@ export async function gate(page: Page, url: string | RegExp, when: (req: Request
     await route.fallback().catch(() => {}); // the page may be gone by then
   });
   page.once('close', release);
+  if (canHoldLoad(url)) refuseLoadWaits(page, () => holding);
   return held;
+}
+
+// mockApi.ts serves images under /api/mock-media/.
+const canHoldLoad = (url: string | RegExp) => {
+  const path = String(url).replaceAll('\\', '');
+  return !path.includes('/api/') || path.includes('/api/mock-media/');
+};
+
+// An explicit `waitUntil: 'load'` passes: for a request only made once the page has loaded, a comment saying why.
+function refuseLoadWaits(page: Page, holding: () => boolean) {
+  const { goto, reload } = page;
+  const check = (options?: { waitUntil?: string }) => {
+    if (holding() && !options?.waitUntil)
+      throw new Error(
+        "A gate() holds a request that can hold the page's load event too: open the page with " +
+          "`waitUntil: 'domcontentloaded'`, then wait for what the test checks (as `openOnShot` does). " +
+          "If it is only asked for after the load, say why in a comment and pass `waitUntil: 'load'`.",
+      );
+  };
+  page.goto = async (url, options) => (check(options), goto.call(page, url, options));
+  page.reload = async (options) => (check(options), reload.call(page, options));
 }
 
 // A named mid-test screenshot, kept only on an `E2E_SHOTS=1` run (see playwright.config.ts).
