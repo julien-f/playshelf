@@ -634,6 +634,7 @@ test('og:url and the canonical link: the page on PUBLIC_ORIGIN, without the game
       /<link rel="canonical" href="([^"]*)" \/>/.exec(text)?.[1],
     ];
   };
+  _reset();
   for (const [route, expected] of [
     ['/', '/'],
     ['/?game=440', '/'],
@@ -646,6 +647,13 @@ test('og:url and the canonical link: the page on PUBLIC_ORIGIN, without the game
   ])
     assert.deepEqual(await urlsOf(route), Array(2).fill(`http://app.example${expected}`), route);
   assert.deepEqual(await urlsOf('/nope'), [undefined, undefined]);
+
+  // A game's card keeps its game in og:url: a crawler that reads the card there would show the list's.
+  setCache('appdetails:620', { name: 'Portal 2', header_image: null, short_description: null });
+  assert.deepEqual(await urlsOf('/lists/owned?game=620&shot=1&tv=x'), [
+    'http://app.example/lists/owned?game=620',
+    'http://app.example/lists/owned',
+  ]);
 });
 
 test('/index.html goes to Home, and the presentation page carries the site card', async () => {
