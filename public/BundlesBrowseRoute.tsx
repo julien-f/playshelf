@@ -588,18 +588,22 @@ export default function BundlesBrowseRoute() {
     () => tableContainer,
   );
   slideRowsOnViewChange(table, () => tableContainer);
-  // A row a tick moves in the page loses focus there: given back, without scrolling to it.
-  let focusedRow: HTMLElement | null = null;
+  // A row a tick moves loses focus: given back, the page's scroll with it, since the table scrolls to a row it sees focused.
+  let focusedKey: string | undefined;
   createComputed(
     on(clock, () => {
       const el = document.activeElement;
-      focusedRow = el instanceof HTMLElement && el.matches('tr') && tableContainer?.contains(el) ? el : null;
+      focusedKey = el instanceof HTMLElement && tableContainer?.contains(el) ? el.dataset.rowKey : undefined;
     }),
   );
   createEffect(
     on(clock, () => {
-      if (focusedRow?.isConnected && document.activeElement === document.body)
-        focusedRow.focus({ preventScroll: true });
+      if (focusedKey === undefined || document.activeElement !== document.body) return;
+      tableContainer
+        ?.querySelector<HTMLElement>(`tr[data-row-key="${CSS.escape(focusedKey)}"]`)
+        ?.focus({ preventScroll: true });
+      const top = scrollY;
+      queueMicrotask(() => scrollTo({ top, behavior: 'instant' }));
     }),
   );
   // The layout as a draft until Save; a 🔗 Share layout link's layout is shown but not saved until kept.

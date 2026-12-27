@@ -1258,22 +1258,47 @@ test(
   },
 );
 
+// The Bundles page's saved layout, over its clock columns.
+const bundlesLayout = (page: Page, view: object) =>
+  page.addInitScript((view) => {
+    const key = 'steam.isonoe.net:prefs';
+    const prefs = JSON.parse(localStorage.getItem(key)!);
+    const value = { visibleCols: ['title', 'expiry', 'endsIn'], pageSize: 50, ...view };
+    localStorage.setItem(key, JSON.stringify({ ...prefs, bundlesBrowseView: { value, updatedAt: 1 } }));
+  }, view);
+
+test(
+  'B1 edge: a bundle a clock tick moves to another group keeps its focus and the scroll',
+  { tag: '@any-width' },
+  async ({ page }) => {
+    await page.clock.install();
+    await asPlayer(page, ALICE);
+    await bundlesLayout(page, { groupBy: ['endsIn'], sorts: [{ key: 'endsIn', dir: 'asc' }] });
+    await page.goto('/bundles');
+    await expect(groupRows(page)).toHaveText([/Within 48h/, /Later/]);
+    for (const name of [/Within 48h/, /Later/]) await groupRows(page).filter({ hasText: name }).click();
+    await expect(rows(page)).toHaveCount(2);
+    await row(page, BUNDLE.title).focus();
+    await page.evaluate(() => {
+      document.body.style.minHeight = '3000px';
+      scrollTo(0, document.body.scrollHeight);
+    });
+    const scrolled = await page.evaluate(() => scrollY);
+
+    await page.clock.fastForward(8.5 * 24 * HOUR);
+    await expect(groupRows(page)).toHaveText([/Within 48h/, /Ended/]);
+    await expect(row(page, BUNDLE.title)).toBeFocused();
+    expect(await page.evaluate(() => scrollY)).toBe(scrolled);
+  },
+);
+
 test(
   'B1 edge: a clock tick that changes no bundle leaves the table alone; one that reorders it keeps focus and scroll',
   { tag: '@any-width' },
   async ({ page }) => {
     await page.clock.install();
     await asPlayer(page, ALICE);
-    await page.addInitScript(() => {
-      const key = 'steam.isonoe.net:prefs';
-      const prefs = JSON.parse(localStorage.getItem(key)!);
-      const value = {
-        visibleCols: ['title', 'expiry', 'endsIn'],
-        sorts: [{ key: 'endsIn', dir: 'asc' }],
-        pageSize: 50,
-      };
-      localStorage.setItem(key, JSON.stringify({ ...prefs, bundlesBrowseView: { value, updatedAt: 1 } }));
-    });
+    await bundlesLayout(page, { sorts: [{ key: 'endsIn', dir: 'asc' }] });
     await page.goto('/bundles');
     await expect(rows(page)).toHaveText([new RegExp(PICK_BUNDLE.title), new RegExp(BUNDLE.title)]);
     await row(page, PICK_BUNDLE.title).focus();
