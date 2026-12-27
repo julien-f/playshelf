@@ -2,7 +2,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { test, expect } from './test.ts';
 import { mockApi, respond, patchJson } from './mockApi.ts';
-import { asPlayer, gate, rowMenu, picksList } from './state.ts';
+import { asPlayer, closeSteppingBack, gate, rowMenu, picksList } from './state.ts';
 import { filterColumn, row, rows } from './rows.ts';
 import { ALICE, BOB, BUNDLE, CAROL, CATALOG } from './fixtures.ts';
 
@@ -1057,11 +1057,7 @@ test('L4 edge: Recently Looked Up lists the latest lookup first, and says it kee
     await page.getByPlaceholder('Look up any game…').fill(name);
     await page.locator('.game-search-result', { hasText: name }).first().click();
     await expect(page.locator('#panel-title')).toHaveText(name);
-    // A phone's panel covers the search. Closing steps history back over the panel's own entry,
-    // asynchronously: a goto issued before that lands is aborted (net::ERR_ABORTED).
-    const steppedBack = page.evaluate(() => new Promise((r) => addEventListener('popstate', r, { once: true })));
-    await page.getByRole('button', { name: 'Close', exact: true }).click();
-    await steppedBack;
+    await closeSteppingBack(page); // a phone's panel covers the search
   }
   await page.goto('/game');
   await expect(rows(page)).toHaveCount(2);
@@ -1200,7 +1196,7 @@ test('L7 edge: a first note, on a game in no list, brings the Home card; deletin
   await page.getByRole('button', { name: 'Add a note' }).click();
   await page.getByRole('textbox', { name: 'My note' }).fill('Wait for the update');
   await page.keyboard.press('Control+Enter');
-  await page.getByRole('button', { name: 'Close', exact: true }).click();
+  await closeSteppingBack(page);
   await page.goto('/');
   await card.click();
   await expect(row(page, 'Terraria').locator('.note-cell')).toHaveText('Wait for the update');

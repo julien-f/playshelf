@@ -95,6 +95,14 @@ export async function shot(page: Page, name: string): Promise<void> {
   await page.screenshot({ path: test.info().outputPath(`${name}.png`) });
 }
 
+// Closes the open panel and waits for its step back in history, which lands later: a page.goto issued before is
+// aborted (net::ERR_ABORTED).
+export async function closeSteppingBack(page: Page): Promise<void> {
+  const steppedBack = page.evaluate(() => new Promise((r) => addEventListener('popstate', r, { once: true })));
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
+  await steppedBack;
+}
+
 // The panel card titled `title`: its one button, named "<title>, <summary>".
 export function cardButton(page: Page, title: string): Locator {
   const name = new RegExp(`^${title.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')},`);
