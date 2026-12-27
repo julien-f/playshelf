@@ -15,6 +15,8 @@ import type { ColumnDef } from '@vates/data-table-solid';
 import {
   scoreColor,
   dealRecordTier,
+  formatDeal,
+  FREE_NOW,
   DEAL_RECORD_TIERS,
   formatMoney,
   compareByOrder,
@@ -488,7 +490,7 @@ export function renderBestDeal(v: unknown, row: Row): Node {
     span.style.color = rec.color;
     if (rec.bold) span.style.fontWeight = '600';
   }
-  span.append(renderPrice(v, row));
+  span.append(formatDeal(Number(v), row.priceCurrency));
   if (rec) span.append(' ' + rec.icon);
   // Native `title` tooltip — the shop name was deliberately dropped from the cell's own text
   // (see above) but is still worth surfacing on hover rather than losing entirely. No "cheapest
@@ -568,7 +570,7 @@ function renderTierLabel(tiers: readonly StatusTier[]): (v: unknown) => Node {
 export const PRICE_STATUS_TIERS: StatusTier[] = [
   { label: 'Not Discounted' },
   { label: 'On Sale' },
-  ...DEAL_RECORD_TIERS.slice()
+  ...[FREE_NOW, ...DEAL_RECORD_TIERS]
     .reverse()
     .map((t) => ({ label: t.statusLabel, color: t.color, icon: ' ' + t.icon, bold: t.bold })),
 ];

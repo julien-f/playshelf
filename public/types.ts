@@ -254,6 +254,7 @@ export interface PriceAmount {
 export interface PriceFields {
   steamRegular?: number | null;
   bestDealPrice?: number | null;
+  bestDealRegular?: number | null; // that deal's own regular price, not Steam's
   bestDealCut?: number | null;
   bestDealShop?: string | null;
   bestDealUrl?: string | null;

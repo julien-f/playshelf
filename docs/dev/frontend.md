@@ -142,6 +142,7 @@ Above [phone width](ui-guidelines.md#touch-and-phone) the shell is locked to the
 - `listViews.ts` / `ViewTabs.tsx` — Owned/Wishlist's saved views and their templates; the tabs, the active view's ⋯ and the hero's New view menu.
 - `clipboard.ts` / `CopyButton.tsx` — the one copy-then-confirm helper behind every copy button (`copyWithFeedback` for plain DOM buttons, `<CopyButton>` for JSX), with a `window.prompt` fallback where the Clipboard API isn't available (it needs a secure context, and can be permission-denied).
 - `announce.ts` — the app's one polite live region, for a change shown only visually.
+- `minuteClock.ts` — the time as a signal, ticking every minute while the page is visible.
 - `motion.ts` — JS animations (`animate`), skipped under reduced motion like the CSS ones.
 - `Kbd.tsx` / `SearchClearButton.tsx` — a key cap; the × emptying a search field.
 - `Chip.tsx` / `IconButton.tsx` — a chip by role (`kind`: a filter is a button with `aria-pressed`, an action a button, a label or status a span); a button drawn as an icon alone, its required `label` its accessible name. Their looks: `styles/components/chip.css`, `icon-button.css`.

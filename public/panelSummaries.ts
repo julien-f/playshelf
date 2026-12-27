@@ -3,11 +3,11 @@
 import {
   computeSteamdbRating,
   dealRecordTier,
+  formatDeal,
   fmtH,
   fmtLastPlayed,
   fmtPlaytime,
   fmtReleaseDate,
-  formatMoney,
   metaOrBasics,
   noStorePage,
   PROTON_TIER_COLORS,
@@ -196,7 +196,7 @@ export function priceSummary(
   return {
     kind: 'figure',
     state: 'ready',
-    fig: formatMoney(deal, price!.priceCurrency) + (rec ? ` ${rec.icon}` : ''),
+    fig: formatDeal(deal, price!.priceCurrency) + (rec ? ` ${rec.icon}` : ''),
     ...(qualifier && { qualifier }),
     ...(rec && { tone: rec.color }),
   };

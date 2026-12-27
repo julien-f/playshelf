@@ -215,10 +215,10 @@ test('B1.4: a tier shows what paying it gets, and what of that is new to me', as
   // Grouped by tier, each header saying what its step over the one below buys Alice: she owns the €5 games.
   await expect(groupRows(page)).toHaveText([
     /€5\.00 tier · nothing new/,
-    /€12\.00 tier · saves €10\.00 · \+€7\.00 for 2 new worth €17\.00/,
+    /€12\.00 tier · this step saves €10\.00 · \+€7\.00 for 2 new worth €17\.00/,
   ]);
   // Alice's two new games (€7 + €10 at best deals) are both in the €12 tier.
-  await expect(hero.locator('.bundle-tier-saving')).toHaveText('saves €5.00 at €12.00');
+  await expect(hero.locator('.bundle-tier-saving')).toHaveText('saves €5.00 on the whole €12.00 tier');
   const five = hero.getByRole('button', { name: /5\.00.* tier$/ });
   await five.focus();
   await five.press('Enter');
@@ -234,7 +234,7 @@ test('B1.4: a tier shows what paying it gets, and what of that is new to me', as
   await expect(rows(page)).toHaveCount(4);
   await expect(five).toHaveAttribute('aria-pressed', 'false');
   await expect(hero).toContainText(/New at .*12\.00.*2 of 4\s*≈ .+ at best deals/i);
-  await expect(hero.locator('.bundle-tier-saving')).toHaveText('saves €5.00');
+  await expect(hero.locator('.bundle-tier-saving')).toHaveText('saves €5.00 on the whole €12.00 tier');
   await twelve.click();
   await expect(twelve).toHaveAttribute('aria-pressed', 'false');
   await expect(hero).toContainText(/New to you\s*2 of 4/i);
@@ -1166,6 +1166,169 @@ test("B1 edge: the Add-on column tells a bundle's add-ons from its base games", 
   await expect(pill('Overcooked! 2')).toHaveText('Add-on');
   await expect(pill('Portal 2')).toHaveText('Base');
 });
+
+test(
+  'B2 edge: a game given away reads Free, and Free now narrows the wishlist to it while there is one',
+  { tag: '@any-width' },
+  async ({ page }) => {
+    await asPlayer(page, ALICE);
+    await mockApi(page, { states: ['giveaway'] });
+    await page.goto('/lists/wishlist');
+    const deal = (name: string) => row(page, name).locator('[data-col-key="bestDealPrice"]');
+    await expect(deal('It Takes Two')).toHaveText('Free 🎁');
+    await expect(deal('Apex Legends')).toHaveText('Free');
+    const all = await rows(page).count();
+    const tile = page.getByRole('button', { name: /^Free now/ });
+    await expect(tile).toHaveAccessibleName(/^Free now 1\b/);
+    await tile.click();
+    await expect(tile).toHaveAttribute('aria-pressed', 'true');
+    await expect(rows(page)).toHaveCount(1);
+    await expect(rows(page)).toContainText('It Takes Two');
+    // A look, not a layout: nothing to save.
+    await expect(page.getByText('kept in this tab until you save or discard')).toHaveCount(0);
+    await page.evaluate(() => {
+      navigator.clipboard.writeText = async () => {};
+    });
+    await page.getByRole('button', { name: 'Share layout' }).click();
+    await expect(page.getByRole('button', { name: 'Share layout' })).toHaveText('Copied, without Free now');
+    await tile.click();
+    await expect(rows(page)).toHaveCount(all);
+
+    await row(page, 'It Takes Two').getByText('It Takes Two').click();
+    await expect(page.locator('#game-panel .panel-price-line')).toHaveText(
+      /^Free 🎁\s*giveaway.*Get at Epic Game Store ↗$/,
+    );
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#game-panel')).toBeHidden();
+
+    // It ends: the tile goes, and its filter with it.
+    await tile.click();
+    await expect(rows(page)).toHaveCount(1);
+    await mockApi(page);
+    await page
+      .getByRole('button', { name: /^Prices/ })
+      .filter({ hasText: 'Updated' })
+      .click();
+    await expect(tile).toHaveCount(0);
+    await expect(rows(page)).toHaveCount(all);
+  },
+);
+
+const HOUR = 3600_000;
+const setPageHidden = (page: Page, hidden: boolean) =>
+  page.evaluate(
+    (state) => {
+      Object.defineProperty(document, 'visibilityState', { value: state, configurable: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+    },
+    hidden ? 'hidden' : 'visible',
+  );
+
+test(
+  'B1 edge: /bundles left open follows the clock: countdowns, New and Ending soon, and at once when shown again',
+  { tag: '@any-width' },
+  async ({ page }) => {
+    await page.clock.install();
+    await asPlayer(page, ALICE);
+    await page.goto('/bundles');
+    const countdown = (title: string) => row(page, title).locator('.bundle-ends-rel');
+    const tile = (name: string) => page.getByRole('button', { name: new RegExp(`^${name} \\d`) });
+    await expect(countdown(PICK_BUNDLE.title)).toHaveText('⏳ in 19h');
+    await expect(tile('New')).toHaveAccessibleName(/^New 2\b/);
+    await expect(tile('Ending soon')).toHaveAccessibleName(/^Ending soon 1\b/);
+    const asked: string[] = [];
+    page.on('request', (r) => void (r.url().includes('/api/') && asked.push(r.url())));
+
+    await page.clock.fastForward(HOUR);
+    await expect(countdown(PICK_BUNDLE.title)).toHaveText('⏳ in 18h');
+    await expect(page.getByRole('button', { name: /^Updated/ })).toContainText('1h ago');
+
+    // Hidden, it stops; shown again, it catches up without waiting for the next minute.
+    await setPageHidden(page, true);
+    await page.clock.fastForward(8.5 * 24 * HOUR);
+    await expect(countdown(PICK_BUNDLE.title)).toHaveText('⏳ in 18h');
+    await setPageHidden(page, false);
+    await expect(countdown(PICK_BUNDLE.title)).toHaveText('ended');
+    await expect(countdown(BUNDLE.title)).toHaveText('⏳ in 1d');
+    await expect(row(page, PICK_BUNDLE.title)).toHaveClass(/bundle-row--expired/);
+    await expect(row(page, BUNDLE.title)).not.toHaveClass(/bundle-row--expired/);
+    await expect(tile('New')).toHaveCount(0);
+    await expect(tile('Ending soon')).toHaveAccessibleName(/^Ending soon 1\b/);
+    expect(asked, 'recomputed from the loaded rows').toEqual([]);
+  },
+);
+
+// The Bundles page's saved layout, over its clock columns.
+const bundlesLayout = (page: Page, view: object) =>
+  page.addInitScript((view) => {
+    const key = 'steam.isonoe.net:prefs';
+    const prefs = JSON.parse(localStorage.getItem(key)!);
+    const value = { visibleCols: ['title', 'expiry', 'endsIn'], pageSize: 50, ...view };
+    localStorage.setItem(key, JSON.stringify({ ...prefs, bundlesBrowseView: { value, updatedAt: 1 } }));
+  }, view);
+
+test(
+  'B1 edge: a bundle a clock tick moves to another group keeps its focus and the scroll',
+  { tag: '@any-width' },
+  async ({ page }) => {
+    await page.clock.install();
+    await asPlayer(page, ALICE);
+    await bundlesLayout(page, { groupBy: ['endsIn'], sorts: [{ key: 'endsIn', dir: 'asc' }] });
+    await page.goto('/bundles');
+    await expect(groupRows(page)).toHaveText([/Within 48h/, /Later/]);
+    for (const name of [/Within 48h/, /Later/]) await groupRows(page).filter({ hasText: name }).click();
+    await expect(rows(page)).toHaveCount(2);
+    await row(page, BUNDLE.title).focus();
+    await page.evaluate(() => {
+      document.body.style.minHeight = '3000px';
+      scrollTo(0, document.body.scrollHeight);
+    });
+    const scrolled = await page.evaluate(() => scrollY);
+
+    await page.clock.fastForward(8.5 * 24 * HOUR);
+    await expect(groupRows(page)).toHaveText([/Within 48h/, /Ended/]);
+    await expect(row(page, BUNDLE.title)).toBeFocused();
+    expect(await page.evaluate(() => scrollY)).toBe(scrolled);
+  },
+);
+
+test(
+  'B1 edge: a clock tick that changes no bundle leaves the table alone; one that reorders it keeps focus and scroll',
+  { tag: '@any-width' },
+  async ({ page }) => {
+    await page.clock.install();
+    await asPlayer(page, ALICE);
+    await bundlesLayout(page, { sorts: [{ key: 'endsIn', dir: 'asc' }] });
+    await page.goto('/bundles');
+    await expect(rows(page)).toHaveText([new RegExp(PICK_BUNDLE.title), new RegExp(BUNDLE.title)]);
+    await row(page, PICK_BUNDLE.title).focus();
+    const scrolled = await page.evaluate(() => {
+      document.body.style.minHeight = '3000px';
+      scrollTo(0, 40);
+      const w = window as unknown as { tableChanges: number };
+      w.tableChanges = 0;
+      new MutationObserver((l) => (w.tableChanges += l.length)).observe(document.querySelector('.table-container')!, {
+        subtree: true,
+        childList: true,
+        attributes: true,
+        characterData: true,
+      });
+      return scrollY;
+    });
+    expect(scrolled).toBe(40);
+
+    await page.clock.fastForward(60_000);
+    await expect(page.getByRole('button', { name: /^Updated/ })).toContainText('1 min ago');
+    expect(await page.evaluate(() => (window as unknown as { tableChanges: number }).tableChanges)).toBe(0);
+    await expect(row(page, PICK_BUNDLE.title)).toBeFocused();
+
+    // The one that ended sorts last.
+    await page.clock.fastForward(8.5 * 24 * HOUR);
+    await expect(rows(page)).toHaveText([new RegExp(BUNDLE.title), new RegExp(PICK_BUNDLE.title)]);
+    await expect(row(page, PICK_BUNDLE.title)).toBeFocused();
+    expect(await page.evaluate(() => scrollY)).toBe(40);
+  },
+);
 
 test.describe('with motion on', () => {
   test.use({ reducedMotion: 'no-preference' });

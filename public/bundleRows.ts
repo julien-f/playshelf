@@ -140,18 +140,22 @@ export function pickPlanDetail(tiers: PickTier[], picks: number): string {
   return `${picks} pick${picks === 1 ? '' : 's'} · ${how}${spare}${cheaper}`;
 }
 
-// What paying `cost` saves over the same games at their best deals (`bestDeals`, in the same
-// `currency`), or `overpays` when it doesn't; with an estimate in `target` when it differs.
+// What paying `cost` saves over the same games' `bestDeals` (both in `currency`), or `overpays`; estimated in `target` too.
+// `tier`, a tier's price as text, says it's reckoned on that whole tier, not its step over the one below.
 export function savingsText(
   cost: number,
   bestDeals: number,
   currency: string,
   target: string,
+  tier?: string,
 ): { text: string; overpays: boolean } {
+  const on = (preposition: string) => (tier ? ` ${preposition} the whole ${tier} tier` : '');
   const diff = Math.round((bestDeals - cost) * 100) / 100;
-  if (diff === 0) return { text: 'same as best deals', overpays: false };
+  if (diff === 0) return { text: `same as best deals${on('for')}`, overpays: false };
   const amount = formatWithEstimate(Math.abs(diff), currency, target);
-  return diff > 0 ? { text: `saves ${amount}`, overpays: false } : { text: `${amount} more`, overpays: true };
+  return diff > 0
+    ? { text: `saves ${amount}${on('on')}`, overpays: false }
+    : { text: `${amount} more${on('for')}`, overpays: true };
 }
 
 // A Steam package one bundle game expands to: its rows share one ITAD gid, price and pick.
@@ -530,7 +534,7 @@ export function atTier(row: { tierPrice?: number | null; addon?: boolean | null 
   return !row.addon && row.tierPrice != null && row.tierPrice <= price;
 }
 
-interface BundleUrgency {
+export interface BundleUrgency {
   tier: 'ended' | 'urgent' | 'soon' | 'later';
   label: string;
 }
@@ -687,7 +691,7 @@ export function tierGroupLabel(
   const stepText = prev ? `+${formatMoney(step, currency)}` : '';
   if (!what) return prev ? `${head} · ${stepText} over ${formatMoney(prev.price!, currency)}` : head;
   // The verdict first: on a phone the header shows its first ~30 characters only.
-  const verdict = what.deals == null ? null : verdictText(what.deals - step, currency, target);
+  const verdict = what.deals == null ? null : verdictText(what.deals - step, currency, target, model === 'tiered');
   const detail = what.fresh ? [stepText && `${stepText} for`, what.games].filter(Boolean).join(' ') : stepText;
   return [head, verdict ?? (what.fresh ? null : 'nothing new'), detail].filter(Boolean).join(' · ');
 }
@@ -717,12 +721,14 @@ function whatItBuys(
   };
 }
 
-// What paying a step instead of buying its new games at their best deals saves (`diff` > 0) or costs.
-function verdictText(diff: number, currency: string, target: string): string {
+// What paying a step instead of buying its new games at their best deals saves (`diff` > 0) or costs;
+// `ofStep` names the step, for a bundle whose hero gives the whole tier's figure.
+function verdictText(diff: number, currency: string, target: string, ofStep: boolean): string {
   const cents = Math.round(diff * 100) / 100;
-  if (cents === 0) return 'same as apart';
+  if (cents === 0) return ofStep ? 'this step costs the same apart' : 'same as apart';
   const amount = formatWithEstimate(Math.abs(cents), currency, target);
-  return cents > 0 ? `saves ${amount}` : `${amount} cheaper apart`;
+  if (cents > 0) return `${ofStep ? 'this step ' : ''}saves ${amount}`;
+  return `${ofStep ? 'this step is ' : ''}${amount} cheaper apart`;
 }
 
 // `rows` once per ITAD game (`keyOf`): a Steam package's rows each carry the whole package's deal.

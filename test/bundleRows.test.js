@@ -448,6 +448,13 @@ test('savingsText: saved, overpaid or even against the best deals, estimated in 
   assert.match(savingsText(plan.cost, 23.4, 'USD', 'EUR').text, /^saves \$16\.41 \(≈ €[\d.]+\)$/);
 });
 
+test("savingsText: a tier's saving names the whole tier as what it's reckoned on, in every variant", () => {
+  const text = (deals) => savingsText(12, deals, 'EUR', 'EUR', '€12.00').text;
+  assert.equal(text(17), 'saves €5.00 on the whole €12.00 tier');
+  assert.equal(text(10), '€2.00 more for the whole €12.00 tier');
+  assert.equal(text(12), 'same as best deals for the whole €12.00 tier');
+});
+
 // ── Steam packages ───────────────────────────────────────────────────────────────────────────
 
 test('bundlePackages: only gids spanning several rows, led by their first', () => {
@@ -555,10 +562,14 @@ test("tierGroupLabel with a tier's value: what its step buys, against those game
   const tiers = [usd(5), usd(12), { ...usd(2), addon: true }];
   const label = (key, value, rangeMax = new Map()) => tierGroupLabel(key, tiers, 'tiered', rangeMax, 'USD', value);
   const v = (fresh, deals, unpriced = 0) => ({ fresh, deals, unpriced });
-  assert.equal(label(5, v(3, 9.12)), '$5.00 tier · saves $4.12 · 3 new worth $9.12', 'the first step is its price');
-  assert.equal(label(12, v(2, 24.38)), '$12.00 tier · saves $17.38 · +$7.00 for 2 new worth $24.38');
-  assert.equal(label(12, v(1, 4.49)), '$12.00 tier · $2.51 cheaper apart · +$7.00 for 1 new worth $4.49');
-  assert.equal(label(12, v(1, 7)), '$12.00 tier · same as apart · +$7.00 for 1 new worth $7.00');
+  assert.equal(
+    label(5, v(3, 9.12)),
+    '$5.00 tier · this step saves $4.12 · 3 new worth $9.12',
+    'the first step is its price',
+  );
+  assert.equal(label(12, v(2, 24.38)), '$12.00 tier · this step saves $17.38 · +$7.00 for 2 new worth $24.38');
+  assert.equal(label(12, v(1, 4.49)), '$12.00 tier · this step is $2.51 cheaper apart · +$7.00 for 1 new worth $4.49');
+  assert.equal(label(12, v(1, 7)), '$12.00 tier · this step costs the same apart · +$7.00 for 1 new worth $7.00');
   assert.equal(label(12, v(0, 0)), '$12.00 tier · nothing new · +$7.00');
   assert.equal(label(12, v(2, null, 1)), '$12.00 tier · +$7.00 for 2 new · 1 unpriced');
   assert.equal(label(tierGroupKey({ tierPrice: 2, addon: true }), v(1, 3)), '$2.00 add-on · 1 new worth $3.00');
@@ -569,8 +580,21 @@ test("tierGroupLabel with a tier's value: what its step buys, against those game
   );
   assert.match(
     tierGroupLabel(12, tiers, 'tiered', new Map(), 'EUR', v(2, 24.38)),
-    /^\$12\.00 \(≈ €[\d.]+\) tier · saves \$17\.38 \(≈ €[\d.]+\) · \+\$7\.00 for 2 new worth \$24\.38 \(≈ €[\d.]+\)$/,
+    /^\$12\.00 \(≈ €[\d.]+\) tier · this step saves \$17\.38 \(≈ €[\d.]+\) · \+\$7\.00 for 2 new worth \$24\.38 \(≈ €[\d.]+\)$/,
     "a USD bundle: each figure in the tier's currency, estimated once in the region's",
+  );
+  // One price for every game has no steps to tell apart.
+  assert.equal(
+    tierGroupLabel(12, [usd(12)], 'fixed', new Map(), 'USD', v(2, 17)),
+    '$12.00 · every game · saves $5.00 · 2 new worth $17.00',
+  );
+  assert.equal(
+    tierGroupLabel(12, [usd(12)], 'fixed', new Map(), 'USD', v(2, 10)),
+    '$12.00 · every game · $2.00 cheaper apart · 2 new worth $10.00',
+  );
+  assert.equal(
+    tierGroupLabel(12, [usd(12)], 'fixed', new Map(), 'USD', v(2, 12)),
+    '$12.00 · every game · same as apart · 2 new worth $12.00',
   );
 });
 

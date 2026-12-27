@@ -31,6 +31,8 @@ Every key prefix belongs to a group in `lib/cache.js`'s `GROUPS` (a key matching
 
 **Cache the whole reply, extract on read**: a field used later then costs no new request. Exceptions: a reply trimmed on a short tier, where a new field arrives with the next refetch anyway (`itad-price:`, `itad-gamesubs:`), or for a reason stated where it's cached (size, as Fanatical's feed).
 
+**A giveaway's price expires when it ends, at the latest** (`itad-price:`, [bundles-and-prices.md](bundles-and-prices.md)).
+
 **A young game's data lives half its age** (`capByAge`, `lib/steam.js`): its rating, HLTB and ProtonDB rows (`fetchFastDetails`), store page and browse item, achievement rarity and ITAD page (`capGameInfo`, `lib/itad.js`, by ITAD's own release date) expire half the game's age at their fetch after it, at least a day, at most their tier (an empty result: `EMPTY_CACHE_TTL_MINUTES`). Reviews, reports and times move most in a game's first two weeks ([decisions.md](decisions.md#young-games--refetched-as-they-age)), so a game fetched at day 10 is refetched at day 15, 22, 34… and keeps the tier from ~2 years old.
 
 - Release date: a full date only (`releasedAt`: a browse item's `steam_release_date`, or a date string that round-trips through `releaseDateFormat`); "2026" or "Q4 2026" leaves the tier.

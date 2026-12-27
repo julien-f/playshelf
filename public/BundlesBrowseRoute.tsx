@@ -12,10 +12,23 @@
 // from gameColumns.ts — but it reuses that file's generic bucket/compare helpers (price tiers,
 // missing-value grouping) so a price/date/count column here groups and sorts the same way its
 // counterpart does in a game table.
-import { createSignal, createEffect, createMemo, createRenderEffect, on, onMount, onCleanup, Show } from 'solid-js';
+import {
+  createSignal,
+  createComputed,
+  createEffect,
+  createMemo,
+  createRenderEffect,
+  on,
+  onMount,
+  onCleanup,
+  Show,
+  untrack,
+  type Accessor,
+} from 'solid-js';
 import { useLocation, useNavigate } from '@solidjs/router';
 import { withAccountParam } from './urlState.ts';
 import { createTableState, DataTableView, datePartGroup, numericRangeGroup } from '@vates/data-table-solid';
+import { createMinuteClock } from './minuteClock.ts';
 import { cascadeFirstRows, slideRowsOnViewChange } from './motion.ts';
 import type { ColumnDef } from '@vates/data-table-solid';
 import { fmt, compareDateMissingLast, compareNumMissingLast, priceTierGroup } from './gameColumns.ts';
@@ -37,6 +50,7 @@ import {
   wishlistLowsText,
   wishlistVsLows,
   type BundleListItem,
+  type BundleUrgency,
   type GameLow,
   type WishlistLows,
   type BundleOwnership,
@@ -138,8 +152,7 @@ function renderShop(value: unknown): Node {
 // column on a bundle *browse* page where "act now" is real information rather than trivia. Colors
 // are scoreColor's own tiers, the same scale every other urgency/quality signal in the app uses
 // (Best Deal's record badges, Price Status), rather than a second palette meaning the same thing.
-function renderEnds(value: unknown): Node {
-  const urgency = bundleUrgency(value as string | null);
+function renderEnds(value: unknown, urgency: BundleUrgency | null): Node {
   // `later`'s empty label deliberately renders nothing at all — see bundleUrgency.
   let rel: HTMLSpanElement | undefined;
   if (urgency && urgency.label) {
@@ -221,6 +234,11 @@ const COLUMNS: ColumnDef<BundleRow>[] = [
     defaultValueSort: { by: 'alpha', dir: 'desc' },
     ...datePartGroup('month', '—'),
   },
+];
+
+// The columns read against the clock: `value()` accessors rather than fields on BundleRow, so each
+// pass over the rows recomputes them.
+const clockColumns = (clock: Accessor<number>): ColumnDef<BundleRow>[] => [
   // Hidden by default, the publish-side counterpart of "Ends in" below, and what the hero's "New"
   // tile toggles.
   {
@@ -228,7 +246,7 @@ const COLUMNS: ColumnDef<BundleRow>[] = [
     label: 'Age',
     type: 'string',
     groupable: true,
-    value: (row) => bundleAge(row.publish),
+    value: (row) => bundleAge(row.publish, clock()),
     format: fmt.str,
     compare: compareBundleAge,
   },
@@ -238,23 +256,27 @@ const COLUMNS: ColumnDef<BundleRow>[] = [
     type: 'date',
     groupable: true,
     format: (v) => fmtDateTime(v as string | null),
-    render: renderEnds,
+    // Its own memo, so a tick redraws only the countdowns it changed.
+    render: (v) => {
+      const urgency = createMemo(() => bundleUrgency(v as string | null, clock()), null, {
+        equals: (a, b) => a?.label === b?.label,
+      });
+      // eslint-disable-next-line solid/reactivity -- a cell's render runs in the table's own effect
+      return renderEnds(v, urgency());
+    },
     compare: compareDateMissingLast,
     defaultValueSort: { by: 'alpha', dir: 'asc' },
     ...datePartGroup('month', '—'),
   },
   // Hidden by default: the Ends column already carries each row's own countdown, so this one
   // exists to filter/group *by* urgency — and it's what the hero card's "Ending soon" tile
-  // toggles. A `value()` accessor rather than a field on BundleRow,
-  // deliberately against this file's flatten-at-fetch rule: the tier is clock-relative, so it has
-  // to be recomputed on each pass rather than frozen at the moment the row was fetched. Its
-  // `Ended` bucket is also how Active and Expired rows are told apart under "Include expired".
+  // toggles. Its `Ended` bucket is also how Active and Expired rows are told apart under "Include expired".
   {
     key: 'endsIn',
     label: 'Ends in',
     type: 'string',
     groupable: true,
-    value: (row) => bundleEndsIn(row.expiry),
+    value: (row) => bundleEndsIn(row.expiry, clock()),
     format: fmt.str,
     compare: compareEndsIn,
   },
@@ -512,6 +534,14 @@ export default function BundlesBrowseRoute() {
     return '';
   };
 
+  const now = createMinuteClock();
+  // What a row shows of the clock; `clock` moves only when that changes for one, so an idle tick redraws nothing.
+  const clockText = (r: BundleRow, at: number) => `${bundleAge(r.publish, at)}|${bundleUrgency(r.expiry, at)?.label}`;
+  const clock = createMemo((prev: number) => {
+    const t = now();
+    return rows().every((r) => clockText(r, prev) === clockText(r, t)) ? prev : t;
+  }, untrack(now));
+
   const table = createTableState<BundleRow>(
     rows,
     [
@@ -545,6 +575,7 @@ export default function BundlesBrowseRoute() {
         'var(--owned)',
       ),
       ...COLUMNS.slice(4),
+      ...clockColumns(clock),
     ],
     {
       initialViewState: { pageSize: 50, visibleCols: DEFAULT_VISIBLE, sorts: DEFAULT_SORT },
@@ -557,6 +588,24 @@ export default function BundlesBrowseRoute() {
     () => tableContainer,
   );
   slideRowsOnViewChange(table, () => tableContainer);
+  // A row a tick moves loses focus: given back, the page's scroll with it, since the table scrolls to a row it sees focused.
+  let focusedKey: string | undefined;
+  createComputed(
+    on(clock, () => {
+      const el = document.activeElement;
+      focusedKey = el instanceof HTMLElement && tableContainer?.contains(el) ? el.dataset.rowKey : undefined;
+    }),
+  );
+  createEffect(
+    on(clock, () => {
+      if (focusedKey === undefined || document.activeElement !== document.body) return;
+      tableContainer
+        ?.querySelector<HTMLElement>(`tr[data-row-key="${CSS.escape(focusedKey)}"]`)
+        ?.focus({ preventScroll: true });
+      const top = scrollY;
+      queueMicrotask(() => scrollTo({ top, behavior: 'instant' }));
+    }),
+  );
   // The layout as a draft until Save; a 🔗 Share layout link's layout is shown but not saved until kept.
   const layout = layoutDraft(table, VIEW_PREF_KEY, prefViewStore(VIEW_PREF_KEY));
   layout.restore();
@@ -662,7 +711,7 @@ export default function BundlesBrowseRoute() {
     // before it ever fetched, which is precisely when a retry is wanted.
     tiles.push({
       label: 'Updated',
-      value: refreshTileValue(loading() ? 'Refreshing…' : fetchedAt() === undefined ? '—' : fmtAge(fetchedAt())),
+      value: refreshTileValue(loading() ? 'Refreshing…' : fetchedAt() === undefined ? '—' : fmtAge(fetchedAt(), now())),
       title:
         "How old the server's cached copy of this list is — a bundle can go live or expire at any time. Click to re-fetch",
       onClick: () => load({ refresh: true }),
@@ -678,7 +727,7 @@ export default function BundlesBrowseRoute() {
     // newest-first precisely because "what appeared since I last looked" is the question — but
     // nothing counted it. Same rules as that one throughout (processedData, absent at zero unless
     // its own filter is what emptied it).
-    const fresh = table.processedData().filter((row) => NEW_WINDOW.includes(bundleAge(row.publish))).length;
+    const fresh = table.processedData().filter((row) => NEW_WINDOW.includes(bundleAge(row.publish, clock()))).length;
     filterTile({
       label: 'New',
       value: fresh,
@@ -707,7 +756,9 @@ export default function BundlesBrowseRoute() {
         active: wishlistOnly(),
         onClick: toggleWishlistOnly,
       });
-    const endingSoon = table.processedData().filter((row) => bundleUrgency(row.expiry)?.tier === 'urgent').length;
+    const endingSoon = table
+      .processedData()
+      .filter((row) => bundleUrgency(row.expiry, clock())?.tier === 'urgent').length;
     filterTile({
       label: 'Ending soon',
       value: endingSoon,
@@ -786,7 +837,9 @@ export default function BundlesBrowseRoute() {
         <div class="table-container" ref={tableContainer}>
           <DataTableView<BundleRow>
             table={table}
-            rowClass={(row) => (row.status === 'Expired' ? 'bundle-row--expired' : undefined)}
+            rowClass={(row) =>
+              bundleEndsIn(row.expiry, clock()) === ENDS_IN.ended ? 'bundle-row--expired' : undefined
+            }
             onRowClick={(row) => navigate(withAccountParam(`/lists/bundle/${row.id}`))}
             toolbarEnd={
               <ViewActions

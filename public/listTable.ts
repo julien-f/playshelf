@@ -20,7 +20,7 @@ import {
   PICK_OWNERSHIP_COLUMN,
   failedGroups,
 } from './gameColumns.ts';
-import { formatMoney, hoursFromMinutes } from './utils.ts';
+import { formatMoney, hoursFromMinutes, isGiveaway } from './utils.ts';
 import { STATUS_LABELS, getStatus } from './gameStatuses.ts';
 import { convert, formatWithEstimate } from './currency.ts';
 import { membershipColumn, MEMBERSHIP_KEY } from './membershipColumn.ts';
@@ -323,6 +323,20 @@ function failedColumn(): ColumnDef<Record<string, any>> {
     category: 'Extras',
   };
 }
+// The Free now tile's filter; never part of a layout, and apart from Price Status so it narrows Bargains and hands it back.
+export const FREE_KEY = 'freeNow';
+export const FREE_VALUE = 'Free now';
+const FREE_COLUMN: ColumnDef<Record<string, any>> = {
+  key: FREE_KEY,
+  label: 'Giveaway',
+  value: (row) => (isGiveaway(row) ? FREE_VALUE : null),
+  format: fmt.str,
+  searchable: false,
+  sortable: false,
+  groupable: false,
+  filterable: false,
+  category: 'Pricing',
+};
 const LOOKED_UP_DEFAULT_VISIBLE = ['lookedUp', ...RECENT_DEFAULT_VISIBLE];
 const LOOKED_UP_DEFAULT_SORT: SortEntry[] = [{ key: 'lookedUp', dir: 'desc' }];
 const NOTES_DEFAULT_VISIBLE = ['note', 'notedAt', ...RECENT_DEFAULT_VISIBLE];
@@ -632,7 +646,7 @@ function listColumns(traits: ListTraits, inputs: ListTableInputs, pricesShown: b
   if (source === 'recent') add('capsule', LOOKED_UP_COLUMN);
   if (source === 'notes') add('name', NOTE_COLUMN, NOTED_COLUMN); // the note first: a phone shows one column past the name
 
-  if (pricesShown) add('name', ...priceColumns);
+  if (pricesShown) add('name', ...priceColumns, FREE_COLUMN);
   if (source === 'bundle')
     add(
       'name',

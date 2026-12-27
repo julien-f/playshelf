@@ -328,7 +328,7 @@ Tests map to journeys by title ([testing.md](testing.md#end-to-end-tests)).
   3. open one
   4. check tier price vs. best deals (each tier header says what its step adds for me and whether it beats buying apart), owned badges, ratings; click a tier to see what it gets and what of that is new; the Wishlist tile says whether its best tier for my wishlisted games beats their 1-year lows
 - **Done when**: owned games are obvious; games with no Steam listing are listed below the table, not dropped.
-- **Edges**: no `ITAD_API_KEY` configured (Bundles says why it's empty); region change reprices; a Fanatical Pick & mix bundle shows its quantity tiers, prices the selection and links to buying it; a tab left open for hours shows stale countdowns ◇ U238.
+- **Edges**: no `ITAD_API_KEY` configured (Bundles says why it's empty); region change reprices; a Fanatical Pick & mix bundle shows its quantity tiers, prices the selection and links to buying it; a tab left open keeps its countdowns and counts current.
 
 ### B2 Is my wishlist on sale?
 
@@ -336,7 +336,7 @@ Tests map to journeys by title ([testing.md](testing.md#end-to-end-tests)).
   1. Wishlist
   2. sort by discount or filter record-low badges (🔥 ★ ☆)
   3. Preferences (gear icon) to set region
-- **Or**: step 2 as Wishlist's **Bargains** view (L5).
+- **Or**: step 2 as Wishlist's **Bargains** view (L5), or its **Free now** tile when a shop gives one of its games away.
 - **Done when**: prices state their region and age; the refresh on the Prices figure refreshes them only.
 
 ### B3 What does this bundle add for the whole household?

@@ -41,7 +41,7 @@ A private library is named, with the Steam setting that makes it public and a li
     - **Play next** (Owned): played 2 h or less, out now (not Coming soon) and not marked Finished or Abandoned (see [Statuses](#statuses)), best Taste Fit first, then best rated: with too few games played for Taste Fit, best rated first, as the line under the list header says.
     - **Short games** (Owned): the same, with a main story of 5 h or less on How Long To Beat, best rated first.
     - **Runs on Linux (ProtonDB)** (Owned and Wishlist): rated Native, Platinum or Gold on ProtonDB (a pending rating counts), best rated first. Not Steam Deck Verified; a game with a native Linux port but no ProtonDB report, or whose ProtonDB rating didn't load, is left out.
-    - **Bargains** (Wishlist): at a 1-year or all-time low, biggest discount first.
+    - **Bargains** (Wishlist): at a 1-year or all-time low, or given away, biggest discount first.
   - Its **⋯** renames or deletes it.
   - A view follows the account you're exploring, like Owned and Wishlist themselves; Home's Owned and Wishlist cards link each one.
 - **Arrived** (a column on Owned and PC Game Pass, any account's, a shared link's included): when the app's server first saw each game in that library or catalog. Everyone sees the same dates.
@@ -154,7 +154,7 @@ To buy them, drag **Add to Fanatical** from the selection toolbar to your bookma
 
 ## Prices
 
-Wishlist and bundle lists, and comparisons for what a player doesn't own, carry price columns: the best deal across every shop IsThereAnyDeal tracks, the discount against Steam's full price, and historical lows. A price at or below a record low is badged — 🔥 all-time, ★ one-year, ☆ three-month; a ♥ after a game's name means it's on the wishlist. Prices are region-specific; pick your region in the nav bar's Preferences (the gear icon; it defaults to auto-detecting from your system timezone). Some shops only ever price in USD regardless of region — that's their behaviour, passed through unchanged, with an approximate conversion beside it ("$6.00 (≈ €5.13)") that the bundle browser also sorts by.
+Wishlist and bundle lists, and comparisons for what a player doesn't own, carry price columns: the best deal across every shop IsThereAnyDeal tracks, the discount against Steam's full price, and historical lows. A price at or below a record low is badged — 🔥 all-time, ★ one-year, ☆ three-month. A price of 0 reads "Free", with 🎁 when a shop is giving a paid game away; **Free now**, in the list's header, counts those and shows only them when clicked. A ♥ after a game's name means it's on the wishlist. Prices are region-specific; pick your region in the nav bar's Preferences (the gear icon; it defaults to auto-detecting from your system timezone). Some shops only ever price in USD regardless of region — that's their behaviour, passed through unchanged, with an approximate conversion beside it ("$6.00 (≈ €5.13)") that the bundle browser also sorts by.
 
 ## The game panel
 

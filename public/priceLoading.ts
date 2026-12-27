@@ -29,6 +29,7 @@ export const pricesFailedText = (n: number) => `${ITAD_NO_ANSWER} for prices of 
 export const PRICE_FIELDS = [
   'steamRegular',
   'bestDealPrice',
+  'bestDealRegular',
   'bestDealShop',
   'bestDealUrl',
   'bestDealCut',
@@ -41,7 +42,12 @@ export const PRICE_FIELDS = [
 // (lib/itad.js's extractPriceInfo) — only the fields read below.
 interface PriceInfo {
   steamRegular?: PriceAmount | null;
-  bestDeal?: { price?: PriceAmount | null; shop?: string | null; url?: string | null } | null;
+  bestDeal?: {
+    price?: PriceAmount | null;
+    regular?: PriceAmount | null;
+    shop?: string | null;
+    url?: string | null;
+  } | null;
   lowAll?: PriceAmount | null;
   lowY1?: PriceAmount | null;
   lowM3?: PriceAmount | null;
@@ -54,6 +60,7 @@ interface PriceInfo {
 export function applyPriceInfo(row: PriceFields, info: PriceInfo | null | undefined): void {
   row.steamRegular = info?.steamRegular?.amount ?? null;
   row.bestDealPrice = info?.bestDeal?.price?.amount ?? null;
+  row.bestDealRegular = info?.bestDeal?.regular?.amount ?? null;
   row.bestDealShop = info?.bestDeal?.shop ?? null;
   row.bestDealUrl = info?.bestDeal?.url ?? null;
   row.bestDealCut = discountPct(row.bestDealPrice, row.steamRegular);

@@ -15,7 +15,15 @@ import { groupPastBundles, pastBundlesSummary, priceSummary } from './panelSumma
 import { listPriced } from './priceLoading.ts';
 import { currentRegion, regionCurrency } from './region.ts';
 import type { PriceFields, ReadonlyGame } from './types.ts';
-import { DEAL_RECORD_TIERS, dealRecordTier, formatMoney, refusalText, safeHref, scoreColor } from './utils.ts';
+import {
+  DEAL_RECORD_TIERS,
+  dealRecordTier,
+  formatDeal,
+  formatMoney,
+  refusalText,
+  safeHref,
+  scoreColor,
+} from './utils.ts';
 
 interface PriceProps {
   game: ReadonlyGame;
@@ -72,7 +80,7 @@ function PriceBody(props: PriceProps): JSX.Element {
     return (
       <>
         <span class="panel-price-amount" style={rec() ? { color: rec()!.color } : {}}>
-          {formatMoney(d.bestDealPrice, d.priceCurrency)}
+          {formatDeal(d.bestDealPrice, d.priceCurrency)}
           {rec() ? ' ' + rec()!.icon : ''}
         </span>
         <Show when={rec()}>{(r) => <span style={{ color: r().color }}>{r().tooltipLabel}</span>}</Show>
@@ -86,7 +94,7 @@ function PriceBody(props: PriceProps): JSX.Element {
           <>
             <span class="panel-price-sep">·</span>
             <span class="panel-price-shop">
-              {shopUrl() ? 'Buy at ' : 'at '}
+              {shopUrl() ? (d.bestDealPrice === 0 ? 'Get at ' : 'Buy at ') : 'at '}
               {d.bestDealShop}
               {shopUrl() ? ' ↗' : ''}
             </span>

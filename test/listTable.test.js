@@ -66,7 +66,7 @@ const keys = (s) => s.split(' ');
 const BY_RATING = [{ key: 'steamdbRating', dir: 'desc' }];
 // What every table shares: the ratings and times, the prices when shown, and the game's details.
 const RATINGS = 'steamdbRating score positivePct metacritic reviewsTotal hltbAll hltbMain hltbExtra hltbCompletionist';
-const PRICES = 'steamRegular bestDealPrice bestDealCut priceStatus bestDealShop lowAll lowY1 lowM3';
+const PRICES = 'steamRegular bestDealPrice bestDealCut priceStatus bestDealShop lowAll lowY1 lowM3 freeNow';
 const DETAILS =
   'availability genres categories tags tagMatch similarity tasteFit myLists note developers publishers languages type productionTier platforms protondb hasDemo achievementCount dlcCount';
 // `sort` is BY_RATING and `groupBy` null unless said.

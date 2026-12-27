@@ -24,6 +24,7 @@
 //                  reviews and HLTB as refused, achievements and prices 429; with upstream-down, ProtonDB fails too
 //   cdn-media      every game has 6 screenshots and a banner at Steam CDN URLs, no trailer (scripts/lightbox-measure.js)
 //   hltb-two-down  HLTB fails for Hades and Portal 2 only; the other games answer (Retry on the status line)
+//   giveaway       Epic gives It Takes Two away; Apex Legends is free to play (0 everywhere, no giveaway)
 //   big-library    the library also owns bigLibrary.ts's 1200 synthetic games (scripts/perf-measure.js)
 import { test, type Page, type Request } from '@playwright/test';
 import {
@@ -309,7 +310,21 @@ function achievements(steamids: string | null, rarityDown: boolean) {
 
 const money = (amount: number) => ({ amount, amountInt: Math.round(amount * 100), currency: 'EUR' });
 
-function priceInfo(appid: number) {
+const GIVEN_AWAY = 1426210;
+const FREE_TO_PLAY = 1172470;
+
+function priceInfo(appid: number, states: ReadonlySet<string>) {
+  if (states.has('giveaway') && (appid === GIVEN_AWAY || appid === FREE_TO_PLAY)) {
+    const free = money(0);
+    const regular = appid === GIVEN_AWAY ? money(20) : free;
+    return {
+      steamRegular: appid === GIVEN_AWAY ? regular : null,
+      lowAll: free,
+      lowY1: free,
+      lowM3: free,
+      bestDeal: { price: free, regular, shop: 'Epic Game Store', url: 'https://example.invalid/free' },
+    };
+  }
   const regular = 20;
   const best = 5 + (appid % 7);
   return {
@@ -317,7 +332,7 @@ function priceInfo(appid: number) {
     lowAll: money(best - 1),
     lowY1: money(best),
     lowM3: money(best),
-    bestDeal: { price: money(best), shop: 'Test Shop', url: 'https://example.invalid/deal' },
+    bestDeal: { price: money(best), regular: money(regular), shop: 'Test Shop', url: 'https://example.invalid/deal' },
   };
 }
 
@@ -679,7 +694,9 @@ export function respond(
     const keys: (string | number)[] = body.gids ?? body.appids ?? [];
     const appidOf = (key: string | number) =>
       typeof key === 'number' ? key : [bundleGames.find((g) => g.gid === key)?.appid].flat()[0];
-    const prices = Object.fromEntries(keys.flatMap((key) => (appidOf(key) ? [[key, priceInfo(appidOf(key)!)]] : [])));
+    const prices = Object.fromEntries(
+      keys.flatMap((key) => (appidOf(key) ? [[key, priceInfo(appidOf(key)!, states)]] : [])),
+    );
     return json({ prices, fetchedAt: Date.now() });
   }
 
