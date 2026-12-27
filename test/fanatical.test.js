@@ -5,6 +5,7 @@ process.env.DB_FILE = '';
 const { beforeEach, test } = require('node:test');
 const assert = require('node:assert/strict');
 const {
+  onSaleAtFanatical,
   pickAndMixSlug,
   parsePickAndMix,
   matchPickAndMix,
@@ -190,7 +191,7 @@ test('getPickAndMix: re-fetches for an unknown slug once the map is old, keeping
   assert.equal(calls, 1);
 });
 
-// data.md: a failed fetch keeps the last map, even once its row expired (getCached deleted it).
+// bundles-and-prices.md: a failed fetch keeps the last map past its row's expiry, up to twice its TTL.
 test('getPickAndMix: a failure after the row expired keeps the last map, held off an hour without rewriting the row', async (t) => {
   _reset();
   t.mock.method(console, 'warn', () => {});
@@ -239,4 +240,48 @@ test('withCachedPickAndMix: falls back to the last map once its row expired', as
   _reset();
   t.mock.method(globalThis, 'fetch', async () => assert.fail('should not fetch'));
   assert.equal(withCachedPickAndMix(fanaticalBundle()).expiry, '2026-11-13T23:59:00.000Z');
+});
+
+// Its end dates stay: without them a bundle ITAD ended early would vanish while still on sale.
+test('the last map loses its prices at twice its TTL, not its end dates, however long the feed fails', async (t) => {
+  _reset();
+  t.mock.method(console, 'warn', () => {});
+  const start = Date.parse('2026-11-05T00:00:00Z');
+  let now = start;
+  t.mock.method(Date, 'now', () => now);
+  const undated = { ...FEED.pickandmix[0], slug: 'undated', valid_until: undefined };
+  setCache('fanatical-pnm:v3', parsePickAndMix({ pickandmix: [...FEED.pickandmix, undated] }));
+  await getPickAndMix();
+  t.mock.method(globalThis, 'fetch', async () => ({ ok: false, status: 500 }));
+  const bundle = fanaticalBundle();
+  const noEnd = fanaticalBundle({ url: 'https://www.fanatical.com/en/pick-and-mix/undated' });
+
+  now = start + 2 * BUNDLES_CACHE_TTL_MS - 1;
+  assert.equal((await withPickAndMix([bundle]))[0].pickAndMix.length, 2);
+  assert.equal(withCachedPickAndMix(bundle).pickAndMix.length, 2);
+  assert.equal(onSaleAtFanatical(noEnd), true);
+
+  const dated = { ...bundle, expiry: '2026-11-13T23:59:00.000Z' };
+  now++;
+  assert.deepEqual(await withPickAndMix([bundle, noEnd]), [dated, noEnd], 'held off');
+  assert.deepEqual(withCachedPickAndMix(bundle), dated);
+  assert.equal(onSaleAtFanatical(bundle), true);
+  assert.equal(onSaleAtFanatical(noEnd), false);
+  now += 60 * 60 * 1000;
+  assert.deepEqual(await withPickAndMix([bundle]), [dated], 'asked again, failing');
+});
+
+test('the last map a fetch brought loses its prices at twice its TTL too', async (t) => {
+  _reset();
+  t.mock.method(console, 'warn', () => {});
+  let now = Date.parse('2026-11-05T00:00:00Z');
+  t.mock.method(Date, 'now', () => now);
+  let ok = true;
+  t.mock.method(globalThis, 'fetch', async () => ({ ok, status: ok ? 200 : 500, json: async () => FEED }));
+  await getPickAndMix();
+  ok = false;
+  now += 2 * BUNDLES_CACHE_TTL_MS - 1;
+  assert.equal((await withPickAndMix([fanaticalBundle()]))[0].pickAndMix.length, 2);
+  now++;
+  assert.equal((await withPickAndMix([fanaticalBundle()]))[0].pickAndMix, undefined);
 });
