@@ -77,6 +77,7 @@ test('touchesUi: frontend, e2e and their configs count; backend, docs and script
   assert.strictEqual(touchesUi(['docs/dev/data.md', 'lib/steam.js', 'scripts/e2e.js']), false);
   assert.strictEqual(touchesUi(['docs/dev/data.md', 'public/panel.tsx']), true);
   assert.strictEqual(touchesUi(['vite.config.js']), true);
+  assert.strictEqual(touchesUi(['scripts/list-route-preload.js']), true);
 });
 
 test("staleDep: the first locked package node_modules lacks or holds at another version; a platform's optional one doesn't count", () => {

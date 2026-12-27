@@ -30,7 +30,7 @@ Last audited: simplify 2026-12-23 · correctness 2026-10-11 · security 2026-10-
 
 ## Security
 
-- **C181 · minor · S** — no Content-Security-Policy, so any XSS through upstream text runs uncontained; the other headers come from the live proxy ([architecture.md](architecture.md#build-and-serving)). Set a strict CSP (`script-src 'self'`, Steam CDN images) in `server.js`, checking what inline styles, the Steam/ITAD images and the HLS video hosts need.
+- **C181 · minor · S** — no Content-Security-Policy, so any XSS through upstream text runs uncontained; the other headers come from the live proxy ([architecture.md](architecture.md#build-and-serving)). Set a strict CSP (`script-src 'self'`, Steam CDN images) in `server.js`, checking what inline styles, the Steam/ITAD images and the HLS video hosts need; index.html's inline preload script (`scripts/list-route-preload.js`) needs its hash.
 - **C295 · minor · S** — `GET /api/metrics` publicly shows live budget use (`hourTopClient`) and open breakers, telling an abuser when to push; observability.md calls it nothing sensitive. Put the budget and breaker detail behind a token, keep `/api/health` public.
 
 ## Performance

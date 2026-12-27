@@ -14,6 +14,7 @@ const solidPlugin = require('vite-plugin-solid');
 const path = require('node:path');
 const zlib = require('node:zlib');
 const { pathToFileURL } = require('node:url');
+const { listRoutePreloadPlugin } = require('./scripts/list-route-preload');
 const { backendOrigin } = require('./lib/config'); // loads .env + default.env, as the backend does
 
 const backend = backendOrigin();
@@ -72,7 +73,7 @@ const mockApiPlugin = {
 
 module.exports = defineConfig({
   root: 'public',
-  plugins: [solidPlugin(), mock && mockApiPlugin],
+  plugins: [solidPlugin(), listRoutePreloadPlugin, mock && mockApiPlugin],
   publicDir: '../static',
   server: {
     // Local dev: `npm run dev` runs this server (`dev:frontend`), serving public/ (TypeScript,

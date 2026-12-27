@@ -91,6 +91,7 @@ test('buildInputsHash: changes with the frontend, static files and configs, not 
       'public/app.tsx',
       'static/icon.svg',
       'vite.config.js',
+      'scripts/list-route-preload.js',
       'tsconfig.json',
       'package-lock.json',
       'e2e/a.spec.ts',
@@ -102,7 +103,14 @@ test('buildInputsHash: changes with the frontend, static files and configs, not 
     const first = buildInputsHash(root);
     for (const f of ['e2e/a.spec.ts', 'lib/x.js']) fs.writeFileSync(path.join(root, f), 'v2');
     assert.equal(buildInputsHash(root), first);
-    for (const f of ['public/app.tsx', 'static/icon.svg', 'vite.config.js', 'tsconfig.json', 'package-lock.json']) {
+    for (const f of [
+      'public/app.tsx',
+      'static/icon.svg',
+      'vite.config.js',
+      'scripts/list-route-preload.js',
+      'tsconfig.json',
+      'package-lock.json',
+    ]) {
       const before = buildInputsHash(root);
       fs.writeFileSync(path.join(root, f), `${f} changed`);
       assert.notEqual(buildInputsHash(root), before, f);

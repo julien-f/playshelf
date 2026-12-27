@@ -64,7 +64,10 @@ function buildInputsHash(root = ROOT) {
   const files = [
     ...filesUnder(path.join(root, 'public'), root),
     ...filesUnder(path.join(root, 'static'), root),
-    ...['vite.config.js', 'tsconfig.json', 'package-lock.json'].map((f) => [f, path.join(root, f)]),
+    ...['vite.config.js', 'scripts/list-route-preload.js', 'tsconfig.json', 'package-lock.json'].map((f) => [
+      f,
+      path.join(root, f),
+    ]),
   ];
   for (const [name, f] of files) hash.update(name).update('\0').update(fs.readFileSync(f)).update('\0');
   return hash.digest('hex');
