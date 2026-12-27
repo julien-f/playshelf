@@ -82,6 +82,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - GET /api/metrics keeps how long calls queued behind the app's own pacing, and each upstream's daily latency for 30 days
 - `GET /api/metrics` keeps each day's answers per route for 30 days (`dailyInbound`), so a burst of server errors can be dated after a restart, and `prod-check.js` reports it
 - An end-to-end test holding back an image fails at once, saying why, when it opens its page waiting for the full load
+- The server's request log has no colour codes, and times each reply to its end instead of its headers
 
 ## [0.13.0] - 2026-12-19
 
