@@ -58,7 +58,6 @@ UX backlog from `ux-review` runs against [journeys.md](journeys.md) and [ui-guid
 
 ## Comparing
 
-- **U259 · minor · A4** — Back from **Compare with Alice (2)** lands on Home with the friends list collapsed and the ticks cleared, so adding a third friend means reopening it and ticking everyone again. Keep the list open with the selection while the tab lives (or pre-tick from the comparison just left). Decided 2026-12-27: the selection is kept while the tab lives.
 - **U207 · minor · C1, C5, C6** — a comparison's Players section says where tastes meet, not what everyone can run or play together. Add the group's hard constraints: worst ProtonDB tier, co-op modes, controller support.
 - **U247 · polish · C3, L2** — an account a saved list uses only through a Wishlist source, and that isn't stored, is named by its steam64 id: the wishlist fetch carries no profile, so opening the list can't store its name as it does for an Owned source (`keepAccountForLists`). Fetch the profile, or have the wishlist route return it.
 - **U196 · minor · C5, F1** — a Deck player has only ProtonDB's crowd tier to go on. A **Deck rating** from `GetAppReviews`' `primarily_steam_deck` (Steam reviews by mostly-Deck players), beside ProtonDB; one more review call per uncached game, and many games will have too few reviews — measure how many of a typical library get one first.

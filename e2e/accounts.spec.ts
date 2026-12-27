@@ -4,7 +4,7 @@ import { test, expect } from './test.ts';
 import { mockApi, patchJson, playTenHoursEach } from './mockApi.ts';
 import { asPlayer, gate, picksList, visibleBox, PRIVATE_LIBRARY } from './state.ts';
 import { row, rows, groupRows } from './rows.ts';
-import { ALICE, BOB, DAVE } from './fixtures.ts';
+import { ALICE, BOB, CAROL, DAVE } from './fixtures.ts';
 
 test('A1: first visit — resolve my account, then open my library', async ({ page }) => {
   await page.goto('/');
@@ -621,6 +621,57 @@ test('A4.5-7: select friends, then compare them with the current account, which 
   await page.goBack();
   await expect(page).toHaveURL(/\/$/);
   await expect(page.locator('.btn--avatar-account')).toContainText('Alice');
+});
+
+test('A4 edge: Back from the comparison finds the friends list open and ticked, to add a third', async ({ page }) => {
+  await asPlayer(page, ALICE);
+  await openFriends(page);
+  await page.getByRole('checkbox', { name: 'Select Bob' }).check();
+  await page.getByRole('checkbox', { name: 'Select Carol' }).check();
+  await page.getByRole('link', { name: 'Compare with Alice (2)' }).click();
+  await expect(groupRows(page).first()).toBeVisible();
+  await page.goBack();
+  const bob = page.getByRole('checkbox', { name: 'Select Bob' });
+  await expect(bob).toBeChecked();
+  await expect(page.getByRole('checkbox', { name: 'Select Carol' })).toBeChecked();
+  await page.getByRole('checkbox', { name: 'Select Dave' }).check();
+  await expect(page.getByRole('link', { name: 'Compare with Alice (3)' })).toBeVisible();
+  // Kept across a reload too, as I left it.
+  await bob.uncheck();
+  await page.reload();
+  await expect(page.getByRole('link', { name: 'Compare with Alice (2)' })).toBeVisible();
+  await expect(bob).not.toBeChecked();
+  // Another account's list is its own: closed, nothing ticked; mine is as I left it on the way back.
+  const bobRow = page.locator('.account-friends-list li').filter({ hasText: 'Bob' });
+  await bobRow.getByRole('link', { name: 'Explore' }).click();
+  await expect(page.getByText('Friends (2)')).toBeVisible();
+  await expect(page.locator('.account-friends')).toHaveJSProperty('open', false);
+  await page.getByText('Friends (2)').click();
+  await expect(page.getByText('Select up to 5 friends to compare with Bob.')).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole('link', { name: 'Compare with Alice (2)' })).toBeVisible();
+  // Folded, it stays folded.
+  await page.getByText('Friends (3)').click();
+  await expect(page.locator('.account-friends')).toHaveJSProperty('open', false);
+  await page.reload();
+  await expect(page.getByText('Friends (3)')).toBeVisible();
+  await expect(page.locator('.account-friends')).toHaveJSProperty('open', false);
+});
+
+test("A4 edge: a kept friend who left the friends list isn't counted nor compared", async ({ page }) => {
+  let friends = [friendJson(BOB.steamid, 'Bob'), friendJson(CAROL.steamid, 'Carol')];
+  await page.route('**/api/friends**', (route) =>
+    route.fulfill({ json: { friends, unavailable: [], fetchedAt: Date.now() } }),
+  );
+  await asPlayer(page, ALICE);
+  await openFriends(page);
+  await page.getByRole('checkbox', { name: 'Select Bob' }).check();
+  await page.getByRole('checkbox', { name: 'Select Carol' }).check();
+  friends = friends.slice(0, 1);
+  await page.reload();
+  const compare = page.getByRole('link', { name: /^Compare with Alice/ });
+  await expect(compare).toHaveText('Compare with Alice (1)');
+  await expect(compare).not.toHaveAttribute('href', new RegExp(CAROL.steamid));
 });
 
 test('A4 edge: past five friends the others are disabled, and the list says why', async ({ page }) => {

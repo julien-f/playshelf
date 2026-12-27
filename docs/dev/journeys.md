@@ -95,7 +95,7 @@ Tests map to journeys by title ([testing.md](testing.md#end-to-end-tests)).
 
   5. select up to 5 friends
   6. **Compare with <account>**
-  7. lands on C1's result with that account plus them, my current account unchanged; Back returns
+  7. lands on C1's result with that account plus them, my current account unchanged; Back returns to the list, open and ticked as I left it (this tab)
 
 - **Edges**: private friends list; a Family's merged friends list (its own members can't be picked); a sixth friend (disabled, says why); the list's refresh after adding a friend on Steam.
 

@@ -107,7 +107,7 @@ A bundle joins a combine from its own page: **What does this add?** shows that b
 
 **Compare** in the nav bar asks for two or more players and shows what they own, grouped by exactly who owns what: everything all of them share first, then each smaller combination, down to what only one of them has. Add several identifiers to one player to compare a whole Steam Family as one library.
 
-Or start from the friends list on the home page's account card: tick up to 5 friends, then **Compare with** that account. Back returns to the home page.
+Or start from the friends list on the home page's account card: tick up to 5 friends, then **Compare with** that account. Back returns to the home page, the list still open and ticked, to add or drop a friend (until you close the tab).
 
 Each player is a box you drop accounts into: it offers the accounts you've already looked at as you type, then the current account's friends once the home page has listed them, and takes a Steam name, profile URL or 64-bit ID for anyone it doesn't know yet. Put two accounts in the _same_ player to compare a Steam Family — or any pair of libraries — as one. Picking an account doesn't add it to your recents or change your current account. If a player can't be found, the page says which one, marks it in **Edit players**, and offers to compare the others. A comparison can have as many players as the server lets you load in a minute; past that, the page says how many to remove.
 

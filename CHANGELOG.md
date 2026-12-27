@@ -42,6 +42,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - A comparison whose players all have too few games played for a profile says so in one line, instead of an open Players section of empty cards
 - A comparison's Players section stays open or folded as you last left it, on this device
 - Filtering by tag shows Tag Match beside the game's name while the filter lasts, as does sorting by similarity, instead of off-screen past the last columns
+- Back from comparing friends picked on Home finds the friends list open with the same friends ticked, until the tab closes
 
 ### Fixed
 
