@@ -235,8 +235,9 @@ test('startEventLoopSampling: a block is logged with what the process did meanwh
   block(353);
   Object.assign(usage, { userCPUTime: 100_000, systemCPUTime: 20_000, fsRead: 20_000, majorPageFault: 3 });
   tick(100);
+  // 4 calls: hold()'s, and the day's first request writing its daily count (two prunes, one bump).
   assert.deepEqual(warn.mock.calls[0].arguments, [
-    '[event-loop] blocked 9353 ms: CPU 120 ms; SQLite 8900 ms over 1 call, slowest 8900 ms (SELECT hold()); ' +
+    '[event-loop] blocked 9353 ms: CPU 120 ms; SQLite 8900 ms over 4 calls, slowest 8900 ms (SELECT hold()); ' +
       '10.2 MB read from disk; 3 major page faults; requests: GET /api/x, POST /api/stream',
   ]);
 
@@ -653,6 +654,40 @@ test('getMetrics: daily drops days older than 30 at the first call of a day', as
   await createTrackedFetch('grp')('getA', 'https://example.com/');
   assert.deepEqual(Object.keys(getMetrics().daily), [daysAgo(0), daysAgo(29)], 'newest first');
   assert.deepEqual(Object.keys(getMetrics().dailyLatency), [daysAgo(0), daysAgo(29)]);
+});
+
+test('getMetrics: dailyInbound counts each status class per UTC day and route, apart from daily', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () => ({ ok: true, status: 200 }));
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-11-02T23:59:00Z') });
+  const close = (route, status) => recordRequest(route, { status, ms: 7, bytes: 0, aborted: status === null });
+  close('GET /api/x', 200);
+  close('GET /api/x', 500);
+  close('GET /api/x', 502);
+  close('GET /api/y', 404);
+  close('GET /api/y', null); // left before any reply: no class
+  close('(static)', 200); // never an error: not kept
+  await createTrackedFetch('grp')('getA', 'https://example.com/');
+  t.mock.timers.tick(2 * 60 * 1000);
+  close('GET /api/x', 200);
+  const { daily, dailyInbound } = getMetrics();
+  assert.deepEqual(dailyInbound, {
+    '2026-11-03': { 'GET /api/x': { '2xx': 1 } },
+    '2026-11-02': { 'GET /api/x': { '2xx': 1, '5xx': 2 }, 'GET /api/y': { '4xx': 1 } },
+  });
+  assert.deepEqual(Object.keys(dailyInbound), ['2026-11-03', '2026-11-02'], 'newest first');
+  assert.deepEqual(daily, { '2026-11-02': { grp: { getA: { 200: 1 } } } });
+});
+
+test('recordRequest: a failed daily write warns without throwing, and keeps the live count', (t) => {
+  const warn = t.mock.method(console, 'warn', () => {});
+  db.exec("CREATE TEMP TRIGGER fail_daily BEFORE INSERT ON metrics_daily BEGIN SELECT RAISE(FAIL, 'disk full'); END");
+  t.after(() => db.exec('DROP TRIGGER fail_daily'));
+  recordRequest('GET /api/x', { status: 500, ms: 7, bytes: 0, aborted: false });
+  assert.deepEqual(
+    warn.mock.calls.map((c) => c.arguments),
+    [['[metrics] daily metrics not saved:', 'disk full']],
+  );
+  assert.deepEqual(getMetrics().sinceRestart.inbound['GET /api/x'].statusClasses, { '5xx': 1 });
 });
 
 test('startEventLoopSampling: records one sample per minute under eventLoop, absent before the first', (t) => {

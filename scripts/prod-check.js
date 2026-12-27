@@ -34,8 +34,8 @@ function expectedStatuses(dir = path.join(__dirname, '..', 'lib')) {
   return out;
 }
 
-// `daily` → `{ [day]: { 'group.label status': count } }` of the statuses nobody expects.
-function unexpectedDaily(daily, expected) {
+// `{ [day]: { 'group.label status': count } }` of the outbound statuses nobody expects, and `'<route> 5xx'` of ours.
+function unexpectedDaily({ daily, dailyInbound }, expected) {
   const out = {};
   for (const [day, groups] of Object.entries(daily ?? {}))
     for (const [group, labels] of Object.entries(groups))
@@ -44,6 +44,9 @@ function unexpectedDaily(daily, expected) {
           if (status === '200' || expected[label]?.includes(status)) continue;
           (out[day] ??= {})[`${group}.${label} ${status}`] = n;
         }
+  for (const [day, routes] of Object.entries(dailyInbound ?? {}))
+    for (const [route, classes] of Object.entries(routes))
+      if (classes['5xx']) (out[day] ??= {})[`${route} 5xx`] = classes['5xx'];
   return out;
 }
 
@@ -63,11 +66,14 @@ function prodCheck(m, { last, behind, expected, all = false, now = Date.now() })
     lines.push(
       `eventLoop: blocked ${loop.maxDelayMs} ms at ${loop.maxDelayAt}${loop.maxDelayCause ? ` (${loop.maxDelayCause})` : ''}`,
     );
-  for (const [route, r] of Object.entries(m.sinceRestart?.inbound ?? {}))
-    if (r.statusClasses?.['5xx'] && Date.parse(r.lastServerErrorAt) > since)
-      lines.push(`${route}: ${r.statusClasses['5xx']} server errors since restart, last at ${r.lastServerErrorAt}`);
+  const seen = unexpectedDaily(m, expected);
+  // A failing database answers 5xx and can't save their daily count: only the live one has them.
+  for (const [route, r] of Object.entries(m.sinceRestart?.inbound ?? {})) {
+    const at = r.lastServerErrorAt;
+    if (r.statusClasses?.['5xx'] && Date.parse(at) > since && !seen[at.slice(0, 10)]?.[`${route} 5xx`])
+      lines.push(`${route}: ${r.statusClasses['5xx']} server errors since restart, last at ${at}`);
+  }
   // Counts per day grow during the day: report what grew past the previous run's snapshot.
-  const seen = unexpectedDaily(m.daily, expected);
   const sinceDay = new Date(since).toISOString().slice(0, 10);
   for (const [day, counts] of Object.entries(seen).sort(([a], [b]) => a.localeCompare(b))) {
     if (day < sinceDay) continue;

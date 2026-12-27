@@ -4,7 +4,7 @@ Outbound-request metrics, budgets, and the warnings the app logs on its own. Cac
 
 ## GET /api/metrics
 
-No auth, same trust level as `GET /api/health`. In memory, reset on restart, except `cacheEntries`, `daily` and `dailyLatency`, the only history beyond the trailing hour. Keys in reading order: what's wrong now, what's live per upstream, the server, the two windows, history. Is all quiet: `curl -s <host>/api/metrics | jq .alerts` (empty); `node scripts/prod-check.js` (run by `session-end.js`) lists production's warnings, event-loop blocks, inbound 5xx and upstream statuses no call declares `expected`, new since its last run, and an undeployed `origin/main`; `--all` lists them over the whole `daily` window, for a review, without moving that baseline.
+No auth, same trust level as `GET /api/health`. In memory, reset on restart, except `cacheEntries`, `daily`, `dailyLatency` and `dailyInbound`, the only history beyond the trailing hour. Keys in reading order: what's wrong now, what's live per upstream, the server, the two windows, history. Is all quiet: `curl -s <host>/api/metrics | jq .alerts` (empty); `node scripts/prod-check.js` (run by `session-end.js`) lists production's warnings, event-loop blocks, inbound 5xx and upstream statuses no call declares `expected`, new since its last run, and an undeployed `origin/main`; `--all` lists them over the whole `daily` window, for a review, without moving that baseline.
 
 - Locally, `dev:mock` answers `e2e mock: no fixture for GET /api/metrics`: it mocks every `/api` route. Run the real server on a scratch database instead: `PORT=<free> DB_FILE=<scratch>.sqlite STEAM_API_KEY=x node server.js` (no upstream call is made until a route needs one).
 
@@ -34,6 +34,7 @@ No auth, same trust level as `GET /api/health`. In memory, reset on restart, exc
                               maxDelayCause? } },
   sinceRestart: { …same shape as lastHour… },
   daily: { [day]: { [group]: { [label]: { [status]: count } } } },
+  dailyInbound: { [day]: { [route]: { [statusClass]: count } } },
   dailyLatency: { [day]: { [group]: { [label]: { calls, p50Ms, p95Ms } } } },
   itadDates: [{ source, agree, seen }] }
 ```
@@ -103,15 +104,16 @@ What tuning the details stream's pools (`STREAM_CONCURRENCY`, server.js's `STREA
   - No CPU, no SQLite: the process didn't run: swapped out (major page faults), starved, or its VM or container paused. A suspended Linux host isn't counted: the monotonic clock stops with it.
   - `requests`: route patterns open at the end or closed meanwhile; `none` points at a timer or the machine.
 
-### Daily — `daily`, `dailyLatency`
+### Daily — `daily`, `dailyLatency`, `dailyInbound`
 
 - Outbound status counts per UTC day (newest first), group and label, kept in `db.sqlite` (`metrics_daily`) for 30 days: dates when an upstream's answers changed (a 200 turning into 302s or 429s), across restarts. `status` is the HTTP status as text, `network` for a `networkErrors` call, or `not-json` for a 2xx whose body isn't JSON on a call that asked for it (`json: true`: a bot-challenge page).
 - `dailyLatency`: when an upstream slowed down, same days and labels, every outcome included. One label over time: `jq '.dailyLatency | map_values(.hltb.search)'`.
   - Each quantile is its bucket's upper bound (`lastHour`'s buckets, `metrics_daily_latency`), with no maximum kept to cap it: a shift within one bucket (260 to 490 ms) doesn't show, and 10000 means over 5 s, timeouts included.
   - `null` under 10 `calls` that day, so labels called a few times a day (library loading) are rarely dated; at 10–19 calls, p95 is the slowest call's bucket.
   - `calls` below `daily`'s total: the day the server first ran with it. Earlier days are absent.
-- Written on every outbound call, as part of `trackedFetch`; a failed write warns `[metrics]` and never fails the call. Days past 30 are deleted on the first call of each day.
-- Labels are published and kept for a month, so they stay function names, never built from a request.
+- `dailyInbound`: when a route started failing, with [`inbound`](#inbound--inbound)'s keys and `statusClasses`, every class so a 5xx count reads against its traffic. A request left before any reply is in none; `(static)`, never an error, isn't kept. One route over time: `jq '.dailyInbound | map_values(.["GET /api/x"])'`. Same table, under the group `inbound`.
+- Written on every outbound call (`trackedFetch`) and every inbound request's `close`; a failed write warns `[metrics]` and never fails either. Days past 30 are deleted on the first write of each day.
+- Labels are published and kept for a month, so they stay function names or route patterns, never built from a request.
 
 ### Live snapshots — `upstreams`, `server`
 

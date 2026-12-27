@@ -79,6 +79,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - `/api/common-games` and the details stream send `Server-Timing`, telling the server's share of a list's wait from the network's
 - The lightbox loading end-to-end tests no longer time out when a picture they hold back also holds the page's load
 - GET /api/metrics keeps how long calls queued behind the app's own pacing, and each upstream's daily latency for 30 days
+- `GET /api/metrics` keeps each day's answers per route for 30 days (`dailyInbound`), so a burst of server errors can be dated after a restart, and `prod-check.js` reports it
 
 ## [0.13.0] - 2026-12-19
 

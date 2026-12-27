@@ -10,8 +10,9 @@ const healthy = () => ({
   since: Date.parse('2026-11-03T18:00:00Z'),
   commit: 'abc1234',
   alerts: [{ level: 'info', where: 'server', message: 'started less than an hour ago: lastHour is partial' }],
-  sinceRestart: { eventLoop: { maxDelayMs: 26 }, inbound: { 'GET /api/x': { statusClasses: { '2xx': 5 } } } },
+  sinceRestart: { eventLoop: { maxDelayMs: 26 } },
   daily: { '2026-11-05': { protondb: { getProtonDbStatus: { 200: 3, 404: 9 } } } },
+  dailyInbound: { '2026-11-05': { 'GET /api/x': { '2xx': 5, '4xx': 1 } } },
 });
 const run = (m, opts = {}) => prodCheck(m, { behind: 0, expected: EXPECTED, now: NOW, ...opts });
 
@@ -41,11 +42,25 @@ test('prodCheck: an event-loop block since the last run, past startup and not al
   assert.deepEqual(run(m).lines, []);
 });
 
-test('prodCheck: inbound 5xx since the last run', () => {
+test('prodCheck: inbound 5xx per day, a restart since included, only what grew since the last run', () => {
   const m = healthy();
-  m.sinceRestart.inbound['GET /api/x'] = { statusClasses: { '5xx': 2 }, lastServerErrorAt: '2026-11-05T10:00:00Z' };
-  assert.deepEqual(run(m).lines, ['prod GET /api/x: 2 server errors since restart, last at 2026-11-05T10:00:00Z']);
+  m.dailyInbound['2026-11-04'] = { 'GET /api/x': { '2xx': 9, '4xx': 3, '5xx': 2 } };
+  const first = run(m);
+  assert.deepEqual(first.lines, ['prod GET /api/x 5xx: 2 on 2026-11-04']);
+  const last = { at: '2026-11-04T15:00:00Z', seen: first.seen };
+  assert.deepEqual(run(m, { last }).lines, []);
+  m.dailyInbound['2026-11-04']['GET /api/x']['5xx'] = 5;
+  assert.deepEqual(run(m, { last }).lines, ['prod GET /api/x 5xx: 3 on 2026-11-04']);
+});
+
+test('prodCheck: inbound 5xx whose daily count was not saved, from the live one', () => {
+  const m = healthy();
+  const at = '2026-11-05T10:00:00Z';
+  m.sinceRestart.inbound = { 'GET /api/x': { statusClasses: { '5xx': 2 }, lastServerErrorAt: at } };
+  assert.deepEqual(run(m).lines, [`prod GET /api/x: 2 server errors since restart, last at ${at}`]);
   assert.deepEqual(run(m, { last: { at: '2026-11-05T11:00:00Z' } }).lines, []);
+  m.dailyInbound['2026-11-05']['GET /api/x']['5xx'] = 2;
+  assert.deepEqual(run(m).lines, ['prod GET /api/x 5xx: 2 on 2026-11-05'], 'saved: said once');
 });
 
 test('prodCheck: unexpected upstream statuses, only what grew since the last run', () => {
