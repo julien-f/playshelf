@@ -176,10 +176,12 @@ export interface LayoutDraft {
   // Writes every future view change to `store`, the only ongoing side effect table interaction has (the URL stays
   // untouched until explicitly shared); paused while viewingShared. Returns the dispose function.
   bind(): () => void;
-  // A 🔗 Share layout link's layout is on screen, not saved (SharedViewBanner); sharedEdited: it now differs from the
-  // link's (page/search aside). keepShared saves it, discardShared applies the draft or stored layout instead.
+  // A 🔗 Share layout link's layout is on screen, not saved (SharedViewBanner); sharedEdited: Keep would now save
+  // something else than the link's. keepShared saves it, discardShared applies the draft or stored layout instead.
   viewingShared(): boolean;
   sharedEdited(): boolean;
+  // The column order of the layout applied (the link's, else the stored one), where a temporary column goes back.
+  columnOrder(): readonly string[] | undefined;
   keepShared(): void;
   discardShared(): void;
   // What bind and resetTableView write through: every change goes to the draft.
@@ -205,6 +207,7 @@ export function layoutDraft(
   const storedLayout = () => withoutTemporary(stored.load(), temporary);
   const current = () => layout(table.getViewState());
   const capture = () => setBaseline(untrack(current));
+  let sharedView: TableViewState | null = null;
   const [viewingShared, setViewingShared] = createSignal(false);
   const [sharedEdited, setSharedEdited] = createSignal(false);
   const store: ViewStore = {
@@ -219,32 +222,32 @@ export function layoutDraft(
     restore() {
       table.setViewState(storedLayout());
       capture();
-      const shared = takeSharedView();
-      const draft = readDraft(id);
-      const applied = shared ?? draft;
+      sharedView = takeSharedView();
+      const applied = sharedView ?? readDraft(id);
       if (applied) table.setViewState(applied);
-      setViewingShared(shared != null);
+      setViewingShared(sharedView != null);
     },
     // An effect re-reading getViewState() (tracking every signal it touches), in its own root since a route can bind
     // it from an async load.
     bind: () =>
       createRoot((dispose) => {
-        let pausedView: string | undefined;
+        let pausedLayout: TableViewState | undefined;
         createEffect(() => {
           const view = table.getViewState();
           if (!viewingShared()) {
-            pausedView = undefined;
+            pausedLayout = undefined;
             untrack(() => store.save(view)); // a store's save reads its own pref back
             return;
           }
-          const shared = JSON.stringify(stripTransientViewFields(view));
-          if (pausedView === undefined) pausedView = shared;
-          else setSharedEdited(shared !== pausedView);
+          const shared = layout(view);
+          pausedLayout ??= shared;
+          setSharedEdited(diffViewLabels(pausedLayout, shared).length > 0);
         });
         return dispose;
       }),
     viewingShared,
     sharedEdited,
+    columnOrder: () => (viewingShared() ? sharedView : storedLayout())?.columnOrder,
     keepShared() {
       setViewingShared(false);
       draft.save();

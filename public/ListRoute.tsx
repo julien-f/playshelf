@@ -1745,7 +1745,7 @@ export default function ListRoute() {
     const players = compared ? `:${listPlayers(compared).sort().join('|')}` : '';
     return { id: key + account + players, store: prefViewStore(key) };
   }
-  const savedOrder = () => storedLayout().store.load().columnOrder;
+  const savedOrder = () => layout()?.columnOrder();
   // The columns New or a line's Show only these showed: hidden again when it's turned off.
   const [controlShown, setControlShown] = createSignal<Partial<Record<FailedGroup | 'new', string[]>>>({});
   // What the page's own controls set on the table, kept out of a saved or shared layout.
