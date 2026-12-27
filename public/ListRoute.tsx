@@ -415,12 +415,14 @@ export default function ListRoute() {
     });
   }
 
-  async function handleRefreshList(): Promise<void> {
+  let refreshRun = 0;
+  async function refreshList(follow = false): Promise<void> {
+    const run = ++refreshRun; // another tab's edit takes a refresh over: the last one ends it
     setRefreshing(true);
     try {
-      await load({ refresh: true });
+      await load({ refresh: true, follow });
     } finally {
-      setRefreshing(false);
+      if (run === refreshRun) setRefreshing(false);
     }
   }
   function identify(next: ListIdentity): void {
@@ -1124,6 +1126,30 @@ export default function ListRoute() {
     return () => scrollers().flatMap((el, i) => (el ? [{ el, ...at[i] }] : []));
   }
 
+  // What holds the focus in the table, for one built again: its row, or the toolbar's or header's control of the same
+  // name, with its caret.
+  function tableFocus(): () => void {
+    const el = document.activeElement as HTMLElement;
+    const row = el.closest<HTMLElement>('tr')?.dataset.rowKey;
+    const options = { preventScroll: true };
+    if (row) return () => gameRowEl(tableContainer, Number(row))?.focus(options);
+    const nameOf = (e: Element) =>
+      [
+        e.getAttribute('aria-label'),
+        e.getAttribute('placeholder'),
+        e.closest<HTMLElement>('[data-col-key]')?.dataset.colKey,
+        e.textContent,
+      ].join('|');
+    const name = nameOf(el);
+    const caret =
+      el instanceof HTMLInputElement && el.type === 'text' ? ([el.selectionStart, el.selectionEnd] as const) : null;
+    return () => {
+      const now = [...tableContainer.querySelectorAll<HTMLElement>(el.tagName)].find((e) => nameOf(e) === name);
+      now?.focus(options);
+      if (caret && now instanceof HTMLInputElement) now.setSelectionRange(...caret);
+    };
+  }
+
   function updateStatus(): void {
     // A Retry's rows land through the same flushes; the load's progress and status are not its.
     if (detailsRetry()) return;
@@ -1390,6 +1416,15 @@ export default function ListRoute() {
     }
   }
 
+  // The open game, gone from the list: its row's own copy, or a lookup if its details weren't in.
+  function keepOpenGame(row: ReadonlyGame): void {
+    if (!detailsIn(row)) return void openStandaloneInPlace(row.appid);
+    setStandaloneRows(row.appid, { ...unwrap(row), standalone: true } as Game);
+    const game = standaloneRows[row.appid];
+    panelOpen(game);
+    showPanelNav(game);
+  }
+
   // kind === 'recent' only: opens `appid` within the recent-games list itself — an existing row
   // (full prev/next/random, same as clicking it) or, for a lookup not seen before, a freshly
   // prepended row that streams in alongside the rest of the list via the same batched
@@ -1630,6 +1665,20 @@ export default function ListRoute() {
   const [itadOff, setItadOff] = createSignal(false);
   void itadConfiguredPromise.then((ok) => setItadOff(!ok));
 
+  // The list-wide price lookup under way, or cut off by a load: the rows left on screen still need its answer.
+  let pricing: { refresh: boolean } | null = null;
+  // The prices a load that kept its rows owes them: all if it cut a list-wide lookup off, else those not asked for yet.
+  function resumePrices(gen: number): void {
+    const targets = priceTargets();
+    if (!targets) return;
+    if (pricing) return void loadPrices(targets, gen, pricing.refresh);
+    const unpriced = targets.filter(({ appid }) => {
+      const row = rowStore.getRow(appid);
+      return row && !listPriced(row);
+    });
+    if (unpriced.length) void loadPrices(unpriced, gen, false, true);
+  }
+
   // By appid, or a bundle's games by ITAD gid; chunked past the server's cap. `retry` keeps the line's text meanwhile.
   async function loadPrices(
     games: readonly { appid: number; gid?: string }[],
@@ -1637,7 +1686,19 @@ export default function ListRoute() {
     refresh = false,
     retry = false,
   ): Promise<void> {
-    if (!retry) setPriceLoad(NO_PRICES);
+    const lookup = { refresh };
+    if (!retry) {
+      pricing = lookup;
+      setPriceLoad(NO_PRICES);
+    }
+    await askPrices(games, gen, refresh);
+    if (pricing === lookup && !loadGuard.isStale(gen)) pricing = null;
+  }
+  async function askPrices(
+    games: readonly { appid: number; gid?: string }[],
+    gen: number,
+    refresh: boolean,
+  ): Promise<void> {
     const say = (text: string) => setPriceLoad((prev) => ({ ...prev, text }));
     const configured = await itadConfiguredPromise;
     if (loadGuard.isStale(gen)) return;
@@ -2061,8 +2122,9 @@ export default function ListRoute() {
     return loadAccountList(run, kind);
   }
 
-  // The open saved list's games and formula as this tab last read them.
+  // The open saved list's games and formula as this tab last read them, and as on screen.
   let definition = '';
+  let shownDefinition = '';
   const readDefinition = () => {
     if (kind === 'user') definition = listDefinition(params.listId!);
   };
@@ -2070,7 +2132,7 @@ export default function ListRoute() {
   function followOtherTab(e: StorageEvent): void {
     if (e.storageArea !== localStorage || e.key !== PREFS_STORAGE_KEY || isStalePage()) return;
     if (!getList(params.listId!) || listDefinition(params.listId!) === definition) return;
-    void load({ follow: tableReady(), refresh: refreshing() }); // a ↻ under way isn't lost
+    void (refreshing() ? refreshList(tableReady()) : load({ follow: tableReady() })); // a ↻ under way isn't lost
   }
 
   // `refresh` asks the sources again; `follow` is another tab's edit of the list. Both keep the list on screen meanwhile.
@@ -2093,6 +2155,7 @@ export default function ListRoute() {
     // Kept on screen until the new one is in; a failed load leaves it there.
     const keep = refresh || follow;
     if (!keep) {
+      pricing = null;
       batch(() => {
         dropList();
         setIdentity({ title: '' });
@@ -2133,8 +2196,12 @@ export default function ListRoute() {
         });
       else if (err instanceof BundleNotFoundError) identify({ title: '', dead: 'bundle' });
       else setStatusText(loadFailureText(kind, err));
-      // This load stopped the stream of the rows it leaves on screen.
-      if (keep) void retryDetails(rowsStore.filter((row) => !detailsIn(row)));
+      definition = shownDefinition; // so another tab's next write tries again
+      // This load stopped the lookups of the rows it leaves on screen.
+      if (keep) {
+        resumePrices(gen);
+        void retryDetails(rowsStore.filter((row) => !detailsIn(row)));
+      }
       return;
     }
     const before = userList();
@@ -2143,6 +2210,7 @@ export default function ListRoute() {
     const itad = !!result && hasPrices() && (await itadConfiguredPromise);
     if (isStale() || !result) return;
     readDefinition(); // this load may have rewritten it (orphanBundle)
+    shownDefinition = definition;
 
     // A refresh keeps its rows' details and the selection; any load streams only the games whose details aren't in.
     const { rows, list } = result;
@@ -2150,9 +2218,7 @@ export default function ListRoute() {
     const keptSelection = new Set(keep ? selectedRows().map((r) => r.appid) : []);
     const initialRows = follow ? followedRows(rows) : rows.map((row) => withKept(row, kept.get(row.appid)));
     const scrolled = follow ? scrollPositions() : () => [];
-    const focusedRow = tableContainer.contains(document.activeElement)
-      ? document.activeElement!.closest<HTMLElement>('tr')?.dataset.rowKey
-      : undefined;
+    const refocus = follow && tableContainer.contains(document.activeElement) ? tableFocus() : null;
     // A nameless recent entry is streamed anyway: its event is what names it for good.
     const toStream = initialRows.filter(
       (row) => !detailsIn(row) && ((kind === 'recent' && !row.name) || !recallDetails(row)),
@@ -2297,15 +2363,13 @@ export default function ListRoute() {
     )
       table.filter.clearColumn('tierPrice', 'range');
     // A similarity sort isn't kept, its target being this table's predecessor's, unless this is the same list followed.
-    if (!follow) {
-      setSimilarTo(null);
-      syncLeadColumn(table, SIMILARITY_KEY, false, savedOrder());
-    }
+    if (!follow) setSimilarTo(null);
+    syncLeadColumn(table, SIMILARITY_KEY, similarTo() != null, savedOrder());
     leadSortArmed = true;
     if (keptSelection.size) table.selection.setAll(tableData().filter((row) => keptSelection.has(row.appid)));
     setTableReady(true);
     for (const { el, top, left } of scrolled()) el.scrollTo({ top, left, behavior: 'instant' });
-    if (follow && focusedRow) gameRowEl(tableContainer, Number(focusedRow))?.focus({ preventScroll: true });
+    refocus?.();
 
     updateStatus();
 
@@ -2335,7 +2399,8 @@ export default function ListRoute() {
     if (shotParam && stillNamed && !(follow && isPanelOpen()))
       pendingShot = { appid: Number(gameParam ?? params.appid), shot: shotParam };
     if (follow && isPanelOpen()) {
-      // Left as it is.
+      const open = getPanelGame()!; // left as it is, but for its game gone from the list: then as looked up
+      if (!open.standalone && !rowStore.getRow(open.appid)) keepOpenGame(open);
     } else if (kind === 'recent') {
       if (params.appid) openOrAddRecentGame(Number(params.appid));
     } else if (gameParam && stillNamed) handleOpenGameRequest(Number(gameParam));
@@ -2345,10 +2410,11 @@ export default function ListRoute() {
 
     const targets = priceTargets();
     // Only a load changes the rows or the players' owners; Refresh, Retry and a region change re-price the same targets.
-    if (targets && traits().pricedByPlayers) markUnasked(targets);
-    // Followed, only what's new has no price yet; the rest keep theirs, and the line its age.
-    const unpriced = follow ? targets?.filter(({ appid }) => !listPriced(rowStore.getRow(appid)!)) : targets;
-    if (unpriced && (unpriced.length || !follow)) loadPrices(unpriced, gen, false, follow); // runs concurrently, not awaited
+    // Followed, a formula that isn't priced by players any more asks for the rows it left out.
+    if (targets && (traits().pricedByPlayers || follow)) markUnasked(targets);
+    // Followed, only what's new has no price yet; the rest keep theirs, and the line its age. Not awaited.
+    if (follow) resumePrices(gen);
+    else if (targets) void loadPrices(targets, gen);
     if (stampsOwnership) stampMyOwnership(); // a reload can keep the row count
     if (toStream.length) await streamGameDetails(toStream, gen);
     if (loadGuard.isStale(gen)) return;
@@ -2813,7 +2879,7 @@ export default function ListRoute() {
         // here, so this is where the reader already is when they decide to do something about it.
         // Prices keep their own age and refresh (a different fetch) on the Prices tile's own
         // sub-line, not here.
-        onClick: handleRefreshList,
+        onClick: () => void refreshList(),
         disabled: refreshing(),
       });
     }
