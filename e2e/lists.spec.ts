@@ -1576,3 +1576,62 @@ test("L6 edge: a friend's Wishlist opened from a `?u=` link counts New too", asy
   await page.getByRole('button', { name: /^Updated\b/ }).click();
   await expect(newTile(page)).toContainText('1');
 });
+
+// The account requests' members, by path, in order.
+function accountRequests(page: Page): string[] {
+  const asked: string[] = [];
+  page.on('request', (req) => {
+    const { pathname } = new URL(req.url());
+    if (/^\/api\/(common-games|wishlist)$/.test(pathname)) asked.push(`${pathname} ${req.postDataJSON().members}`);
+  });
+  return asked;
+}
+const LIST_ROUTE_CHUNK = /\/assets\/ListRoute-[^/]*\.js$/;
+
+for (const [path, request, count] of [
+  ['/lists/owned', `/api/common-games ${ALICE.steamid}`, 6],
+  ['/lists/wishlist', `/api/wishlist ${ALICE.steamid}`, ALICE.wishlist!.length],
+] as const)
+  test(`L1 edge: ${path} asks for its games before the table's code is in, once`, async ({ page }) => {
+    await asPlayer(page, ALICE);
+    const asked = accountRequests(page);
+    const chunk = await gate(page, LIST_ROUTE_CHUNK);
+    await page.goto(path, { waitUntil: 'commit' });
+    await chunk.requested;
+    await expect.poll(() => asked).toEqual([request]);
+    chunk.release();
+    await expect(rows(page)).toHaveCount(count);
+    expect(asked.filter((r) => r === request)).toHaveLength(1);
+  });
+
+test("L1 edge: a library that failed before the table's code is in is told without asking again", async ({ page }) => {
+  await asPlayer(page, ALICE);
+  let asked = 0;
+  await page.route('**/api/common-games', (route) => {
+    asked++;
+    return route.fulfill({ status: 429, json: { error: 'Too many searches. Wait a minute.' } });
+  });
+  const chunk = await gate(page, LIST_ROUTE_CHUNK);
+  const failed = page.waitForResponse('**/api/common-games');
+  await page.goto('/lists/owned', { waitUntil: 'commit' });
+  await (await failed).finished();
+  chunk.release();
+  await expect(page.locator('.list-status')).toContainText('Too many searches');
+  expect(asked).toBe(1);
+});
+
+test("L1 edge: the early request is the shown account's only: a `?u=` link's, or none without one", async ({
+  page,
+}) => {
+  const asked = accountRequests(page);
+  const chunk = await gate(page, LIST_ROUTE_CHUNK);
+  await page.goto('/lists/owned', { waitUntil: 'commit' });
+  await chunk.requested;
+  chunk.release();
+  await expect(page.locator('main')).toContainText(/account/i);
+  expect(asked).toEqual([]);
+  await asPlayer(page, ALICE);
+  await page.goto('/lists/owned?u=bob');
+  await expect(rows(page).first()).toBeVisible();
+  expect(asked.filter((r) => r.startsWith('/api/common-games'))).toEqual(['/api/common-games bob']);
+});

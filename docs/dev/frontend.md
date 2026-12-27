@@ -103,6 +103,7 @@ Above [phone width](ui-guidelines.md#touch-and-phone) the shell is locked to the
 - `tagTaste.ts` — tag-weight vectors: an account's `Taste`, Taste Fit, Group Fit, similarity and the profile figures built on them (see [taste.md](taste.md)).
 - `arrivals.ts` — when each game arrived in Owned or PC Game Pass, and the last Mark as seen ([lists-and-accounts.md](lists-and-accounts.md#arrivals)).
 - `bundleSnapshots.ts` — the last-known title and games of each bundle a saved list uses, kept for when ITAD stops listing it.
+- `earlyList.ts` — on Owned and Wishlist, sends the list's request as `main` runs; the page's first list joins it, failure included.
 - `myOwnership.ts` — the effective account's owned/wishlisted status, derived from `accountData.ts`'s cache (it holds no data itself), behind both the panel's badge and the search dropdown's markers.
 - `recentGames.ts` — the recently-looked-up list backing `/game`.
 - `OwnedProfile.tsx` — Owned's profile, from the list's rows; `PlayersSection.tsx` — a comparison's Players: cards, In common, Suggest. Both keep what's open or picked in them, built once per `ListRoute` mount (see [taste.md](taste.md)).

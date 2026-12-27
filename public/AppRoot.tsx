@@ -22,6 +22,8 @@ import RankRoute from './RankRoute.tsx';
 import CompareRoute from './CompareRoute.tsx';
 import AboutRoute from './AboutRoute.tsx';
 import NotFoundRoute from './NotFoundRoute.tsx';
+import { startEarlyList } from './earlyList.ts';
+import { currentAddress } from './urlState.ts';
 
 // The table routes carry the data-table library and the column definitions, about half the app:
 // loaded on first use, so Home and About don't wait for them.
@@ -43,6 +45,8 @@ const FIXED_LISTS = [
 ];
 const numericId = /^\d+$/;
 const listIdFilter = { listId: (id: string) => !FIXED_LISTS.includes(id.toLowerCase()) };
+
+startEarlyList(currentAddress());
 
 render(
   () => (
