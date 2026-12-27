@@ -154,7 +154,8 @@ function layoutOf(view: TableViewState, temporary: TemporaryKeys, defaults: Tabl
       continue;
     }
     const empty = Array.isArray(value) ? [] : {};
-    const isDefault = JSON.stringify(value) === JSON.stringify(defaults[field] ?? empty);
+    const byDefault = field === 'columnOrder' ? defaults.columnOrder?.filter(keep) : defaults[field];
+    const isDefault = JSON.stringify(value) === JSON.stringify(byDefault ?? empty);
     if (isDefault) delete v[field];
     else (v as Record<string, unknown>)[field] = value;
   }

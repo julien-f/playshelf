@@ -14,7 +14,7 @@ registerHooks({
 const { makeMemoryLocalStorage } = require('./memoryStorage.js');
 
 global.localStorage = makeMemoryLocalStorage();
-const { listTable, listTraits, rowsToPrice, PRICE_KEYS } = require('../public/listTable.ts');
+const { columnBefore, listTable, listTraits, rowsToPrice, PRICE_KEYS } = require('../public/listTable.ts');
 const { PICK_OWNERSHIP_COLUMN } = require('../public/gameColumns.ts');
 const { priceChunks } = require('../public/priceLoading.ts');
 const { inMemoryDynamicList } = require('../public/listShare.ts');
@@ -534,4 +534,18 @@ test('listTable: My note reads the note live, is searched, and sorts games witho
     ['A', 'b', null],
   );
   setNote(620, '', 'Portal 2');
+});
+
+test('columnBefore: where a lead column goes back, whatever moved meanwhile', () => {
+  const lead = ['similarity', 'tagMatch'];
+  const own = ['name', 'rating', 'tags', 'tagMatch', 'similarity', 'note'];
+  const back = (key, home, order) => columnBefore(key, home, order, lead);
+  assert.equal(back('tagMatch', own, ['name', 'tagMatch', 'rating', 'tags', 'similarity', 'note']), 'tags');
+  // Its neighbour a lead column, itself beside Name.
+  assert.equal(back('similarity', own, ['name', 'similarity', 'tagMatch', 'rating', 'tags', 'note']), 'tags');
+  // A column dragged meanwhile keeps its new place, and one gone is skipped.
+  assert.equal(back('tagMatch', own, ['tags', 'name', 'tagMatch', 'rating', 'note']), 'tags');
+  assert.equal(back('tagMatch', own, ['name', 'tagMatch', 'rating', 'note']), 'rating');
+  // A saved order doesn't list it: last.
+  assert.equal(back('tagMatch', ['tags', 'name', 'note'], ['tags', 'name', 'tagMatch', 'note']), 'note');
 });

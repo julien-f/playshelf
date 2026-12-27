@@ -105,6 +105,7 @@ test('C1 edge: the panel sorts the list by similarity to its game, until stopped
   await row(page, 'Valheim').getByText('Valheim').click();
   await page.getByRole('button', { name: 'Sort list by similarity' }).click();
   await expect(page.getByRole('columnheader', { name: /Similarity/ })).toBeVisible();
+  await expect.poll(async () => (await columnKeys(page)).slice(0, 3)).toEqual(['capsule', 'name', 'similarity']);
   await expect(page.locator('.pref-unsaved-banner')).toHaveCount(0); // not a layout change
   // Terraria's tags match Valheim's as closely as Valheim's own, so the two 100% tie.
   await expect
@@ -142,6 +143,48 @@ test(
     await expect(chip).toContainText('Action & Co-op');
   },
 );
+
+// The shown columns' keys, in order.
+const columnKeys = (page: Page) =>
+  page.locator('thead th[data-col-key]').evaluateAll((ths) => ths.map((th) => th.getAttribute('data-col-key')!));
+
+test('C1.5: filtering a comparison by tag shows Tag Match beside Name, until cleared', async ({ page }, testInfo) => {
+  await asPlayer(page, ALICE);
+  await page.goto('/lists/compare?u=alice&u=bob&u=carol');
+  await expect(groupRows(page)).toHaveCount(6);
+  const before = await columnKeys(page);
+  await filterColumn(page, 'Tags', 'tags');
+  await page.getByRole('checkbox', { name: 'Co-op', exact: true }).click();
+  await page.keyboard.press('Escape');
+  const beside = before.flatMap((key) => (key === 'name' ? ['name', 'tagMatch'] : [key]));
+  await expect.poll(() => columnKeys(page)).toEqual(beside);
+  const header = page.getByRole('columnheader', { name: /Tag Match/ });
+  if (testInfo.project.name === 'desktop') await expect(header).toBeInViewport({ ratio: 1 });
+  // The move is no change of the column order, and Save doesn't keep it.
+  const banner = page.locator('.pref-unsaved-banner');
+  await expect(banner).toContainText('Unsaved changes to your comparison layout (Filters)');
+  await page.reload();
+  await expect.poll(() => columnKeys(page)).toEqual(beside);
+  await banner.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(banner).toHaveCount(0);
+  const saved = await page.evaluate(
+    () => JSON.parse(localStorage.getItem('steam.isonoe.net:prefs')!).compareListView.value,
+  );
+  expect(saved.filters).toEqual({ tags: ['Co-op'] });
+  expect(saved).not.toHaveProperty('columnOrder');
+  // Back in its own place, hidden, once the filter goes.
+  await page.locator('.dt-chip--filter', { hasText: 'Tags' }).getByRole('button').last().click();
+  await expect.poll(() => columnKeys(page)).toEqual(before);
+  await expect(banner).toContainText('Unsaved changes to your comparison layout (Filters)');
+  await page.getByRole('button', { name: 'Columns', exact: true }).click();
+  await page
+    .locator('.dt-dd')
+    .getByRole('button', { name: /^Classification/ })
+    .click();
+  await page.locator('.dt-dd').getByRole('button', { name: 'Tag Match' }).click();
+  await page.keyboard.press('Escape');
+  await expect.poll(async () => (await columnKeys(page)).indexOf('tagMatch')).toBeGreaterThan(before.indexOf('genres'));
+});
 
 test(
   "C1 edge: a game looked up outside the list can't sort the list by similarity to it",

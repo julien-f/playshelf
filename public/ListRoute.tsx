@@ -22,6 +22,7 @@ import { cascadeFirstRows, slideRowsOnViewChange } from './motion.ts';
 import type { TableState, TableViewState } from '@vates/data-table-solid';
 import { playerFits, similarGames, tasteOf } from './tagTaste.ts';
 import {
+  columnBefore,
   listTable,
   listTraits,
   FAILED_KEY,
@@ -232,8 +233,12 @@ const BUNDLE_MODEL_LABELS: Record<BundlePricingModel, string> = {
   pick: 'Pick & mix',
 };
 
-// A score column leads the sort while its source is set; unset, it goes, with its row-hiding range.
-function syncLeadColumn(t: TableState<Game>, key: string, active: boolean): void {
+// The columns a page control adds as the lead sort, beside Name while they last.
+const LEAD_COLUMNS: readonly string[] = [SIMILARITY_KEY, TAG_MATCH_KEY];
+
+// A score column leads the sort, beside Name, while its source is set; unset, it goes, with its row-hiding range, and
+// back to its place in `savedOrder` (unset: the table's own).
+function syncLeadColumn(t: TableState<Game>, key: string, active: boolean, savedOrder?: readonly string[]): void {
   const sorted = t.sort.entries().some((e) => e.key === key);
   const shown = t.columns.visible().has(key);
   if (active) {
@@ -243,7 +248,14 @@ function syncLeadColumn(t: TableState<Game>, key: string, active: boolean): void
       if (first) t.sort.move(key, first);
     }
     if (!shown) t.columns.toggleVisibility(key);
+    t.columns.move(key, 'name', true);
   } else {
+    if (sorted || shown) {
+      const ownOrder = t.columns.list().map((c) => c.key);
+      const order = t.getViewState().columnOrder ?? ownOrder;
+      const before = columnBefore(key, savedOrder?.length ? savedOrder : ownOrder, order, LEAD_COLUMNS);
+      if (before) t.columns.move(key, before, true);
+    }
     if (sorted) t.sort.remove(key);
     if (shown) t.columns.toggleVisibility(key);
     if (t.filter.ranges()[key]) t.filter.clearColumn(key, 'range');
@@ -1729,11 +1741,12 @@ export default function ListRoute() {
     const players = compared ? `:${listPlayers(compared).sort().join('|')}` : '';
     return { id: key + account + players, store: prefViewStore(key) };
   }
+  const savedOrder = () => storedLayout().store.load().columnOrder;
   // The columns New or a line's Show only these showed: hidden again when it's turned off.
   const [controlShown, setControlShown] = createSignal<Partial<Record<FailedGroup | 'new', string[]>>>({});
   // What the page's own controls set on the table, kept out of a saved or shared layout.
   const temporaryKeys: TemporaryKeys = {
-    cols: [SIMILARITY_KEY, TAG_MATCH_KEY],
+    cols: LEAD_COLUMNS,
     ranges: kind === 'bundle' ? ['tierPrice'] : [],
     filters: [NEW_KEY, FAILED_KEY],
     shown: () => Object.values(controlShown()).flat(),
@@ -2096,6 +2109,7 @@ export default function ListRoute() {
       tableDefaults = {
         pageSize: 50,
         visibleCols: defaultVisible,
+        columnOrder: allColumns.map((c) => c.key), // so a lead column back in its place reads as no change
         sorts: sort,
         ...(groupBy ? { groupBy } : {}),
       };
@@ -2110,12 +2124,12 @@ export default function ListRoute() {
       createEffect(
         on(
           () => !!state.filter.include().tags?.size,
-          (active) => leadSortArmed && syncLeadColumn(state, TAG_MATCH_KEY, active),
+          (active) => leadSortArmed && syncLeadColumn(state, TAG_MATCH_KEY, active, savedOrder()),
           { defer: true },
         ),
       );
       createEffect(
-        on(similarTo, (appid) => leadSortArmed && syncLeadColumn(state, SIMILARITY_KEY, appid != null), {
+        on(similarTo, (appid) => leadSortArmed && syncLeadColumn(state, SIMILARITY_KEY, appid != null, savedOrder()), {
           defer: true,
         }),
       );
@@ -2175,7 +2189,7 @@ export default function ListRoute() {
       table.filter.clearColumn('tierPrice', 'range');
     // A similarity sort isn't kept: its target was this table's predecessor's.
     setSimilarTo(null);
-    syncLeadColumn(table, SIMILARITY_KEY, false);
+    syncLeadColumn(table, SIMILARITY_KEY, false, savedOrder());
     leadSortArmed = true;
     if (keptSelection.size) table.selection.setAll(tableData().filter((row) => keptSelection.has(row.appid)));
     setTableReady(true);

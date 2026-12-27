@@ -603,6 +603,19 @@ export interface ListTableInputs {
   myLists: () => ReadonlyMap<number, string[]>; // listsStore.ts's manualListNames
 }
 
+// The column in `order` that `key` goes back after: its nearest predecessor in `home`, the `lead` columns aside since
+// they may be away too; the last one when `home` doesn't list it (a saved order leaves the lead columns out).
+export function columnBefore(
+  key: string,
+  home: readonly string[],
+  order: readonly string[],
+  lead: readonly string[],
+): string | undefined {
+  const others = order.filter((k) => !lead.includes(k));
+  const predecessors = home.slice(0, Math.max(home.indexOf(key), 0));
+  return predecessors.reverse().find((k) => others.includes(k)) ?? others.at(-1);
+}
+
 export interface ListTable {
   columns: ColumnDef<Game>[];
   defaultVisible: string[];
