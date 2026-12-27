@@ -208,6 +208,47 @@ test('layoutDraft: compares against the stored layout as the table applies it, t
   });
 });
 
+test('layoutDraft: a temporary column moved beside Name is no change, and never saved', () => {
+  withLocation('', () => {
+    const { getPref, setPref } = require('../public/prefs.ts');
+    const defaults = { columnOrder: ['name', 'rating', 'tags', 'tagMatch', 'note'] };
+    const moved = ['name', 'tagMatch', 'rating', 'tags', 'note'];
+    const table = fakeTable();
+    const open = () => {
+      const layout = layoutDraft(
+        table,
+        'libraryView',
+        prefViewStore('libraryView'),
+        { cols: ['tagMatch', 'similarity'] },
+        defaults,
+      );
+      layout.restore();
+      return layout;
+    };
+    let layout = open();
+    table.setViewState({ columnOrder: moved });
+    assert.deepEqual(layout.changes(), []);
+    table.setViewState({ columnOrder: moved, pageSize: 25 });
+    layout.save();
+    assert.deepEqual(getPref('libraryView'), { pageSize: 25 });
+    // Nor written to the tab's draft, which another mode of the comparison, with other columns, shares.
+    table.setViewState({ columnOrder: moved, pageSize: 50 });
+    layout.store.save(table.getViewState());
+    assert.deepEqual(layout.store.load(), { pageSize: 50 });
+    layout.discard();
+    // Over an order of the user's own, it stays theirs.
+    setPref('libraryView', { columnOrder: ['rating', 'name', 'tags', 'note'] });
+    layout = open();
+    table.setViewState({ columnOrder: ['rating', 'name', 'tagMatch', 'tags', 'note'] });
+    assert.deepEqual(layout.changes(), []);
+    layout.save();
+    assert.deepEqual(getPref('libraryView').columnOrder, ['rating', 'name', 'tags', 'note']);
+    // Another column moved is a change.
+    table.setViewState({ columnOrder: ['name', 'tagMatch', 'rating', 'tags', 'note'] });
+    assert.deepEqual(layout.changes(), ['Column order']);
+  });
+});
+
 test('layoutDraft: Discard keeps the search and page, which were never part of the change', () => {
   withLocation('', () => {
     const table = fakeTable();

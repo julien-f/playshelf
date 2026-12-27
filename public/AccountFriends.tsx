@@ -2,7 +2,7 @@
 // signed-in user's own account marked. Its own component (not inlined into HomeRoute.tsx's
 // account card) so each fetch can key a `createResource` on a plain accountId string — Solid's
 // reactivity rules require a primitive resource source, not the AccountSlot object itself.
-import { createEffect, createResource, createMemo, createSignal, For, on, Show, type JSX } from 'solid-js';
+import { createEffect, createResource, createMemo, createSignal, For, on, Show, untrack, type JSX } from 'solid-js';
 import { A } from '@solidjs/router';
 import ArrowRight from 'lucide-solid/icons/arrow-right';
 import Handshake from 'lucide-solid/icons/handshake';
@@ -14,6 +14,7 @@ import { accountSwitchHref } from './accountOverride.ts';
 import { addRecentAccount } from './accountsStore.ts';
 import { PlayerAvatar } from './PlayerProfile.tsx';
 import { compareUrl } from './urlState.ts';
+import { storageGet, storageSet } from './safeStorage.ts';
 
 // `info.refetching` is what the ↻ below sets — the same "a refetch means force" convention the
 // side panel's own resources use (see panelData.ts), bypassing both the server's cache and
@@ -27,6 +28,23 @@ async function loadFriends(
 
 // C1's group: past it, a comparison costs a library fetch per player for no game night.
 const MAX_COMPARED = 5;
+
+// What a viewer left open and ticked in an account's list, for Back from the comparison: kept while the tab lives.
+interface Kept {
+  open: boolean;
+  selected: readonly string[];
+}
+const KEPT_PREFIX = 'steam.isonoe.net:friends:';
+
+function readKept(accountId: string): Kept {
+  try {
+    const raw = storageGet('sessionStorage', KEPT_PREFIX + accountId);
+    if (raw) return JSON.parse(raw) as Kept;
+  } catch {
+    // corrupted: start afresh
+  }
+  return { open: false, selected: [] };
+}
 
 export function AccountFriends(props: {
   accountId: string;
@@ -45,19 +63,29 @@ export function AccountFriends(props: {
   const mineIds = createMemo(() => new Set((mine()?.friends ?? []).map((f) => f.steamid)));
   // A Family's members are friends of each other: comparing it with one of them says nothing.
   const ownMembers = createMemo(() => new Set(membersFromAccountId(props.accountId)));
-  const [selected, setSelected] = createSignal<ReadonlySet<string>>(new Set());
+  const [kept, setKept] = createSignal(readKept(untrack(() => props.accountId)));
   createEffect(
     on(
       () => props.accountId,
-      () => setSelected(new Set<string>()),
+      (accountId) => setKept(readKept(accountId)),
       { defer: true },
     ),
   );
+  const keep = (change: Partial<Kept>) => {
+    const next = { ...kept(), ...change };
+    setKept(next);
+    const empty = !next.open && !next.selected.length;
+    storageSet('sessionStorage', KEPT_PREFIX + props.accountId, empty ? null : JSON.stringify(next));
+  };
+  // A friend gone from the list since can't be unticked: not counted.
+  const selected = createMemo(() => {
+    const listed = new Set((explored()?.friends ?? []).map((f) => f.steamid));
+    return new Set(kept().selected.filter((steamid) => listed.has(steamid)));
+  });
   const toggle = (steamid: string, on: boolean) => {
-    const next = new Set(selected());
-    if (on) next.add(steamid);
-    else next.delete(steamid);
-    setSelected(next);
+    // From what is kept, not `selected`: until this account's list loads, that one is read against the previous one's.
+    const others = kept().selected.filter((id) => id !== steamid);
+    keep({ selected: on ? [...others, steamid] : others });
   };
   const compareHref = createMemo(() =>
     compareUrl([props.accountIdentifiers.split(','), ...[...selected()].map((steamid) => [steamid])]),
@@ -79,7 +107,7 @@ export function AccountFriends(props: {
   return (
     <Show when={explored()}>
       {(data) => (
-        <details class="account-friends">
+        <details class="account-friends" open={kept().open} onToggle={(e) => keep({ open: e.currentTarget.open })}>
           {/* "0" would read as "no friends"; with nothing visible because it's private, say so. */}
           <summary>
             Friends ({data().friends.length === 0 && data().unavailable.length > 0 ? 'private' : data().friends.length})

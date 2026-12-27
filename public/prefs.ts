@@ -225,7 +225,7 @@ export function setPref(key: string, value: unknown): boolean {
   // Per-key push to the server once signed in (authStore.ts calls setSignedInSteamid on
   // sign-in/out) — deliberately never a whole-blob PUT, so two preferences changing around the
   // same time (different tabs/devices) can't race each other's writes.
-  // A device-only key (panelOpenCards) stays here: the server refuses it.
+  // A device-only key (panelOpenCards, playersOpen) stays here: the server refuses it.
   if (!signedInSteamid || !isSyncedPrefKey(key)) return true;
   if (DEBOUNCED_PUSH_PREFIXES.some((p) => key.startsWith(p))) schedulePush(key);
   // A note may be saved by the tab closing.

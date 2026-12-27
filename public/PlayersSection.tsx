@@ -31,9 +31,11 @@ export function PlayersSection(props: {
   players: ListPlayer[];
   rows: Game[] | null; // once every one's details are in
   wholeLibraries: boolean; // the rows hold every player's games: profiles need them
+  anyProfile: boolean; // whether a player has one, once the rows are in
   comparison: GameList | null; // its mode can be switched from here; a saved list's is changed from Edit sources
   open: boolean;
   onToggle: (open: boolean) => void;
+  onChoose: (open: boolean) => void; // the viewer's own click: a toggle also fires for a default or a find in page
   game: (appid: number) => Readonly<Game> | undefined; // the list's row
   onGame: (appid: number) => void;
   isTagActive: (tag: string) => boolean;
@@ -148,10 +150,13 @@ export function PlayersSection(props: {
         </p>
       }
     >
-      <Show when={profiles()}>
+      <Show when={!props.anyProfile && profiles()}>
+        <p class="list-players-switch">Players ({props.players.length}): too few games played here for a profile</p>
+      </Show>
+      <Show when={props.anyProfile && profiles()}>
         {(shown) => (
           <details class="list-players" open={props.open} onToggle={(e) => props.onToggle(e.currentTarget.open)}>
-            <summary>{playersSummary(shown())}</summary>
+            <summary onClick={() => props.onChoose(!props.open)}>{playersSummary(shown())}</summary>
             <ul class="players-cards">
               <For each={shown().players}>
                 {(p, i) => (

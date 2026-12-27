@@ -185,8 +185,10 @@ test('setPref: a device-only key is never pushed, even when signed in', async (t
   const { getPref, setPref, setSignedInSteamid } = require('../public/prefs.ts');
   setSignedInSteamid('76561198000000001');
   setPref('panelOpenCards', ['price']);
+  setPref('playersOpen', false);
 
   assert.deepEqual(getPref('panelOpenCards'), ['price']);
+  assert.equal(getPref('playersOpen'), false);
   assert.equal(called, false);
 });
 
