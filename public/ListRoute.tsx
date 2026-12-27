@@ -3744,7 +3744,9 @@ export default function ListRoute() {
         </p>
       </Show>
       <Show when={viewId() && !activeView()}>
-        <p class="list-note">This view no longer exists; showing the whole list.</p>
+        <p class="list-note">
+          This view isn't in this browser: it was deleted, or it was made in another one. Showing the whole list.
+        </p>
       </Show>
       <Show when={tableReady() && layout()?.viewingShared() && layout()}>
         {(l) => (
