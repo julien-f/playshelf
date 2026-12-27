@@ -1745,7 +1745,6 @@ export default function ListRoute() {
     const players = compared ? `:${listPlayers(compared).sort().join('|')}` : '';
     return { id: key + account + players, store: prefViewStore(key) };
   }
-  const savedOrder = () => storedLayout().store.load().columnOrder;
   // The columns New or a line's Show only these showed: hidden again when it's turned off.
   const [controlShown, setControlShown] = createSignal<Partial<Record<FailedGroup | 'new', string[]>>>({});
   // What the page's own controls set on the table, kept out of a saved or shared layout.
@@ -1765,13 +1764,30 @@ export default function ListRoute() {
     setLayout(l);
     setControlShown({}); // restoring a layout drops the temporary filter and the columns it showed
     l.restore();
-    // A layout never holds a lead column's place: back beside Name when the restored one is ranked by it.
-    if (table?.filter.include().tags?.size && table.columns.visible().has(TAG_MATCH_KEY))
-      table.columns.move(TAG_MATCH_KEY, 'name', true);
+    placeLeadColumns();
     unsyncView = l.bind();
   }
+  const savedOrder = () => layout()?.columnOrder();
+  const tagFiltered = () => !!table?.filter.include().tags?.size;
+  // A layout never holds a lead column's place: back beside Name those in use, the first to sort nearest.
+  function placeLeadColumns(): void {
+    if (!table) return;
+    const { columns, sort } = table;
+    const inUse: Record<string, boolean> = { [SIMILARITY_KEY]: similarTo() != null, [TAG_MATCH_KEY]: tagFiltered() };
+    const sorted = sort.entries().map((e) => e.key);
+    for (const key of [...LEAD_COLUMNS.filter((k) => !sorted.includes(k)), ...sorted.reverse()])
+      if (inUse[key] && columns.visible().has(key)) columns.move(key, 'name', true);
+  }
+  // Applies another layout to the table on screen. A saved one holds no Tag Match: one showing stays while tags are filtered.
+  function switchLayout(apply: () => void): void {
+    const showing = table?.columns.visible().has(TAG_MATCH_KEY);
+    apply();
+    if (table && showing && tagFiltered() && !table.columns.visible().has(TAG_MATCH_KEY))
+      syncLeadColumn(table, TAG_MATCH_KEY, true);
+    placeLeadColumns();
+  }
   // Another tab of the same list: no reload, only its view (and where it's kept) changes.
-  createEffect(on(viewId, () => table && bindLayout(), { defer: true }));
+  createEffect(on(viewId, () => table && switchLayout(bindLayout), { defer: true }));
   const exploringSomeoneElse = () => !!viewKind && !showingMyAccount() && !activeView();
   function layoutName(): string {
     const saved = activeView();
@@ -2129,12 +2145,12 @@ export default function ListRoute() {
         getRowId,
         labels: awaitingRows() ? { noRows: 'Loading…' } : {},
       }));
+      // A memo: any filter change makes a new include(), and only tags coming or going may move Tag Match.
+      const tagged = createMemo(() => !!state.filter.include().tags?.size);
       createEffect(
-        on(
-          () => !!state.filter.include().tags?.size,
-          (active) => leadSortArmed && syncLeadColumn(state, TAG_MATCH_KEY, active, savedOrder()),
-          { defer: true },
-        ),
+        on(tagged, (active) => leadSortArmed && syncLeadColumn(state, TAG_MATCH_KEY, active, savedOrder()), {
+          defer: true,
+        }),
       );
       createEffect(
         on(similarTo, (appid) => leadSortArmed && syncLeadColumn(state, SIMILARITY_KEY, appid != null, savedOrder()), {
@@ -3544,7 +3560,7 @@ export default function ListRoute() {
             changes={l().changes()}
             note={layoutNote()}
             onSave={() => l().save()}
-            onDiscard={() => l().discard()}
+            onDiscard={() => switchLayout(l().discard)}
           />
         )}
       </Show>
@@ -3570,7 +3586,7 @@ export default function ListRoute() {
           <SharedViewBanner
             edited={l().sharedEdited()}
             onKeep={() => l().keepShared()}
-            onDiscard={() => l().discardShared()}
+            onDiscard={() => switchLayout(l().discardShared)}
           />
         )}
       </Show>

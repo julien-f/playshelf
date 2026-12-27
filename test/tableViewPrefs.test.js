@@ -249,6 +249,20 @@ test('layoutDraft: a temporary column moved beside Name is no change, and never 
   });
 });
 
+test("layoutDraft: columnOrder is the shared link's until I go back to my own", () => {
+  const theirs = ['tags', 'name', 'rating'];
+  const mine = ['rating', 'name', 'tags'];
+  withLocation(`?tv=${encodeURIComponent(JSON.stringify({ columnOrder: theirs }))}`, () => {
+    const { setPref } = require('../public/prefs.ts');
+    setPref('libraryView', { columnOrder: mine });
+    const layout = layoutDraft(fakeTable(), 'libraryView', prefViewStore('libraryView'));
+    layout.restore();
+    assert.deepEqual(layout.columnOrder(), theirs);
+    layout.discardShared();
+    assert.deepEqual(layout.columnOrder(), mine);
+  });
+});
+
 test('layoutDraft: Discard keeps the search and page, which were never part of the change', () => {
   withLocation('', () => {
     const table = fakeTable();

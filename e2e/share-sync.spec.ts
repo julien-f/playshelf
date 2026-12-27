@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test';
 import { test, expect } from './test.ts';
 import { mockApi } from './mockApi.ts';
 import { allowSearches, asPlayer, cardButton, gate, picksList, searchRequests, sharedUrl } from './state.ts';
-import { row, rows, rankChosen } from './rows.ts';
+import { filterColumn, row, rows, rankChosen } from './rows.ts';
 import { ALICE, BOB, CAROL, SIGNED_IN, SYNCED_LIST } from './fixtures.ts';
 
 test('S3 edge: an unknown path says so and links Home', { tag: '@any-width' }, async ({ page }) => {
@@ -103,6 +103,34 @@ test("S3 edge: editing a shared layout warns it's lost on reload unless kept", a
   await expect(banner).toHaveCount(0);
   await expect(page.getByText('Unsaved changes to')).toHaveCount(0); // kept is saved
   await expect(page.getByRole('button', { name: 'Share layout' })).toBeFocused(); // not dropped to <body>
+});
+
+test("S3 edge: a tag filter or a similarity sort come and gone isn't a change to a shared layout", async ({ page }) => {
+  await asPlayer(page, ALICE, { openCards: ['similar'] });
+  const banner = page.locator('.pref-unsaved-banner');
+  const own = 'for this visit only';
+  const edited = "You've changed this shared layout";
+  const open = (view: object) => page.goto(`/lists/owned?tv=${encodeURIComponent(JSON.stringify(view))}`);
+
+  await open({ columnOrder: ['tags', 'genres', 'name', 'capsule', 'rating'] });
+  await expect(rows(page)).toHaveCount(6);
+  await expect(banner).toContainText(own);
+  await filterColumn(page, 'Tags', 'tags');
+  await page.getByRole('checkbox', { name: 'Co-op', exact: true }).click();
+  await page.keyboard.press('Escape');
+  await expect(banner).toContainText(edited);
+  await page.locator('.dt-chip--filter', { hasText: 'Tags' }).getByRole('button').last().click();
+  await expect(page.getByRole('columnheader', { name: /Tag Match/ })).toHaveCount(0);
+  await expect(banner).toContainText(own);
+
+  await open({ pageSize: 25 });
+  await expect(rows(page)).toHaveCount(6);
+  await row(page, 'Valheim').getByText('Valheim').click();
+  await page.getByRole('button', { name: 'Sort list by similarity' }).click();
+  await expect(page.getByRole('columnheader', { name: /Similarity/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Stop sorting by similarity' }).click();
+  await expect(page.getByRole('columnheader', { name: /Similarity/ })).toHaveCount(0);
+  await expect(banner).toContainText(own);
 });
 
 test(
