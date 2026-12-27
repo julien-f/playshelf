@@ -112,8 +112,6 @@ States `npm run dev:mock` can't show yet — each needs a fixture or state in `e
 - a library of thousands of games: `big-library` adds 1200 (A1's edge, how high the table starts at scale);
 - a friends list over 5 (A4's "sixth friend" edge, and whether **Compare with** stays in view below a long list): Alice has 3.
 
-- **U307 · polish · A1** — on `dev:mock`, fixture game 3999990's thumbnail loads from Steam's CDN (`cdn.akamai.steamstatic.com/…/capsule_231x87.jpg`), blocked by CORS: two console errors on any list holding it (Bob's Owned, Alice's Wishlist) and a broken image. Serve it from `/api/mock-media/` like the other fixtures.
-
 ## Not yet reviewed
 
 - Y1–Y3 on the real server (needs a Steam sign-in; mocks have `signed-in`).

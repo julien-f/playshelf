@@ -308,7 +308,8 @@ morgan.token('url', (req) => {
   const [path] = url.split('?');
   return /^\/auth\/steam\/callback\/?$/i.test(path) ? path : url;
 });
-if (process.env.NODE_ENV !== 'test') app.use(morgan('dev'));
+// Not 'dev': it writes ANSI colours to the server log and times only up to the headers.
+if (process.env.NODE_ENV !== 'test') app.use(morgan(':method :url :status :total-time ms - :res[content-length]'));
 // A route pattern, never the URL; the app shell's is the one RegExp path, named rather than shown. `mountPath`:
 // a router restores `baseUrl` when an error leaves it, before the reply closes.
 function routeKey({ method, baseUrl, mountPath = baseUrl, route }, status) {

@@ -146,6 +146,12 @@ const mediaUrl = (label: string, slow: boolean, variant = '') =>
   slow
     ? `/api/mock-media/${encodeURIComponent(label)}.svg${variant && `?${variant}`}`
     : `data:image/svg+xml,${encodeURIComponent(svg(label))}`;
+// Public store art, which a test's browser blocks (off localhost) and dev:mock shows; drawn for the fixture games Steam
+// doesn't have (39999xx).
+const capsuleUrl = ({ appid, name }: { appid: number; name: string }, file: string) =>
+  Math.floor(appid / 100) === 39999
+    ? mediaUrl(name, true)
+    : `https://cdn.akamai.steamstatic.com/steam/apps/${appid}/${file}`;
 // `hls: null`, as Steam sends for a trailer with no H.264 stream: the player and its controls
 // show, nothing plays (Playwright's Chromium has no H.264 decoder anyway).
 // `cdn-media`: Steam's URL shapes, which scripts/lightbox-measure.js answers with sized JPEGs over a throttled link.
@@ -246,9 +252,8 @@ function details(appid: number, states: ReadonlySet<string>) {
       comingSoon: g.comingSoon ?? false,
       // An unfiltered Steam field: the panel must not link a javascript: URL.
       metacritic: appid === UNSAFE_LINK_APPID ? { score: 85, url: 'javascript:alert(1)' } : null,
-      // Public store art; a test's browser blocks it (off localhost), dev:mock shows it.
-      capsule: `https://cdn.akamai.steamstatic.com/steam/apps/${appid}/capsule_184x69.jpg`,
-      thumb: `https://cdn.akamai.steamstatic.com/steam/apps/${appid}/capsule_231x87.jpg`,
+      capsule: capsuleUrl(g, 'capsule_184x69.jpg'),
+      thumb: capsuleUrl(g, 'capsule_231x87.jpg'),
       banner: states.has('slow-media')
         ? mediaUrl(`Banner ${appid}`, true)
         : states.has('cdn-media')
