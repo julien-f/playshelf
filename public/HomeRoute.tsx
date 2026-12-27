@@ -274,26 +274,24 @@ export default function HomeRoute() {
   }
 
   // Home's ways into the lists that aren't the user's own; `name` is each link's accessible name.
-  const exploreCards = () => [
-    // By id: a refreshed label mustn't rebuild the cards, and drop the focus one has.
-    ...(currentAccountId()
-      ? [
-          {
-            name: 'Owned',
-            href: accountLink('/lists/owned'),
-            icon: LibraryBig,
-            description: "The current account's games",
-            views: viewLinks('owned'),
-          },
-          {
-            name: 'Wishlist',
-            href: accountLink('/lists/wishlist'),
-            icon: Heart,
-            description: "The current account's wishlist",
-            views: viewLinks('wishlist'),
-          },
-        ]
-      : []),
+  // A memo, filtered where shown: an account resolving mustn't rebuild the cards and drop the focus one has.
+  const exploreCards = createMemo(() => [
+    {
+      name: 'Owned',
+      href: accountLink('/lists/owned'),
+      icon: LibraryBig,
+      description: "The current account's games",
+      views: viewLinks('owned'),
+      needsAccount: true,
+    },
+    {
+      name: 'Wishlist',
+      href: accountLink('/lists/wishlist'),
+      icon: Heart,
+      description: "The current account's wishlist",
+      views: viewLinks('wishlist'),
+      needsAccount: true,
+    },
     // No `?u=`: a comparison names its own players in the URL, and carrying an unrelated
     // account override alongside them would be two different claims about whose games are on screen.
     { name: 'Compare', href: COMPARE_PATH, icon: Users, description: 'Two or more players, grouped by who owns what' },
@@ -320,7 +318,7 @@ export default function HomeRoute() {
           },
         ]
       : []),
-  ];
+  ]);
 
   // On a phone, a list there on arrival puts Your lists above the fold. Read once: a section must not move mid-visit.
   const listsFirst = untrack(() => lists().length > 0) && window.matchMedia('(max-width: 768px)').matches;
@@ -330,7 +328,7 @@ export default function HomeRoute() {
       <section class="home-explore">
         <h2>Explore</h2>
         <ul class="explore-cards">
-          <For each={exploreCards()}>
+          <For each={exploreCards().filter((card) => !card.needsAccount || currentAccount())}>
             {(card) => (
               <li class="explore-card">
                 <span class="explore-icon">

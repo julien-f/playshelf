@@ -132,6 +132,24 @@ test(
   },
 );
 
+for (const stored of [true, false])
+  test(
+    `A2 edge: a \`?u=\` link resolving keeps the focus an Explore card has — ${stored ? 'over my account' : 'no account yet'}`,
+    { tag: '@any-width' },
+    async ({ page }) => {
+      if (stored) await asPlayer(page, ALICE);
+      const held = await gate(page, '**/api/common-games', (req) => !!req.postData()?.includes('bob'));
+      await page.goto('/?u=bob');
+      await held.requested;
+      const compare = exploreLinks(page).filter({ hasText: 'Compare' });
+      await compare.focus();
+      held.release();
+      await expect(page.getByRole('button', { name: 'Set as my current account' })).toBeVisible();
+      await expect(exploreLinks(page).first()).toHaveText('Owned');
+      await expect(compare).toBeFocused();
+    },
+  );
+
 const sections = (page: Page) => page.getByRole('main').getByRole('heading', { level: 2 });
 
 for (const { name, options } of [
