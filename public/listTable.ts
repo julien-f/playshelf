@@ -71,7 +71,9 @@ function playedByColumn(
   return {
     ...PLAYTIME_COLUMN,
     key: playedByKey(i),
-    label: `Played (h) · ${player.label}`,
+    get label() {
+      return `Played (h) · ${player.label}`;
+    },
     // Summed over a Family's members, like myOwnership.ts's own Played; null: this player doesn't own it.
     value: (row) => {
       const minutes = playedMinutes(player.owners.get(row.appid));
@@ -89,7 +91,9 @@ function recentPlayedByColumn(
 ): ColumnDef<Record<string, any>> {
   return {
     key: recentPlayedByKey(i),
-    label: `Last 2 weeks (h) · ${player.label}`,
+    get label() {
+      return `Last 2 weeks (h) · ${player.label}`;
+    },
     type: 'number',
     value: (row) => {
       const minutes = recentMinutes(player.owners.get(row.appid));
@@ -111,7 +115,7 @@ const fmtPercent = (v: unknown) => (v == null ? '—' : `${v}%`);
 export const TASTE_FIT_KEY = 'tasteFit';
 // What Taste Fit is scored against; said in the list status (tasteFitNote), not only on hover.
 export interface TasteSource {
-  label: string | null; // null: no current account
+  name: (() => string) | null; // null: no current account
   taste: Taste | null; // null: its Owned list not opened on this device yet
   linked: boolean; // someone else's account from a `?u=` link, whose Owned the viewer has no reason to open
 }
@@ -140,12 +144,15 @@ function tasteFitColumn(source: () => TasteSource | null): ColumnDef<Record<stri
 
 export const GROUP_FIT_KEY = 'groupFit';
 // How well a game suits the comparison's least suited player, by each one's play profile.
-function groupFitColumn(fits: () => PlayerFits | null, labels: string[]): ColumnDef<Record<string, any>> {
+function groupFitColumn(
+  fits: () => PlayerFits | null,
+  players: readonly { label: string }[],
+): ColumnDef<Record<string, any>> {
   const scores = (appid: number) => fits()?.byGame.get(appid) ?? null;
   const least = (appid: number) => {
     let found: { score: number; label: string } | null = null;
     for (const [i, score] of (scores(appid) ?? []).entries())
-      if (score != null && (!found || score < found.score)) found = { score, label: labels[i] };
+      if (score != null && (!found || score < found.score)) found = { score, label: players[i].label };
     return found;
   };
   return {
@@ -163,7 +170,9 @@ function groupFitColumn(fits: () => PlayerFits | null, labels: string[]): Column
       const s = scores(row.appid);
       if (s)
         cell.title = s
-          .map((x, i) => (x == null ? `${labels[i]}: too few games played to tell` : `${labels[i]} ${x}%`))
+          .map((x, i) =>
+            x == null ? `${players[i].label}: too few games played to tell` : `${players[i].label} ${x}%`,
+          )
           .join(' · ');
       return cell;
     },
@@ -604,7 +613,7 @@ export interface ListTableInputs {
   newSource: boolean;
   tastePresent: boolean; // a stored taste for Taste Fit to score against
   groups: MembershipGroup[] | null;
-  sourceNames: Map<string, string>; // each source's key and label, in source order
+  sourceNames: () => ReadonlyMap<string, string>; // each source's key and label, in source order
   players: readonly TablePlayer[]; // traits.players' as collected by the load, in their order
   // Read inside the table's own memos.
   tierValues: () => ReadonlyMap<number, TierValue> | null;
@@ -676,10 +685,7 @@ function listColumns(traits: ListTraits, inputs: ListTableInputs, pricesShown: b
       'hltbCompletionist',
       ...players.map(playedByColumn),
       ...players.map(recentPlayedByColumn),
-      groupFitColumn(
-        inputs.groupFits,
-        players.map((p) => p.label),
-      ),
+      groupFitColumn(inputs.groupFits, players),
     );
   else if (ownColumns) add('hltbCompletionist', PLAYTIME_COLUMN, LAST_PLAYED_COLUMN);
 
@@ -699,7 +705,7 @@ function listColumns(traits: ListTraits, inputs: ListTableInputs, pricesShown: b
   const { groups, sourceNames } = inputs;
   const listed = columns as unknown as ColumnDef<Game>[];
   return groups
-    ? [...listed, membershipColumn(groups, [...sourceNames.keys()], sourceNames, players.length > 0)]
+    ? [...listed, membershipColumn(groups, [...sourceNames().keys()], sourceNames, players.length > 0)]
     : listed;
 }
 

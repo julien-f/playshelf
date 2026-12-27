@@ -80,6 +80,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - On a phone, a long list finishes loading in about half the time: images of games only passing through view are no longer downloaded
 - Fanatical Pick & mix bundles no longer show day-old prices as current when Fanatical stops answering: they read "Varies" until it is back
 - Bundles' countdowns, New and Ending soon counts stay current while the page is left open
+- A player's new Steam name reaches an open list's title, formula and columns as soon as another tab picks it up, without a reload
 
 ### Development
 

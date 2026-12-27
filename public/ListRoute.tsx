@@ -107,6 +107,7 @@ import {
   getAccountOverride,
   showingMyAccount,
   getCurrentAccount,
+  followAccount,
   keepAccountForLists,
 } from './accountsStore.ts';
 import { getSeen, getSeenAt, markSeen, newAppids, seenOf } from './arrivals.ts';
@@ -224,7 +225,8 @@ import TriangleAlert from 'lucide-solid/icons/triangle-exclamation-point';
 import Trophy from 'lucide-solid/icons/trophy';
 
 // `byFitThenRating`: with no profile, Taste Fit leaves the order to the rating sorted next (Play next's).
-function tasteFitNote({ label, taste, linked }: TasteSource, byFitThenRating: boolean): string | null {
+function tasteFitNote({ name, taste, linked }: TasteSource, byFitThenRating: boolean): string | null {
+  const label = name?.();
   if (!label) return 'Taste Fit needs an account: pick one on Home';
   if (!taste) return linked ? null : `Taste Fit needs ${label}'s Owned list opened on this device`;
   if (!taste.profile)
@@ -318,6 +320,11 @@ export default function ListRoute() {
   const [identity, setIdentity] = createSignal<ListIdentity>({ title: '' });
   const [loaded, setLoaded] = createSignal<LoadedList | null>(null);
   const heroTitle = createMemo(() => identity().title);
+  createEffect(() => {
+    const { dead } = identity();
+    const title = dead ? `${dead === 'list' ? 'List' : 'Bundle'} not found` : heroTitle();
+    if (title) setBaseTitle(title); // none until a load knows it: the last list's stays
+  });
   const heroAccount = createMemo(() => identity().account);
   // The saved or shared list on screen: what reads its formula applies to both.
   const combineList = createMemo(() => identity().list ?? null);
@@ -328,6 +335,7 @@ export default function ListRoute() {
   const bundleInfo = createMemo(() => identity().bundle);
   const fetchedAt = createMemo(() => loaded()?.fetchedAt);
   const players = createMemo(() => loaded()?.players ?? NO_PLAYERS);
+  const sourceNames = createMemo(() => new Map((loaded()?.sources ?? []).map((s) => [s.key, s.groupName])));
   // Games whose Steam lookup errored: neither in the table nor under "not on Steam".
   const failedCount = () => loaded()?.failed ?? 0;
   const offSteamGames = () => loaded()?.notOnSteam ?? [];
@@ -414,7 +422,6 @@ export default function ListRoute() {
   }
   function identify(next: ListIdentity): void {
     setIdentity(next);
-    setBaseTitle(next.dead ? `${next.dead === 'list' ? 'List' : 'Bundle'} not found` : next.title);
     if (!next.dead) return;
     dropList(); // a refresh kept it until here
     setStatusText('');
@@ -1860,7 +1867,12 @@ export default function ListRoute() {
     listTraits(kind, combineList(), getFormulaList, asLoaded);
   const hasPlayers = createMemo(() => traits().players.length > 0);
   // The panel's Owned by, see getOwners. hasPlayers too: a reload clears both, then knows its formula before its players.
-  createEffect(on([players, hasPlayers], () => notifyOwnersChanged(), { defer: true }));
+  const playerNames = createMemo(() =>
+    players()
+      .map((p) => p.label)
+      .join('\n'),
+  );
+  createEffect(on([players, hasPlayers, playerNames], () => notifyOwnersChanged(), { defer: true }));
   // Prices by appid: a priced source (Wishlist, bundle, developer/publisher, Game Pass) or players (listTraits).
   function hasPrices(): boolean {
     return traits().priced;
@@ -2080,7 +2092,7 @@ export default function ListRoute() {
     if (!keep) {
       batch(() => {
         dropList();
-        setIdentity({ title: '' }); // <title> keeps naming the last list until the next one is known
+        setIdentity({ title: '' });
         setRankingState(null);
         setUnresolvedOpen(false);
         setEditingSources(false);
@@ -2160,8 +2172,9 @@ export default function ListRoute() {
     if (list.newSource) seedSeen(list.newSource, gen, rows);
     if (kind === 'bundle' && !rows.length) return; // the status says why; no table
     const tasteAccount = getEffectiveCurrentAccount();
+    const followedTaste = tasteAccount && followAccount(tasteAccount);
     const tasteSource: TasteSource = {
-      label: tasteAccount && accountDisplayLabel(tasteAccount),
+      name: followedTaste && (() => accountDisplayLabel(followedTaste())),
       taste: tasteAccount && loadTaste(tasteAccount.id),
       linked:
         !!getAccountOverride() &&
@@ -2182,7 +2195,7 @@ export default function ListRoute() {
       newSource: !!list.newSource,
       tastePresent: !!tasteSource.taste,
       groups: list.groups ?? null,
-      sourceNames: new Map((list.sources ?? []).map((source) => [source.key, source.groupName])),
+      sourceNames,
       players: list.players ?? NO_PLAYERS,
       tierValues: tierValueMap,
       groupFits,

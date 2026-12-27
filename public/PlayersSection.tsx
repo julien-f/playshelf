@@ -52,8 +52,12 @@ export function PlayersSection(props: {
           const ofRow = (g: { appid: number }) => hours(g.appid);
           const style = playStyle(rows, ofRow);
           return {
-            label: player.label,
-            avatarUrl: player.avatarUrl,
+            get label() {
+              return player.label;
+            },
+            get avatarUrl() {
+              return player.avatarUrl;
+            },
             tags: topPlayedTags(rows, PLAYER_TAGS_SHOWN, ofRow).tags.map((t) => t.tag),
             style,
             archetype: archetypeOf(style, storyGames(rows, ofRow), { family: player.family }),

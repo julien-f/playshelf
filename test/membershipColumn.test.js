@@ -31,7 +31,7 @@ test("membershipColumn: groups keep combine.ts's order, and read as their label"
     { keys: ['a', 'b'], appids: [2] },
     { keys: ['c'], appids: [3] },
   ];
-  const col = membershipColumn(groups, SOURCES, NAMES, true);
+  const col = membershipColumn(groups, SOURCES, () => NAMES, true);
   assert.equal(col.key, MEMBERSHIP_KEY);
   assert.equal(col.label, 'Owned by');
   const keys = groups.map(membershipKey);

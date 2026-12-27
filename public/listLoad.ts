@@ -8,6 +8,7 @@ import {
   getEffectiveCurrentAccount,
   accountDisplayLabel,
   getMyAccount,
+  followAccount,
   keepAccountForLists,
   refreshAccountInfo,
 } from './accountsStore.ts';
@@ -96,7 +97,8 @@ export interface BundleInfo {
   fetchedAt: number | null;
 }
 
-// Which list this is, set as soon as known, before its games are in.
+// Which list this is, set as soon as known, before its games are in. Names here and in LoadedList are getters where they
+// come from the stores, so that a renamed account's reaches the screen without a load.
 export interface ListIdentity {
   title: string; // the hero's and the document's; empty: no hero
   dead?: 'list' | 'bundle'; // a link to a list this browser doesn't have, or a bundle the server can't find
@@ -227,16 +229,21 @@ async function resolveFormula(
   const players = listPlayers(list).map((id): ListPlayer => {
     const named = members.get(id);
     const account = named && accountSlotFrom(named, membersFromAccountId(id));
+    const followed = account && followAccount(account);
     return {
       id,
-      label: account ? accountDisplayLabel(account) : (opts.naming.account(id)?.label ?? id),
+      get label() {
+        return followed ? accountDisplayLabel(followed()) : (opts.naming.account(id)?.label ?? id);
+      },
       account,
-      avatarUrl: account?.avatarUrl ?? account?.members.map((m) => account.memberAvatars?.[m]).find(Boolean),
+      get avatarUrl() {
+        const now = followed?.();
+        return now?.avatarUrl ?? now?.members.map((m) => now.memberAvatars?.[m]).find(Boolean);
+      },
       family: membersFromAccountId(id).length > 1,
       owners: owners.get(id) ?? new Map(),
     };
   });
-  const described = describeSources(list, opts.naming);
 
   const ranked = list.kind === 'ranked';
   const appids = flattenCombineResult(result);
@@ -254,12 +261,17 @@ async function resolveFormula(
       players,
       sources: sources.map((source, i) => {
         const ref = list.sources?.[i];
-        const player = ref?.kind === 'account-owned' ? players.find((p) => p.id === ref.accountId)?.label : undefined;
-        const { label } = described[i];
+        const player = ref?.kind === 'account-owned' ? players.find((p) => p.id === ref.accountId) : undefined;
+        const describe = () => describeSources(list, opts.naming)[i];
         return {
           ...source,
-          desc: { ...described[i], label: (opts.compared && player) || label },
-          groupName: player ?? label,
+          get desc() {
+            const desc = describe();
+            return opts.compared && player ? { ...desc, label: player.label } : desc;
+          },
+          get groupName() {
+            return player?.label ?? describe().label;
+          },
           leftOut: leftOut.get(source.key),
           capped: capped.get(source.key),
         };
@@ -279,12 +291,14 @@ export async function loadSavedList(run: LoadRun, listId: string): Promise<LoadR
     return null;
   }
   const naming = createDefaultNaming();
-  const identify = () => run.identify({ title: listDisplayName(list, naming), list });
-  identify();
+  run.identify({
+    get title() {
+      return listDisplayName(list, naming);
+    },
+    list,
+  });
   run.setStatus('Resolving list…');
-  const result = await resolveFormula(run, list, { naming, get: getList, onPlayers: nameListAccount });
-  identify(); // an unnamed list is titled by its formula, whose accounts may just have been named
-  return result;
+  return resolveFormula(run, list, { naming, get: getList, onPlayers: nameListAccount });
 }
 
 // `formula`: another dynamic list's, straight from ?f= (listShare.ts).
@@ -311,8 +325,13 @@ export async function loadSharedList(run: LoadRun, formula: string): Promise<Loa
   const identify = (players: ListPlayer[] = []) => {
     const named = (id: string) => players.find((p) => p.id === id)?.label ?? naming.account(id)?.label ?? id;
     const versus = list.op === 'subtract' ? ` ${OP_SYMBOLS.subtract} ` : ' vs. ';
-    const title = compared ? listPlayers(list).map(named).join(versus) : listDisplayName(list, naming);
-    run.identify({ title, list, nested });
+    run.identify({
+      get title() {
+        return compared ? listPlayers(list).map(named).join(versus) : listDisplayName(list, naming);
+      },
+      list,
+      nested,
+    });
   };
   if (!(compared && run.refresh)) identify(); // a refresh keeps the title naming its players
   if (tooMany) throw new Error('Too many players'); // CompareRoute.tsx says so, over its form
@@ -437,7 +456,15 @@ export async function loadAccountList(run: LoadRun, kind: 'owned' | 'wishlist'):
     run.setStatus(overrideText ?? '');
     return null;
   }
-  run.identify({ title: `${accountDisplayLabel(account)}'s ${label}`, account });
+  const followed = followAccount(account);
+  run.identify({
+    get title() {
+      return `${accountDisplayLabel(followed())}'s ${label}`;
+    },
+    get account() {
+      return followed();
+    },
+  });
   run.setStatus(kind === 'wishlist' ? 'Fetching wishlist…' : 'Fetching library…');
   const { refresh } = run;
   await settleEarlyList(kind, account.id);

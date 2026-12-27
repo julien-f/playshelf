@@ -47,7 +47,7 @@ function table({ kind, list, lists, loaded, ...inputs }) {
     newSource: false,
     tastePresent: true,
     groups: null,
-    sourceNames: new Map(),
+    sourceNames: () => new Map(),
     players: [],
     tierValues: none,
     groupFits: none,
@@ -226,10 +226,11 @@ const CASES = [
       list: formula('group-by-membership', owned('a'), owned('b')),
       players: [player('Alice'), player('Bob')],
       groups: [{ keys: ['a', 'b'], appids: [1] }],
-      sourceNames: new Map([
-        ['a', 'Alice'],
-        ['b', 'Bob'],
-      ]),
+      sourceNames: () =>
+        new Map([
+          ['a', 'Alice'],
+          ['b', 'Bob'],
+        ]),
     },
     columns: `capsule name ownershipStatus ${RATINGS} playtime:0 playtime:1 recentPlaytime:0 recentPlaytime:1 groupFit releaseDate failedLookup ${DETAILS} membership`,
     defaultVisible: 'capsule name steamdbRating hltbAll releaseDate genres playtime:0 playtime:1 groupFit',
