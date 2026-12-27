@@ -1502,6 +1502,33 @@ test.describe(() => {
     await closed;
   });
 
+  test('C8 edge: a main window gone for 10 s closes the presentation; one back from a reload keeps it', async ({
+    page,
+  }) => {
+    const { shown } = await present(page);
+    await page.clock.install(); // after the TV opens: its wait below runs on it too
+    await page.reload();
+    const comings = () =>
+      shown.evaluate(() =>
+        (window as unknown as { presTest: PresTest }).presTest.heard
+          .map((m) => m.type)
+          .filter((type) => type === 'bye' || type === 'main'),
+      );
+    await expect.poll(comings).toEqual(['bye', 'main']);
+    await page.clock.runFor(11_000);
+    await expect(page.getByRole('banner').locator('.present-chip')).toContainText('Hades');
+    expect(shown.isClosed()).toBe(false);
+
+    await page.clock.pauseAt(Date.now() + 60_000);
+    await tellTv(page, { type: 'bye' });
+    await expect.poll(comings).toEqual(['bye', 'main', 'bye']);
+    await page.clock.runFor(9_900);
+    expect(shown.isClosed()).toBe(false);
+    const closed = shown.waitForEvent('close');
+    await page.clock.runFor(200);
+    await closed;
+  });
+
   test("C8 edge: a live trailer's controls drive the TV, showing one state at a time", async ({ page }) => {
     await fakePlayback(page);
     const { lightbox, shown, tv } = await present(page, { shot: 'v1', fakePlayback: true, neverActivated: true });
