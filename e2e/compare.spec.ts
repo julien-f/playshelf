@@ -176,13 +176,7 @@ test('C1.5: filtering a comparison by tag shows Tag Match beside Name, until cle
   await page.locator('.dt-chip--filter', { hasText: 'Tags' }).getByRole('button').last().click();
   await expect.poll(() => columnKeys(page)).toEqual(before);
   await expect(banner).toContainText('Unsaved changes to your comparison layout (Filters)');
-  await page.getByRole('button', { name: 'Columns', exact: true }).click();
-  await page
-    .locator('.dt-dd')
-    .getByRole('button', { name: /^Classification/ })
-    .click();
-  await page.locator('.dt-dd').getByRole('button', { name: 'Tag Match' }).click();
-  await page.keyboard.press('Escape');
+  await showTagMatch(page);
   await expect.poll(async () => (await columnKeys(page)).indexOf('tagMatch')).toBeGreaterThan(before.indexOf('genres'));
 });
 
@@ -224,6 +218,122 @@ test('C1 edge: a view made from a tag filter keeps Tag Match beside Name only wh
     () => JSON.parse(localStorage.getItem('steam.isonoe.net:prefs')!).listViews.value.owned,
   );
   expect(views[0].tableView).not.toHaveProperty('columnOrder');
+});
+
+// Filters the table on Co-op, which brings Tag Match.
+async function filterCoop(page: Page) {
+  await filterColumn(page, 'Tags', 'tags');
+  await page.getByRole('checkbox', { name: 'Co-op', exact: true }).click();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('columnheader', { name: /Tag Match/ })).toBeVisible();
+}
+async function filterIndie(page: Page) {
+  await filterColumn(page, 'Genres', 'genres');
+  await page.getByRole('checkbox', { name: 'Indie', exact: true }).click();
+  await page.keyboard.press('Escape');
+}
+const leadColumns = async (page: Page) => (await columnKeys(page)).slice(0, 3);
+
+// Shows Tag Match from the Columns menu.
+async function showTagMatch(page: Page) {
+  await page.getByRole('button', { name: 'Columns', exact: true }).click();
+  await page
+    .locator('.dt-dd')
+    .getByRole('button', { name: /^Classification/ })
+    .click();
+  await page.locator('.dt-dd').getByRole('button', { name: 'Tag Match' }).click();
+  await page.keyboard.press('Escape');
+}
+
+test('C1 edge: a view made from a similarity sort, or switched back to, keeps Similarity beside Name', async ({
+  page,
+}) => {
+  await asPlayer(page, ALICE, { openCards: ['similar'] });
+  await page.goto('/lists/owned');
+  await expect(rows(page)).toHaveCount(6);
+  await filterIndie(page); // a change of its own, for All games to keep a draft
+  await row(page, 'Valheim').getByText('Valheim').click();
+  await page.getByRole('button', { name: 'Sort list by similarity' }).click();
+  await expect.poll(() => leadColumns(page)).toEqual(['capsule', 'name', 'similarity']);
+  await page.locator('#game-panel').getByRole('button', { name: 'Close', exact: true }).click();
+  await unfoldHeroActions(page);
+  await page.getByRole('button', { name: 'New view' }).click();
+  await page.getByRole('button', { name: 'Save as view' }).click();
+  await page.getByRole('textbox', { name: 'Save the table as it is now' }).fill('Like Valheim');
+  await page.getByRole('textbox', { name: 'Save the table as it is now' }).press('Enter');
+  await expect(page).toHaveURL(/view=/);
+  await expect.poll(() => leadColumns(page)).toEqual(['capsule', 'name', 'similarity']);
+  await page.getByRole('navigation', { name: 'Views' }).getByRole('link', { name: 'All games' }).click();
+  await expect(page).not.toHaveURL(/view=/);
+  await expect.poll(() => leadColumns(page)).toEqual(['capsule', 'name', 'similarity']);
+});
+
+test('C1 edge: another filter leaves Tag Match and the sort as I set them', async ({ page }, testInfo) => {
+  await asPlayer(page, ALICE);
+  await page.goto('/lists/owned');
+  await expect(rows(page)).toHaveCount(6);
+  await filterCoop(page);
+  const name = page.getByRole('columnheader', { name: /^Name/ });
+  await name.locator('.dt-th-sort').click();
+  await expect(name).toHaveAttribute('aria-sort', 'ascending');
+  // A phone's narrow table has no room to drag a header past the next one.
+  if (testInfo.project.name === 'desktop') {
+    const further = (await columnKeys(page))[4];
+    await page.locator('th[data-col-key="tagMatch"]').dragTo(page.locator(`th[data-col-key="${further}"]`));
+    await expect.poll(() => leadColumns(page)).toEqual(['capsule', 'name', 'steamdbRating']);
+  }
+  const mine = await columnKeys(page);
+  await filterIndie(page);
+  await expect(page.locator('.dt-chip--filter', { hasText: 'Genres' })).toBeVisible();
+  await expect(name).toHaveAttribute('aria-sort', 'ascending');
+  expect(await columnKeys(page)).toEqual(mine);
+});
+
+test('C1 edge: Free now leaves a Tag Match shown by hand', async ({ page }) => {
+  await asPlayer(page, ALICE);
+  await mockApi(page, { states: ['giveaway'] });
+  await page.goto('/lists/wishlist');
+  const tile = page.getByRole('button', { name: /^Free now/ });
+  await expect(tile).toBeVisible();
+  await showTagMatch(page);
+  const header = page.getByRole('columnheader', { name: /Tag Match/ });
+  await expect(header).toBeVisible();
+  await tile.click();
+  await expect(rows(page)).toHaveCount(1);
+  await expect(header).toBeVisible();
+});
+
+test('C1 edge: Tag Match stays the lead beside Name when my own layout, tag filtered too, comes back', async ({
+  page,
+}) => {
+  await asPlayer(page, ALICE);
+  await page.goto('/lists/owned');
+  await expect(rows(page)).toHaveCount(6);
+  await filterCoop(page);
+  const banner = page.locator('.pref-unsaved-banner');
+  await banner.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(banner).toHaveCount(0);
+  const lead = async () => {
+    await expect.poll(() => leadColumns(page)).toEqual(['capsule', 'name', 'tagMatch']);
+    await expect(page.getByRole('columnheader', { name: /Tag Match/ })).toHaveAttribute('aria-sort', 'descending');
+  };
+  // Discard undoes what the banner names, not Tag Match.
+  await filterIndie(page);
+  await banner.getByRole('button', { name: 'Discard' }).click();
+  await expect(banner).toHaveCount(0);
+  await lead();
+
+  const tv = {
+    filters: { tags: ['Co-op'] },
+    visibleCols: ['capsule', 'name', 'rating', 'tagMatch'],
+    sorts: [{ key: 'tagMatch', dir: 'desc' }],
+  };
+  await page.goto(`/lists/owned?tv=${encodeURIComponent(JSON.stringify(tv))}`);
+  await expect(banner).toContainText('for this visit only');
+  await lead();
+  await banner.getByRole('button', { name: 'Use my own' }).click();
+  await expect(banner).toHaveCount(0);
+  await lead();
 });
 
 test(
