@@ -177,7 +177,7 @@ export const CATALOG: CatalogGame[] = [
     reviews: 250000,
     hltb: 44.5,
     genres: ['Action', 'Indie', 'RPG'],
-    categories: ['Single-player'],
+    categories: ['Single-player', 'Steam Workshop'],
     release: 'Sep 17, 2020',
     protondb: 'platinum',
   },

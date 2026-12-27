@@ -805,7 +805,11 @@ test(
     const more = page.getByRole('button', { name: 'More actions' });
     await more.click();
     const menu = page.locator('#panel-more-menu');
-    await expect(menu.getByRole('link')).toHaveText(['IsThereAnyDeal ↗', 'Official website ↗']);
+    await expect(menu.getByRole('link')).toHaveText(['IsThereAnyDeal ↗', 'Steam Workshop ↗', 'Official website ↗']);
+    await expect(menu.getByRole('link', { name: 'Steam Workshop' })).toHaveAttribute(
+      'href',
+      'https://steamcommunity.com/app/1145360/workshop/',
+    );
     await expect(more).toHaveAttribute('aria-expanded', 'true');
     await page.keyboard.press('Escape');
     await expect(menu).toBeHidden();
