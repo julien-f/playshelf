@@ -2857,9 +2857,10 @@ export default function ListRoute() {
     const byFitThenRating = first?.key === TASTE_FIT_KEY && next?.key === 'steamdbRating' && next.dir === 'desc';
     const tasteNote = source && visible?.has(TASTE_FIT_KEY) && tasteFitNote(source, byFitThenRating);
     if (tasteNote) notes.push(tasteNote);
-    // An open Players says who has no profile; folded (a phone's default), nothing would.
-    if (hasPlayers() && visible?.has(GROUP_FIT_KEY) && loadedRows() && !(wholeLibraries() && playersOpen())) {
-      const fits = groupFits();
+    const fits = groupFits();
+    // Players says who has no profile while open, or when nobody has one; folded (a phone's default), nothing would.
+    const saidByPlayers = wholeLibraries() && (playersOpen() || !fits);
+    if (hasPlayers() && visible?.has(GROUP_FIT_KEY) && loadedRows() && !saidByPlayers) {
       const left = players()
         .filter((_, i) => !fits?.profiled[i])
         .map((p) => p.label);
@@ -2905,6 +2906,7 @@ export default function ListRoute() {
           players={players()}
           rows={loadedRows()}
           wholeLibraries={wholeLibraries()}
+          anyProfile={!!groupFits()}
           comparison={comparison()}
           open={playersOpen()}
           onToggle={setPlayersOpen}

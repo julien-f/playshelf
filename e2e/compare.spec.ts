@@ -403,6 +403,22 @@ test(
   },
 );
 
+test(
+  'C7 edge: with no profile for any player, Players is one line saying why',
+  { tag: '@any-width' },
+  async ({ page }) => {
+    await asPlayer(page, ALICE);
+    await page.goto('/lists/compare?u=alice&u=bob&u=carol');
+    const line = page.getByText('Players (3): too few games played here for a profile', { exact: true });
+    await expect(line).toBeVisible();
+    await expect(page.locator('.list-players')).toHaveCount(0);
+    await expect(page.getByText('too few games played')).toHaveCount(1); // not again as Group Fit's note
+    // Intersect drops the section, so the status line says it.
+    await page.goto('/lists/compare?u=alice&u=bob&op=intersect');
+    await expect(page.locator('.list-score-note')).toContainText('Group Fit leaves out Alice, Bob');
+  },
+);
+
 test('C7 edge: a player with too few games played says so', { tag: '@any-width' }, async ({ page }) => {
   await page.goto('/lists/compare?u=alice&u=dave');
   const players = await openPlayers(page);
@@ -576,7 +592,7 @@ test(
     await expect(groupRows(page).filter({ hasText: '— Owned' })).toHaveCount(0);
     expect(await playedHeaders(page)).toEqual(['Played (h) · Alice', 'Played (h) · Bob']);
     await expect(page.getByRole('columnheader', { name: /Group Fit/ })).toBeVisible();
-    await expect(page.locator('.list-players summary')).toBeVisible();
+    await expect(page.getByText('Players (2): too few games played here for a profile')).toBeVisible();
     await row(page, 'Portal 2').getByText('Portal 2').click();
     const owners = (await openCard(page, 'Owned by')).locator('.panel-owner');
     await expect(owners).toHaveCount(2);

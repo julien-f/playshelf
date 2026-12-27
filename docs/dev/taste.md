@@ -20,6 +20,7 @@ The Taste Fit column (`tasteFit`, `tasteFitColumn` in `listTable.ts`) is `tagTas
 A list with players' Players section (a comparison, or a saved or shared list over 2+ accounts' Owned: [traits](game-table.md#a-lists-traits-and-columns); `PlayersSection.tsx`, `ListHero`'s `section` slot) shows, per player, `topPlayedTags` and `playStyle` with that player's hours (`playerHours`, summed over a Family's members) instead of the rows' own playtime.
 
 - Computed from `loadedRows` (see Owned's profile above); only on Grouped or Union (`wholeLibraries`, the list's own op), whose rows hold every library. Elsewhere it says why; only a live comparison links a switch to Grouped by membership, its op being in its URL.
+- With no profile for any player (`anyProfile`, `groupFits` being null), one line says so in place of the section, and `scoreNotes` doesn't repeat it.
 - A `<details>` whose open state is a route-level signal, open by default from `min-width: 768px` (one pixel inside phone width: C338). A tag tapped in it scrolls the table's toolbar up when it's in the lower half of the screen, since an open section pushes it off a phone's.
 - Each player a card (`players-card`): `PlayerAvatar` (the account's `avatarUrl`, a Family's first member's, else the initial), `ProfileBadge` and `archetypeOf` (with that player's `storyGames`; none for a Family), then **Playing lately** (`GameOwner.recentMinutes`, which the server leaves at 0 for a library copy over 14 days old) and their tags. Under them one shared-ground card, its labels in a left column (above, at 600 px and below), games as `gameArt` buttons (`thumb ?? capsule`, lazy).
 - In it, `tagTaste.ts`'s `commonGround`: the top tags each pair shares (in the summary for two players; closest pair and odd one out for more), tags in common, each player's own (shown on their line in place of their top tags), and favourites everyone played a lot, each opening its panel.
@@ -27,7 +28,7 @@ A list with players' Players section (a comparison, or a saved or shared list ov
 
 ## Group Fit
 
-A list with players' Group Fit column (`groupFitColumn` in `listTable.ts`, saved and shared lists included) is the minimum over players of `tagTaste.ts`'s `playerFits` (cosine of the game against each player's play profile), computed once details finish loading; the cell names the least suited player, its `title` lists everyone's score, and the list status (`scoreNotes`) names players left out for lack of a profile unless an open **Players** already does (`wholeLibraries` and `playersOpen`, the one state the section leaves to the route).
+A list with players' Group Fit column (`groupFitColumn` in `listTable.ts`, saved and shared lists included) is the minimum over players of `tagTaste.ts`'s `playerFits` (cosine of the game against each player's play profile), computed once details finish loading; the cell names the least suited player, its `title` lists everyone's score, and the list status (`scoreNotes`) names players left out for lack of a profile unless **Players** already does (`wholeLibraries`, and `playersOpen` or nobody profiled; `playersOpen` is the one state the section leaves to the route).
 
 ## Similar in library
 

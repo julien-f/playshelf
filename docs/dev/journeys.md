@@ -182,7 +182,7 @@ Tests map to journeys by title ([testing.md](testing.md#end-to-end-tests)).
   5. **Suggest to** a player: games another played a lot that they never have
   6. open one in the panel
 - **Done when**: how alike players are is a count of top tags they share, never an uncalibrated score; each suggestion says who played it, how long, and whether the player owns it.
-- **Edges**: a player without a profile (says why); no shared favourites ("none yet"); **Intersect** or **Subtract** (the profiles need whole libraries).
+- **Edges**: a player without a profile (says why); none with one (Players is one line saying why); no shared favourites ("none yet"); **Intersect** or **Subtract** (the profiles need whole libraries).
 
 ### C8 Present games on a second screen while I browse
 
