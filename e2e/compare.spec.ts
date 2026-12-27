@@ -232,6 +232,8 @@ async function filterIndie(page: Page) {
   await page.getByRole('checkbox', { name: 'Indie', exact: true }).click();
   await page.keyboard.press('Escape');
 }
+const clearTags = (page: Page) =>
+  page.locator('.dt-chip--filter', { hasText: 'Tags' }).getByRole('button').last().click();
 const leadColumns = async (page: Page) => (await columnKeys(page)).slice(0, 3);
 
 // Shows Tag Match from the Columns menu.
@@ -334,6 +336,28 @@ test('C1 edge: Tag Match stays the lead beside Name when my own layout, tag filt
   await banner.getByRole('button', { name: 'Use my own' }).click();
   await expect(banner).toHaveCount(0);
   await lead();
+});
+
+test("C1 edge: over a saved column order, Tag Match goes back to its place once the filter's cleared", async ({
+  page,
+}) => {
+  await asPlayer(page, ALICE);
+  await page.goto('/lists/owned');
+  await expect(rows(page)).toHaveCount(6);
+  await page.locator('th[data-col-key="genres"]').dragTo(page.locator('th[data-col-key="name"]'));
+  await expect.poll(async () => (await columnKeys(page)).slice(0, 4)).toContain('genres');
+  await page.locator('.pref-unsaved-banner').getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.locator('.pref-unsaved-banner')).toHaveCount(0);
+  const before = await columnKeys(page);
+  await filterCoop(page);
+  await expect
+    .poll(() => columnKeys(page))
+    .toEqual(before.flatMap((key) => (key === 'name' ? ['name', 'tagMatch'] : [key])));
+  await clearTags(page);
+  await expect.poll(() => columnKeys(page)).toEqual(before);
+  await expect(page.locator('.pref-unsaved-banner')).toHaveCount(0);
+  await showTagMatch(page);
+  await expect.poll(() => columnKeys(page)).toEqual([...before, 'tagMatch']);
 });
 
 test(
@@ -446,6 +470,23 @@ test('C7 edge: at 768 px, the widest phone width, Players starts folded', { tag:
   const players = page.locator('.list-players');
   await expect(players.locator('summary')).toBeVisible();
   await expect(players).toHaveJSProperty('open', false);
+});
+
+test('C7 edge: Players opened or folded without my click, as by find in page, is not remembered', async ({ page }) => {
+  await asPlayer(page, ALICE);
+  await page.goto('/lists/compare?u=dave&u=erin');
+  const players = page.locator('.list-players');
+  const open = await players.evaluate((el: HTMLDetailsElement) => el.open);
+  await players.evaluate(
+    (el: HTMLDetailsElement) =>
+      new Promise<void>((resolve) => {
+        el.addEventListener('toggle', () => resolve(), { once: true });
+        el.open = !el.open;
+      }),
+  );
+  await expect(players).toHaveJSProperty('open', !open);
+  const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('steam.isonoe.net:prefs')!));
+  expect(stored).not.toHaveProperty('playersOpen');
 });
 
 test('C7 edge: Players stays as I last left it, on this device, and only my click is remembered', async ({
