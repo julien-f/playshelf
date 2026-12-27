@@ -172,17 +172,19 @@ export function ComparePlayersForm(props: ComparePlayersFormProps): JSX.Element 
   }
 
   function handleKeyDown(e: KeyboardEvent, slotIdx: number): void {
-    const list = matches();
     switch (e.key) {
       case 'ArrowDown':
         e.preventDefault();
         if (openSlot() !== slotIdx) openDropdown(slotIdx);
-        setHighlight((h) => (list.length === 0 || activeIdx() == null ? 0 : (h + 1) % list.length));
+        setHighlight((h) => (matches().length === 0 || activeIdx() == null ? 0 : (h + 1) % matches().length));
         setPointed(true);
         break;
       case 'ArrowUp':
         e.preventDefault();
-        setHighlight((h) => (list.length === 0 ? 0 : ((activeIdx() == null ? 0 : h) - 1 + list.length) % list.length));
+        if (openSlot() !== slotIdx) openDropdown(slotIdx);
+        setHighlight((h) =>
+          matches().length === 0 ? 0 : ((activeIdx() == null ? 0 : h) - 1 + matches().length) % matches().length,
+        );
         setPointed(true);
         break;
       case 'Enter':

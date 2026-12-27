@@ -1195,6 +1195,11 @@ test('C1 edge: a pick closes the suggestions, the focus staying in the box to op
   await box.press('Enter');
   await expectClosed(['Alice', 'Erin', 'Bob']);
 
+  await box.press('ArrowUp');
+  await expect(options).toHaveText([/Carol/, /Dave/]);
+  await expect(options.nth(1)).toHaveAttribute('aria-selected', 'true');
+  await box.press('Escape');
+
   await box.pressSequentially('car');
   await expect(options).toHaveText([/Carol/]);
   await box.press('Enter');
