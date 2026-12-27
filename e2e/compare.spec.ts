@@ -1140,7 +1140,6 @@ test('C1 edge: the player boxes suggest the friends Home fetched, below the stor
   await expect(page.getByRole('option')).toHaveText([/Erin/, /Bob.*Friend/, /Carol.*Friend/, /Dave.*Friend/]);
   await page.getByRole('option', { name: /Carol/ }).click();
   await expect(page.locator('.compare-token').filter({ hasText: 'Carol' })).toHaveCount(1);
-  await box.press('Escape');
   await page.getByRole('button', { name: 'Compare libraries' }).click();
   await expect(page).toHaveURL(comparison('group-by-membership', ALICE, CAROL)); // the title shows while still resolving
   await expect(page.getByRole('heading', { name: 'Alice vs. Carol' })).toBeVisible();
@@ -1164,12 +1163,55 @@ test('C1 edge: the player boxes suggest the friends Home fetched, below the stor
   expect(extraRequests()).toBe(0);
 });
 
+test('C1 edge: a pick closes the suggestions, the focus staying in the box to open them again', async ({
+  page,
+}, testInfo) => {
+  await compareAfterHomeFriends(page); // Erin, Bob, Carol and Dave suggested
+  const box = page.locator('.compare-form').getByRole('combobox').nth(1);
+  const options = page.getByRole('option');
+  const chips = page.locator('.compare-token');
+  const expectClosed = async (names: string[]) => {
+    await expect(chips).toHaveText(names);
+    await expect(options).toHaveCount(0);
+    await expect(box).toBeFocused();
+    await expect(box).toHaveAttribute('aria-expanded', 'false');
+    await expect(box).toHaveValue('');
+  };
+  const touch = testInfo.project.name === 'phone';
+  const press = (target: Locator) => (touch ? target.tap() : target.click());
+
+  await press(box);
+  await expect(options).toHaveCount(4);
+  await press(options.filter({ hasText: 'Erin' }));
+  await expectClosed(['Alice', 'Erin']);
+  // Trial: each checks that nothing covers the button, without pressing it.
+  await page.getByRole('button', { name: 'Add player' }).click({ trial: true });
+  await page.getByRole('button', { name: 'Compare libraries' }).click({ trial: true });
+
+  // The list opens under the mouse the pick left there, which points at nothing until it moves.
+  await box.press('ArrowDown');
+  await expect(options).toHaveCount(3);
+  await expect(options.nth(0)).toHaveAttribute('aria-selected', 'true');
+  await box.press('Enter');
+  await expectClosed(['Alice', 'Erin', 'Bob']);
+
+  await box.pressSequentially('car');
+  await expect(options).toHaveText([/Carol/]);
+  await box.press('Enter');
+  await expectClosed(['Alice', 'Erin', 'Bob', 'Carol']);
+
+  await press(box);
+  await expect(options).toHaveText([/Dave/]);
+  await box.fill('frank');
+  await box.press('Enter'); // typed, not suggested: a pick too
+  await expectClosed(['Alice', 'Erin', 'Bob', 'Carol', 'frank']);
+});
+
 test('C1 edge: a friend typed by profile URL is in, so not suggested again', async ({ page }) => {
   await compareAfterHomeFriends(page);
   const boxes = page.locator('.compare-form').getByRole('combobox');
   await boxes.nth(1).fill('https://steamcommunity.com/id/carol/');
   await boxes.nth(1).press('Enter');
-  await boxes.nth(1).press('Escape');
   await page.getByRole('button', { name: 'Add player' }).click();
   await expect(page.getByRole('option')).toHaveText([/Erin/, /Bob/, /Dave/]);
 });
