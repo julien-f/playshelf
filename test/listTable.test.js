@@ -550,3 +550,24 @@ test('columnBefore: where a lead column goes back, whatever moved meanwhile', ()
   // A saved order doesn't list it: last.
   assert.equal(back('tagMatch', ['tags', 'name', 'note'], ['tags', 'name', 'tagMatch', 'note']), 'note');
 });
+
+test('groupFitColumn: names a player only in its cells, their name being read from storage each time', () => {
+  let reads = 0;
+  const players = [70, 40].map(() => ({
+    owners: new Map(),
+    get label() {
+      reads++;
+      return 'Alice';
+    },
+  }));
+  const { columns } = table({
+    kind: 'shared',
+    list: formula('group-by-membership', owned('a'), owned('b')),
+    players,
+    groupFits: () => ({ byGame: new Map([[1, [70, 40]]]) }),
+  });
+  const column = columns.find((c) => c.key === 'groupFit');
+  reads = 0;
+  assert.equal(column.value({ appid: 1 }), 40);
+  assert.equal(reads, 0);
+});

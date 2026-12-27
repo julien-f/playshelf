@@ -150,9 +150,9 @@ function groupFitColumn(
 ): ColumnDef<Record<string, any>> {
   const scores = (appid: number) => fits()?.byGame.get(appid) ?? null;
   const least = (appid: number) => {
-    let found: { score: number; label: string } | null = null;
-    for (const [i, score] of (scores(appid) ?? []).entries())
-      if (score != null && (!found || score < found.score)) found = { score, label: players[i].label };
+    let found: { score: number; player: number } | null = null; // not their label, read from storage each time
+    for (const [player, score] of (scores(appid) ?? []).entries())
+      if (score != null && (!found || score < found.score)) found = { score, player };
     return found;
   };
   return {
@@ -166,7 +166,7 @@ function groupFitColumn(
     render: (_v, row) => {
       const cell = document.createElement('span');
       const l = least(row.appid);
-      cell.textContent = l ? `${l.score}% · ${l.label}` : '—';
+      cell.textContent = l ? `${l.score}% · ${players[l.player].label}` : '—';
       const s = scores(row.appid);
       if (s)
         cell.title = s
