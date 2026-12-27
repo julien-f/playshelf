@@ -73,6 +73,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - With Add Steam Family account, a screen reader tells the lookup fields apart: "Family member 1", "Family member 2"
 - On a phone, a long list finishes loading in about half the time: images of games only passing through view are no longer downloaded
 - Fanatical Pick & mix bundles no longer show day-old prices as current when Fanatical stops answering: they read "Varies" until it is back
+- Bundles' countdowns, New and Ending soon counts stay current while the page is left open
 
 ### Development
 

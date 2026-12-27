@@ -534,7 +534,7 @@ export function atTier(row: { tierPrice?: number | null; addon?: boolean | null 
   return !row.addon && row.tierPrice != null && row.tierPrice <= price;
 }
 
-interface BundleUrgency {
+export interface BundleUrgency {
   tier: 'ended' | 'urgent' | 'soon' | 'later';
   label: string;
 }

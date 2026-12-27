@@ -1167,6 +1167,97 @@ test("B1 edge: the Add-on column tells a bundle's add-ons from its base games", 
   await expect(pill('Portal 2')).toHaveText('Base');
 });
 
+const HOUR = 3600_000;
+const setPageHidden = (page: Page, hidden: boolean) =>
+  page.evaluate(
+    (state) => {
+      Object.defineProperty(document, 'visibilityState', { value: state, configurable: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+    },
+    hidden ? 'hidden' : 'visible',
+  );
+
+test(
+  'B1 edge: /bundles left open follows the clock: countdowns, New and Ending soon, and at once when shown again',
+  { tag: '@any-width' },
+  async ({ page }) => {
+    await page.clock.install();
+    await asPlayer(page, ALICE);
+    await page.goto('/bundles');
+    const countdown = (title: string) => row(page, title).locator('.bundle-ends-rel');
+    const tile = (name: string) => page.getByRole('button', { name: new RegExp(`^${name} \\d`) });
+    await expect(countdown(PICK_BUNDLE.title)).toHaveText('⏳ in 19h');
+    await expect(tile('New')).toHaveAccessibleName(/^New 2\b/);
+    await expect(tile('Ending soon')).toHaveAccessibleName(/^Ending soon 1\b/);
+    const asked: string[] = [];
+    page.on('request', (r) => void (r.url().includes('/api/') && asked.push(r.url())));
+
+    await page.clock.fastForward(HOUR);
+    await expect(countdown(PICK_BUNDLE.title)).toHaveText('⏳ in 18h');
+    await expect(page.getByRole('button', { name: /^Updated/ })).toContainText('1h ago');
+
+    // Hidden, it stops; shown again, it catches up without waiting for the next minute.
+    await setPageHidden(page, true);
+    await page.clock.fastForward(8.5 * 24 * HOUR);
+    await expect(countdown(PICK_BUNDLE.title)).toHaveText('⏳ in 18h');
+    await setPageHidden(page, false);
+    await expect(countdown(PICK_BUNDLE.title)).toHaveText('ended');
+    await expect(countdown(BUNDLE.title)).toHaveText('⏳ in 1d');
+    await expect(row(page, PICK_BUNDLE.title)).toHaveClass(/bundle-row--expired/);
+    await expect(row(page, BUNDLE.title)).not.toHaveClass(/bundle-row--expired/);
+    await expect(tile('New')).toHaveCount(0);
+    await expect(tile('Ending soon')).toHaveAccessibleName(/^Ending soon 1\b/);
+    expect(asked, 'recomputed from the loaded rows').toEqual([]);
+  },
+);
+
+test(
+  'B1 edge: a clock tick that changes no bundle leaves the table alone; one that reorders it keeps focus and scroll',
+  { tag: '@any-width' },
+  async ({ page }) => {
+    await page.clock.install();
+    await asPlayer(page, ALICE);
+    await page.addInitScript(() => {
+      const key = 'steam.isonoe.net:prefs';
+      const prefs = JSON.parse(localStorage.getItem(key)!);
+      const value = {
+        visibleCols: ['title', 'expiry', 'endsIn'],
+        sorts: [{ key: 'endsIn', dir: 'asc' }],
+        pageSize: 50,
+      };
+      localStorage.setItem(key, JSON.stringify({ ...prefs, bundlesBrowseView: { value, updatedAt: 1 } }));
+    });
+    await page.goto('/bundles');
+    await expect(rows(page)).toHaveText([new RegExp(PICK_BUNDLE.title), new RegExp(BUNDLE.title)]);
+    await row(page, PICK_BUNDLE.title).focus();
+    const scrolled = await page.evaluate(() => {
+      document.body.style.minHeight = '3000px';
+      scrollTo(0, 40);
+      const w = window as unknown as { tableChanges: number };
+      w.tableChanges = 0;
+      new MutationObserver((l) => (w.tableChanges += l.length)).observe(document.querySelector('.table-container')!, {
+        subtree: true,
+        childList: true,
+        attributes: true,
+        characterData: true,
+      });
+      return scrollY;
+    });
+    expect(scrolled).toBe(40);
+
+    await page.clock.fastForward(60_000);
+    await expect(page.getByRole('button', { name: /^Updated/ })).toContainText('1 min ago');
+    expect(await page.evaluate(() => (window as unknown as { tableChanges: number }).tableChanges)).toBe(0);
+    await expect(row(page, PICK_BUNDLE.title)).toBeFocused();
+
+    // The one that ended sorts last.
+    await page.clock.fastForward(8.5 * 24 * HOUR);
+    await expect(rows(page)).toHaveText([new RegExp(BUNDLE.title), new RegExp(PICK_BUNDLE.title)]);
+    await expect(row(page, PICK_BUNDLE.title)).toBeFocused();
+    expect(await page.evaluate(() => scrollY)).toBe(40);
+  },
+);
+
 test.describe('with motion on', () => {
   test.use({ reducedMotion: 'no-preference' });
 
