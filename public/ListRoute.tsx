@@ -70,6 +70,7 @@ import {
   prefViewStore,
   layoutDraft,
   updateDraft,
+  withoutTemporary,
   type LayoutDraft,
   type TemporaryKeys,
   type ViewStore,
@@ -1761,6 +1762,9 @@ export default function ListRoute() {
     setLayout(l);
     setControlShown({}); // restoring a layout drops the temporary filter and the columns it showed
     l.restore();
+    // A layout never holds a lead column's place: back beside Name when the restored one is ranked by it.
+    if (table?.filter.include().tags?.size && table.columns.visible().has(TAG_MATCH_KEY))
+      table.columns.move(TAG_MATCH_KEY, 'name', true);
     unsyncView = l.bind();
   }
   // Another tab of the same list: no reload, only its view (and where it's kept) changes.
@@ -3047,7 +3051,7 @@ export default function ListRoute() {
             <NewViewMenu
               kind={k()}
               pricesShown={!itadOff()}
-              currentView={viewTable.getViewState}
+              currentView={() => withoutTemporary(viewTable.getViewState(), { cols: LEAD_COLUMNS }, tableDefaults)}
               onCreated={openNewView}
             />
           )}

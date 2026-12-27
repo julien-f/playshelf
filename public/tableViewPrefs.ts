@@ -58,9 +58,9 @@ export function shareTableView(
   const params = new URLSearchParams(currentAddress().search);
   for (const key of dropParams) params.delete(key);
   for (const [key, value] of Object.entries(extraParams)) if (!params.has(key)) params.set(key, value);
-  const { filters: temporaryFilters, shown } = temporary;
+  const { cols, filters: temporaryFilters, shown } = temporary;
   const view = withoutPersonalColumns(
-    withoutTemporary(table.getViewState(), { filters: temporaryFilters, shown }, defaults),
+    withoutTemporary(table.getViewState(), { cols, filters: temporaryFilters, shown }, defaults),
     defaults,
   );
   // An unchanged view is the defaults: sending `{}` would only show the recipient a "shared layout" banner.
@@ -116,14 +116,21 @@ function without<T>(map: Record<string, T> | undefined, keys: readonly string[])
 const visibleWithout = (view: TableViewState, shown: readonly string[], defaults: TableViewState) =>
   shown.length ? (view.visibleCols ?? defaults.visibleCols)?.filter((key) => !shown.includes(key)) : view.visibleCols;
 
-const withoutTemporary = (
+// `view` as a draft, a link or a new view carries it. Of `cols` only their place goes: the route puts them back beside
+// Name, and an order written out for them alone would read as the user's own where the columns differ.
+export const withoutTemporary = (
   view: TableViewState,
-  { ranges = [], filters = [], shown = () => [] }: TemporaryKeys,
+  { cols = [], ranges = [], filters = [], shown = () => [] }: TemporaryKeys,
   defaults: TableViewState = {},
 ): TableViewState => {
   const visibleCols = visibleWithout(view, shown(), defaults);
+  const { columnOrder, ...rest } = view;
+  const keep = (key: string) => !cols.includes(key);
+  const order = columnOrder?.filter(keep);
+  const ownOrder = order && JSON.stringify(order) !== JSON.stringify(defaults.columnOrder?.filter(keep));
   return {
-    ...view,
+    ...rest,
+    ...(ownOrder ? { columnOrder: order } : {}),
     ...(view.rangeFilters && ranges.length ? { rangeFilters: without(view.rangeFilters, ranges) } : {}),
     ...(view.filters && filters.length ? { filters: without(view.filters, filters) } : {}),
     ...(visibleCols ? { visibleCols } : {}),

@@ -186,6 +186,46 @@ test('C1.5: filtering a comparison by tag shows Tag Match beside Name, until cle
   await expect.poll(async () => (await columnKeys(page)).indexOf('tagMatch')).toBeGreaterThan(before.indexOf('genres'));
 });
 
+test('C1 edge: a tag-filtered comparison changing mode keeps Tag Match beside Name, the column order unchanged', async ({
+  page,
+}) => {
+  await asPlayer(page, ALICE);
+  await page.goto('/lists/compare?u=alice&u=bob&op=intersect');
+  await expect(rows(page).first()).toBeVisible();
+  await filterColumn(page, 'Tags', 'tags');
+  await page.getByRole('checkbox', { name: 'Co-op', exact: true }).click();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('columnheader', { name: /Tag Match/ })).toBeVisible();
+  await mode(page).selectOption('group-by-membership');
+  await expect(groupRows(page).first()).toBeVisible();
+  expect((await columnKeys(page)).slice(0, 3)).toEqual(['capsule', 'name', 'tagMatch']);
+  const banner = page.locator('.pref-unsaved-banner');
+  await expect(banner).toContainText('Filters');
+  await expect(banner).not.toContainText('Column order');
+});
+
+test('C1 edge: a view made from a tag filter keeps Tag Match beside Name only while it is filtered', async ({
+  page,
+}) => {
+  await asPlayer(page, ALICE);
+  await page.goto('/lists/owned');
+  await expect(rows(page)).toHaveCount(6);
+  await filterColumn(page, 'Tags', 'tags');
+  await page.getByRole('checkbox', { name: 'Co-op', exact: true }).click();
+  await page.keyboard.press('Escape');
+  await unfoldHeroActions(page);
+  await page.getByRole('button', { name: 'New view' }).click();
+  await page.getByRole('button', { name: 'Save as view' }).click();
+  await page.getByRole('textbox', { name: 'Save the table as it is now' }).fill('Co-op');
+  await page.getByRole('textbox', { name: 'Save the table as it is now' }).press('Enter');
+  await expect(page).toHaveURL(/view=/);
+  await expect.poll(async () => (await columnKeys(page)).slice(0, 3)).toEqual(['capsule', 'name', 'tagMatch']);
+  const views = await page.evaluate(
+    () => JSON.parse(localStorage.getItem('steam.isonoe.net:prefs')!).listViews.value.owned,
+  );
+  expect(views[0].tableView).not.toHaveProperty('columnOrder');
+});
+
 test(
   "C1 edge: a game looked up outside the list can't sort the list by similarity to it",
   { tag: '@any-width' },

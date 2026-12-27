@@ -231,6 +231,11 @@ test('layoutDraft: a temporary column moved beside Name is no change, and never 
     table.setViewState({ columnOrder: moved, pageSize: 25 });
     layout.save();
     assert.deepEqual(getPref('libraryView'), { pageSize: 25 });
+    // Nor written to the tab's draft, which another mode of the comparison, with other columns, shares.
+    table.setViewState({ columnOrder: moved, pageSize: 50 });
+    layout.store.save(table.getViewState());
+    assert.deepEqual(layout.store.load(), { pageSize: 50 });
+    layout.discard();
     // Over an order of the user's own, it stays theirs.
     setPref('libraryView', { columnOrder: ['rating', 'name', 'tags', 'note'] });
     layout = open();
