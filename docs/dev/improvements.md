@@ -68,6 +68,7 @@ UX backlog from `ux-review` runs against [journeys.md](journeys.md) and [ui-guid
 ## Bundles and prices
 
 - **U297 · polish · B2** — no view of IsThereAnyDeal's current giveaways (3–6 a week: mostly Epic, some Steam DLC, GOG, Microsoft Store). A "Free now" built-in list like PC Game Pass: `GET /deals/v2?sort=price` read until the first price above 0 (live 2026-12-08: free entries have `deal.cut` 100, `expiry`, `shop`, `drm`, `url`), gids resolved to Steam, non-Steam ones below the table, cache TTL capped at the earliest expiry; one ITAD call per region per TTL (sanctioned tier). A home card "N free, M on your wishlist" could follow. Weak fit for now: Owned can't see an Epic claim, the list is tiny, and ITAD's own page already shows it.
+- **U314 · polish · B1** — a bundle page's own **Ends** countdown doesn't tick while the page stays open; `/bundles`' do, each minute (`public/minuteClock.ts`).
 
 ## Side panel
 
