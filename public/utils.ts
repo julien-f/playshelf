@@ -158,6 +158,11 @@ export function thumbPlaceholder(className: string, name: string): HTMLSpanEleme
   return span;
 }
 
+// The stylesheets' phone breakpoint, read once: a caller wanting to follow a resize listens itself.
+export function isPhoneWidth(): boolean {
+  return matchMedia('(max-width: 768px)').matches;
+}
+
 // A game's thumbnail trying each source in turn, then its placeholder; never a broken-image icon.
 export function gameThumb(
   className: string,

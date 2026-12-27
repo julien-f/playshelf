@@ -87,6 +87,17 @@
   .chip--label-shop {
     white-space: nowrap;
   }
+  /* /search's first result on a phone (SearchRoute.tsx), on its own line so a long name can't push it off screen. */
+  .chip--label-closest {
+    display: none;
+  }
+  @media (max-width: 768px) {
+    .chip--label-closest {
+      display: flex;
+      width: fit-content;
+      margin-top: var(--space-2);
+    }
+  }
   /* A classic bundle's tier as a filter, laid out as a tile's toggle (.list-stat-btn): centered, the
      size restated over that button's `font: inherit`. */
   .chip--filter-tier.list-stat-btn {

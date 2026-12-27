@@ -51,6 +51,7 @@ import {
   focusGameRow,
   gameRowEl,
   formatMoney,
+  isPhoneWidth,
   isPlainClick,
   pressOnSpace,
   oldestFetchedAt,
@@ -2829,7 +2830,7 @@ export default function ListRoute() {
   );
   // Profiles need every player's whole library among the rows: Intersect and Subtract drop some.
   const wholeLibraries = () => combineList()?.op === 'group-by-membership' || combineList()?.op === 'union';
-  const [playersOpen, setPlayersOpen] = createSignal(window.matchMedia('(min-width: 769px)').matches); // the CSS's desktop breakpoint
+  const [playersOpen, setPlayersOpen] = createSignal(!isPhoneWidth());
   // The table's score columns explained in the status line, since a cell's title is hover-only.
   const [tasteFitSource, setTasteFitSource] = createSignal<TasteSource | null>(null);
   const scoreNotes = createMemo(() => {

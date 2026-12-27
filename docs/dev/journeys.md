@@ -390,7 +390,7 @@ Tests map to journeys by title ([testing.md](testing.md#end-to-end-tests)).
 - **Steps**:
   1. add the OpenSearch engine (or a Firefox keyword bookmark on `/search?q=%s`)
   2. type `steam half-life`
-- **Done when**: lands on `/search` with the closest match open; the on-page box refines without reopening the panel.
+- **Done when**: lands on `/search` with the closest match open; on a phone, on the results with the first marked **Closest match**, unless there is only one. The on-page box refines without reopening the panel.
 
 ### F3 What should I play next?
 
