@@ -706,6 +706,32 @@ test('A4 edge: past five friends the others are disabled, and the list says why'
   await expect(page.getByRole('checkbox', { name: 'Select Friend 6' })).toBeEnabled();
 });
 
+test('A4 edge: kept friends back in the list never make a comparison of more than five', async ({ page }) => {
+  const all = Array.from({ length: 7 }, (_, i) => friendJson(`7656119800000010${i}`, `Friend ${i + 1}`));
+  let friends = all;
+  await page.route('**/api/friends**', (route) =>
+    route.fulfill({ json: { friends, unavailable: [], fetchedAt: Date.now() } }),
+  );
+  await asPlayer(page, ALICE);
+  await openFriends(page);
+  const box = (i: number) => page.getByRole('checkbox', { name: `Select Friend ${i}` });
+  const compare = page.getByRole('link', { name: /^Compare with Alice/ });
+  for (let i = 1; i <= 5; i++) await box(i).check();
+  friends = all.slice(2); // 1 and 2 gone
+  await page.reload();
+  await expect(compare).toHaveText('Compare with Alice (3)');
+  await box(6).check();
+  await expect(compare).toHaveText('Compare with Alice (4)');
+  await box(7).check();
+  await expect(compare).toHaveText('Compare with Alice (5)');
+  friends = all;
+  await page.reload();
+  await expect(compare).toHaveText('Compare with Alice (5)');
+  // What I ticked last, on the list I had, is what stays.
+  for (const i of [3, 4, 5, 6, 7]) await expect(box(i)).toBeChecked();
+  await expect(box(1)).toBeDisabled();
+});
+
 test('A4 edge: a private friends list is named by its owner, with where Steam makes it public', async ({ page }) => {
   await asPlayer(page, DAVE);
   await page.goto('/');

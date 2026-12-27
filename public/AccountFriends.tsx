@@ -85,7 +85,9 @@ export function AccountFriends(props: {
   const toggle = (steamid: string, on: boolean) => {
     // From what is kept, not `selected`: until this account's list loads, that one is read against the previous one's.
     const others = kept().selected.filter((id) => id !== steamid);
-    keep({ selected: on ? [...others, steamid] : others });
+    // Friends missing from the list on screen give up their place first: they can't be unticked.
+    const missingFirst = [...others.filter((id) => !selected().has(id)), ...others.filter((id) => selected().has(id))];
+    keep({ selected: on ? [...missingFirst, steamid].slice(-MAX_COMPARED) : others });
   };
   const compareHref = createMemo(() =>
     compareUrl([props.accountIdentifiers.split(','), ...[...selected()].map((steamid) => [steamid])]),
