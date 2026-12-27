@@ -29,6 +29,7 @@ import { bindPanelKeyboardShortcuts } from './panelKeyboard.ts';
 import { initGameSearch } from './gameSearch.ts';
 import { addRecentGame, loadRecentGames } from './recentGames.ts';
 import { forgetDetails } from './detailsMemory.ts';
+import { dropEarlyList } from './earlyList.ts';
 import type { OwnerPlayer } from './panelSummaries.ts';
 import { setPanelParam, setLightboxParam, withAccountParam, bindRouter, COMPARE_PATH } from './urlState.ts';
 import { decodeListFormula } from './listShare.ts';
@@ -191,6 +192,7 @@ export function AppShell(props: RouteSectionProps): JSX.Element {
       () => scrollPageToTop(),
     ),
   );
+  createEffect(on(() => location.pathname, dropEarlyList, { defer: true }));
 
   // The one place a game-lookup, from anywhere in the shell, gets routed to wherever it belongs
   // — the currently mounted route's own registered handler if it has one (ListRoute: opens the

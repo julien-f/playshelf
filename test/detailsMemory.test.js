@@ -78,6 +78,15 @@ test('detailsMemory: forgotten by a ↻, and after CLIENT_CACHE_MAX_AGE_MS', (t)
   assert.equal(recallDetails(newRow(5)), false);
 });
 
+test('detailsMemory: a stream asked before a ↻ answered does not bring the old answer back', () => {
+  recallDetails(newRow(6)); // a list asks for it
+  forgetDetails(6);
+  rememberDetails(streamed(6)); // that list's stream, late
+  assert.equal(recallDetails(newRow(6)), false); // the next list asks again
+  rememberDetails(streamed(6));
+  assert.equal(recallDetails(newRow(6)), true);
+});
+
 test('detailsMemory: holds a whole 5000-game list, then drops the oldest', () => {
   for (let appid = 10_001; appid <= 15_000; appid++) rememberDetails(streamed(appid));
   assert.equal(recallDetails(newRow(10_001)), true);

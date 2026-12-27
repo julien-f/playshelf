@@ -1620,6 +1620,24 @@ test("L1 edge: a library that failed before the table's code is in is told witho
   expect(asked).toBe(1);
 });
 
+test("L1 edge: a page left before the table's code is in leaves its early failure behind", async ({ page }) => {
+  await asPlayer(page, ALICE);
+  let down = true;
+  await page.route('**/api/common-games', (route) =>
+    down ? route.fulfill({ status: 502, json: { error: 'Steam API error 503' } }) : route.fallback(),
+  );
+  const chunk = await gate(page, LIST_ROUTE_CHUNK);
+  const failed = page.waitForResponse('**/api/common-games');
+  await page.goto('/lists/owned', { waitUntil: 'commit' });
+  await (await failed).finished();
+  down = false;
+  await page.getByRole('link', { name: 'Home', exact: true }).click();
+  await expect(page).toHaveURL('/');
+  chunk.release();
+  await goInApp(page, '/lists/owned');
+  await expect(rows(page)).toHaveCount(6);
+});
+
 test("L1 edge: the early request is the shown account's only: a `?u=` link's, or none without one", async ({
   page,
 }) => {
