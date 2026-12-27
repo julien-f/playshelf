@@ -528,7 +528,7 @@ test('GET /lists/owned|wishlist?u=: names a cached account, with its avatar in a
   const fetchMock = t.mock.method(globalThis, 'fetch', async () => assert.fail('no upstream request'));
   seedPlayers();
   const owned = await api.get(`/lists/owned?u=${ALICE}`);
-  assert.match(owned.text, /<meta property="og:title" content="Alice's Library" \/>/);
+  assert.match(owned.text, /<meta property="og:title" content="Alice's Owned games" \/>/);
   assert.match(owned.text, /<meta property="og:description" content="Alice's Steam games, with [^"]+" \/>/);
   assert.match(owned.text, /<meta property="og:image" content="https:\/\/avatars\.example\/a\.jpg" \/>/);
   assert.match(owned.text, /<meta name="twitter:card" content="summary" \/>/);
@@ -538,7 +538,7 @@ test('GET /lists/owned|wishlist?u=: names a cached account, with its avatar in a
   const wishlist = await api.get('/lists/wishlist?u=https://steamcommunity.com/id/bobby/');
   assert.match(wishlist.text, /<meta property="og:title" content="Bob's Wishlist" \/>/);
   const family = await api.get(`/lists/owned?u=${ALICE},bobby`);
-  assert.match(family.text, /<meta property="og:title" content="Alice \+ Bob's Library" \/>/);
+  assert.match(family.text, /<meta property="og:title" content="Alice \+ Bob's Owned games" \/>/);
   assert.match(family.text, /<meta name="twitter:card" content="summary_large_image" \/>/);
 
   // No account, several slots, a cached miss, an unknown vanity name, an unnamed steam64: the site card.

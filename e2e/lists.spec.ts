@@ -560,8 +560,8 @@ test("Y3 edge: an account's new name reaches its open Owned list", async ({ page
   await page.goto('/lists/owned');
   await expect(rows(page)).toHaveCount(6);
   await renameAccount(await otherTab(page, pageErrors), 'Alice', 'Alicia');
-  await expect(page.locator('h1')).toContainText("Alicia's");
-  await expect(page).toHaveTitle(/^Alicia's/);
+  await expect(page.locator('h1')).toHaveText("Alicia's Owned games");
+  await expect(page).toHaveTitle("Alicia's Owned games — Playshelf");
   await expect(page.locator('.list-hero-account')).toContainText('Alicia');
 });
 
@@ -1208,7 +1208,7 @@ test('L5.5: Home opens a view from its list card, for the account being explored
   await page.getByRole('list', { name: 'Owned views' }).getByRole('link', { name: 'Short' }).click();
   await expect(page).toHaveURL(/\/lists\/owned\?.*view=short/);
   await expect(page).toHaveURL(/u=bob/);
-  await expect(page.getByRole('heading', { name: "Bob's Library" })).toBeVisible();
+  await expect(page.getByRole('heading', { name: "Bob's Owned games" })).toBeVisible();
   await expect(page.getByRole('navigation', { name: 'Views' }).getByRole('link', { name: 'Short' })).toHaveAttribute(
     'aria-current',
     'page',

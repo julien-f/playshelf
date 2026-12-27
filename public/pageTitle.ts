@@ -1,7 +1,7 @@
 // Shared document.title management. Two independent layers, composed here rather than by
 // whichever caller happens to run last:
 //
-// - `setBaseTitle(label)` — the current route's own context (an account's Library, a bundle's
+// - `setBaseTitle(label)` — the current route's own context (an account's Owned games, a bundle's
 //   title, a user list's name, …). Called by each route (HomeRoute/ListRoute/BundlesBrowseRoute/
 //   AboutRoute) as its own data resolves, and with `null` on unmount.
 // - `setGameTitle(label)` — whether the shared side panel has a game open, and its name. Called

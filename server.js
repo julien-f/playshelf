@@ -1964,7 +1964,7 @@ function accountListPreview(query, kind) {
   const name = slotName(members);
   const avatar = members.length === 1 && members[0].avatarfull;
   return {
-    title: capTitle(`${name}'s ${kind === 'owned' ? 'Library' : 'Wishlist'}`),
+    title: capTitle(`${name}'s ${kind === 'owned' ? 'Owned games' : 'Wishlist'}`),
     description: `${name}'s Steam ${kind === 'owned' ? 'games' : 'wishlist'}, with ratings, completion times and current prices.`,
     ...(typeof avatar === 'string' && { image: avatar, card: 'summary' }),
   };

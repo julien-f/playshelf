@@ -47,6 +47,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Back from comparing friends picked on Home finds the friends list open with the same friends ticked, until the tab closes
 - An open list follows the games or formula another tab changes, without a reload: your scroll, selection, open game and unsaved layout stay
 - A library or wishlist last read 7 days ago or more shows its Updated age in amber and says to refresh, on Home and on lists built from it
+- Owned is titled "Alice's Owned games" on its page, its tab and its link's preview, as the nav and Home name it, instead of "Alice's Library"
 
 ### Fixed
 

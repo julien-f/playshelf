@@ -448,7 +448,6 @@ export async function loadBundleList(run: LoadRun, bundleId: number, from: strin
 }
 
 export async function loadAccountList(run: LoadRun, kind: 'owned' | 'wishlist'): Promise<LoadResult> {
-  const label = kind === 'wishlist' ? 'Wishlist' : 'Library';
   // A `?u=` link is authoritative: while it resolves, or once it failed, the stored account isn't loaded in its
   // place, which would show someone else's library under a URL naming a specific account.
   const override = getAccountOverrideState();
@@ -456,14 +455,14 @@ export async function loadAccountList(run: LoadRun, kind: 'owned' | 'wishlist'):
   const account = linkPending ? null : getEffectiveCurrentAccount();
   if (!account) {
     const overrideText = accountOverrideStatusText(override);
-    run.identify({ title: label, needsAccount: !overrideText });
+    run.identify({ title: kind === 'wishlist' ? 'Wishlist' : 'Owned', needsAccount: !overrideText });
     run.setStatus(overrideText ?? '');
     return null;
   }
   const followed = followAccount(account);
   run.identify({
     get title() {
-      return `${accountDisplayLabel(followed())}'s ${label}`;
+      return `${accountDisplayLabel(followed())}'s ${kind === 'wishlist' ? 'Wishlist' : 'Owned games'}`;
     },
     get account() {
       return followed();

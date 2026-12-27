@@ -20,27 +20,27 @@ test('with nothing set, the title is the bare app name', () => {
 });
 
 test('setBaseTitle: sets the route context, suffixed with the app name', () => {
-  setBaseTitle('Library');
-  assert.equal(global.document.title, 'Library — Playshelf');
+  setBaseTitle('Owned');
+  assert.equal(global.document.title, 'Owned — Playshelf');
 });
 
 test('setBaseTitle(null): falls back to the bare app name', () => {
-  setBaseTitle('Library');
+  setBaseTitle('Owned');
   setBaseTitle(null);
   assert.equal(global.document.title, 'Playshelf');
 });
 
 test('setGameTitle: overrides the base title entirely while a game is open', () => {
-  setBaseTitle('Library');
+  setBaseTitle('Owned');
   setGameTitle('Half-Life 2');
   assert.equal(global.document.title, 'Half-Life 2 — Playshelf');
 });
 
 test('setGameTitle(null): restores whatever the base title already was', () => {
-  setBaseTitle('Library');
+  setBaseTitle('Owned');
   setGameTitle('Half-Life 2');
   setGameTitle(null);
-  assert.equal(global.document.title, 'Library — Playshelf');
+  assert.equal(global.document.title, 'Owned — Playshelf');
 });
 
 test('setGameTitle with no base set: falls back to the bare app name once closed', () => {
