@@ -26,7 +26,7 @@ No auth, same trust level as `GET /api/health`. In memory, reset on restart, exc
               limiterTrips: { [name]: count },
               dedupHits:    { [name]: count },
               cache:        { [group]: { hits, misses, forced } },
-              windowWaits:  { 'store-details' | 'hltb-search': { waits, avgWaitMs, maxWaitMs } },
+              windowWaits:  { [window or semaphore]: { waits, avgWaitMs, maxWaitMs, maxWaitAt } },
               heldAnswers:  { hltb: count },
               streams:      { count, games, fastUncached, storeUncached, closedEarly, closedEarlyCold, limited,
                               concurrentMax, cold, avgListedMs, maxListedMs, avgDoneMs, maxDoneMs },
@@ -84,9 +84,12 @@ What tuning the details stream's pools (`STREAM_CONCURRENCY`, server.js's `STREA
   - `closedEarly`: the client left before the end; `closedEarlyCold` of those, ones with something to fetch — the slowest loads, missing from the timings.
   - `concurrentMax`: streams open (every client's) when one started, the largest; `server.openStreams` is the live count.
   - Timings only from `cold` streams (something to fetch, ran to the end): `listed` when every game's fast part was sent (all rows listed), `done` at the end (store parts too). `null` with no cold stream. Absent from `lastHour` with no stream in it.
-- `windowWaits`: reservations that queued for a rolling cap's place (`createWindow`, `lib/upstream.js`), and how long. Counted per attempt: a 429's retry reserves again. Waits with no 429s on `getAppDetails` (or HLTB's `search`) mean the cap, not the upstream, is the limit; 429s with no waits, a cap too high.
+- `windowWaits`: calls that queued for a rolling cap's place (`createWindow`: `store-details`, `hltb-search`) or a semaphore's slot (`createSemaphore`: `store`, `tag`, `proton`, `reviews`, `hltb`, `itad-info`), and how long. One that went straight through isn't counted, nor one still queued; a 429's retry queues again; a call through both counts under each. `maxWaitAt`: when the longest wait ended.
+  - Rolling cap: waits with no 429s on `getAppDetails` (or HLTB's `search`) mean the cap, not the upstream, is the limit; 429s with no waits, a cap too high.
+  - Semaphore: any cold load queues there by design, so read the wait with the label's latency. Long waits with normal latency = our own cap and pacing (`UPSTREAM_MIN_INTERVAL_MS`, `STORE_MIN_INTERVAL_MS`); with high latency = a slow upstream, whose calls hold the slots longer.
+  - A 429's pause holds the slots, so it lengthens the waits behind it; the paused call's own is in neither its wait nor its latency. A call an open breaker refuses at its turn counts as a wait, not as a request.
 - `heldAnswers.hltb`: lookups HLTB's failed-lookup hold answered without a request; `upstreams.hltb.held`, games held now.
-- Already answered elsewhere: appdetails 429s (`outbound['steam-store'].getAppDetails.statuses`), whether `UPSTREAM_MIN_INTERVAL_MS` is the limit (`upstreams[group].semaphores`' queues and the labels' latency).
+- Already answered elsewhere: appdetails 429s (`outbound['steam-store'].getAppDetails.statuses`), the semaphores' queues right now (`upstreams[group].semaphores`).
 
 ### Event loop — `eventLoop`
 
@@ -109,7 +112,7 @@ What tuning the details stream's pools (`STREAM_CONCURRENCY`, server.js's `STREA
 
 - `breaker` (`lib/circuitBreaker.js`; Steam store, HLTB search, ProtonDB): `blockedUntil` (open while in the future; 0 = never tripped), `tripCount` (lifetime, tells "once long ago" from "every 20 minutes"), `consecutive403s` (one more trips it; HLTB also counts a 401 on a fresh token, [integrations.md](integrations.md#hltb--no-npm-package)).
 - `windows` (one per named `createWindow`): `inWindow` sends in the trailing window, `reserved` places taken but not sent, `waiting` queued for one, `maxQueueSeen` (lifetime).
-- `semaphores` (one per `createSemaphore`): `active`/`queued` now, `maxQueueSeen` (lifetime high-water mark), `rejected` (calls turned away by the `SEMAPHORE_MAX_QUEUE` valve; should stay 0). High latency with low `queued` = slow upstream; high `queued` = our own concurrency cap.
+- `semaphores` (one per `createSemaphore`): `active`/`queued` now, `maxQueueSeen` (lifetime high-water mark), `rejected` (calls turned away by the `SEMAPHORE_MAX_QUEUE` valve; should stay 0). High latency with low `queued` = slow upstream; high `queued` with normal latency = our own concurrency cap. Past waits: [`windowWaits`](#list-loading--streams-windowwaits-heldanswers).
 - `server.process` (`getProcessStats`, `lib/metrics.js`): memory now (`rssMb`, `heapUsedMb`, `externalMb`), the largest RSS since start (`maxRssMb`), and the size of `db.sqlite` and its WAL (`null` for an in-memory database, or no WAL right after a checkpoint). A heap that only grows across reads is a leak; a WAL that keeps growing, a checkpoint that can't run.
 - `budget`: current usage per outbound group, listed from startup (0 used); `budgetCeilings` holds the ceilings, the same for every group (`null` = disabled). See below.
 

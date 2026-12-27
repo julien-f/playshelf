@@ -9,6 +9,7 @@ const assert = require('node:assert/strict');
 const { getProtonDbStatus, getStoreBrowseItem } = require('../lib/steam');
 const { getHLTB, _resetAuth } = require('../lib/hltb');
 const { _reset } = require('../lib/cache');
+const { getMetrics } = require('../lib/metrics');
 const { createRetryingFetch, createSemaphore, createWindow } = require('../lib/upstream');
 
 const flush = () => new Promise((r) => setImmediate(r));
@@ -188,8 +189,7 @@ test('createRetryingFetch: each retry of a 429 takes its own place in the window
 
 test('createWindow: reports its live state, and the wait of each reservation that had to queue', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 0 });
-  const waits = [];
-  const window = createWindow(1, 1000, { name: 'stats-test', onWait: (ms) => waits.push(ms) });
+  const window = createWindow(1, 1000, { name: 'stats-test' });
   const granted = [];
   for (let i = 0; i < 3; i++) void window.reserve().then((place) => granted.push(place));
   await settle();
@@ -198,6 +198,38 @@ test('createWindow: reports its live state, and the wait of each reservation tha
   assert.deepEqual(window.getStats(), { max: 1, inWindow: 1, reserved: 0, waiting: 2, maxQueueSeen: 2 });
   t.mock.timers.tick(1000);
   await settle();
-  assert.deepEqual(waits, [1000], 'the first went at once, unrecorded; the second waited a full window');
+  assert.deepEqual(
+    getMetrics().lastHour.windowWaits['stats-test'],
+    { waits: 1, avgWaitMs: 1000, maxWaitMs: 1000, maxWaitAt: new Date(1000).toISOString() },
+    'the first went at once, unrecorded; the second waited a full window',
+  );
   assert.equal(window.getStats().waiting, 1);
+});
+
+test('createSemaphore: reports how long each call that had to queue waited, pacing included', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 0 });
+  t.mock.method(console, 'warn', () => {});
+  const limit = createSemaphore(1, 500, 'waits-test', { maxQueue: 2 });
+  const call = () => limit(() => new Promise((resolve) => setTimeout(resolve, 100)));
+  const waits = (window = 'sinceRestart') => getMetrics()[window].windowWaits['waits-test'];
+  const pass = async (...steps) => {
+    for (const ms of steps) {
+      t.mock.timers.tick(ms);
+      await settle();
+    }
+  };
+  void call();
+  void call();
+  void call();
+  await assert.rejects(call(), /Too many queued/);
+  assert.equal(waits(), undefined, 'the first started at once, the refused one never will; the others still wait');
+  await pass(100, 500, 100, 500); // the second starts at 600 ms, the third at 1200
+  const worst = { maxWaitMs: 1200, maxWaitAt: new Date(1200).toISOString() };
+  assert.deepEqual(waits(), { waits: 2, avgWaitMs: 900, ...worst });
+  await pass(100, 500);
+  void call(); // a free slot
+  void call();
+  await pass(100, 500);
+  assert.deepEqual(waits(), { waits: 3, avgWaitMs: 800, ...worst }, 'a shorter wait keeps the worst one and its date');
+  assert.deepEqual(waits('lastHour'), waits());
 });
