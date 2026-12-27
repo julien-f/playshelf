@@ -95,7 +95,7 @@ Unsaved combined lists, viewed live with "Save as a list", are at `/lists/shared
 
 - **A link needing more searches than a visitor gets a minute is refused** before any is sent, rather than failing whole and spending the visitor's budget: `accountSearches` (`listResolve.ts`) counts each account's Owned and Wishlist once, nested lists included, as `/api/common-games` and `/api/wishlist` share `SEARCH_RATE_LIMIT_MAX`. A comparison lands on `/lists/compare`'s form to remove players; its `?u=` links are counted by player there.
   - It's a ceiling: the server doesn't count accounts it has cached, which the page can't know, so a link that would have loaded can be refused.
-  - The limit is in the page: `sendAppShell` writes a `searches-per-minute` meta tag (`searchLimit.ts`), so no request and no wait. Vite's dev server writes none: nothing is refused there.
+  - The limit is in the page: `sendPage` writes a `searches-per-minute` meta tag (`searchLimit.ts`), so no request and no wait. Vite's dev server writes none: nothing is refused there.
   - Saved lists aren't checked.
 
 `ListRef`s into account-scoped system lists (`account-owned`/`account-wishlist`) always pin an explicit `accountId`, so a saved "Alice ∩ Bob" keeps meaning that whatever `currentAccount` becomes.
