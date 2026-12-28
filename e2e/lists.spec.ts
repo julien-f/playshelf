@@ -1363,12 +1363,22 @@ test('L5.5: Home opens a view from its list card, for the account being explored
   await expect(rows(page)).toHaveCount(4); // Bob never played his: every game is under 2 h
 });
 
-test('L5 edge: a link to a deleted view shows the whole list, and says so', { tag: '@any-width' }, async ({ page }) => {
-  await asPlayer(page, ALICE);
-  await page.goto('/lists/owned?view=gone');
-  await expect(rows(page)).toHaveCount(6);
-  await expect(page.getByText('This view no longer exists')).toBeVisible();
-});
+test(
+  "L5 edge: a link to a view this browser doesn't have shows the whole list, and says so",
+  {
+    tag: '@any-width',
+  },
+  async ({ page }) => {
+    await asPlayer(page, ALICE);
+    await page.goto('/lists/owned?view=gone');
+    await expect(rows(page)).toHaveCount(6);
+    await expect(
+      page.getByText(
+        "This view isn't in this browser: it was deleted, or it was made in another one. Showing the whole list.",
+      ),
+    ).toBeVisible();
+  },
+);
 
 test('L4 edge: Recently Looked Up lists the latest lookup first, and says it keeps 500', async ({ page }) => {
   await asPlayer(page, ALICE);

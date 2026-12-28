@@ -96,6 +96,28 @@ test('R1.1,3-6: rank chosen games, stop, resume on the same ones', async ({ page
   await expect(page.getByText('Comparing 3 chosen games.')).toBeVisible();
 });
 
+test('R1 edge: Undo right after resuming says it covers the answers of this session', async ({ page }) => {
+  await asPlayer(page, ALICE);
+  await page.goto('/lists/owned');
+  await rankChosen(page, ['Portal 2', 'Terraria', 'Hades']);
+  const undo = page.getByRole('button', { name: /^Undo/ });
+  const why = page.getByText("Undo covers this session's answers");
+  await page.getByRole('button', { name: /^Tie/ }).click();
+  await expect(undo).toBeEnabled();
+  await expect(why).toHaveCount(0);
+  await page.getByRole('link', { name: 'Back to list' }).click();
+  await page.getByRole('link', { name: /^Continue: \d+ chosen left$/ }).click();
+
+  await expect(undo).toBeDisabled();
+  await expect(undo).toHaveAccessibleDescription("Undo covers this session's answers.");
+  await expect(why).toBeInViewport();
+  await page.getByRole('button', { name: /^Tie/ }).click();
+  await expect(page.locator('.rank-done')).toBeVisible();
+  await page.getByRole('button', { name: 'Undo last answer' }).click();
+  await expect(undo).toBeDisabled();
+  await expect(why).toBeVisible();
+});
+
 test(
   "R1 edge: closing the ranking's side panel returns focus to its Details button",
   { tag: '@any-width' },

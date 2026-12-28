@@ -85,6 +85,9 @@ export function getCurrentAccount(): AccountSlot | null {
   return getPref<AccountSlot | null>(CURRENT_ACCOUNT_KEY, null);
 }
 
+// Whether this browser holds an account of the visitor's; a `?u=` link's isn't one.
+export const hasStoredAccount = (): boolean => !!(getMyAccount() ?? getCurrentAccount());
+
 export function setCurrentAccount(picked: AccountSlot | null): void {
   const account = picked && withStoredDisplay(picked);
   setPref(CURRENT_ACCOUNT_KEY, account);

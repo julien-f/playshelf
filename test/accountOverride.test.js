@@ -150,7 +150,19 @@ test('syncFromUrl: a link that cannot be resolved reports the error and leaves n
 
   assert.equal(sync.getState().state, 'error');
   assert.equal(sync.getState().message, 'No such user');
+  assert.equal(sync.getState().isPrivate, false);
   assert.equal(getAccountOverride(), null);
+});
+
+test('syncFromUrl: a private library is told apart from any other failure', async (t) => {
+  const body = { error: "Frank's games aren't public.", accounts: [{ steamid: '6', name: 'Frank' }] };
+  withFetch(t, async () => Response.json(body, { status: 400 }));
+  const sync = createAccountOverrideSync();
+
+  sync.syncFromUrl('?u=frank');
+  await settle();
+
+  assert.equal(sync.getState().isPrivate, true);
 });
 
 test('syncFromUrl: a superseded resolve never overwrites a newer one', async (t) => {

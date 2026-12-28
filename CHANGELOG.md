@@ -49,6 +49,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - An open list follows the games or formula another tab changes, without a reload: your scroll, selection, open game and unsaved layout stay
 - A library or wishlist last read 7 days ago or more shows its Updated age in amber and says to refresh, on Home and on lists built from it
 - Owned is titled "Alice's Owned games" on its page, its tab and its link's preview, as the nav and Home name it, instead of "Alice's Library"
+- A link to a view or list this browser doesn't have says so, and how your own lists sync, instead of that it no longer exists
+- A link opened with no account or layout of your own no longer mentions them, and Reset layout leaves a shared layout
+- A ranking says why Undo is off right after you resume it
 
 ### Fixed
 
@@ -84,6 +87,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Fanatical Pick & mix bundles no longer show day-old prices as current when Fanatical stops answering: they read "Varies" until it is back
 - Bundles' countdowns, New and Ending soon counts stay current while the page is left open
 - A player's new Steam name reaches an open list's title, formula and columns as soon as another tab picks it up, without a reload
+- A private library's message links Steam's privacy settings on lists, links and rankings too
 
 ### Development
 

@@ -32,12 +32,14 @@ import {
   noteLimitMessage,
   fetchGameDetails,
   isPlainClick,
+  isPrivateLibrary,
   isTextEntry,
   scoreColor,
   steamAppAsset,
 } from './utils.ts';
 import { registerRouteHandlers } from './AppShell.tsx';
 import Kbd from './Kbd.tsx';
+import { SteamPrivacyLink } from './SteamPrivacyLink.tsx';
 import { focusFirst, focusLost, handOffFocus, keepFocus } from './focusHandoff.ts';
 import type { Game, GameDetails, GameDetailsReply } from './types.ts';
 import { createStaleGuard } from './staleGuard.ts';
@@ -78,6 +80,7 @@ export default function RankRoute() {
   }
   const [title, setTitle] = createSignal('');
   const [status, setStatus] = createSignal('Resolving list…');
+  const [isPrivate, setIsPrivate] = createSignal(false); // the status is a private library's
   // A failed Refresh outranks a `{ limited }` reply, until that game's next Refresh succeeds.
   const [refreshFailure, setRefreshFailure] = createSignal<{ appid: number; text: string } | null>(null);
   const [limited, setLimited] = createSignal('');
@@ -89,6 +92,7 @@ export default function RankRoute() {
   const [state, setState] = createSignal<RankingState | null>(null);
   const [pair, setPair] = createSignal<RankingPair | null>(null);
   const [undoStack, setUndoStack] = createSignal<RankingState[]>([]);
+  const [undoDropped, setUndoDropped] = createSignal(false); // by another tab's write (followStored)
   // X (exclude) or I (details panel) arms an action; the next ←/→ says which side.
   const [armed, setArmed] = createSignal<'exclude' | 'info' | null>(null);
   const excludeArmed = () => armed() === 'exclude';
@@ -118,6 +122,7 @@ export default function RankRoute() {
   async function load(): Promise<void> {
     const token = loadGuard.next();
     lastStored = ''; // until this list's ranking is read
+    setIsPrivate(false);
     const list = getList(params.listId!);
     if (!list || list.kind !== 'ranked') {
       setStatus("This ranked list isn't in this browser: it was deleted, or it was made in another one.");
@@ -143,12 +148,14 @@ export default function RankRoute() {
       showNext(nextPair(stored, appids, opts()), false);
       restorePanel();
       setUndoStack([]);
+      setUndoDropped(false);
       setStatus('');
       setRefreshFailure(null);
       setLimited('');
     } catch (err) {
       if (loadGuard.isStale(token)) return;
       setStatus(`Error: ${(err as Error).message}`);
+      setIsPrivate(isPrivateLibrary(err));
     }
   }
 
@@ -254,6 +261,7 @@ export default function RankRoute() {
     const stored = getRanking(params.listId!);
     if (!src || !lastStored || JSON.stringify(stored) === lastStored) return false;
     lastStored = JSON.stringify(stored);
+    setUndoDropped(true);
     showAnswered(nextPair(stored, src, opts()), [], false);
     return true;
   }
@@ -449,7 +457,15 @@ export default function RankRoute() {
         <h1>{title()}</h1>
       </header>
       <Show when={shownStatus()}>
-        <div class="list-status">{shownStatus()}</div>
+        <div class="list-status">
+          <span>
+            {shownStatus()}
+            <Show when={isPrivate()}>
+              {' '}
+              <SteamPrivacyLink />
+            </Show>
+          </span>
+        </div>
       </Show>
       <Show when={focus()}>
         {(f) => (
@@ -551,13 +567,26 @@ export default function RankRoute() {
                   <kbd>S</kbd>
                 </Show>
               </button>
-              <button type="button" class="btn" disabled={!undoStack().length} onClick={undo}>
+              <button
+                type="button"
+                class="btn"
+                disabled={!undoStack().length}
+                aria-describedby={undoStack().length ? undefined : 'rank-undo-note'}
+                onClick={undo}
+              >
                 Undo{' '}
                 <Show when={!isPanelOpen()}>
                   <kbd>Z</kbd>
                 </Show>
               </button>
             </div>
+            <Show when={!undoStack().length}>
+              <p id="rank-undo-note" class="rank-undo-note">
+                {undoDropped()
+                  ? "This ranking changed in another tab: earlier answers can't be undone here."
+                  : "Undo covers this session's answers."}
+              </p>
+            </Show>
             <p class="rank-hint">
               <For
                 each={[

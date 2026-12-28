@@ -479,6 +479,9 @@ export class ApiError extends Error {
   }
 }
 
+// Whether `err` is a private library's, which the viewer can fix in Steam's settings (SteamPrivacyLink.tsx).
+export const isPrivateLibrary = (err: unknown): boolean => err instanceof ApiError && !!err.accounts;
+
 // The server's own words for a 429 (this client asked too much), shown instead of "didn't answer".
 export const refusalMessage = (err: unknown): string | undefined =>
   err instanceof ApiError && err.status === 429 ? err.message : undefined;

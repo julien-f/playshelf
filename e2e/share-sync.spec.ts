@@ -105,6 +105,50 @@ test("S3 edge: editing a shared layout warns it's lost on reload unless kept", a
   await expect(page.getByRole('button', { name: 'Share layout' })).toBeFocused(); // not dropped to <body>
 });
 
+test(
+  "S3 edge: a link's account is said to leave mine unchanged only when I have one",
+  { tag: '@any-width' },
+  async ({ page, browser, pageErrors }) => {
+    const says = async (p: Page, text: string) => {
+      await p.goto('/?u=alice');
+      await expect(p.locator('.account-override')).toContainText(`Exploring Alice — ${text}.`);
+      await p.getByRole('button', { name: /^Account: Alice/ }).click();
+      await expect(p.locator('.account-chip-note')).toContainText(`Exploring Alice from a link — ${text}.`);
+    };
+    await says(page, 'you have no account yet');
+
+    const mine = await (await browser.newContext()).newPage();
+    mine.on('pageerror', (err) => pageErrors.push(err.message));
+    await mockApi(mine);
+    await asPlayer(mine, BOB);
+    await says(mine, 'your own account is unchanged');
+  },
+);
+
+test('S3 edge: a shared layout offers Use my own only over a layout of mine', async ({ page }) => {
+  const tv = encodeURIComponent(JSON.stringify({ sorts: [{ key: 'name', dir: 'desc' }] }));
+  const banner = page.getByRole('status').filter({ hasText: 'shared link' });
+  await page.goto(`/lists/owned?u=alice&tv=${tv}`);
+  await expect(rows(page).first()).toContainText('Valheim');
+  await expect(banner.getByRole('button')).toHaveText(['Keep as my layout']);
+  // Reset layout is the way out without keeping it.
+  await page.getByRole('button', { name: 'Reset layout' }).click();
+  await expect(page.locator('.pref-unsaved-banner')).toHaveCount(0);
+  await expect(rows(page).first()).not.toContainText('Valheim');
+
+  await page.goto(`/lists/owned?u=alice&tv=${tv}`);
+  await banner.getByRole('button', { name: 'Keep as my layout' }).click();
+  await expect(banner).toHaveCount(0);
+
+  // Now one of mine: the next link's can be left for it.
+  const other = encodeURIComponent(JSON.stringify({ pageSize: 25 }));
+  await page.goto(`/lists/owned?u=alice&tv=${other}`);
+  await expect(banner.getByRole('button')).toHaveText(['Keep as my layout', 'Use my own']);
+  await banner.getByRole('button', { name: 'Use my own' }).click();
+  await expect(banner).toHaveCount(0);
+  await expect(rows(page).first()).toContainText('Valheim');
+});
+
 test("S3 edge: a tag filter or a similarity sort come and gone isn't a change to a shared layout", async ({ page }) => {
   await asPlayer(page, ALICE, { openCards: ['similar'] });
   const banner = page.locator('.pref-unsaved-banner');
@@ -134,17 +178,24 @@ test("S3 edge: a tag filter or a similarity sort come and gone isn't a change to
 });
 
 test(
-  "S3 edge: another browser's list link explains lists are local, under its own heading, and links Home",
+  "S3 edge: another browser's list link says how lists reach this one, under its own heading, and links Home",
   {
     tag: '@any-width',
   },
   async ({ page }) => {
     await page.goto('/lists/not-in-this-browser');
     await expect(page.getByRole('heading', { level: 1, name: 'List not found' })).toBeVisible();
-    await expect(page.getByText("This list isn't in this browser")).toBeVisible();
-    await expect(page.getByText('Share list')).toBeVisible();
+    const why = page.getByText("This list isn't in this browser");
+    await expect(why).toContainText('Your own lists sync once you sign in with Steam in both browsers');
+    await expect(why).toContainText('Share list');
     await page.getByRole('link', { name: 'Go to Home' }).click();
     await expect(page).toHaveURL('/');
+
+    // No sign-in on this server: no sync to suggest.
+    await session(page, null, {}, false);
+    await page.goto('/lists/not-in-this-browser');
+    await expect(why).toContainText('Share list');
+    await expect(why).not.toContainText('sign in with Steam');
   },
 );
 
@@ -297,6 +348,10 @@ test("Y3 edge: ranking one list in two tabs keeps both tabs' answers", async ({ 
   // It follows: a new pair, and the panel on the game gone from it closes.
   await expect(right(other)).not.toContainText('Portal 2');
   await expect(other.locator('#panel-title')).toBeHidden();
+  // Its undo stack is dropped, whatever it answered before.
+  await expect(other.getByRole('button', { name: /^Undo/ })).toHaveAccessibleDescription(
+    "This ranking changed in another tab: earlier answers can't be undone here.",
+  );
 
   // A pick holding focus there keeps it as the pair changes under it.
   await other.locator('.rank-card-pick').first().focus();

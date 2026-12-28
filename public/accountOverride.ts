@@ -23,9 +23,10 @@ import {
   urlWithoutAccountParam,
 } from './urlState.ts';
 import { resolveAccountSlot } from './accountData.ts';
-import { accountIdentifiers, setAccountOverride, setCurrentAccount } from './accountsStore.ts';
+import { accountIdentifiers, hasStoredAccount, setAccountOverride, setCurrentAccount } from './accountsStore.ts';
 import { createStaleGuard } from './staleGuard.ts';
 import type { AccountSlot } from './types.ts';
+import { isPrivateLibrary } from './utils.ts';
 
 export interface AccountOverrideState {
   // 'none'      — no `?u=` in the URL; the stored currentAccount is what's showing.
@@ -37,6 +38,7 @@ export interface AccountOverrideState {
   state: 'none' | 'resolving' | 'ready' | 'error';
   identifiers: string[];
   message?: string;
+  isPrivate?: boolean; // 'error' only: a private library, so the message comes with SteamPrivacyLink
 }
 
 const NONE: AccountOverrideState = { state: 'none', identifiers: [] };
@@ -90,7 +92,7 @@ export function createAccountOverrideSync() {
       (err: Error) => {
         if (guard.isStale(gen)) return;
         setAccountOverride(null);
-        setState({ state: 'error', identifiers, message: err.message });
+        setState({ state: 'error', identifiers, message: err.message, isPrivate: isPrivateLibrary(err) });
       },
     );
   }
@@ -132,6 +134,10 @@ export function accountSwitchHref(account: AccountSlot, location: Address = curr
   );
   return urlWithParams(params, onCompare ? '/' : location.pathname);
 }
+
+// What exploring a link's account leaves alone, said by Home's note and the nav chip's.
+export const ownAccountNote = (): string =>
+  hasStoredAccount() ? 'your own account is unchanged' : 'you have no account yet';
 
 // The one-line status a route shows in place of its own content while a `?u=` link is being
 // resolved or has failed — shared by HomeRoute and ListRoute so both explain a link that didn't

@@ -4,7 +4,7 @@ import { test, expect } from './test.ts';
 import { mockApi, patchJson, playTenHoursEach } from './mockApi.ts';
 import { asPlayer, gate, picksList, visibleBox, PRIVATE_LIBRARY } from './state.ts';
 import { row, rows, groupRows } from './rows.ts';
-import { ALICE, BOB, CAROL, DAVE } from './fixtures.ts';
+import { ALICE, BOB, CAROL, DAVE, FRANK } from './fixtures.ts';
 
 test('A1: first visit — resolve my account, then open my library', async ({ page }) => {
   await page.goto('/');
@@ -105,6 +105,48 @@ test('A1 edge: a private profile is named, with where Steam makes it public', as
     'href',
     'https://steamcommunity.com/my/edit/settings',
   );
+});
+
+test("A1 edge: a link to a private profile, or a list built on one, links Steam's privacy settings", async ({
+  page,
+}) => {
+  const link = { name: /Steam privacy settings/ };
+  const unresolved = `Couldn't resolve frank from this link: ${PRIVATE_LIBRARY}`;
+  const status = page.locator('.list-status');
+  for (const kind of ['owned', 'wishlist']) {
+    await page.goto(`/lists/${kind}?u=frank`);
+    await expect(status).toContainText(unresolved);
+    await expect(status.getByRole('link', link)).toBeVisible();
+  }
+  await page.getByRole('button', { name: 'No account' }).click();
+  await expect(page.locator('.account-chip-note')).toContainText(unresolved);
+  await expect(page.locator('.account-chip-note').getByRole('link', link)).toBeVisible();
+  await page.goto('/?u=frank');
+  await expect(page.locator('.account-override')).toContainText(unresolved);
+  await expect(page.locator('.account-override').getByRole('link', link)).toBeVisible();
+
+  // Another failure is nothing Steam's settings would fix.
+  await page.goto('/lists/owned?u=nobody');
+  await expect(status).toContainText('Cannot find Steam account');
+  await expect(status.getByRole('link', link)).toHaveCount(0);
+
+  // The account in use, gone private since it was added, and a ranking of its games.
+  const ranked = {
+    id: 'ranked',
+    name: 'My top',
+    kind: 'ranked',
+    source: { kind: 'account-owned', accountId: FRANK.steamid },
+    parentId: null,
+    order: 0,
+    createdAt: 0,
+    updatedAt: 0,
+  };
+  await asPlayer(page, FRANK, { lists: [ranked] });
+  for (const path of ['/lists/owned', '/lists/ranked', '/lists/ranked/rank']) {
+    await page.goto(path);
+    await expect(status, path).toContainText(PRIVATE_LIBRARY);
+    await expect(status.getByRole('link', link), path).toBeVisible();
+  }
 });
 
 test('A1 edge: an Explore card opens its list from anywhere on the card', async ({ page }) => {

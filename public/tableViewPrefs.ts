@@ -70,12 +70,6 @@ export function shareTableView(
   copyWithFeedback(btn, url, feedback);
 }
 
-// A blank view state resolves to the table's own `initialViewState` (default sort included), not to nothing.
-export function resetTableView(table: ViewStateApi, store: ViewStore): void {
-  table.setViewState({});
-  store.save({});
-}
-
 // ── Layout drafts ─────────────────────────────────────────────────────────────────────────────
 
 const DRAFT_PREFIX = 'steam.isonoe.net:layout-draft:';
@@ -180,11 +174,15 @@ export interface LayoutDraft {
   // something else than the link's. keepShared saves it, discardShared applies the draft or stored layout instead.
   viewingShared(): boolean;
   sharedEdited(): boolean;
+  // Whether discardShared has a layout of the viewer's to go back to, not just the default one.
+  hasOwn(): boolean;
   // The column order of the layout applied (the link's, else the stored one), where a temporary column goes back.
   columnOrder(): readonly string[] | undefined;
   keepShared(): void;
   discardShared(): void;
-  // What bind and resetTableView write through: every change goes to the draft.
+  // Back to the table's defaults, as a draft; leaves a shared link's layout, for a viewer with none of their own.
+  reset(): void;
+  // What bind and reset write through: every change goes to the draft.
   store: ViewStore;
   // The labels of what differs from the stored layout (diffViewLabels'), empty when nothing.
   changes(): string[];
@@ -247,6 +245,7 @@ export function layoutDraft(
       }),
     viewingShared,
     sharedEdited,
+    hasOwn: () => [storedLayout(), readDraft(id) ?? {}].some((view) => Object.keys(layout(view)).length > 0),
     columnOrder: () => (viewingShared() ? sharedView : storedLayout())?.columnOrder,
     keepShared() {
       setViewingShared(false);
@@ -254,6 +253,12 @@ export function layoutDraft(
     },
     discardShared() {
       table.setViewState(store.load());
+      setViewingShared(false);
+    },
+    // A blank view state resolves to the table's own `initialViewState` (default sort included), not to nothing.
+    reset() {
+      table.setViewState({});
+      store.save({});
       setViewingShared(false);
     },
     store,
