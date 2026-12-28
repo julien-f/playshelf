@@ -60,9 +60,14 @@ test('missingFeatures names what most games have and this one lacks', () => {
 
 test('missingFeatures: a partial or controller-specific support is not none', () => {
   const others = without('Full controller support');
-  assert.deepEqual(missingFeatures(meta([...others, 'Partial Controller Support'])), ['Partial controller support']);
+  assert.deepEqual(missingFeatures(meta([...others, 'Partial Controller Support'])), []);
+  assert.deepEqual(playModes(['Partial Controller Support']), ['Partial Controller Support']);
   assert.deepEqual(missingFeatures(meta([...others, 'DualSense Controller Support'])), []);
   assert.deepEqual(missingFeatures(meta([...others, 'Gamepad Recommended'])), []);
+});
+
+test('missingFeatures: a page naming no mode at all does not say single-player is missing', () => {
+  assert.deepEqual(missingFeatures(meta(without('Single-player'))), []);
 });
 
 test('missingFeatures: a free game has nothing to share, software no modes to miss', () => {

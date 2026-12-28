@@ -593,7 +593,7 @@ test("F1 edge: Tags & details names each chip's kind, grouped under its kind's l
 test('F1 edge: play modes show under the header, filter the list, and leave Features', async ({ page }) => {
   await asPlayer(page, ALICE, { openCards: ['tags'] });
   await page.goto('/lists/owned?game=620');
-  const modes = page.getByRole('list', { name: 'Play modes' });
+  const modes = page.getByRole('list', { name: 'Key features' });
   const coop = modes.getByRole('button', { name: 'Online Co-op, category', exact: true });
   await expect(modes.getByRole('button')).toHaveCount(1);
   await coop.click();
@@ -602,11 +602,12 @@ test('F1 edge: play modes show under the header, filter the list, and leave Feat
   await expect(page.locator('.panel-tags').getByRole('button', { name: 'Co-op, category', exact: true })).toBeVisible();
 });
 
-test('F1 edge: what a game lacks shows under its play modes, once its store page is in', async ({ page }) => {
+test('F1 edge: what a game lacks shows after its play modes, once its store page is in', async ({ page }) => {
   await asPlayer(page, ALICE);
   await page.goto('/lists/owned?game=620');
-  const missing = page.getByRole('list', { name: 'Missing features' });
-  await expect(missing.getByRole('listitem')).toHaveText([
+  const features = page.getByRole('list', { name: 'Key features' });
+  await expect(features.getByRole('listitem')).toHaveText([
+    'Online Co-op',
     'No single-player',
     'No controller support',
     'No Steam Cloud',

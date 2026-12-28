@@ -18,6 +18,7 @@ export const PLAY_MODE_FEATURES = [
   'Cross-Platform Multiplayer',
   'Remote Play Together',
   'Full controller support',
+  'Partial Controller Support',
 ] as const;
 
 export type PlayModeFeature = (typeof PLAY_MODE_FEATURES)[number];
@@ -38,23 +39,25 @@ export function playModes(categories: readonly string[] | undefined): PlayModeFe
   return PLAY_MODE_FEATURES.filter((f) => present.has(f) && !SAID_BY[f]?.some((s) => present.has(s)));
 }
 
-type NoteMeta = Pick<GameMeta, 'categories' | 'genres' | 'type' | 'isFree' | 'comingSoon'>;
+type StoreMeta = Pick<GameMeta, 'categories' | 'genres' | 'type' | 'isFree' | 'comingSoon'>;
 
-// What a released game's Steam page leaves out, or offers in part, that most games have. Nothing when the page lists no
+export type MissingFeature = 'No single-player' | 'No controller support' | 'No Steam Cloud' | 'No Family Sharing';
+
+// What a released game's Steam page leaves out that most games have. Nothing when the page lists no
 // feature at all: an incomplete page, not a game without any.
-export function missingFeatures(meta: NoteMeta | null | undefined): string[] {
+export function missingFeatures(meta: StoreMeta | null | undefined): MissingFeature[] {
   if (!meta || meta.type !== 'game' || meta.comingSoon || !meta.categories.length) return [];
   const has = new Set(meta.categories);
-  const notes: string[] = [];
+  const missing: MissingFeature[] = [];
   if (!isSoftware(meta)) {
-    if (!has.has('Single-player') && playModes(meta.categories).length) notes.push('No single-player');
-    if (has.has('Partial Controller Support')) notes.push('Partial controller support');
+    // Controller support alone says nothing about who plays: the page left its modes out.
+    const hasModes = playModes(meta.categories).some((m) => !/controller/i.test(m));
+    if (!has.has('Single-player') && hasModes) missing.push('No single-player');
     // "DualSense Controller Support" or "Gamepad Recommended" alone still says a controller works.
-    else if (!meta.categories.some((c) => /controller|gamepad|steam input/i.test(c)))
-      notes.push('No controller support');
-    if (!has.has('Steam Cloud')) notes.push('No Steam Cloud');
+    if (!meta.categories.some((c) => /controller|gamepad|steam input/i.test(c))) missing.push('No controller support');
+    if (!has.has('Steam Cloud')) missing.push('No Steam Cloud');
   }
   // Anyone can install a free game: nothing to share.
-  if (!meta.isFree && !has.has('Family Sharing')) notes.push('No Family Sharing');
-  return notes;
+  if (!meta.isFree && !has.has('Family Sharing')) missing.push('No Family Sharing');
+  return missing;
 }

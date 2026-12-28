@@ -24,7 +24,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - On a combined list, a game's panel says which of its sources hold it, e.g. whose wishlists it's on
 - A trailer's seek line in the lightbox shows how much is already loaded, in a lighter tone
 - The game panel shows how a game can be played (single-player, co-op, PvP, MMO, split screen, cross-platform, Remote Play Together, controller) under its header; click one to filter the list
-- The game panel says what a game lacks that most have: single-player, controller support, Steam Cloud or Family Sharing
+- The game panel marks with a crossed red icon what a game lacks that most have: single-player, controller support, Steam Cloud or Family Sharing
 
 ### Changed
 

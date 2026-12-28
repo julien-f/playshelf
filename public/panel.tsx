@@ -99,8 +99,10 @@ import Network from 'lucide-solid/icons/network';
 import Columns2 from 'lucide-solid/icons/columns-2';
 import Swords from 'lucide-solid/icons/swords';
 import Wifi from 'lucide-solid/icons/wifi';
+import Cloud from 'lucide-solid/icons/cloud';
+import House from 'lucide-solid/icons/house';
 import MonitorSmartphone from 'lucide-solid/icons/monitor-smartphone';
-import { missingFeatures, playModes, type PlayModeFeature } from './playModes.ts';
+import { missingFeatures, playModes, type MissingFeature, type PlayModeFeature } from './playModes.ts';
 import Info from 'lucide-solid/icons/info';
 import Tag from 'lucide-solid/icons/tag';
 import Sparkles from 'lucide-solid/icons/sparkles';
@@ -879,32 +881,42 @@ const PLAY_MODE_ICONS: Record<PlayModeFeature, () => JSX.Element> = {
   'Cross-Platform Multiplayer': () => <MonitorSmartphone />,
   'Remote Play Together': () => <Wifi />,
   'Full controller support': () => <Gamepad2 />,
+  'Partial Controller Support': () => <Gamepad2 />,
 };
 
-// Who the game plays with and how, in plain view: the question a comparison is opened for. Below, what it lacks.
-function PlayModes(props: { game: ReadonlyGame }): JSX.Element {
+const MISSING_FEATURE_ICONS: Record<MissingFeature, () => JSX.Element> = {
+  'No single-player': () => <User />,
+  'No controller support': () => <Gamepad2 />,
+  'No Steam Cloud': () => <Cloud />,
+  'No Family Sharing': () => <House />,
+};
+
+// Who the game plays with and how, in plain view: the question a comparison is opened for. Then what it lacks, as
+// labels: no column value to filter by.
+function KeyFeatures(props: { game: ReadonlyGame }): JSX.Element {
   const modes = createMemo(() => playModes(props.game.details?.meta?.categories));
-  const notes = createMemo(() => missingFeatures(props.game.details?.meta));
+  const missing = createMemo(() => missingFeatures(props.game.details?.meta));
   return (
-    <Show when={modes().length || notes().length}>
-      <div class="panel-play-modes">
-        <Show when={modes().length}>
-          <ul class="panel-play-modes-list" aria-label="Play modes">
-            <For each={modes()}>
-              {(m) => (
-                <li>
-                  <TagChip dim="categories" kind="category" value={m} icon={PLAY_MODE_ICONS[m]()} />
-                </li>
-              )}
-            </For>
-          </ul>
-        </Show>
-        <Show when={notes().length}>
-          <ul class="panel-missing-features" aria-label="Missing features" title="From the game's Steam store page">
-            <For each={notes()}>{(n) => <li>{n}</li>}</For>
-          </ul>
-        </Show>
-      </div>
+    <Show when={modes().length || missing().length}>
+      <ul class="panel-key-features" aria-label="Key features">
+        <For each={modes()}>
+          {(m) => (
+            <li>
+              <TagChip dim="categories" kind="category" value={m} icon={PLAY_MODE_ICONS[m]()} />
+            </li>
+          )}
+        </For>
+        <For each={missing()}>
+          {(m) => (
+            <li>
+              <Chip kind="label" class="chip--label-missing" title="Not listed on the game's Steam store page">
+                <span class="crossed-icon">{MISSING_FEATURE_ICONS[m]()}</span>
+                {m}
+              </Chip>
+            </li>
+          )}
+        </For>
+      </ul>
     </Show>
   );
 }
@@ -1448,7 +1460,7 @@ function PanelRest(props: { game: ReadonlyGame }): JSX.Element {
           <MoreActions game={g} copied={copiedIcon} />
         </div>
       </div>
-      <PlayModes game={g} />
+      <KeyFeatures game={g} />
       {/* A free demo is a "try before you buy" call to action, not supplementary info like the
           Website/Workshop links tucked into "⋯ More". */}
       <Show when={!g.loading && g.details?.demo}>
