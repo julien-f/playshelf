@@ -112,6 +112,7 @@ interface PanelOptions extends RouteOwners {
   onListChanged: (listId: string) => void; // a manual list gained or lost the open game
   onNavigateGame: (appid: number, name: string) => void;
   onClose: (opts?: { leavingRoute?: boolean }) => void;
+  sourcesHolding: (appid: number) => string[]; // the names of the open combined list's sources with the game
   hasList: () => boolean;
   isOwnedList: () => boolean;
   similarTo: () => number | null;
@@ -1251,6 +1252,16 @@ function OwnershipRow(props: { game: ReadonlyGame }): JSX.Element {
   );
 }
 
+// Which of a combined list's sources hold the game: a flat list's table doesn't say.
+function InSources(props: { appid: number }): JSX.Element {
+  const names = createMemo(() => panelOptions.sourcesHolding(props.appid));
+  return (
+    <Show when={names().length}>
+      <p class="panel-sources">In: {names().join(', ')}</p>
+    </Show>
+  );
+}
+
 function PanelRest(props: { game: ReadonlyGame }): JSX.Element {
   // The one deliberate capture of a "reactive variable" in this file: `props.game` is the game
   // *object*, and PanelBody renders this component under a `keyed` <Show>, so a different game
@@ -1373,6 +1384,7 @@ function PanelRest(props: { game: ReadonlyGame }): JSX.Element {
           </a>
         )}
       </Show>
+      <InSources appid={g.appid} />
       <NoteCard game={g} />
       <PanelTiles game={g} />
       <PriceCard

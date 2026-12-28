@@ -88,6 +88,7 @@ interface RouteHandlers {
   isTagActive?: (dim: string, value: string) => boolean;
   getOwners?: (appid: number) => OwnerPlayer[] | null; // each player, owning or not; null: the current account's (panel.tsx)
   hasOwners?: () => boolean; // the route has owners of its own (a list's players), even before they resolve
+  sourcesHolding?: (appid: number) => string[]; // a combined list's sources with the game, as its formula names them
   isOwnedList?: boolean; // the panel's similar owned games would only repeat it
   similarTo?: () => number | null; // the game the list is sorted by similarity to
   setSimilarTo?: (appid: number | null) => void;
@@ -327,6 +328,7 @@ export function AppShell(props: RouteSectionProps): JSX.Element {
       tagsFilterable,
       getOwners: (appid) => routeHandlers.getOwners?.(appid) ?? null,
       hasOwners: () => routeHandlers.hasOwners?.() ?? false,
+      sourcesHolding: (appid) => (hasList() ? (routeHandlers.sourcesHolding?.(appid) ?? []) : []),
       hasList,
       isOwnedList,
       similarTo: () => (hasList() ? (routeHandlers.similarTo?.() ?? null) : null),

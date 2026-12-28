@@ -2983,7 +2983,7 @@ export default function ListRoute() {
                   <Show when={source.desc.href} fallback={<span>{source.desc.label}</span>}>
                     {(href) => <A href={withAccountParam(href())}>{source.desc.label}</A>}
                   </Show>
-                  <span class="list-formula-count">{source.count}</span>
+                  <span class="list-formula-count">{source.appids.size}</span>
                   <Show when={source.leftOut}>
                     {(n) => (
                       <span class="list-formula-leftout" title="Games in this bundle with no Steam listing">
@@ -2997,7 +2997,7 @@ export default function ListRoute() {
                         class="list-formula-leftout"
                         title="Steam's search returns its most relevant games first; only these count here"
                       >
-                        (first {source.count} of about {total()})
+                        (first {source.appids.size} of about {total()})
                       </span>
                     )}
                   </Show>
@@ -3026,6 +3026,13 @@ export default function ListRoute() {
         </Show>
       </>
     );
+  }
+
+  // For the panel. Players' libraries alone are left to its Owned by.
+  function sourcesHolding(appid: number): string[] {
+    const sources = loaded()?.sources ?? [];
+    if (sources.length < 2 || isComparison(combineList()?.sources ?? [])) return [];
+    return [...new Set(sources.filter((s) => s.appids.has(appid)).map((s) => s.desc.label))];
   }
 
   function heroNote(): JSX.Element | undefined {
@@ -3440,6 +3447,7 @@ export default function ListRoute() {
           : null,
       isOwnedList: kind === 'owned',
       hasOwners: hasPlayers,
+      sourcesHolding,
       similarTo,
       setSimilarTo,
     });

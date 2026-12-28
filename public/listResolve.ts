@@ -114,11 +114,11 @@ export async function resolveRef(
 }
 
 // What each of a dynamic list's own sources contributed, in `sources[]` order — its combine.ts
-// key (so a MembershipGroup's keys can be mapped back to the ref that produced them) and how
-// many appids it resolved to. Empty for a manual list.
+// key (so a MembershipGroup's keys can be mapped back to the ref that produced them) and the
+// appids it resolved to. Empty for a manual list.
 export interface ResolvedSource {
   key: string;
-  count: number;
+  appids: ReadonlySet<number>;
 }
 
 export interface ResolvedList {
@@ -158,7 +158,7 @@ export async function resolveListWithSources(
     if (!list.source) return { result: new Set(), sources: [] };
     const key = labelForRef(list.source, 0);
     const appids = await resolveRef(list.source, fetchers, visited, depth + 1);
-    return { result: appids, sources: [{ key, count: appids.size }] };
+    return { result: appids, sources: [{ key, appids }] };
   }
 
   const sources = list.sources ?? [];
@@ -171,7 +171,7 @@ export async function resolveListWithSources(
   const op: CombineOp = list.op ?? 'union';
   return {
     result: combine(op, labeled),
-    sources: labeled.map((l) => ({ key: l.key, count: l.appids.size })),
+    sources: labeled,
   };
 }
 

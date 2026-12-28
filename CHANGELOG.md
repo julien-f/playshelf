@@ -21,6 +21,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - A line under Home's Your lists says they are kept in this browser only until you sign in with Steam
 - Games being given away read Free in Best Deal and Price Status, join Bargains, and a Free now count in a list's header shows only them
 - Link previews name a shared combined list and a search, show the open game's card on a search, and give the page's address
+- On a combined list, a game's panel says which of its sources hold it, e.g. whose wishlists it's on
 
 ### Changed
 

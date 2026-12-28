@@ -201,7 +201,7 @@ test("flattenCombineResult: MembershipGroup[] flattens to the union of every gro
 
 // ── resolveListWithSources — what each source contributed ────────────────────────────────────
 
-test("resolveListWithSources: reports each source's combine key and appid count, in the list's own order", async () => {
+test("resolveListWithSources: reports each source's combine key and appids, in the list's own order", async () => {
   const fetchers = makeFetchers({
     accountOwned: async () => set(1, 2, 3),
     accountWishlist: async () => set(3, 4),
@@ -214,8 +214,8 @@ test("resolveListWithSources: reports each source's combine key and appid count,
   const { result, sources } = await resolveListWithSources(list, fetchers);
   assert.deepEqual(result, set(3));
   assert.deepEqual(sources, [
-    { key: 'account-owned:acc1', count: 3 },
-    { key: 'account-wishlist:acc1', count: 2 },
+    { key: 'account-owned:acc1', appids: set(1, 2, 3) },
+    { key: 'account-wishlist:acc1', appids: set(3, 4) },
   ]);
 });
 
@@ -236,7 +236,7 @@ test('resolveListWithSources: the keys match the ones combine puts on a group-by
   }
 });
 
-test('resolveListWithSources: a nested user list counts as the size of what it resolved to', async () => {
+test('resolveListWithSources: a nested user list holds what it resolved to', async () => {
   const inner = dynamicList('inner', 'union', [{ kind: 'account-owned', accountId: 'acc1' }, { kind: 'recent-games' }]);
   const fetchers = makeFetchers({
     accountOwned: async () => set(1, 2),
@@ -250,8 +250,8 @@ test('resolveListWithSources: a nested user list counts as the size of what it r
 
   const { sources } = await resolveListWithSources(outer, fetchers);
   assert.deepEqual(sources, [
-    { key: 'list:inner', count: 3 },
-    { key: 'account-wishlist:acc1', count: 0 },
+    { key: 'list:inner', appids: set(1, 2, 3) },
+    { key: 'account-wishlist:acc1', appids: set() },
   ]);
 });
 
@@ -261,15 +261,15 @@ test('resolveListWithSources: a manual list has no sources, just its stored appi
   assert.deepEqual(sources, []);
 });
 
-test('resolveListWithSources: a dangling source contributes 0 rather than failing the resolve', async () => {
+test('resolveListWithSources: a dangling source contributes nothing rather than failing the resolve', async () => {
   const list = dynamicList('d', 'union', [{ kind: 'user', listId: 'gone' }, { kind: 'recent-games' }]);
   const fetchers = makeFetchers({ recentGames: async () => set(5) });
 
   const { result, sources } = await resolveListWithSources(list, fetchers);
   assert.deepEqual(result, set(5));
   assert.deepEqual(sources, [
-    { key: 'list:gone', count: 0 },
-    { key: 'recent-games', count: 1 },
+    { key: 'list:gone', appids: set() },
+    { key: 'recent-games', appids: set(5) },
   ]);
 });
 
@@ -286,7 +286,7 @@ test('resolveListWithSources: a ranked list resolves to its one source', async (
   };
   const { result, sources } = await resolveListWithSources(ranked, fetchers);
   assert.deepEqual(result, set(1, 2));
-  assert.deepEqual(sources, [{ key: 'list:m1', count: 2 }]);
+  assert.deepEqual(sources, [{ key: 'list:m1', appids: set(1, 2) }]);
 });
 
 // ── developer / publisher sources ────────────────────────────────────────────────────────────
@@ -322,7 +322,7 @@ test('resolveRef: a nameless developer source resolves to an empty set without c
 test('resolveListWithSources: a developer source is keyed by its name', async () => {
   const list = dynamicList('d', 'union', [{ kind: 'developer', name: 'A' }]);
   const { sources } = await resolveListWithSources(list, makeFetchers({ creator: async () => set(1, 2) }));
-  assert.deepEqual(sources, [{ key: 'developer:A', count: 2 }]);
+  assert.deepEqual(sources, [{ key: 'developer:A', appids: set(1, 2) }]);
 });
 
 // ── accountSearches — what POST /api/common-games and /api/wishlist are asked ────────────────

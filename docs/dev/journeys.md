@@ -227,7 +227,7 @@ Tests map to journeys by title ([testing.md](testing.md#end-to-end-tests)).
   3. **Intersect** my Wishlist with the family's Owned
   4. save as dynamic
 - **Done when**: default name reads the formula ("Me — Wishlist ∩ Family — Owned"); renaming an account updates it.
-- **Edges**: **Subtract** order is visible and reorderable; freezing turns it into a manual list; a source that is itself a dynamic or ranked list; deleting a list another one uses.
+- **Edges**: **Subtract** order is visible and reorderable; freezing turns it into a manual list; a source that is itself a dynamic or ranked list; a game's panel says which sources hold it; deleting a list another one uses.
 
 ### L3 Customize and keep a table view
 

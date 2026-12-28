@@ -474,6 +474,13 @@
     font-size: var(--fs-title);
   }
 
+  .panel-sources {
+    margin-bottom: var(--space-4);
+    color: var(--muted);
+    font-size: var(--fs-ui);
+    overflow-wrap: anywhere;
+  }
+
   /* My note (PanelNote.tsx): a quiet button, or the note in full. */
   .panel-note {
     margin-bottom: var(--space-4);

@@ -120,7 +120,7 @@ export interface ListPlayer {
 
 interface ListSource {
   key: string; // combine.ts's, which a membership group's own keys map back to
-  count: number;
+  appids: ReadonlySet<number>;
   desc: RefDescription;
   groupName: string; // a player's Owned source is named as the player
   leftOut?: number; // a bundle's or PC Game Pass's games with no Steam listing, which no list can hold
