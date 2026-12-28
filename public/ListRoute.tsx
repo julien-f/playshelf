@@ -2204,7 +2204,6 @@ export default function ListRoute() {
       }
       return;
     }
-    const before = userList();
     if (followed && !isStale()) identify(followed);
     // Without IsThereAnyDeal, no price columns at all rather than a column of "—" (the status line says why).
     const itad = !!result && hasPrices() && (await itadConfiguredPromise);
@@ -2237,10 +2236,8 @@ export default function ListRoute() {
       rowStore.load(initialRows);
     });
     // This tab's unsaved layout follows its players too, as updateDynamicList moves the stored one.
-    if (follow && before) {
-      const [from, to] = [listPlayers(before), listPlayers(userList())];
-      updateDraft(listDraftId(before.id), (view) => remapPlayerKeys(view, from, to));
-    }
+    if (kind === 'user' && playersChanged)
+      updateDraft(listDraftId(params.listId!), (view) => remapPlayerKeys(view, playersBefore, playersNow));
     if (list.newSource) seedSeen(list.newSource, gen, rows);
     if (kind === 'bundle' && !rows.length) return; // the status says why; no table
     const tasteAccount = getEffectiveCurrentAccount();

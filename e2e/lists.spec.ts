@@ -709,6 +709,34 @@ test("Y3 edge: Suggest to keeps its player through another tab's change of playe
   await expect(players.locator('.list-players-suggestions')).toBeVisible();
 });
 
+test("Y3 edge: Updated applying another tab's players moves this tab's sort on one of them", async ({
+  page,
+  pageErrors,
+}) => {
+  const list = (...players: Player[]) =>
+    mix(players.map(ownedBy), { tableView: { visibleCols: ['name', ...players.map((_, i) => `playtime:${i}`)] } });
+  await asPlayer(page, ALICE, { lists: [list(ALICE, DAVE, ERIN)] });
+  await page.goto('/lists/mix');
+  const header = (name: string) => page.locator('.dt-th', { hasText: `Played (h) · ${name}` });
+  await header('Erin').locator('.dt-th-sort').click();
+  await expect(header('Erin')).toHaveAttribute('aria-sort', 'descending');
+  const other = await otherTab(page, pageErrors);
+  let down = true;
+  await page.route('**/api/common-games**', (route) =>
+    down ? route.fulfill({ status: 502, json: { error: 'Steam is down' } }) : route.fallback(),
+  );
+  await writeLists(other, [list(BOB, ERIN, DAVE)]); // Bob's library, not here yet, fails the load
+  await expect(page.getByText(/Steam is down/)).toBeVisible();
+  down = false;
+  await page
+    .locator('.list-stat', { hasText: /^Updated/ })
+    .getByRole('button')
+    .click();
+  await expect(header('Alice')).toHaveCount(0);
+  await expect(header('Erin')).toHaveAttribute('aria-sort', 'descending');
+  await expect(header('Dave')).not.toHaveAttribute('aria-sort', /ascending|descending/);
+});
+
 // As a Home opened in the other tab stores an account's new Steam name.
 const renameAccount = (tab: Page, from: string, to: string) =>
   tab.evaluate(
