@@ -287,6 +287,18 @@ test("L1 edge: unticking the list being viewed in a game's panel drops its row",
   await expect(rows(page)).toHaveCount(1);
 });
 
+test("L1 edge: a combined list follows its source list, edited from a game's panel", async ({ page }) => {
+  await asPlayer(page, ALICE, { lists: [picksList([620]), mix([wishlist(BOB), picks])] });
+  await page.goto('/lists/mix?game=1145360');
+  await expect(rows(page)).toHaveCount(3);
+  const line = page.locator('.panel-sources');
+  await expect(line).toHaveText(/^In: \S+ — Wishlist$/);
+  await page.locator('#game-panel').getByRole('button', { name: 'Add to list' }).click();
+  await page.locator('#game-panel').getByRole('checkbox', { name: 'Picks' }).click();
+  await expect(line).toHaveText(/ — Wishlist, Picks$/);
+  await expect(page.locator('#panel-title')).toHaveText('Hades');
+});
+
 test('L1 edge: Add hands focus to the row it added as the selection bar goes', async ({ page }) => {
   await asPlayer(page, ALICE);
   await page.goto('/lists/owned');

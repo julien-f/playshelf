@@ -96,12 +96,12 @@ test('R1.1,3-6: rank chosen games, stop, resume on the same ones', async ({ page
   await expect(page.getByText('Comparing 3 chosen games.')).toBeVisible();
 });
 
-test('R1 edge: Undo right after resuming says it covers the answers of this session', async ({ page }) => {
+test('R1 edge: Undo right after resuming says it covers the answers from here on', async ({ page }) => {
   await asPlayer(page, ALICE);
   await page.goto('/lists/owned');
   await rankChosen(page, ['Portal 2', 'Terraria', 'Hades']);
   const undo = page.getByRole('button', { name: /^Undo/ });
-  const why = page.getByText("Undo covers this session's answers");
+  const why = page.getByText('Undo covers your answers from here on');
   await page.getByRole('button', { name: /^Tie/ }).click();
   await expect(undo).toBeEnabled();
   await expect(why).toHaveCount(0);
@@ -109,13 +109,27 @@ test('R1 edge: Undo right after resuming says it covers the answers of this sess
   await page.getByRole('link', { name: /^Continue: \d+ chosen left$/ }).click();
 
   await expect(undo).toBeDisabled();
-  await expect(undo).toHaveAccessibleDescription("Undo covers this session's answers.");
+  await expect(undo).toHaveAccessibleDescription('Undo covers your answers from here on.');
   await expect(why).toBeInViewport();
   await page.getByRole('button', { name: /^Tie/ }).click();
   await expect(page.locator('.rank-done')).toBeVisible();
   await page.getByRole('button', { name: 'Undo last answer' }).click();
   await expect(undo).toBeDisabled();
   await expect(why).toBeVisible();
+});
+
+test("R1 edge: Rank all instead leaves nothing to undo, and doesn't claim this session's answers are", async ({
+  page,
+}) => {
+  await asPlayer(page, ALICE);
+  await page.goto('/lists/owned');
+  await rankChosen(page, ['Portal 2', 'Terraria', 'Hades']);
+  const undo = page.getByRole('button', { name: /^Undo/ });
+  await page.getByRole('button', { name: /^Tie/ }).click();
+  await expect(undo).toBeEnabled();
+  await page.getByRole('button', { name: 'Rank all instead' }).click();
+  await expect(undo).toBeDisabled();
+  await expect(undo).toHaveAccessibleDescription('Undo covers your answers from here on.');
 });
 
 test(

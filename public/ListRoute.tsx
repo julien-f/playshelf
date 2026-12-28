@@ -2145,12 +2145,15 @@ export default function ListRoute() {
   const readDefinition = () => {
     if (kind === 'user') definition = listDefinition(params.listId!);
   };
-  // Another tab changed them: only the rows follow. Its name, its layout and its deletion don't touch what's on screen.
+  // An edit changed them: only the rows follow. The list's name, layout and deletion don't touch what's on screen.
+  function followEdit(): void {
+    if (!getList(params.listId!) || listDefinition(params.listId!) === definition) return;
+    void (refreshing() ? refreshList(tableReady()) : load({ follow: tableReady() })); // a ↻ under way isn't lost
+  }
   function followOtherTab(e: StorageEvent): void {
     if (e.storageArea !== localStorage || e.key !== PREFS_STORAGE_KEY || isStalePage()) return;
-    if (!getList(params.listId!) || listDefinition(params.listId!) === definition) return;
-    if (!prefChanges(e).changed('lists')) return; // a failed load is tried again on a list's edit, not on any preference's
-    void (refreshing() ? refreshList(tableReady()) : load({ follow: tableReady() })); // a ↻ under way isn't lost
+    // A failed load is tried again on a list's edit, not on any preference's.
+    if (prefChanges(e).changed('lists')) followEdit();
   }
 
   // `refresh` asks the sources again; `follow` is another tab's edit of the list. Both keep the list on screen meanwhile.
@@ -2786,7 +2789,7 @@ export default function ListRoute() {
           (fresh.length && total != null) || leftOut ? (
             <>
               <Show when={fresh.length && total != null}>≈ {formatMoney(total!, target)} at best deals</Show>
-              <Show when={saving}>
+              <Show when={total != null && saving}>
                 {(s) => (
                   <>
                     <span
@@ -3457,9 +3460,9 @@ export default function ListRoute() {
       refreshGame,
       retryPrice,
       canRetryPrice: () => !priceLoad().limited,
-      // The panel changed this list's games: rows come from its stored appids, read at load.
-      onListChanged: (listId) => {
-        if (untrack(userList)?.id === listId) void load();
+      // The panel changed the games of a list: this one, or one it is built from.
+      onListChanged: () => {
+        if (kind === 'user') untrack(followEdit);
       },
       onTagClick,
       isTagActive,

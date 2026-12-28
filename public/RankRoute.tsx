@@ -584,7 +584,7 @@ export default function RankRoute() {
               <p id="rank-undo-note" class="rank-undo-note">
                 {undoDropped()
                   ? "This ranking changed in another tab: earlier answers can't be undone here."
-                  : "Undo covers this session's answers."}
+                  : 'Undo covers your answers from here on.'}
               </p>
             </Show>
             <p class="rank-hint">
