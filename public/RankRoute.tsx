@@ -32,12 +32,14 @@ import {
   noteLimitMessage,
   fetchGameDetails,
   isPlainClick,
+  isPrivateLibrary,
   isTextEntry,
   scoreColor,
   steamAppAsset,
 } from './utils.ts';
 import { registerRouteHandlers } from './AppShell.tsx';
 import Kbd from './Kbd.tsx';
+import { SteamPrivacyLink } from './SteamPrivacyLink.tsx';
 import { focusFirst, focusLost, handOffFocus, keepFocus } from './focusHandoff.ts';
 import type { Game, GameDetails, GameDetailsReply } from './types.ts';
 import { createStaleGuard } from './staleGuard.ts';
@@ -78,6 +80,7 @@ export default function RankRoute() {
   }
   const [title, setTitle] = createSignal('');
   const [status, setStatus] = createSignal('Resolving list…');
+  const [isPrivate, setIsPrivate] = createSignal(false); // the status is a private library's
   // A failed Refresh outranks a `{ limited }` reply, until that game's next Refresh succeeds.
   const [refreshFailure, setRefreshFailure] = createSignal<{ appid: number; text: string } | null>(null);
   const [limited, setLimited] = createSignal('');
@@ -118,6 +121,7 @@ export default function RankRoute() {
   async function load(): Promise<void> {
     const token = loadGuard.next();
     lastStored = ''; // until this list's ranking is read
+    setIsPrivate(false);
     const list = getList(params.listId!);
     if (!list || list.kind !== 'ranked') {
       setStatus("This ranked list isn't in this browser: it was deleted, or it was made in another one.");
@@ -149,6 +153,7 @@ export default function RankRoute() {
     } catch (err) {
       if (loadGuard.isStale(token)) return;
       setStatus(`Error: ${(err as Error).message}`);
+      setIsPrivate(isPrivateLibrary(err));
     }
   }
 
@@ -449,7 +454,15 @@ export default function RankRoute() {
         <h1>{title()}</h1>
       </header>
       <Show when={shownStatus()}>
-        <div class="list-status">{shownStatus()}</div>
+        <div class="list-status">
+          <span>
+            {shownStatus()}
+            <Show when={isPrivate()}>
+              {' '}
+              <SteamPrivacyLink />
+            </Show>
+          </span>
+        </div>
       </Show>
       <Show when={focus()}>
         {(f) => (

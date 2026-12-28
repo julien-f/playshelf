@@ -87,7 +87,6 @@ None open.
 
 ## Accounts and first visit
 
-- **U269 · polish · A1, S3** — `/lists/owned?u=frank` (a private profile) shows the named private-library message in the status line ("Couldn't resolve frank from this link: Frank's games aren't public…") without the **Steam privacy settings ↗** link Home, Compare and the friends list give it (`SteamPrivacyLink.tsx`); the status line is a string. Give it the link when the error carries `accounts`.
 - **U251 · minor · D3** — Home says nothing about what changed since the last visit: wishlist games now at a record low, new bundles holding wishlist games, owned games not yet in a ranking. Each item links to its list; "last visit" lives in localStorage (and Sync), nothing server-side.
 
 ## Consistency and polish

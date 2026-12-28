@@ -37,7 +37,7 @@ import { withAccountParam, parseUrlState, compareUrl, COMPARE_PATH } from './url
 import { resolveAccountSlot, fetchAccountOverview, fetchAccountWishlist, accountInfoFrom } from './accountData.ts';
 import type { AccountPlayer } from './accountData.ts';
 import {
-  ApiError,
+  isPrivateLibrary,
   normalizeInput,
   steamVanity,
   fmtAge,
@@ -246,7 +246,7 @@ export default function HomeRoute() {
       pickAccount(account);
       setResolveInputs(['']);
     } catch (err) {
-      setResolveError({ text: (err as Error).message, isPrivate: !!(err instanceof ApiError && err.accounts) });
+      setResolveError({ text: (err as Error).message, isPrivate: isPrivateLibrary(err) });
     } finally {
       setResolving(false);
     }
@@ -635,7 +635,15 @@ export default function HomeRoute() {
         <Show when={overrideState().state !== 'none'}>
           <div class="account-override">
             <Show when={accountOverrideStatusText(overrideState())}>
-              {(text) => <p class="account-override-status">{text()}</p>}
+              {(text) => (
+                <p class="account-override-status">
+                  {text()}
+                  <Show when={overrideState().isPrivate}>
+                    {' '}
+                    <SteamPrivacyLink />
+                  </Show>
+                </p>
+              )}
             </Show>
             <Show when={overrideAccount()}>
               {(account) => (

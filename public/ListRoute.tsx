@@ -63,6 +63,7 @@ import {
   oldestFetchedAt,
   scoreColor,
   fmtLocalDate,
+  isPrivateLibrary,
   refusalMessage,
   noteLimitMessage,
   resetLimitMessage,
@@ -94,6 +95,7 @@ import { notifyOwnersChanged } from './panelResources.ts';
 import { pickRandomFrom, clearRandomQueue, clearAllRandomQueues } from './randomPick.ts';
 import { setPanelParam, withAccountParam, compareUrl, absoluteUrl, currentAddress, routerSettled } from './urlState.ts';
 import { SharedViewBanner } from './SharedViewBanner.tsx';
+import { SteamPrivacyLink } from './SteamPrivacyLink.tsx';
 import { UnsavedChangesBanner, ViewActions } from './TableViewControls.tsx';
 import { PLAY_NEXT, getListView, saveListViewTable } from './listViews.ts';
 import { NewViewMenu, ViewTabs, viewHref } from './ViewTabs.tsx';
@@ -342,7 +344,8 @@ export default function ListRoute() {
   // Games whose Steam lookup errored: neither in the table nor under "not on Steam".
   const failedCount = () => loaded()?.failed ?? 0;
   const offSteamGames = () => loaded()?.notOnSteam ?? [];
-  const [statusText, setStatusText] = createSignal('');
+  const [status, setStatus] = createSignal({ text: '', isPrivate: false });
+  const setStatusText = (text: string, isPrivate = false) => setStatus({ text, isPrivate });
   const [priceLoad, setPriceLoad] = createSignal(NO_PRICES);
   // The details stream's `{ limited }` message: this client spent its share, said once for the load.
   const [detailsLimited, setDetailsLimited] = createSignal('');
@@ -2183,7 +2186,7 @@ export default function ListRoute() {
         refresh,
         isStale,
         identify: (next) => isStale() || (follow ? (followed = next) : identify(next)),
-        setStatus: (text) => isStale() || setStatusText(text),
+        setStatus: (text, isPrivate) => isStale() || setStatusText(text, isPrivate),
       });
     } catch (err) {
       if (isStale()) return;
@@ -2195,7 +2198,7 @@ export default function ListRoute() {
           state: { inOrder: true } satisfies CompareState,
         });
       else if (err instanceof BundleNotFoundError) identify({ title: '', dead: 'bundle' });
-      else setStatusText(loadFailureText(kind, err));
+      else setStatusText(loadFailureText(kind, err), isPrivateLibrary(err));
       definition = shownDefinition; // so another tab's next write tries again
       // This load stopped the lookups of the rows it leaves on screen.
       if (keep) {
@@ -3617,7 +3620,19 @@ export default function ListRoute() {
       <div class="list-status">
         <Show
           when={identity().needsAccount}
-          fallback={<Show when={statusText()}>{(text) => <span>{text()}</span>}</Show>}
+          fallback={
+            <Show when={status().text}>
+              {(text) => (
+                <span>
+                  {text()}
+                  <Show when={status().isPrivate}>
+                    {' '}
+                    <SteamPrivacyLink />
+                  </Show>
+                </span>
+              )}
+            </Show>
+          }
         >
           No account selected — <A href="/">pick one on Home</A>.
         </Show>

@@ -26,6 +26,7 @@ import { resolveAccountSlot } from './accountData.ts';
 import { accountIdentifiers, hasStoredAccount, setAccountOverride, setCurrentAccount } from './accountsStore.ts';
 import { createStaleGuard } from './staleGuard.ts';
 import type { AccountSlot } from './types.ts';
+import { isPrivateLibrary } from './utils.ts';
 
 export interface AccountOverrideState {
   // 'none'      — no `?u=` in the URL; the stored currentAccount is what's showing.
@@ -37,6 +38,7 @@ export interface AccountOverrideState {
   state: 'none' | 'resolving' | 'ready' | 'error';
   identifiers: string[];
   message?: string;
+  isPrivate?: boolean; // 'error' only: a private library, so the message comes with SteamPrivacyLink
 }
 
 const NONE: AccountOverrideState = { state: 'none', identifiers: [] };
@@ -90,7 +92,7 @@ export function createAccountOverrideSync() {
       (err: Error) => {
         if (guard.isStale(gen)) return;
         setAccountOverride(null);
-        setState({ state: 'error', identifiers, message: err.message });
+        setState({ state: 'error', identifiers, message: err.message, isPrivate: isPrivateLibrary(err) });
       },
     );
   }

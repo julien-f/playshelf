@@ -148,7 +148,7 @@ export interface LoadRun {
   refresh: boolean;
   isStale: () => boolean; // a newer load took over: identify and setStatus then do nothing
   identify: (identity: ListIdentity) => void;
-  setStatus: (text: string) => void;
+  setStatus: (text: string, isPrivate?: boolean) => void; // isPrivate: with SteamPrivacyLink
 }
 
 // null: nothing to show, which the identity or the status says. A failure throws (loadFailureText).
@@ -456,7 +456,7 @@ export async function loadAccountList(run: LoadRun, kind: 'owned' | 'wishlist'):
   if (!account) {
     const overrideText = accountOverrideStatusText(override);
     run.identify({ title: kind === 'wishlist' ? 'Wishlist' : 'Owned', needsAccount: !overrideText });
-    run.setStatus(overrideText ?? '');
+    run.setStatus(overrideText ?? '', override.isPrivate);
     return null;
   }
   const followed = followAccount(account);
