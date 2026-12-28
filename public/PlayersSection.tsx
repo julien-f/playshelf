@@ -79,10 +79,10 @@ export function PlayersSection(props: {
   type Profiles = NonNullable<ReturnType<typeof profiles>>;
   // Defaults to the first player with a profile who isn't me (my ★ or current account): suggesting
   // to myself is what Taste Fit does.
-  const [suggestTarget, setSuggestTarget] = createSignal<number | null>(null);
+  const [suggestTarget, setSuggestTarget] = createSignal<string | null>(null); // by id: another tab can change the players
   const suggestTo = () => {
-    const chosen = suggestTarget();
-    if (chosen != null) return chosen;
+    const chosen = props.players.findIndex((p) => p.id === suggestTarget());
+    if (chosen >= 0) return chosen;
     const me = [getMyAccount()?.id, getCurrentAccount()?.id];
     const profiled = (i: number) => !!profiles()?.players[i].tags.length;
     const first = (ok: (i: number) => boolean) => props.players.findIndex((p, i) => ok(i) && !me.includes(p.id));
@@ -265,7 +265,10 @@ export function PlayersSection(props: {
               <div class="players-ground-body">
                 <label class="players-suggest-to">
                   Suggest to{' '}
-                  <select value={suggestTo()} onChange={(e) => setSuggestTarget(Number(e.currentTarget.value))}>
+                  <select
+                    value={suggestTo()}
+                    onChange={(e) => setSuggestTarget(props.players[Number(e.currentTarget.value)].id)}
+                  >
                     <For each={shown().players}>{(p, k) => <option value={k()}>{p.label}</option>}</For>
                   </select>
                 </label>

@@ -68,8 +68,8 @@ import {
   noteLimitMessage,
   resetLimitMessage,
 } from './utils.ts';
-import { inViewport, keepFocus, type FocusCandidate } from './focusHandoff.ts';
-import { getPref, isStalePage, PREFS_STORAGE_KEY, setPref } from './prefs.ts';
+import { focusVisible, inViewport, keepFocus, type FocusCandidate } from './focusHandoff.ts';
+import { getPref, isStalePage, prefChanges, PREFS_STORAGE_KEY, setPref } from './prefs.ts';
 import {
   shareTableView,
   prefViewStore,
@@ -1389,14 +1389,18 @@ export default function ListRoute() {
   }
 
   async function openStandaloneInPlace(appid: number): Promise<void> {
-    const token = ++standaloneLookupToken;
-    const gen = loadGuard.current();
     if (!isValidAppid(appid)) return;
     // No `App <appid>` placeholder in the data — panel.tsx's own title renders that fallback, so
     // the empty name here stays honest ("not resolved yet") for everything else that reads it.
     setStandaloneRows(appid, { appid, name: '', loading: true, details: null, standalone: true });
+    openGame(standaloneRows[appid]);
+    await lookUpStandalone(appid);
+  }
+  // Fills a standalone game's details.
+  async function lookUpStandalone(appid: number): Promise<void> {
+    const token = ++standaloneLookupToken;
+    const gen = loadGuard.current();
     const game = standaloneRows[appid];
-    openGame(game);
     try {
       const data = await fetchGameDetails(appid);
       if (token !== standaloneLookupToken) return; // a newer lookup has since taken over
@@ -1420,13 +1424,23 @@ export default function ListRoute() {
     }
   }
 
-  // The open game, gone from the list: its row's own copy, or a lookup if its details weren't in.
+  // The open game, gone from the list: standalone from now on, looked up if its details weren't in. The same object,
+  // so the panel isn't rebuilt: its focus, scroll, unsaved note and way back stay.
   function keepOpenGame(row: ReadonlyGame): void {
-    if (!detailsIn(row)) return void openStandaloneInPlace(row.appid);
-    setStandaloneRows(row.appid, { ...unwrap(row), standalone: true } as Game);
-    const game = standaloneRows[row.appid];
-    panelOpen(game);
-    showPanelNav(game);
+    const { appid } = row;
+    const known = detailsIn(row);
+    setStandaloneRows(
+      produce((games) => {
+        games[appid] = unwrap(row) as Game;
+        Object.assign(games[appid], { standalone: true }, !known && { loading: true, pendingSources: [] });
+      }),
+    );
+    void keepFocus(
+      document.getElementById('panel-nav'),
+      () => showPanelNav(row),
+      () => focusVisible(document.getElementById('panel-title')),
+    );
+    if (!known) void lookUpStandalone(appid);
   }
 
   // kind === 'recent' only: opens `appid` within the recent-games list itself — an existing row
@@ -2135,6 +2149,7 @@ export default function ListRoute() {
   function followOtherTab(e: StorageEvent): void {
     if (e.storageArea !== localStorage || e.key !== PREFS_STORAGE_KEY || isStalePage()) return;
     if (!getList(params.listId!) || listDefinition(params.listId!) === definition) return;
+    if (!prefChanges(e).changed('lists')) return; // a failed load is tried again on a list's edit, not on any preference's
     void (refreshing() ? refreshList(tableReady()) : load({ follow: tableReady() })); // a ↻ under way isn't lost
   }
 
@@ -2207,7 +2222,6 @@ export default function ListRoute() {
       }
       return;
     }
-    const before = userList();
     if (followed && !isStale()) identify(followed);
     // Without IsThereAnyDeal, no price columns at all rather than a column of "—" (the status line says why).
     const itad = !!result && hasPrices() && (await itadConfiguredPromise);
@@ -2221,6 +2235,8 @@ export default function ListRoute() {
     const keptSelection = new Set(keep ? selectedRows().map((r) => r.appid) : []);
     const initialRows = follow ? followedRows(rows) : rows.map((row) => withKept(row, kept.get(row.appid)));
     const scrolled = follow ? scrollPositions() : () => [];
+    const freeWasOnly = follow && freeOnly();
+    const failedWereOnly = (['details', 'prices'] as const).filter((group) => follow && failedOnly(group));
     const refocus = follow && tableContainer.contains(document.activeElement) ? tableFocus() : null;
     // A nameless recent entry is streamed anyway: its event is what names it for good.
     const toStream = initialRows.filter(
@@ -2228,19 +2244,20 @@ export default function ListRoute() {
     );
     loadProgress.total = rows.length;
     loadProgress.done = loadProgress.fast = loadProgress.store = rows.length - toStream.length;
+    const [playersBefore, playersNow] = [players(), list.players ?? NO_PLAYERS].map((of) => of.map((p) => p.id));
+    const playersChanged = !!loaded() && playersBefore.join() !== playersNow.join();
     batch(() => {
       clearTable();
       setLoaded(list);
+      if (playersChanged) setLoadedRows(null); // the fits and profiles made from them are by player position
       const saved = userList();
       setRankingState(saved?.kind === 'ranked' ? getRanking(saved.id) : null);
       setRowsStore(initialRows);
       rowStore.load(initialRows);
     });
     // This tab's unsaved layout follows its players too, as updateDynamicList moves the stored one.
-    if (follow && before) {
-      const [from, to] = [listPlayers(before), listPlayers(userList())];
-      updateDraft(listDraftId(before.id), (view) => remapPlayerKeys(view, from, to));
-    }
+    if (kind === 'user' && playersChanged)
+      updateDraft(listDraftId(params.listId!), (view) => remapPlayerKeys(view, playersBefore, playersNow));
     if (list.newSource) seedSeen(list.newSource, gen, rows);
     if (kind === 'bundle' && !rows.length) return; // the status says why; no table
     const tasteAccount = getEffectiveCurrentAccount();
@@ -2356,6 +2373,9 @@ export default function ListRoute() {
     };
     measureLoadStep('list:rows');
     bindLayout();
+    // Off with the layout's restore: a followed list keeps them.
+    if (freeWasOnly) setFreeOnly(true);
+    for (const group of failedWereOnly) setFailedOnly(group, true);
     // A tier filter (a max alone) restored from another bundle's draft or view, matching none of this one's tiers, goes.
     const tierRange = table.filter.ranges().tierPrice;
     if (
@@ -2365,8 +2385,9 @@ export default function ListRoute() {
       activeTierPrice(tierRange, bundleInfo()?.tiers ?? []) == null
     )
       table.filter.clearColumn('tierPrice', 'range');
-    // A similarity sort isn't kept, its target being this table's predecessor's, unless this is the same list followed.
-    if (!follow) setSimilarTo(null);
+    // A similarity sort isn't kept, its target being this table's predecessor's, unless this is the same list followed
+    // and still has it.
+    if (!follow || !rowStore.getRow(similarTo()!)) setSimilarTo(null);
     syncLeadColumn(table, SIMILARITY_KEY, similarTo() != null, savedOrder());
     leadSortArmed = true;
     if (keptSelection.size) table.selection.setAll(tableData().filter((row) => keptSelection.has(row.appid)));
