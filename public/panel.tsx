@@ -1201,7 +1201,7 @@ function RefreshButton(props: { game: ReadonlyGame }): JSX.Element {
   );
 }
 
-// The player's own status for a game of theirs (gameStatuses.ts), which Steam can't tell from hours.
+// The player's own status for any game (gameStatuses.ts): Steam can't tell it from hours, nor know of one played elsewhere.
 function StatusSelect(props: { appid: number }): JSX.Element {
   const status = () => getStatus(props.appid);
   return (
@@ -1209,7 +1209,7 @@ function StatusSelect(props: { appid: number }): JSX.Element {
       class="panel-status"
       classList={{ set: !!status() }}
       aria-label="Status"
-      title="Marked finished or abandoned, Play next leaves it out"
+      title="Marked finished or abandoned, Play next and a bundle's New to you leave it out"
       value={status() ?? ''}
       onChange={(e) => setStatus(props.appid, (e.currentTarget.value || null) as GameStatus | null)}
     >
@@ -1284,8 +1284,6 @@ function PanelRest(props: { game: ReadonlyGame }): JSX.Element {
   const releaseDate = () => metaOrBasics(g.details)?.releaseDate;
   const hasBaseGame = () => !g.loading && !!meta()?.fullgame;
   const developer = () => metaOrBasics(g.details)?.developers?.[0];
-  // On this line, which has room: the action row below has none on a phone.
-  const statusShown = () => !!panelResources.ownership()?.inLibrary && showingMyAccount();
 
   return (
     <>
@@ -1341,7 +1339,7 @@ function PanelRest(props: { game: ReadonlyGame }): JSX.Element {
                 <BaseGameLink game={g} />
               </Show>
               <OwnershipRow game={g} />
-              <Show when={statusShown()}>
+              <Show when={showingMyAccount()}>
                 <StatusSelect appid={g.appid} />
               </Show>
               <RefreshButton game={g} />

@@ -21,7 +21,7 @@ The side panel and the media lightbox; the presentation window is [presentation.
 
 **Sections**, in order:
 
-1. Hero carousel (`PanelHero`, swipeable, feeding `lightbox.tsx`); a sticky header (DLC trail; name; a meta line: release date · developer (its games' list) · base-game link, the ownership badge, Status, and the details' age that is Refresh details; then an action row: Steam Store, the view's primary action, Add to list, and ⋯ More actions).
+1. Hero carousel (`PanelHero`, swipeable, feeding `lightbox.tsx`); a sticky header (DLC trail; name; a meta line: release date · developer (its games' list) · base-game link, the ownership badge, Status (any game, on one's own account), and the details' age that is Refresh details; then an action row: Steam Store, the view's primary action, Add to list, and ⋯ More actions).
 2. A demo banner when the game has a free demo; My note (below).
 3. Two rows of tiles, Rating | Linux/Deck and To beat | Achievements (below).
 4. Price, with the subscriptions then current bundles the game is in below its lines (`PanelOfferLines`, silent when in no subscription), then its past bundles folded to one line (`PanelPastBundles`, absent when none).

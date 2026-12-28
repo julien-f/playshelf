@@ -21,10 +21,9 @@ import {
   failedGroups,
 } from './gameColumns.ts';
 import { formatMoney, hoursFromMinutes, isGiveaway } from './utils.ts';
-import { STATUS_LABELS, getStatus } from './gameStatuses.ts';
+import { STATUS_LABELS, ownStatus } from './gameStatuses.ts';
 import { convert, formatWithEstimate } from './currency.ts';
 import { membershipColumn, MEMBERSHIP_KEY } from './membershipColumn.ts';
-import { showingMyAccount } from './accountsStore.ts';
 import { arrivedLabel } from './arrivals.ts';
 import type { GameOwner } from './accountData.ts';
 import { getNote } from './gameNotes.ts';
@@ -200,14 +199,14 @@ const LAST_PLAYED_COLUMN: ColumnDef<Record<string, any>> = {
   category: 'Play Time & Dates',
 };
 
-// The viewer's own status (gameStatuses.ts), on their own account's games only; its label is the
+// The viewer's own status (gameStatuses.ts), on their own account only; its label is the
 // value, which Play next's exclusion filter matches.
 const STATUS_COLUMN: ColumnDef<Record<string, any>> = {
   key: 'status',
   label: 'Status',
   groupable: true,
   value: (row) => {
-    const status = showingMyAccount() ? getStatus(row.appid) : null;
+    const status = ownStatus(row.appid);
     return status && STATUS_LABELS[status];
   },
   format: fmt.str,
@@ -548,7 +547,7 @@ const KIND_SOURCES: Partial<Record<ListKind, ListSource>> = {
 
 export interface ListTraits {
   source: ListSource | null; // null: a formula (a saved, shared or compared list)
-  stored: boolean; // a saved list: the current account's Played, Last Played and Status columns
+  stored: boolean; // a saved list: the current account's Played and Last Played columns
   players: string[]; // account ids, one per top-level Owned source when there are 2+, a Family once
   priced: boolean; // its rows are priced by appid
   pricedByPlayers: boolean; // priced only for what a player lacks: no priced source
@@ -679,7 +678,7 @@ function listColumns(traits: ListTraits, inputs: ListTableInputs, pricesShown: b
   if (source === 'wishlist') add('name', WISHLIST_RANK_COLUMN);
   else if (source !== 'owned') add('name', pickBundle ? PICK_OWNERSHIP_COLUMN : OWNERSHIP_STATUS_COLUMN);
 
-  if (ownColumns) add('hltbCompletionist', STATUS_COLUMN);
+  add('hltbCompletionist', STATUS_COLUMN);
   if (players.length)
     add(
       'hltbCompletionist',
