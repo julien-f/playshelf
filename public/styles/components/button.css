@@ -85,6 +85,7 @@
   .btn--text-updated {
     min-height: 24px;
     font-size: var(--fs-meta);
+    text-align: left;
   }
   /* A copy old enough to lack a recent purchase (utils.ts's isOldAccountCopy). */
   .btn--text-updated.is-old {
