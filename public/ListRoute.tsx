@@ -1976,16 +1976,13 @@ export default function ListRoute() {
   // Another tab of the same list, or its view deleted or synced meanwhile: no reload, only its view (and where it's kept)
   // changes. Unsaved changes to a view deleted elsewhere stay on screen, with nowhere to save them.
   const [viewLost, setViewLost] = createSignal(false);
+  const shownViewId = createMemo(() => activeView()?.id); // a memo: a Save of the view isn't another view
   createEffect(
-    on(
-      [viewId, () => activeView()?.id],
-      ([id, shown], before) => {
-        if (!table) return;
-        if (id && !shown && before?.[0] === id && before[1] && layout()?.changes().length) setViewLost(true);
-        else switchLayout(bindLayout);
-      },
-      { defer: true },
-    ),
+    on([viewId, shownViewId], ([id, shown], before) => {
+      if (!table || !before) return; // not deferred: `on` would then lose the first `before`
+      if (id && !shown && before[0] === id && before[1] && layout()?.changes().length) setViewLost(true);
+      else switchLayout(bindLayout);
+    }),
   );
   const exploringSomeoneElse = () => !!viewKind && !showingMyAccount() && !activeView();
   function layoutName(): string {

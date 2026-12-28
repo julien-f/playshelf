@@ -600,7 +600,11 @@ for (const edited of [false, true])
     const other = await otherTab(page, pageErrors);
     await writePref(other, 'listViews', view(BY_NAME));
     await expect(header(page, 'name')).toHaveAttribute('aria-sort', 'ascending');
-    if (edited) await header(page, 'releaseDate').locator('.dt-th-sort').click();
+    if (edited) {
+      await header(page, 'releaseDate').locator('.dt-th-sort').click();
+      await writePref(other, 'listViews', view({ sorts: [{ key: 'name', dir: 'desc' }] }));
+      await expect(page.locator('.pref-unsaved-banner')).toContainText('also saved elsewhere');
+    }
     await writePref(other, 'listViews', { owned: [] });
     await expect(page.getByText(edited ? 'This view was deleted elsewhere' : 'Showing the whole list')).toBeVisible();
     await expect(page.locator('.pref-unsaved-banner')).toHaveCount(0);
