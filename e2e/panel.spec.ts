@@ -602,6 +602,18 @@ test('F1 edge: play modes show under the header, filter the list, and leave Feat
   await expect(page.locator('.panel-tags').getByRole('button', { name: 'Co-op, category', exact: true })).toBeVisible();
 });
 
+test('F1 edge: what a game lacks shows under its play modes, once its store page is in', async ({ page }) => {
+  await asPlayer(page, ALICE);
+  await page.goto('/lists/owned?game=620');
+  const missing = page.getByRole('list', { name: 'Missing features' });
+  await expect(missing.getByRole('listitem')).toHaveText([
+    'No single-player',
+    'No controller support',
+    'No Steam Cloud',
+    'No Family Sharing',
+  ]);
+});
+
 // A failed health check stops the panel before its price lookup, so each failure gets its own run.
 for (const failing of ['health', 'prices']) {
   test(`F1 edge: the Price card says when ITAD didn't answer its ${failing} call, and the panel's Refresh details retries it`, async ({

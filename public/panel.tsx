@@ -100,7 +100,7 @@ import Columns2 from 'lucide-solid/icons/columns-2';
 import Swords from 'lucide-solid/icons/swords';
 import Wifi from 'lucide-solid/icons/wifi';
 import MonitorSmartphone from 'lucide-solid/icons/monitor-smartphone';
-import { playModes, type PlayModeFeature } from './playModes.ts';
+import { missingFeatures, playModes, type PlayModeFeature } from './playModes.ts';
 import Info from 'lucide-solid/icons/info';
 import Tag from 'lucide-solid/icons/tag';
 import Sparkles from 'lucide-solid/icons/sparkles';
@@ -881,20 +881,30 @@ const PLAY_MODE_ICONS: Record<PlayModeFeature, () => JSX.Element> = {
   'Full controller support': () => <Gamepad2 />,
 };
 
-// Who the game plays with and how, in plain view: the question a comparison is opened for.
+// Who the game plays with and how, in plain view: the question a comparison is opened for. Below, what it lacks.
 function PlayModes(props: { game: ReadonlyGame }): JSX.Element {
   const modes = createMemo(() => playModes(props.game.details?.meta?.categories));
+  const notes = createMemo(() => missingFeatures(props.game.details?.meta));
   return (
-    <Show when={modes().length}>
-      <ul class="panel-play-modes" aria-label="Play modes">
-        <For each={modes()}>
-          {(m) => (
-            <li>
-              <TagChip dim="categories" kind="category" value={m} icon={PLAY_MODE_ICONS[m]()} />
-            </li>
-          )}
-        </For>
-      </ul>
+    <Show when={modes().length || notes().length}>
+      <div class="panel-play-modes">
+        <Show when={modes().length}>
+          <ul class="panel-play-modes-list" aria-label="Play modes">
+            <For each={modes()}>
+              {(m) => (
+                <li>
+                  <TagChip dim="categories" kind="category" value={m} icon={PLAY_MODE_ICONS[m]()} />
+                </li>
+              )}
+            </For>
+          </ul>
+        </Show>
+        <Show when={notes().length}>
+          <ul class="panel-missing-features" aria-label="Missing features" title="From the game's Steam store page">
+            <For each={notes()}>{(n) => <li>{n}</li>}</For>
+          </ul>
+        </Show>
+      </div>
     </Show>
   );
 }

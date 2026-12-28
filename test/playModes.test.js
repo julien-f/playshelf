@@ -2,7 +2,7 @@
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { playModes } = require('../public/playModes.ts');
+const { missingFeatures, playModes } = require('../public/playModes.ts');
 
 test('playModes keeps the play-mode features in display order, whatever order Steam gives', () => {
   assert.deepEqual(
@@ -34,4 +34,46 @@ test('MMO and cross-platform show beside the other modes', () => {
     'Online PvP',
     'Cross-Platform Multiplayer',
   ]);
+});
+
+const FULL = ['Single-player', 'Full controller support', 'Steam Cloud', 'Family Sharing'];
+const meta = (categories, more = {}) => ({
+  type: 'game',
+  genres: ['Action'],
+  isFree: false,
+  comingSoon: false,
+  categories,
+  ...more,
+});
+const without = (feature) => FULL.filter((c) => c !== feature);
+
+test('missingFeatures names what most games have and this one lacks', () => {
+  assert.deepEqual(missingFeatures(meta(FULL)), []);
+  assert.deepEqual(missingFeatures(meta(['Online PvP'])), [
+    'No single-player',
+    'No controller support',
+    'No Steam Cloud',
+    'No Family Sharing',
+  ]);
+  assert.deepEqual(missingFeatures(meta(without('Steam Cloud'))), ['No Steam Cloud']);
+});
+
+test('missingFeatures: a partial or controller-specific support is not none', () => {
+  const others = without('Full controller support');
+  assert.deepEqual(missingFeatures(meta([...others, 'Partial Controller Support'])), ['Partial controller support']);
+  assert.deepEqual(missingFeatures(meta([...others, 'DualSense Controller Support'])), []);
+  assert.deepEqual(missingFeatures(meta([...others, 'Gamepad Recommended'])), []);
+});
+
+test('missingFeatures: a free game has nothing to share, software no modes to miss', () => {
+  assert.deepEqual(missingFeatures(meta(without('Family Sharing'), { isFree: true })), []);
+  assert.deepEqual(missingFeatures(meta(['Steam Workshop'], { genres: ['Utilities'] })), ['No Family Sharing']);
+});
+
+test('missingFeatures says nothing without a full store page', () => {
+  assert.deepEqual(missingFeatures(undefined), []);
+  assert.deepEqual(missingFeatures(null), []);
+  assert.deepEqual(missingFeatures(meta([])), []);
+  assert.deepEqual(missingFeatures(meta(['Single-player'], { comingSoon: true })), []);
+  assert.deepEqual(missingFeatures(meta(['Single-player'], { type: 'dlc' })), []);
 });

@@ -464,12 +464,28 @@
 
   /* Play modes (Steam's features saying who and how), under the header. */
   .panel-play-modes {
+    display: grid;
+    gap: var(--space-4);
+    margin-bottom: var(--space-7);
+  }
+  .panel-play-modes-list,
+  .panel-missing-features {
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-3);
-    margin: 0 0 var(--space-7);
+    margin: 0;
     padding: 0;
     list-style: none;
+  }
+  /* Plain text, not pills: nothing the game offers, nothing to filter by. */
+  .panel-missing-features {
+    row-gap: 0;
+    color: var(--muted);
+    font-size: var(--fs-meta);
+  }
+  .panel-missing-features li:not(:last-child)::after {
+    content: '·' / '';
+    margin-left: var(--space-3);
   }
   /* Over 24px: its y follows the header's fractional height, and hit-testing snaps edges to whole pixels. */
   .panel-play-modes .chip--filter {
