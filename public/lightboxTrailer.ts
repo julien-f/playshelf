@@ -1,7 +1,7 @@
 // The lightbox's trailer: played here, or live, its controls driving the TV's (one or the other: `lbTvTrailer`).
 import { detachLbVideo, dom, lbShowingVideo } from './lightboxDom.ts';
 import { holdLbChrome, noteLb, revealLbChrome, schedHideLbChrome, showLbError } from './lightboxChrome.ts';
-import { playHls, stopHls } from './hlsPlayer.ts';
+import { bufferedEnd, playHls, stopHls } from './hlsPlayer.ts';
 import { control, playback, presented } from './presentation.ts';
 import { NO_CLOCK, tvClock, tvTime } from './tvClock.ts';
 import { storageGet, storageSet } from './safeStorage.ts';
@@ -286,8 +286,20 @@ function syncLbPaused() {
 
 // ── The seek bar ───────────────────────────────────────────────────────────
 
-function lbScrubGradient(pct: number) {
-  return `linear-gradient(to right, var(--accent) ${pct}%, var(--veil-30) ${pct}%)`;
+// How far the trailer here is loaded, from its playhead (0–1). None on the TV, which doesn't report it, nor held: the
+// element can keep the last stream's ranges.
+function lbLoaded() {
+  const { video } = dom!;
+  if (!lbShowingVideo() || lbHeld || !video.duration) return 0;
+  return bufferedEnd(video.buffered, video.currentTime) / video.duration;
+}
+
+// Played, loaded, the rest. No scrim under it: over bright footage, the loaded part would sink into the picture.
+function drawLbLine(loaded = lbLoaded()) {
+  const { scrub } = dom!;
+  const played = Number(scrub.value) * 100;
+  const end = Math.max(played, loaded * 100);
+  scrub.style.backgroundImage = `linear-gradient(to right, var(--accent) ${played}%, var(--veil-60) ${played}% ${end}%, var(--veil-30) ${end}%)`;
 }
 
 // Zeroes out the scrubber/time labels immediately so a newly-loaded video
@@ -296,7 +308,7 @@ function lbScrubGradient(pct: number) {
 function resetLbVc() {
   const { scrub } = dom!;
   scrub.value = String(0);
-  scrub.style.backgroundImage = lbScrubGradient(0);
+  drawLbLine(0);
   syncLbTime(0, 0);
 }
 
@@ -322,7 +334,7 @@ function drawLbTvTime() {
   const t = lbTvTime();
   const { scrub } = dom!;
   scrub.value = String(dur ? t / dur : 0);
-  scrub.style.backgroundImage = lbScrubGradient(dur ? (100 * t) / dur : 0);
+  drawLbLine();
   syncLbTime(t, dur);
 }
 
@@ -369,16 +381,14 @@ export function wireTrailer(item: typeof shownItem, signal: AbortSignal) {
     clearTimeout(lbScrubTimer);
   });
 
-  const updateScrubBg = () => {
-    scrub.style.backgroundImage = lbScrubGradient(Number(scrub.value) * 100);
-  };
-
   video.addEventListener('timeupdate', () => {
     if (!video.duration) return;
     scrub.value = String(video.currentTime / video.duration);
     syncLbTime(video.currentTime, video.duration);
-    updateScrubBg();
+    drawLbLine();
   });
+  // Loading goes on while paused, when no `timeupdate` comes.
+  for (const type of ['progress', 'emptied']) video.addEventListener(type, () => drawLbLine());
   video.addEventListener('durationchange', () => syncLbTime(video.currentTime, video.duration || 0));
   // Stalled: a spinner, after a moment so a brief wait doesn't flash one.
   const buffered = () => {
@@ -423,11 +433,12 @@ export function wireTrailer(item: typeof shownItem, signal: AbortSignal) {
   video.addEventListener('volumechange', syncLbMuteBtn);
 
   scrub.addEventListener('input', () => {
-    updateScrubBg();
-    if (lbTvTrailer()) return syncLbTime(Number(scrub.value) * lbTvClock.dur, lbTvClock.dur);
-    if (!video.duration) return;
-    lbChosen = true;
-    video.currentTime = Number(scrub.value) * video.duration;
+    if (!lbTvTrailer() && video.duration) {
+      lbChosen = true;
+      video.currentTime = Number(scrub.value) * video.duration;
+    }
+    drawLbLine();
+    if (lbTvTrailer()) syncLbTime(Number(scrub.value) * lbTvClock.dur, lbTvClock.dur);
   });
   // On the TV, one seek where the scrubber is let go; keys held on it settle like steps.
   // A right press is no drag: its context menu may take the release.

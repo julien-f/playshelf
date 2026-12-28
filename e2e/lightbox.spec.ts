@@ -980,6 +980,44 @@ test('M1 edge: ←/→ step past a playing trailer; Shift+←/→ and J/L seek i
   await expect(status).toContainText('Screenshot 1 of 3');
 });
 
+test("F1 edge: a trailer's seek line shows what's loaded ahead, growing while paused, none after a seek past it", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'one width is enough');
+  await fakePlayback(page);
+  await page.addInitScript(() => {
+    const w = window as unknown as { loadedTo: number };
+    w.loadedTo = 30;
+    Object.defineProperty(HTMLMediaElement.prototype, 'duration', { get: () => 100 });
+    Object.defineProperty(HTMLMediaElement.prototype, 'buffered', {
+      get: () => ({ length: 1, start: () => 0, end: () => w.loadedTo }),
+    });
+  });
+  await asPlayer(page, ALICE);
+  await page.goto('/lists/owned?game=1145360&shot=v1');
+  await page.getByRole('button', { name: 'Play trailer' }).click();
+  const load = (to: number) =>
+    page.locator('.lb-video').evaluate((v, t) => {
+      (window as unknown as { loadedTo: number }).loadedTo = t;
+      v.dispatchEvent(new Event('progress'));
+    }, to);
+  const line = page.locator('.lb-vc-scrub');
+  const stops = async () => (await line.getAttribute('style'))!.match(/[\d.]+(?=%)/g)!.map(Number);
+  await load(30);
+  expect(await stops()).toEqual([0, 0, 30, 30]);
+  await reachForControls(page);
+  await page.locator('.lb-vc-play').click();
+  await expect(page.locator('.lb-vc-play')).toHaveAccessibleName('Play');
+  await load(60);
+  expect(await stops()).toEqual([0, 0, 60, 60]);
+  await line.fill('0.8');
+  expect(await stops()).toEqual([80, 80, 80, 80]);
+  await load(90);
+  expect(await stops()).toEqual([80, 80, 90, 90]);
+  await line.fill('0.5');
+  expect(await stops()).toEqual([50, 50, 90, 90]);
+});
+
 test('F1 edge: the wheel zooms toward the cursor over the picture only; a sideways swipe steps once', async ({
   page,
 }, testInfo) => {

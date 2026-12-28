@@ -188,7 +188,7 @@ Clicking a screenshot or trailer (or **Enter** on it) opens it full-window:
 
 - **← / →** step through the game's media, **↑ / ↓** move to the previous or next game in the list; on a zoomed screenshot, the arrows pan it instead.
 - **R** jumps to a random game, **Home / End** to the first or last media, **Esc** zooms back out, else closes. **?** lists the shortcuts over it.
-- On a video, **Shift + ← / →** seek 5 s and **J / L** 10 s. The shortcuts stay the same after a click on the progress bar.
+- On a video, **Shift + ← / →** seek 5 s and **J / L** 10 s. The shortcuts stay the same after a click on the progress bar, whose lighter part is what's already loaded.
 - **F** toggles fullscreen (on an iPhone, which can't, a trailer opens in its own player); **Z**, a double-click, a pinch or the mouse wheel over it zooms a screenshot (toward the cursor); a trackpad's sideways swipe steps the media; **Space** plays or pauses a video and **M** mutes it; **P**, or the **Present** button, shows it on a second screen ([below](#presenting-on-a-second-screen)).
 - On touch, swipe sideways for media and up or down for games (down closes where there's no list to page); a tap shows or hides the controls, whose centre button plays or pauses a video; a double-tap on a video's left or right third seeks 10 s, each further tap 10 s more.
 - A trailer Steam gives a title (_Launch Trailer_, _Gameplay Trailer_…) shows it beside the counter, on the TV's lower third and as the panel thumbnail's tooltip. Beside the counter and in that tooltip, a trailer also shows the month Steam got it (`2026-10`), telling a pre-release trailer from a recent update's; a trailer whose thumbnail Steam later swapped shows that later month. Screenshots have no date.

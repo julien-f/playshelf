@@ -72,6 +72,17 @@ export function stopHls(videoEl: HlsVideo | null) {
   videoEl.removeAttribute('src');
 }
 
+// Ranges closer than this play through: hls.js's own tolerance (`maxBufferHole`).
+const BUFFER_HOLE_S = 0.1;
+
+// How far the media is loaded without a break from `t`; `t` itself when nothing is loaded there.
+export function bufferedEnd(ranges: TimeRanges, t: number): number {
+  let end = t;
+  for (let i = 0; i < ranges.length; i++)
+    if (ranges.start(i) <= end + BUFFER_HOLE_S) end = Math.max(end, ranges.end(i));
+  return end;
+}
+
 // What a trailer shows, for a fade over the next media: its current frame (a cross-origin one taints the canvas,
 // which still draws), else its poster before it has one.
 export function trailerStill(video: HTMLVideoElement): HTMLCanvasElement | HTMLImageElement | null {
