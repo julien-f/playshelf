@@ -541,6 +541,17 @@ test('listTable: My note reads the note live, is searched, and sorts games witho
   setNote(620, '', 'Portal 2');
 });
 
+test('status column: an unmarked game is named where its value stands alone, not in its cell nor to the search', () => {
+  const column = table({}).columns.find((c) => c.key === 'status');
+  const row = { appid: 620 };
+  const unmarked = column.value(row);
+  assert.equal(column.format(unmarked), 'Not marked');
+  assert.equal(column.format(unmarked, row), '—');
+  assert.equal(column.format('Finished', row), 'Finished');
+  for (const dir of ['asc', 'desc'])
+    assert.ok(column.compare(unmarked, 'Finished', dir) * (dir === 'asc' ? 1 : -1) > 0);
+});
+
 test('columnBefore: where a lead column goes back, whatever moved meanwhile', () => {
   const lead = ['similarity', 'tagMatch'];
   const own = ['name', 'rating', 'tags', 'tagMatch', 'similarity', 'note'];

@@ -1,7 +1,7 @@
 // A list's table — its columns, default-visible columns, sort and grouping — as a pure function of what
 // the list is (docs/dev/game-table.md). No Solid here: reactive values come in as thunks.
-import { datePartGroup, numericRangeGroup } from '@vates/data-table-solid';
-import type { ColumnDef, SortEntry } from '@vates/data-table-solid';
+import { compareMissingLast, datePartGroup, numericRangeGroup } from '@vates/data-table-solid';
+import type { ColumnDef, SortEntry, TableViewState } from '@vates/data-table-solid';
 import { fitTo, type PlayerFits, type Taste } from './tagTaste.ts';
 import {
   fmt,
@@ -199,6 +199,9 @@ const LAST_PLAYED_COLUMN: ColumnDef<Record<string, any>> = {
   category: 'Play Time & Dates',
 };
 
+// Named, as the library's filter chip and checklist show an empty value as nothing.
+const UNMARKED = 'Not marked';
+
 // The viewer's own status (gameStatuses.ts), on their own account only; its label is the
 // value, which Play next's exclusion filter matches.
 const STATUS_COLUMN: ColumnDef<Record<string, any>> = {
@@ -207,12 +210,25 @@ const STATUS_COLUMN: ColumnDef<Record<string, any>> = {
   groupable: true,
   value: (row) => {
     const status = ownStatus(row.appid);
-    return status && STATUS_LABELS[status];
+    return status ? STATUS_LABELS[status] : UNMARKED;
   },
-  format: fmt.str,
+  // With a row it's a cell, a group or the search's text, where "not" must not find every unmarked game.
+  format: (v, row) => (row && v === UNMARKED ? '—' : fmt.str(v)),
+  compare: compareMissingLast(undefined, (v) => v === UNMARKED),
   keepVisibleWhenGrouped: true,
   category: 'Play Time & Dates',
 };
+
+// A layout stored, or shared by link, before unmarked games had a name filtered them by an empty value.
+export function namingUnmarked(view: TableViewState): TableViewState {
+  const named = (filters: Record<string, string[]> | undefined) =>
+    filters?.status?.includes('') ? { ...filters, status: filters.status.map((v) => v || UNMARKED) } : filters;
+  const filters = named(view.filters);
+  const excludeFilters = named(view.excludeFilters);
+  return filters === view.filters && excludeFilters === view.excludeFilters
+    ? view
+    : { ...view, filters, excludeFilters };
+}
 
 // The user's manual lists holding the game, whoever's list is on screen. Not searched: a search is part of a shared
 // layout, and would carry a list's name.

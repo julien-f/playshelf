@@ -25,6 +25,7 @@ import {
   columnBefore,
   listTable,
   listTraits,
+  namingUnmarked,
   FAILED_KEY,
   FREE_KEY,
   FREE_VALUE,
@@ -529,9 +530,9 @@ export default function ListRoute() {
   let disposeTable: (() => void) | null = null;
   let unsyncView: (() => void) | null = null;
   // Every view applied goes through this, so a grouped table stays grouped and a flat one flat.
-  function applyView(view: object): void {
+  function applyView(view: TableViewState): void {
     if (!table) return;
-    table.setViewState(view);
+    table.setViewState(namingUnmarked(view));
     const applied = table.getViewState();
     const { groupBy, sorts } = tableDefaults; // getViewState leaves out what's at its default
     const adjusted = untrack(loaded)?.groups

@@ -18,6 +18,7 @@ export async function asPlayer(
     updatedAt = 0,
     otherAccounts = [] as string[],
     listViews = undefined as object | undefined,
+    gameStatuses = undefined as Record<number, string> | undefined,
     lists = undefined as object[] | undefined,
     folders = undefined as object[] | undefined,
     openCards = undefined as string[] | undefined,
@@ -53,6 +54,7 @@ export async function asPlayer(
         }
       : {}),
     ...(listViews ? { listViews: entry(listViews) } : {}),
+    ...(gameStatuses ? { gameStatuses: entry(gameStatuses) } : {}),
     ...(lists ? { lists: entry(lists) } : {}),
     ...(folders ? { folders: entry(folders) } : {}),
     ...Object.fromEntries(

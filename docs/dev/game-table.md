@@ -48,7 +48,7 @@ Columns, by the first trait that holds:
 
 Any formula grouped by membership adds the membership column.
 
-Every kind has a hidden **Status**: the viewer's own Finished/Abandoned mark (`gameStatuses.ts`'s `ownStatus`), "—" on every row while someone else's account is on screen.
+Every kind has a hidden **Status**: the viewer's own Finished/Abandoned mark (`gameStatuses.ts`'s `ownStatus`), "—" on every row while someone else's account is on screen. A game without one has the value "Not marked", so the filter chip and checklist can name it; its cell and the search read "—".
 
 Every kind has a hidden **My lists** (`myLists`): the manual lists holding the game, from one memoized index of the `lists` pref (`manualListNames`), so a list edited anywhere shows at once. It's left out of the table's search, whose text a shared layout carries.
 

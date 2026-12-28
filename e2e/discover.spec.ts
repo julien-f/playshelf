@@ -148,6 +148,32 @@ test('F3 edge: a game marked Finished in its panel leaves Play next and its coun
   await expect(status).toHaveValue('finished');
 });
 
+test("F3 edge: Play next's status filter names what it keeps, on my library and on someone else's", async ({
+  page,
+}) => {
+  await asPlayer(page, DAVE);
+  await page.goto('/lists/owned');
+  await page.getByRole('button', { name: 'Play next: 3 games played 2 h or less' }).click();
+  await expect(page).toHaveURL(/view=/);
+  const chip = page.locator('.dt-chip-body', { hasText: 'Status:' });
+  await expect(chip).toHaveText('Status: Not marked');
+  await expect(rows(page).first().locator('[data-col-key="status"]')).toHaveText('—');
+  const url = new URL(page.url());
+  url.searchParams.set('u', ALICE.steamid);
+  await page.goto(url.href);
+  await expect(row(page, 'Hades')).toBeVisible();
+  await expect(chip).toHaveText('Status: Not marked');
+});
+
+test('F3 edge: a view saved to show only marked games, before the others had a name, still does', async ({ page }) => {
+  const marked = { id: 'marked', name: 'Marked', tableView: { excludeFilters: { status: [''] } } };
+  await asPlayer(page, DAVE, { gameStatuses: { 730: 'f' }, listViews: { owned: [marked] } });
+  await page.goto('/lists/owned?view=marked');
+  await expect(row(page, 'Counter-Strike 2')).toBeVisible();
+  await expect(rows(page)).toHaveCount(1);
+  await expect(page.getByText(/Unsaved changes/)).toHaveCount(0);
+});
+
 test("F3 edge: someone else's library from a link offers no status to set", { tag: '@any-width' }, async ({ page }) => {
   await asPlayer(page, DAVE);
   await page.goto(`/lists/owned?u=${ALICE.steamid}&game=620`);
