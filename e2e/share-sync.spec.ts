@@ -131,6 +131,12 @@ test('S3 edge: a shared layout offers Use my own only over a layout of mine', as
   await page.goto(`/lists/owned?u=alice&tv=${tv}`);
   await expect(rows(page).first()).toContainText('Valheim');
   await expect(banner.getByRole('button')).toHaveText(['Keep as my layout']);
+  // Reset layout is the way out without keeping it.
+  await page.getByRole('button', { name: 'Reset layout' }).click();
+  await expect(page.locator('.pref-unsaved-banner')).toHaveCount(0);
+  await expect(rows(page).first()).not.toContainText('Valheim');
+
+  await page.goto(`/lists/owned?u=alice&tv=${tv}`);
   await banner.getByRole('button', { name: 'Keep as my layout' }).click();
   await expect(banner).toHaveCount(0);
 
@@ -184,6 +190,12 @@ test(
     await expect(why).toContainText('Share list');
     await page.getByRole('link', { name: 'Go to Home' }).click();
     await expect(page).toHaveURL('/');
+
+    // No sign-in on this server: no sync to suggest.
+    await session(page, null, {}, false);
+    await page.goto('/lists/not-in-this-browser');
+    await expect(why).toContainText('Share list');
+    await expect(why).not.toContainText('sign in with Steam');
   },
 );
 
@@ -336,6 +348,10 @@ test("Y3 edge: ranking one list in two tabs keeps both tabs' answers", async ({ 
   // It follows: a new pair, and the panel on the game gone from it closes.
   await expect(right(other)).not.toContainText('Portal 2');
   await expect(other.locator('#panel-title')).toBeHidden();
+  // Its undo stack is dropped, whatever it answered before.
+  await expect(other.getByRole('button', { name: /^Undo/ })).toHaveAccessibleDescription(
+    "This ranking changed in another tab: earlier answers can't be undone here.",
+  );
 
   // A pick holding focus there keeps it as the pair changes under it.
   await other.locator('.rank-card-pick').first().focus();

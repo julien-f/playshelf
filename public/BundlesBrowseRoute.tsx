@@ -60,7 +60,7 @@ import {
 import { currentRegion, regionCurrency, regionLabel } from './region.ts';
 import { setBrowsedBundles } from './bundleBrowseStore.ts';
 import { openPrefsPopover } from './prefsPopover.tsx';
-import { shareTableView, resetTableView, prefViewStore, layoutDraft } from './tableViewPrefs.ts';
+import { shareTableView, prefViewStore, layoutDraft } from './tableViewPrefs.ts';
 import { createStaleGuard } from './staleGuard.ts';
 import { SharedViewBanner } from './SharedViewBanner.tsx';
 import { UnsavedChangesBanner, ViewActions } from './TableViewControls.tsx';
@@ -859,12 +859,7 @@ export default function BundlesBrowseRoute() {
               bundleEndsIn(row.expiry, clock()) === ENDS_IN.ended ? 'bundle-row--expired' : undefined
             }
             onRowClick={(row) => navigate(withAccountParam(`/lists/bundle/${row.id}`))}
-            toolbarEnd={
-              <ViewActions
-                onShare={(btn) => shareTableView(table, btn)}
-                onReset={() => resetTableView(table, layout.store)}
-              />
-            }
+            toolbarEnd={<ViewActions onShare={(btn) => shareTableView(table, btn)} onReset={() => layout.reset()} />}
           />
         </div>
         <Show when={moreAvailable()}>

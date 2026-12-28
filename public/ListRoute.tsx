@@ -72,7 +72,6 @@ import { inViewport, keepFocus, type FocusCandidate } from './focusHandoff.ts';
 import { getPref, isStalePage, PREFS_STORAGE_KEY, setPref } from './prefs.ts';
 import {
   shareTableView,
-  resetTableView,
   prefViewStore,
   layoutDraft,
   updateDraft,
@@ -115,7 +114,7 @@ import {
   keepAccountForLists,
 } from './accountsStore.ts';
 import { getSeen, getSeenAt, markSeen, newAppids, seenOf } from './arrivals.ts';
-import { whenPrefsSynced } from './authStore.ts';
+import { isSignInOff, whenPrefsSynced } from './authStore.ts';
 import { getAccountOverrideState } from './accountOverride.ts';
 import { membersFromAccountId } from './accountData.ts';
 import { fmtDatePart, fmtDateTime } from './dateTime.ts';
@@ -1986,8 +1985,7 @@ export default function ListRoute() {
     shareTableView(shared, btn, u ? { u: u.join(',') } : {}, ['view'], temporaryKeys, tableDefaults, { copied });
   }
   function handleResetView(): void {
-    const l = layout();
-    if (table && l) resetTableView(viewTable, l.store);
+    if (table) layout()?.reset();
   }
 
   function viewActions() {
@@ -3502,9 +3500,11 @@ export default function ListRoute() {
       <Show when={identity().dead === 'list'}>
         <ListHero title="List not found" />
         <p>
-          This list isn't in this browser: it was deleted, or it was made in another one. Your own lists sync once you
-          sign in with Steam in both browsers; the first sync can take a moment. For someone else's, ask for its Share
-          list link (combined lists only, for now). <A href="/">Go to Home</A>.
+          This list isn't in this browser: it was deleted, or it was made in another one.{' '}
+          <Show when={!isSignInOff()}>
+            Your own lists sync once you sign in with Steam in both browsers; the first sync can take a moment.{' '}
+          </Show>
+          For someone else's, ask for its Share list link (combined lists only, for now). <A href="/">Go to Home</A>.
         </p>
       </Show>
       <Show when={identity().dead === 'bundle'}>

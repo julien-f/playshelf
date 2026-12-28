@@ -2,7 +2,7 @@
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { layoutDraft, resetTableView, prefViewStore, shareTableView } = require('../public/tableViewPrefs.ts');
+const { layoutDraft, prefViewStore, shareTableView } = require('../public/tableViewPrefs.ts');
 
 // Just enough DOM for clipboard.ts's copy announcement.
 globalThis.document = { createElement: () => ({ setAttribute() {}, style: {} }), body: { append() {} } };
@@ -130,14 +130,19 @@ test('layoutDraft restore: no param at all falls back to whatever is already sto
   });
 });
 
-test('resetTableView: blanks the view and the stored default', () => {
-  withLocation('', () => {
+test("layoutDraft: reset is a change over the stored layout, and leaves a shared link's", () => {
+  withLocation('?tv=%7B%22pageSize%22%3A50%7D', () => {
     const { getPref, setPref } = require('../public/prefs.ts');
     setPref('libraryView', { pageSize: 25 });
-    const table = fakeTable({ pageSize: 25 });
-    resetTableView(table, prefViewStore('libraryView'));
+    const table = fakeTable();
+    const layout = layoutDraft(table, 'libraryView', prefViewStore('libraryView'));
+    layout.restore();
+    assert.equal(layout.viewingShared(), true);
+    layout.reset();
     assert.deepEqual(table.getViewState(), {});
-    assert.deepEqual(getPref('libraryView'), {});
+    assert.equal(layout.viewingShared(), false);
+    assert.deepEqual(layout.changes(), ['Page size']);
+    assert.deepEqual(getPref('libraryView'), { pageSize: 25 });
   });
 });
 

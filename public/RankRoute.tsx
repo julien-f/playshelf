@@ -92,6 +92,7 @@ export default function RankRoute() {
   const [state, setState] = createSignal<RankingState | null>(null);
   const [pair, setPair] = createSignal<RankingPair | null>(null);
   const [undoStack, setUndoStack] = createSignal<RankingState[]>([]);
+  const [undoDropped, setUndoDropped] = createSignal(false); // by another tab's write (followStored)
   // X (exclude) or I (details panel) arms an action; the next ←/→ says which side.
   const [armed, setArmed] = createSignal<'exclude' | 'info' | null>(null);
   const excludeArmed = () => armed() === 'exclude';
@@ -147,6 +148,7 @@ export default function RankRoute() {
       showNext(nextPair(stored, appids, opts()), false);
       restorePanel();
       setUndoStack([]);
+      setUndoDropped(false);
       setStatus('');
       setRefreshFailure(null);
       setLimited('');
@@ -259,6 +261,7 @@ export default function RankRoute() {
     const stored = getRanking(params.listId!);
     if (!src || !lastStored || JSON.stringify(stored) === lastStored) return false;
     lastStored = JSON.stringify(stored);
+    setUndoDropped(true);
     showAnswered(nextPair(stored, src, opts()), [], false);
     return true;
   }
@@ -579,7 +582,9 @@ export default function RankRoute() {
             </div>
             <Show when={!undoStack().length}>
               <p id="rank-undo-note" class="rank-undo-note">
-                Undo covers this session's answers.
+                {undoDropped()
+                  ? "This ranking changed in another tab: earlier answers can't be undone here."
+                  : "Undo covers this session's answers."}
               </p>
             </Show>
             <p class="rank-hint">
