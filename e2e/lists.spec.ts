@@ -774,6 +774,37 @@ test('Y3 edge: another tab taking off the game a similarity sort ranks against e
   await expect(page.locator('.dt-th[data-col-key="steamdbRating"]')).toHaveAttribute('aria-sort', 'descending');
 });
 
+test("Y3 edge: another tab's edit keeps Free now and Show only these on", async ({ page, pageErrors }) => {
+  await mockApi(page, { states: ['giveaway', 'hltb-two-down'] });
+  const tableView = { visibleCols: ['name', 'bestDealPrice'] };
+  await asPlayer(page, ALICE, { lists: [picksList([620]), mix([wishlist(ALICE), picks], { tableView })] });
+  await page.goto('/lists/mix');
+  await expect(rows(page)).toHaveCount(5);
+  const other = await otherTab(page, pageErrors);
+  const games = page.locator('.list-stat', { hasText: /^Games/ });
+  const free = page.getByRole('button', { name: /^Free now/ });
+  await free.click();
+  await expect(rows(page)).toHaveCount(1);
+  await writeLists(other, [picksList([620, 367520]), mix([wishlist(ALICE), picks], { tableView })]);
+  await expect(games).toContainText('6');
+  await expect(free).toHaveAttribute('aria-pressed', 'true');
+  await expect(rows(page)).toHaveCount(1);
+  await free.click();
+
+  const failed = page.locator('.list-failed').getByRole('button', { name: 'Show only these' });
+  await failed.click();
+  await expect(rows(page)).toHaveCount(1); // Portal 2
+  await writeLists(other, [picksList([620, 367520, 105600]), mix([wishlist(ALICE), picks], { tableView })]);
+  await expect(games).toContainText('7');
+  await expect(failed).toHaveAttribute('aria-pressed', 'true');
+  await expect(rows(page)).toHaveCount(1);
+  const hltb = page.getByRole('columnheader', { name: /^HLTB \(h\)/ });
+  await expect(hltb).not.toHaveCount(0);
+  await failed.click(); // and it still takes back the column it showed
+  await expect(rows(page)).toHaveCount(7);
+  await expect(hltb).toHaveCount(0);
+});
+
 test("Y3 edge: Updated applying another tab's players moves this tab's sort on one of them", async ({
   page,
   pageErrors,

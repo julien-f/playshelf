@@ -2231,6 +2231,8 @@ export default function ListRoute() {
     const keptSelection = new Set(keep ? selectedRows().map((r) => r.appid) : []);
     const initialRows = follow ? followedRows(rows) : rows.map((row) => withKept(row, kept.get(row.appid)));
     const scrolled = follow ? scrollPositions() : () => [];
+    const freeWasOnly = follow && freeOnly();
+    const failedWereOnly = (['details', 'prices'] as const).filter((group) => follow && failedOnly(group));
     const refocus = follow && tableContainer.contains(document.activeElement) ? tableFocus() : null;
     // A nameless recent entry is streamed anyway: its event is what names it for good.
     const toStream = initialRows.filter(
@@ -2367,6 +2369,9 @@ export default function ListRoute() {
     };
     measureLoadStep('list:rows');
     bindLayout();
+    // Off with the layout's restore: a followed list keeps them.
+    if (freeWasOnly) setFreeOnly(true);
+    for (const group of failedWereOnly) setFailedOnly(group, true);
     // A tier filter (a max alone) restored from another bundle's draft or view, matching none of this one's tiers, goes.
     const tierRange = table.filter.ranges().tierPrice;
     if (
