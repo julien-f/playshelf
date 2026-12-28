@@ -23,6 +23,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Link previews name a shared combined list and a search, show the open game's card on a search, and give the page's address
 - On a combined list, a game's panel says which of its sources hold it, e.g. whose wishlists it's on
 - A trailer's seek line in the lightbox shows how much is already loaded, in a lighter tone
+- The game panel shows how a game can be played (single-player, co-op, PvP, split screen, Remote Play Together, controller) under its header; click one to filter the list
 
 ### Changed
 

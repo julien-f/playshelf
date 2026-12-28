@@ -590,6 +590,18 @@ test("F1 edge: Tags & details names each chip's kind, grouped under its kind's l
   await expect(page.locator('.panel-tag-group dt')).toHaveText(['Genres', 'Tags', 'Features']);
 });
 
+test('F1 edge: play modes show under the header, filter the list, and leave Features', async ({ page }) => {
+  await asPlayer(page, ALICE, { openCards: ['tags'] });
+  await page.goto('/lists/owned?game=620');
+  const modes = page.getByRole('list', { name: 'Play modes' });
+  const coop = modes.getByRole('button', { name: 'Online Co-op, category', exact: true });
+  await expect(modes.getByRole('button')).toHaveCount(1);
+  await coop.click();
+  await expect(coop).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.panel-tags').getByRole('button', { name: 'Online Co-op, category' })).toHaveCount(0);
+  await expect(page.locator('.panel-tags').getByRole('button', { name: 'Co-op, category', exact: true })).toBeVisible();
+});
+
 // A failed health check stops the panel before its price lookup, so each failure gets its own run.
 for (const failing of ['health', 'prices']) {
   test(`F1 edge: the Price card says when ITAD didn't answer its ${failing} call, and the panel's Refresh details retries it`, async ({

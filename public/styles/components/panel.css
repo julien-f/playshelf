@@ -462,6 +462,19 @@
     color: var(--text-body);
   }
 
+  /* Play modes (Steam's features saying who and how), under the header. */
+  .panel-play-modes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+    margin: 0 0 var(--space-7);
+    padding: 0;
+    list-style: none;
+  }
+  .panel-play-modes .lucide {
+    color: var(--kind-category);
+  }
+
   /* Try the free demo: a plain .btn, the accent being kept for state and a view's primary action. */
   .panel-demo-banner {
     display: flex;

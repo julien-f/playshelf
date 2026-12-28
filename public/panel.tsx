@@ -94,6 +94,12 @@ import Timer from 'lucide-solid/icons/timer';
 import Cast from 'lucide-solid/icons/cast';
 import ThumbsUp from 'lucide-solid/icons/thumbs-up';
 import Users from 'lucide-solid/icons/users';
+import User from 'lucide-solid/icons/user';
+import Network from 'lucide-solid/icons/network';
+import Columns2 from 'lucide-solid/icons/columns-2';
+import Swords from 'lucide-solid/icons/swords';
+import Wifi from 'lucide-solid/icons/wifi';
+import { isPlayModeFeature, playModes, type PlayModeFeature } from './playModes.ts';
 import Info from 'lucide-solid/icons/info';
 import Tag from 'lucide-solid/icons/tag';
 import Sparkles from 'lucide-solid/icons/sparkles';
@@ -783,6 +789,47 @@ const TAG_GROUPS = [
   { key: 'categories', label: 'Features', kind: 'category' },
 ] as const;
 
+// A pill filtering its column where the list can filter, else a label.
+function TagChip(props: {
+  dim: (typeof TAG_GROUPS)[number]['key'];
+  kind: string;
+  value: string;
+  weight?: number | null;
+  icon?: JSX.Element;
+}): JSX.Element {
+  // "Co-op" can be both a tag and a feature: two pills a screen reader must tell apart.
+  const name = () => `${props.value}, ${props.kind}`;
+  const title = () => (props.weight == null ? undefined : `${Math.round(props.weight * 100)}% of the top tag's votes`);
+  const gauge = () =>
+    props.weight == null ? null : <span class="tag-weight" style={{ width: `${props.weight * 100}%` }} />;
+  return (
+    <Show
+      when={panelOptions.tagsFilterable()}
+      fallback={
+        <Chip kind="label" class="chip--label-tag" title={title()}>
+          {props.icon}
+          <span aria-hidden="true">{props.value}</span>
+          <span class="visually-hidden">{name()}</span>
+          {gauge()}
+        </Chip>
+      }
+    >
+      <Chip
+        kind="filter"
+        class="chip--filter-tag"
+        pressed={panelOptions.isTagActive(props.dim, props.value)}
+        aria-label={name()}
+        title={title()}
+        onClick={() => panelOptions.onTagClick(props.dim, props.value)}
+      >
+        {props.icon}
+        {props.value}
+        {gauge()}
+      </Chip>
+    </Show>
+  );
+}
+
 function TagsBody(props: { game: ReadonlyGame }): JSX.Element {
   const groups = createMemo(() => {
     const meta = props.game.details?.meta;
@@ -790,7 +837,8 @@ function TagsBody(props: { game: ReadonlyGame }): JSX.Element {
     const items = {
       genres,
       tags: tagNames(props.game.details).filter((t) => !genres.includes(t)),
-      categories: [...(meta?.categories ?? [])].sort((a, b) => a.localeCompare(b)),
+      // Play modes already show under the panel's header.
+      categories: (meta?.categories ?? []).filter((c) => !isPlayModeFeature(c)).sort((a, b) => a.localeCompare(b)),
     };
     return TAG_GROUPS.map((g) => ({ ...g, items: items[g.key] })).filter((g) => g.items.length);
   });
@@ -803,43 +851,44 @@ function TagsBody(props: { game: ReadonlyGame }): JSX.Element {
             <dt>{group.label}</dt>
             <dd class="panel-tags">
               <For each={group.items}>
-                {(v) => {
-                  // "Co-op" can be both a tag and a feature: two pills a screen reader must tell apart.
-                  const name = `${v}, ${group.kind}`;
-                  const w = weight(group.key, v);
-                  const title = w == null ? undefined : `${Math.round(w * 100)}% of the top tag's votes`;
-                  const gauge = w == null ? null : <span class="tag-weight" style={{ width: `${w * 100}%` }} />;
-                  return (
-                    <Show
-                      when={panelOptions.tagsFilterable()}
-                      fallback={
-                        <Chip kind="label" class="chip--label-tag" title={title}>
-                          <span aria-hidden="true">{v}</span>
-                          <span class="visually-hidden">{name}</span>
-                          {gauge}
-                        </Chip>
-                      }
-                    >
-                      <Chip
-                        kind="filter"
-                        class="chip--filter-tag"
-                        pressed={panelOptions.isTagActive(group.key, v)}
-                        aria-label={name}
-                        title={title}
-                        onClick={() => panelOptions.onTagClick(group.key, v)}
-                      >
-                        {v}
-                        {gauge}
-                      </Chip>
-                    </Show>
-                  );
-                }}
+                {(v) => <TagChip dim={group.key} kind={group.kind} value={v} weight={weight(group.key, v)} />}
               </For>
             </dd>
           </div>
         )}
       </For>
     </dl>
+  );
+}
+
+const PLAY_MODE_ICONS: Record<PlayModeFeature, () => JSX.Element> = {
+  'Single-player': () => <User />,
+  'Online Co-op': () => <Users />,
+  'LAN Co-op': () => <Network />,
+  'Shared/Split Screen Co-op': () => <Columns2 />,
+  'Online PvP': () => <Swords />,
+  'LAN PvP': () => <Network />,
+  'Shared/Split Screen PvP': () => <Columns2 />,
+  'Shared/Split Screen': () => <Columns2 />,
+  'Remote Play Together': () => <Wifi />,
+  'Full controller support': () => <Gamepad2 />,
+};
+
+// Who the game plays with and how, in plain view: the question a comparison is opened for.
+function PlayModes(props: { game: ReadonlyGame }): JSX.Element {
+  const modes = createMemo(() => playModes(props.game.details?.meta?.categories));
+  return (
+    <Show when={modes().length}>
+      <ul class="panel-play-modes" aria-label="Play modes">
+        <For each={modes()}>
+          {(m) => (
+            <li>
+              <TagChip dim="categories" kind="category" value={m} icon={PLAY_MODE_ICONS[m]()} />
+            </li>
+          )}
+        </For>
+      </ul>
+    </Show>
   );
 }
 
@@ -1382,6 +1431,7 @@ function PanelRest(props: { game: ReadonlyGame }): JSX.Element {
           <MoreActions game={g} copied={copiedIcon} />
         </div>
       </div>
+      <PlayModes game={g} />
       {/* A free demo is a "try before you buy" call to action, not supplementary info like the
           Website/Workshop links tucked into "⋯ More". */}
       <Show when={!g.loading && g.details?.demo}>
