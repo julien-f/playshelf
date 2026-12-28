@@ -25,14 +25,14 @@ import { A, useLocation, useNavigate } from '@solidjs/router';
 import {
   getMyAccount,
   setMyAccount,
-  getCurrentAccount,
+  hasStoredAccount,
   getEffectiveCurrentAccount,
   getAccountOverride,
   accountDisplayLabel,
   accountIdentifiers,
   refreshAccountInfo,
 } from './accountsStore.ts';
-import { getAccountOverrideState, adoptAccount, accountOverrideStatusText } from './accountOverride.ts';
+import { getAccountOverrideState, adoptAccount, accountOverrideStatusText, ownAccountNote } from './accountOverride.ts';
 import { withAccountParam, parseUrlState, compareUrl, COMPARE_PATH } from './urlState.ts';
 import { resolveAccountSlot, fetchAccountOverview, fetchAccountWishlist, accountInfoFrom } from './accountData.ts';
 import type { AccountPlayer } from './accountData.ts';
@@ -242,7 +242,7 @@ export default function HomeRoute() {
     try {
       const account = await resolveAccountSlot(trimmed);
       // The very first account looked up is the visitor's own; any later one, a friend's.
-      if (!getMyAccount() && !getCurrentAccount()) setMyAccount(account);
+      if (!hasStoredAccount()) setMyAccount(account);
       pickAccount(account);
       setResolveInputs(['']);
     } catch (err) {
@@ -640,7 +640,7 @@ export default function HomeRoute() {
             <Show when={overrideAccount()}>
               {(account) => (
                 <p class="account-override-status">
-                  Exploring <strong>{accountDisplayLabel(account())}</strong> — your own current account is unchanged.
+                  Exploring <strong>{accountDisplayLabel(account())}</strong> — {ownAccountNote()}.
                   <button type="button" class="btn" onClick={() => pickAccount(account())}>
                     Set as my current account
                   </button>

@@ -3752,6 +3752,7 @@ export default function ListRoute() {
         {(l) => (
           <SharedViewBanner
             edited={l().sharedEdited()}
+            hasOwn={l().hasOwn()}
             onKeep={() => l().keepShared()}
             onDiscard={() => switchLayout(l().discardShared)}
           />

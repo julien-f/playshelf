@@ -33,6 +33,7 @@ import {
   adoptAccount,
   accountOverrideStatusText,
   accountSwitchHref,
+  ownAccountNote,
 } from './accountOverride.ts';
 import { withAccountParam } from './urlState.ts';
 import { Popover, type PopoverApi } from './Popover.tsx';
@@ -161,7 +162,7 @@ export function AccountChip(): JSX.Element {
               <Show when={override()}>
                 {(acc) => (
                   <p class="account-chip-note">
-                    Exploring <strong>{accountDisplayLabel(acc())}</strong> from a link — your own account is unchanged.
+                    Exploring <strong>{accountDisplayLabel(acc())}</strong> from a link — {ownAccountNote()}.
                     <button type="button" class="btn--text btn--text-account" onClick={() => pick(popover, acc())}>
                       Set as my current account
                     </button>

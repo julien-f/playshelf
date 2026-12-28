@@ -180,6 +180,8 @@ export interface LayoutDraft {
   // something else than the link's. keepShared saves it, discardShared applies the draft or stored layout instead.
   viewingShared(): boolean;
   sharedEdited(): boolean;
+  // Whether discardShared has a layout of the viewer's to go back to, not just the default one.
+  hasOwn(): boolean;
   // The column order of the layout applied (the link's, else the stored one), where a temporary column goes back.
   columnOrder(): readonly string[] | undefined;
   keepShared(): void;
@@ -247,6 +249,7 @@ export function layoutDraft(
       }),
     viewingShared,
     sharedEdited,
+    hasOwn: () => [storedLayout(), readDraft(id) ?? {}].some((view) => Object.keys(layout(view)).length > 0),
     columnOrder: () => (viewingShared() ? sharedView : storedLayout())?.columnOrder,
     keepShared() {
       setViewingShared(false);

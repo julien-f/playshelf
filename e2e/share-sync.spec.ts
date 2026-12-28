@@ -105,6 +105,44 @@ test("S3 edge: editing a shared layout warns it's lost on reload unless kept", a
   await expect(page.getByRole('button', { name: 'Share layout' })).toBeFocused(); // not dropped to <body>
 });
 
+test(
+  "S3 edge: a link's account is said to leave mine unchanged only when I have one",
+  { tag: '@any-width' },
+  async ({ page, browser, pageErrors }) => {
+    const says = async (p: Page, text: string) => {
+      await p.goto('/?u=alice');
+      await expect(p.locator('.account-override')).toContainText(`Exploring Alice — ${text}.`);
+      await p.getByRole('button', { name: /^Account: Alice/ }).click();
+      await expect(p.locator('.account-chip-note')).toContainText(`Exploring Alice from a link — ${text}.`);
+    };
+    await says(page, 'you have no account yet');
+
+    const mine = await (await browser.newContext()).newPage();
+    mine.on('pageerror', (err) => pageErrors.push(err.message));
+    await mockApi(mine);
+    await asPlayer(mine, BOB);
+    await says(mine, 'your own account is unchanged');
+  },
+);
+
+test('S3 edge: a shared layout offers Use my own only over a layout of mine', async ({ page }) => {
+  const tv = encodeURIComponent(JSON.stringify({ sorts: [{ key: 'name', dir: 'desc' }] }));
+  const banner = page.getByRole('status').filter({ hasText: 'shared link' });
+  await page.goto(`/lists/owned?u=alice&tv=${tv}`);
+  await expect(rows(page).first()).toContainText('Valheim');
+  await expect(banner.getByRole('button')).toHaveText(['Keep as my layout']);
+  await banner.getByRole('button', { name: 'Keep as my layout' }).click();
+  await expect(banner).toHaveCount(0);
+
+  // Now one of mine: the next link's can be left for it.
+  const other = encodeURIComponent(JSON.stringify({ pageSize: 25 }));
+  await page.goto(`/lists/owned?u=alice&tv=${other}`);
+  await expect(banner.getByRole('button')).toHaveText(['Keep as my layout', 'Use my own']);
+  await banner.getByRole('button', { name: 'Use my own' }).click();
+  await expect(banner).toHaveCount(0);
+  await expect(rows(page).first()).toContainText('Valheim');
+});
+
 test("S3 edge: a tag filter or a similarity sort come and gone isn't a change to a shared layout", async ({ page }) => {
   await asPlayer(page, ALICE, { openCards: ['similar'] });
   const banner = page.locator('.pref-unsaved-banner');

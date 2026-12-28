@@ -249,6 +249,25 @@ test('layoutDraft: a temporary column moved beside Name is no change, and never 
   });
 });
 
+test('layoutDraft: hasOwn is a stored layout or a draft, not a page, a search or a temporary range', () => {
+  const hasOwn = (stored, draft) =>
+    withLocation('?tv=%7B%22pageSize%22%3A25%7D', () => {
+      const { setPref } = require('../public/prefs.ts');
+      if (stored) setPref('libraryView', stored);
+      if (draft) sessionStorage.setItem('steam.isonoe.net:layout-draft:libraryView', JSON.stringify(draft));
+      const temporary = { ranges: ['tierPrice'] };
+      const layout = layoutDraft(fakeTable(), 'libraryView', prefViewStore('libraryView'), temporary);
+      layout.restore();
+      return layout.hasOwn();
+    });
+  assert.equal(hasOwn(), false);
+  assert.equal(hasOwn({}), false);
+  assert.equal(hasOwn({ rangeFilters: { tierPrice: { min: '', max: '12' } } }), false);
+  assert.equal(hasOwn(undefined, { page: 2, searchQuery: 'portal' }), false);
+  assert.equal(hasOwn({ pageSize: 10 }), true);
+  assert.equal(hasOwn(undefined, { pageSize: 10 }), true);
+});
+
 test("layoutDraft: columnOrder is the shared link's until I go back to my own", () => {
   const theirs = ['tags', 'name', 'rating'];
   const mine = ['rating', 'name', 'tags'];

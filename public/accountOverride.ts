@@ -23,7 +23,7 @@ import {
   urlWithoutAccountParam,
 } from './urlState.ts';
 import { resolveAccountSlot } from './accountData.ts';
-import { accountIdentifiers, setAccountOverride, setCurrentAccount } from './accountsStore.ts';
+import { accountIdentifiers, hasStoredAccount, setAccountOverride, setCurrentAccount } from './accountsStore.ts';
 import { createStaleGuard } from './staleGuard.ts';
 import type { AccountSlot } from './types.ts';
 
@@ -132,6 +132,10 @@ export function accountSwitchHref(account: AccountSlot, location: Address = curr
   );
   return urlWithParams(params, onCompare ? '/' : location.pathname);
 }
+
+// What exploring a link's account leaves alone, said by Home's note and the nav chip's.
+export const ownAccountNote = (): string =>
+  hasStoredAccount() ? 'your own account is unchanged' : 'you have no account yet';
 
 // The one-line status a route shows in place of its own content while a `?u=` link is being
 // resolved or has failed — shared by HomeRoute and ListRoute so both explain a link that didn't

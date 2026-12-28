@@ -19,7 +19,6 @@ UX backlog from `ux-review` runs against [journeys.md](journeys.md) and [ui-guid
 
 - **U229 · minor · R3, L1, S1** — manual and ranked lists can't be shared by link ("my top 10 co-op games"); the share grammar has no token for a list of appids or an order ([lists-and-accounts.md](lists-and-accounts.md#ranked-lists)). A snapshot token (appids in order), read-only on arrival. From the Backloggd study (2026-10-30). With it, one Share action carrying formula and layout (`?f=…&tv=…`) instead of today's split (formula without layout on dynamic lists, `?tv=` only on Owned/Wishlist); closes C292 alongside.
 - **U239 · polish · S3** — a reload with `?game=` reopens the game only on list routes, `/search` and the rank screen (while it's one of the pair): Home, `/bundles` and `/about` register no route handler with the shell, so `/?game=440` doesn't reopen. Rarely reachable: a lookup from those routes goes to `/game/:appid`.
-- **U266 · polish · S3** — a link recipient with no account of their own is told "Exploring Alice — your own current account is unchanged" on Home, and offered **Use my own** beside **Keep as my layout** on the shared table, though they have neither. Say "you have no account yet" and drop **Use my own** when there's no layout of their own.
 
 ## Loading and feedback
 

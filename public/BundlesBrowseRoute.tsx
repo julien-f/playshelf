@@ -827,6 +827,7 @@ export default function BundlesBrowseRoute() {
         <Show when={layout.viewingShared()}>
           <SharedViewBanner
             edited={layout.sharedEdited()}
+            hasOwn={layout.hasOwn()}
             onKeep={() => layout.keepShared()}
             onDiscard={() => layout.discardShared()}
           />
