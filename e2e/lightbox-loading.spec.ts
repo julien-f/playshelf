@@ -15,6 +15,16 @@ const steamCdn = (page: Page) =>
     return route.fulfill(svgImage(Number(w), Number(h))).catch(() => {}); // the page may be gone by then
   });
 
+// Playwright turns the browser's cache off with any route. Since Chrome 161 that covers pictures already in memory too,
+// so one the page holds is fetched again, as for nobody browsing: back on, through its own session (another's can't).
+test.beforeEach(async ({ page }) => {
+  type Session = { send(method: string, params: object): Promise<unknown> };
+  type Impl = { delegate: { _mainFrameSession: { _client: Session } } };
+  const { _connection } = page as unknown as { _connection: { toImpl(page: Page): Impl } };
+  const session = _connection.toImpl(page).delegate._mainFrameSession._client;
+  await session.send('Network.setCacheDisabled', { cacheDisabled: false });
+});
+
 // Opens Hades' lightbox on its first screenshot while a `gate()` holds an image: one asked for before the load event
 // holds that event too, so waiting for it could never end. The lightbox has the test's whole timeout to open.
 async function openOnShot(page: Page) {

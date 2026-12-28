@@ -105,6 +105,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - An end-to-end test holding back an image fails at once, saying why, when it opens its page waiting for the full load
 - The server's request log has no colour codes, and times each reply to its end instead of its headers
 - The rank screen's code loads with the first list, not on Home: 4 KB (gzip) less in the first download
+- End-to-end tests run on Playwright 1.66.1 (Chrome 161): run `npx playwright install chromium-headless-shell` after updating
 
 ## [0.13.0] - 2026-12-19
 
