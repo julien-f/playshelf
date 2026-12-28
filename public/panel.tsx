@@ -99,7 +99,8 @@ import Network from 'lucide-solid/icons/network';
 import Columns2 from 'lucide-solid/icons/columns-2';
 import Swords from 'lucide-solid/icons/swords';
 import Wifi from 'lucide-solid/icons/wifi';
-import { isPlayModeFeature, playModes, type PlayModeFeature } from './playModes.ts';
+import MonitorSmartphone from 'lucide-solid/icons/monitor-smartphone';
+import { playModes, type PlayModeFeature } from './playModes.ts';
 import Info from 'lucide-solid/icons/info';
 import Tag from 'lucide-solid/icons/tag';
 import Sparkles from 'lucide-solid/icons/sparkles';
@@ -834,11 +835,12 @@ function TagsBody(props: { game: ReadonlyGame }): JSX.Element {
   const groups = createMemo(() => {
     const meta = props.game.details?.meta;
     const genres = [...(meta?.genres ?? [])].sort((a, b) => a.localeCompare(b));
+    const modes = new Set<string>(playModes(meta?.categories));
     const items = {
       genres,
       tags: tagNames(props.game.details).filter((t) => !genres.includes(t)),
       // Play modes already show under the panel's header.
-      categories: (meta?.categories ?? []).filter((c) => !isPlayModeFeature(c)).sort((a, b) => a.localeCompare(b)),
+      categories: (meta?.categories ?? []).filter((c) => !modes.has(c)).sort((a, b) => a.localeCompare(b)),
     };
     return TAG_GROUPS.map((g) => ({ ...g, items: items[g.key] })).filter((g) => g.items.length);
   });
@@ -863,13 +865,18 @@ function TagsBody(props: { game: ReadonlyGame }): JSX.Element {
 
 const PLAY_MODE_ICONS: Record<PlayModeFeature, () => JSX.Element> = {
   'Single-player': () => <User />,
+  'Multi-player': () => <Users />,
+  MMO: () => <Globe />,
+  'Co-op': () => <Users />,
   'Online Co-op': () => <Users />,
   'LAN Co-op': () => <Network />,
   'Shared/Split Screen Co-op': () => <Columns2 />,
+  PvP: () => <Swords />,
   'Online PvP': () => <Swords />,
   'LAN PvP': () => <Network />,
   'Shared/Split Screen PvP': () => <Columns2 />,
   'Shared/Split Screen': () => <Columns2 />,
+  'Cross-Platform Multiplayer': () => <MonitorSmartphone />,
   'Remote Play Together': () => <Wifi />,
   'Full controller support': () => <Gamepad2 />,
 };
