@@ -110,16 +110,19 @@ function without<T>(map: Record<string, T> | undefined, keys: readonly string[])
 const visibleWithout = (view: TableViewState, shown: readonly string[], defaults: TableViewState) =>
   shown.length ? (view.visibleCols ?? defaults.visibleCols)?.filter((key) => !shown.includes(key)) : view.visibleCols;
 
-// `view` as a draft, a link or a new view carries it. Of `cols` only their place goes: the route puts them back beside
-// Name, and an order written out for them alone would read as the user's own where the columns differ.
+// `view` as a draft, a link or a new view carries it. The route puts sorted `cols` back beside Name: an order or visible
+// columns written out for them alone would read as the user's own where the columns differ.
 export const withoutTemporary = (
   view: TableViewState,
   { cols = [], ranges = [], filters = [], shown = () => [] }: TemporaryKeys,
   defaults: TableViewState = {},
 ): TableViewState => {
-  const visibleCols = visibleWithout(view, shown(), defaults);
-  const { columnOrder, ...rest } = view;
+  const { columnOrder, visibleCols: _, ...rest } = view;
   const keep = (key: string) => !cols.includes(key);
+  const sorted = (key: string) => !!view.sorts?.some((s) => s.key === key);
+  const visibleCols = visibleWithout(view, shown(), defaults);
+  const ownVisible = visibleCols?.filter((key) => keep(key) || !sorted(key));
+  const ownColumns = visibleCols && JSON.stringify(ownVisible) !== JSON.stringify(defaults.visibleCols);
   const order = columnOrder?.filter(keep);
   const ownOrder = order && JSON.stringify(order) !== JSON.stringify(defaults.columnOrder?.filter(keep));
   return {
@@ -127,7 +130,7 @@ export const withoutTemporary = (
     ...(ownOrder ? { columnOrder: order } : {}),
     ...(view.rangeFilters && ranges.length ? { rangeFilters: without(view.rangeFilters, ranges) } : {}),
     ...(view.filters && filters.length ? { filters: without(view.filters, filters) } : {}),
-    ...(visibleCols ? { visibleCols } : {}),
+    ...(ownColumns ? { visibleCols } : {}),
   };
 };
 

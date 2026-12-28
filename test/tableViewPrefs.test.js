@@ -254,6 +254,23 @@ test('layoutDraft: a temporary column moved beside Name is no change, and never 
   });
 });
 
+test('layoutDraft: the draft of a sorted temporary column over the default columns leaves them to the table', () => {
+  withLocation('', () => {
+    const temporary = { cols: ['tagMatch'] };
+    const defaults = { visibleCols: ['name', 'genres'] };
+    const draftOf = (view) => {
+      const layout = layoutDraft(fakeTable(), 'compareView', prefViewStore('compareView'), temporary, defaults);
+      layout.store.save({ filters: { tags: ['Co-op'] }, ...view });
+      return layout.store.load().visibleCols;
+    };
+    const sorts = [{ key: 'tagMatch', dir: 'desc' }];
+    assert.equal(draftOf({ sorts, visibleCols: ['name', 'genres', 'tagMatch'] }), undefined);
+    // Shown by hand, or beside columns of the user's own, nothing would bring it back.
+    assert.deepEqual(draftOf({ visibleCols: ['name', 'genres', 'tagMatch'] }), ['name', 'genres', 'tagMatch']);
+    assert.deepEqual(draftOf({ sorts, visibleCols: ['name', 'tagMatch'] }), ['name', 'tagMatch']);
+  });
+});
+
 test('layoutDraft: hasOwn is a stored layout or a draft, not a page, a search or a temporary range', () => {
   const hasOwn = (stored, draft) =>
     withLocation('?tv=%7B%22pageSize%22%3A25%7D', () => {

@@ -26,7 +26,7 @@ Last audited: simplify 2026-12-23 · correctness 2026-10-11 · security 2026-10-
 
 ## Correctness
 
-- **C369 · minor · S** — a tag-filtered comparison switched from Intersect to Grouped lists "Columns, Sort" as unsaved changes and loses Best Deal. Columns: showing Tag Match stores the whole `visibleCols`, which Intersect builds without price columns (`playersBuy`, `public/listTable.ts`). After C368, in `withoutTemporary` (`public/tableViewPrefs.ts`) drop `visibleCols` when it equals the defaults without the lead columns, and in `bindLayout` show Tag Match when a tag filter sorts by it. Tried in a scratch copy: only "Filters" is listed, both ways.
+None open.
 
 ## Security
 
