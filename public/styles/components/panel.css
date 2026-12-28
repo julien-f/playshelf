@@ -471,6 +471,10 @@
     padding: 0;
     list-style: none;
   }
+  /* Over 24px: its y follows the header's fractional height, and hit-testing snaps edges to whole pixels. */
+  .panel-play-modes .chip--filter {
+    min-height: 25px;
+  }
   .panel-play-modes .lucide {
     color: var(--kind-category);
   }
