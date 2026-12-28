@@ -756,6 +756,24 @@ test('Y3 edge: the open game taken off the list before its details are in gets t
   stream.release();
 });
 
+test('Y3 edge: another tab taking off the game a similarity sort ranks against ends the sort', async ({
+  page,
+  pageErrors,
+}) => {
+  await asPlayer(page, ALICE, { lists: [picksList([620, 105600, 1145360])], openCards: ['similar'] });
+  await page.goto('/lists/picks');
+  await row(page, 'Portal 2').locator('td').nth(2).click();
+  await page.getByRole('button', { name: 'Sort list by similarity' }).click();
+  await page.keyboard.press('Escape');
+  const similarity = page.locator('.dt-th[data-col-key="similarity"]');
+  await expect(similarity).toHaveAttribute('aria-sort', 'descending');
+  const other = await otherTab(page, pageErrors);
+  await writeLists(other, [picksList([105600, 1145360])]);
+  await expect(rows(page)).toHaveCount(2);
+  await expect(similarity).toHaveCount(0);
+  await expect(page.locator('.dt-th[data-col-key="steamdbRating"]')).toHaveAttribute('aria-sort', 'descending');
+});
+
 test("Y3 edge: Updated applying another tab's players moves this tab's sort on one of them", async ({
   page,
   pageErrors,

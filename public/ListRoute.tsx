@@ -2376,8 +2376,9 @@ export default function ListRoute() {
       activeTierPrice(tierRange, bundleInfo()?.tiers ?? []) == null
     )
       table.filter.clearColumn('tierPrice', 'range');
-    // A similarity sort isn't kept, its target being this table's predecessor's, unless this is the same list followed.
-    if (!follow) setSimilarTo(null);
+    // A similarity sort isn't kept, its target being this table's predecessor's, unless this is the same list followed
+    // and still has it.
+    if (!follow || !rowStore.getRow(similarTo()!)) setSimilarTo(null);
     syncLeadColumn(table, SIMILARITY_KEY, similarTo() != null, savedOrder());
     leadSortArmed = true;
     if (keptSelection.size) table.selection.setAll(tableData().filter((row) => keptSelection.has(row.appid)));
