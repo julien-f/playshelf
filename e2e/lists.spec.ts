@@ -439,15 +439,18 @@ async function otherTab(page: Page, pageErrors: string[]): Promise<Page> {
   await other.goto('/about');
   return other;
 }
-const writeLists = (tab: Page, lists: object[]) =>
+const writePref = (tab: Page, pref: string, value: object) =>
   tab.evaluate(
-    ([key, value]) => {
+    ([key, pref, value]) => {
       const blob = JSON.parse(localStorage.getItem(key)!);
-      blob.lists = { value: JSON.parse(value), updatedAt: Date.now() };
+      blob[pref] = { value: JSON.parse(value), updatedAt: Date.now() };
       localStorage.setItem(key, JSON.stringify(blob));
     },
-    [PREFS, JSON.stringify(lists)],
+    [PREFS, pref, JSON.stringify(value)],
   );
+const writeLists = (tab: Page, lists: object[]) => writePref(tab, 'lists', lists);
+const header = (page: Page, col: string) => page.locator(`.dt-th[data-col-key="${col}"]`);
+const BY_NAME = { sorts: [{ key: 'name', dir: 'asc' }] };
 
 // The appids each details stream and price lookup asks for from now on.
 function lookups(page: Page) {
@@ -501,7 +504,7 @@ test("Y3 edge: an open list follows another tab's games, its scroll, selection, 
   if (!phone) await expect(title).toHaveText('Terraria');
 });
 
-test("Y3 edge: another tab's new name or layout for an open list leaves its table alone", async ({
+test("Y3 edge: an open list's table takes another tab's layout, its rows not loaded again", async ({
   page,
   pageErrors,
 }) => {
@@ -513,11 +516,107 @@ test("Y3 edge: another tab's new name or layout for an open list leaves its tabl
   const first = rows(page).first();
   await first.evaluate((el) => el.setAttribute('data-kept', ''));
   const added = { ...picksList([1145360]), id: 'other', name: 'Other', order: 1 };
-  await write([{ ...picksList([620, 105600]), name: 'Elsewhere', tableView: { pageSize: 25 } }, added]);
+  await write([{ ...picksList([620, 105600]), name: 'Elsewhere', tableView: BY_NAME }, added]);
+  await expect(header(page, 'name')).toHaveAttribute('aria-sort', 'ascending');
+  await expect(page.locator('.pref-unsaved-banner')).toHaveCount(0);
   // The other tab's list is offered here: this one has seen the write.
-  await first.getByRole('checkbox').check();
+  await rows(page).first().getByRole('checkbox').check();
   await expect(page.getByRole('option', { name: 'Other' })).toHaveCount(1);
-  await expect(first).toHaveAttribute('data-kept', '');
+  await expect(page.locator('[data-kept]')).toHaveCount(1);
+});
+
+test('Y3 edge: Owned takes the layout another tab saves, keeping New, the selection and the focused row', async ({
+  page,
+  pageErrors,
+}) => {
+  await asPlayer(page, ALICE);
+  await page.addInitScript(
+    (prefs) => {
+      const blob = JSON.parse(localStorage.getItem(prefs.key)!);
+      blob[prefs.seen] ??= { value: { at: prefs.at }, updatedAt: 1 };
+      localStorage.setItem(prefs.key, JSON.stringify(blob));
+    },
+    {
+      key: PREFS,
+      seen: `arrivals-seen:account-owned:${ALICE.steamid}`,
+      at: new Date(Date.now() - 10 * 86400_000).toISOString(),
+    },
+  );
+  await page.goto('/lists/owned');
+  await newTile(page)
+    .getByRole('button')
+    .or(newTile(page).and(page.locator('button')))
+    .first()
+    .click();
+  await expect(rows(page)).toHaveCount(2);
+  const appid = await rows(page).last().getAttribute('data-row-key');
+  const kept = page.locator(`tr[data-row-key="${appid}"]`);
+  await kept.getByRole('checkbox').check();
+  const other = await otherTab(page, pageErrors);
+  await writePref(other, 'ownedListView', { sorts: [{ key: 'name', dir: 'desc' }], filters: { tags: ['Indie'] } });
+
+  await expect(header(page, 'name')).toHaveAttribute('aria-sort', 'descending');
+  await expect(header(page, 'tagMatch')).toHaveCount(0); // the saved sort stands
+  await expect(header(page, 'arrived')).toHaveCount(1);
+  await expect(page.locator('.pref-unsaved-banner')).toHaveCount(0);
+  // Off the table once the saved tag filter hid its row: focused again.
+  await writePref(other, 'ownedListView', { sorts: [{ key: 'name', dir: 'desc' }] });
+  await expect(rows(page)).toHaveCount(2);
+  await kept.focus();
+  await writePref(other, 'ownedListView', BY_NAME);
+  await expect(header(page, 'name')).toHaveAttribute('aria-sort', 'ascending');
+  await expect(rows(page)).toHaveCount(2);
+  await expect(kept.getByRole('checkbox')).toBeChecked();
+  await expect(kept).toBeFocused();
+});
+
+test('Y3 edge: unsaved changes stay over a layout another tab saves, and the banner says Save replaces it', async ({
+  page,
+  pageErrors,
+}) => {
+  await asPlayer(page, ALICE);
+  await page.goto('/lists/owned');
+  await header(page, 'releaseDate').locator('.dt-th-sort').click();
+  const banner = page.locator('.pref-unsaved-banner');
+  await expect(banner).toContainText('kept in this tab');
+  const other = await otherTab(page, pageErrors);
+  await writePref(other, 'ownedListView', BY_NAME);
+  await expect(banner).toContainText('also saved elsewhere');
+  await expect(header(page, 'releaseDate')).toHaveAttribute('aria-sort', /ascending|descending/);
+  await banner.getByRole('button', { name: 'Discard' }).click();
+  await expect(header(page, 'name')).toHaveAttribute('aria-sort', 'ascending');
+  await expect(banner).toHaveCount(0);
+});
+
+for (const edited of [false, true])
+  test(`Y3 edge: a view saved, then deleted in another tab, ${edited ? 'with' : 'without'} unsaved changes here`, async ({
+    page,
+    pageErrors,
+  }) => {
+    const view = (tableView: object) => ({ owned: [{ id: 'v', name: 'Mine', tableView }] });
+    await asPlayer(page, ALICE, { listViews: view({}) });
+    await page.goto('/lists/owned?view=v');
+    await expect(rows(page)).toHaveCount(6);
+    const other = await otherTab(page, pageErrors);
+    await writePref(other, 'listViews', view(BY_NAME));
+    await expect(header(page, 'name')).toHaveAttribute('aria-sort', 'ascending');
+    if (edited) await header(page, 'releaseDate').locator('.dt-th-sort').click();
+    await writePref(other, 'listViews', { owned: [] });
+    await expect(page.getByText(edited ? 'This view was deleted elsewhere' : 'Showing the whole list')).toBeVisible();
+    await expect(page.locator('.pref-unsaved-banner')).toHaveCount(0);
+    const sorted = header(page, edited ? 'releaseDate' : 'name');
+    if (edited) await expect(sorted).toHaveAttribute('aria-sort', /ascending|descending/);
+    else await expect(sorted).not.toHaveAttribute('aria-sort', /ascending|descending/);
+  });
+
+test('Y3 edge: the bundles table takes the layout another tab saves', async ({ page, pageErrors }) => {
+  await asPlayer(page, ALICE);
+  await page.goto('/bundles');
+  await expect(rows(page).first()).toBeVisible();
+  const other = await otherTab(page, pageErrors);
+  await writePref(other, 'bundlesBrowseView', { sorts: [{ key: 'title', dir: 'desc' }] });
+  await expect(header(page, 'title')).toHaveAttribute('aria-sort', 'descending');
+  await expect(page.locator('.pref-unsaved-banner')).toHaveCount(0);
 });
 
 const ownedBy = (p: { steamid: string }) => ({ kind: 'account-owned', accountId: p.steamid });

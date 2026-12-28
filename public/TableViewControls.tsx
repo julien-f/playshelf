@@ -8,11 +8,12 @@ export function keepLayoutFocus(banner: Element, change: () => void): void {
   void keepFocus(banner, change, focusFirst('.list-view-actions .btn'), focusFirst('.dt-search-input'));
 }
 
-// Hidden while `changes` is empty.
+// Hidden while `changes` is empty. `savedElsewhere`: another tab or device saved this layout meanwhile.
 export function UnsavedChangesBanner(props: {
   name: string;
   changes: string[];
   note: string;
+  savedElsewhere: boolean;
   onSave: () => void;
   onDiscard: () => void;
 }): JSX.Element {
@@ -20,7 +21,10 @@ export function UnsavedChangesBanner(props: {
   return (
     <Show when={props.changes.length}>
       <div ref={banner} class="pref-unsaved-banner">
-        Unsaved changes to {props.name} ({props.changes.join(', ')}) — {props.note}
+        Unsaved changes to {props.name} ({props.changes.join(', ')}) —{' '}
+        {props.savedElsewhere
+          ? 'it was also saved elsewhere: Save replaces that version, Discard shows it.'
+          : props.note}
         <button type="button" class="btn" onClick={() => keepLayoutFocus(banner, props.onSave)}>
           Save
         </button>

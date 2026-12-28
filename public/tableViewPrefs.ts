@@ -1,10 +1,11 @@
 // Shares, persists and resets a @vates/data-table-solid view, through prefs.ts and a one-shot URL param (see
 // docs/dev/game-table.md for the "share on demand, not live-synced" reasoning).
-import { createEffect, createRoot, createSignal, untrack } from 'solid-js';
+import { batch, createEffect, createRoot, createSignal, on, untrack } from 'solid-js';
 import type { SortEntry, TableViewState, ViewStateApi } from '@vates/data-table-solid';
 import { getPref, setPref } from './prefs.ts';
 import { diffViewLabels, stripTransientViewFields, withoutPersonalColumns } from './tableViewSync.ts';
 import { absoluteUrl, currentAddress, takeParam, urlWithParams } from './urlState.ts';
+import { announce } from './announce.ts';
 import { copyWithFeedback, type CopyFeedback } from './clipboard.ts';
 import { storageSet } from './safeStorage.ts';
 
@@ -171,13 +172,17 @@ function layoutOf(view: TableViewState, temporary: TemporaryKeys, defaults: Tabl
   return v;
 }
 
+// Runs when something else (another tab, a sign-in's merge) wrote the stored layout; `apply` puts it on screen, under
+// the user's unsaved one if any. Not calling it leaves the table as it is.
+type FollowLayout = (apply: () => void) => void;
+
 export interface LayoutDraft {
   // Applies the stored layout (the baseline), then a shared link's layout or this tab's draft over
   // it; viewingShared when a shared one applied (which pauses persistence).
   restore(): void;
   // Writes every future view change to `store`, the only ongoing side effect table interaction has (the URL stays
   // untouched until explicitly shared); paused while viewingShared. Returns the dispose function.
-  bind(): () => void;
+  bind(follow?: FollowLayout): () => void;
   // A 🔗 Share layout link's layout is on screen, not saved (SharedViewBanner); sharedEdited: Keep would now save
   // something else than the link's. keepShared saves it, discardShared applies the draft or stored layout instead.
   viewingShared(): boolean;
@@ -194,6 +199,8 @@ export interface LayoutDraft {
   store: ViewStore;
   // The labels of what differs from the stored layout (diffViewLabels'), empty when nothing.
   changes(): string[];
+  // Whether `stored` was written by something else since these changes began: Save would replace that.
+  savedElsewhere(): boolean;
   save(): void;
   discard(): void;
 }
@@ -216,6 +223,26 @@ export function layoutDraft(
   let sharedView: TableViewState | null = null;
   const [viewingShared, setViewingShared] = createSignal(false);
   const [sharedEdited, setSharedEdited] = createSignal(false);
+  const [savedElsewhere, setSavedElsewhere] = createSignal(false);
+  // The stored layout as last applied or saved here, telling another's write apart; null while this one saves.
+  let lastStored: string | null = null;
+  const readStored = () => untrack(() => JSON.stringify(stored.load()));
+  const storedOver = (view: TableViewState): TableViewState => {
+    const { page, searchQuery } = view;
+    return { ...storedLayout(), ...(page && { page }), ...(searchQuery && { searchQuery }) };
+  };
+  function followStored(): void {
+    lastStored = readStored();
+    const view = table.getViewState();
+    const edited = draft.changes().length > 0;
+    batch(() => {
+      table.setViewState(storedOver(view));
+      capture();
+      if (edited || viewingShared()) table.setViewState(view);
+    });
+    setSavedElsewhere(edited && draft.changes().length > 0);
+    if (!edited && !viewingShared()) announce('Table layout updated: it was saved in another tab or device.');
+  }
   const store: ViewStore = {
     load: () => readDraft(id) ?? storedLayout(),
     save: (view) => {
@@ -226,6 +253,7 @@ export function layoutDraft(
   };
   const draft: LayoutDraft = {
     restore() {
+      lastStored = readStored();
       table.setViewState(storedLayout());
       capture();
       sharedView = takeSharedView();
@@ -235,7 +263,7 @@ export function layoutDraft(
     },
     // An effect re-reading getViewState() (tracking every signal it touches), in its own root since a route can bind
     // it from an async load.
-    bind: () =>
+    bind: (follow = (apply) => apply()) =>
       createRoot((dispose) => {
         let pausedLayout: TableViewState | undefined;
         createEffect(() => {
@@ -249,6 +277,13 @@ export function layoutDraft(
           pausedLayout ??= shared;
           setSharedEdited(diffViewLabels(pausedLayout, shared).length > 0);
         });
+        createEffect(
+          on(
+            () => JSON.stringify(stored.load()),
+            (now) => lastStored !== null && now !== lastStored && follow(followStored),
+            { defer: true },
+          ),
+        );
         return dispose;
       }),
     viewingShared,
@@ -271,16 +306,20 @@ export function layoutDraft(
     },
     store,
     changes: () => diffViewLabels(baseline(), current()),
+    savedElsewhere,
     save() {
       const view = untrack(() => table.getViewState());
+      lastStored = null;
       stored.save(layout(view));
+      lastStored = readStored();
+      setSavedElsewhere(false);
       capture();
       store.save(view);
     },
     discard() {
       writeDraft(id, null);
-      const { page, searchQuery } = untrack(() => table.getViewState());
-      table.setViewState({ ...storedLayout(), ...(page && { page }), ...(searchQuery && { searchQuery }) });
+      table.setViewState(storedOver(untrack(() => table.getViewState())));
+      setSavedElsewhere(false);
       capture();
     },
   };

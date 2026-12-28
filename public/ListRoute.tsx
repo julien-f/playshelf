@@ -1858,7 +1858,7 @@ export default function ListRoute() {
     const account = viewKind ? `:${untrack(getEffectiveCurrentAccount)?.id ?? ''}` : '';
     if (saved && viewKind) {
       const store: ViewStore = {
-        load: () => (untrack(activeView)?.tableView ?? {}) as TableViewState,
+        load: () => (getListView(viewKind, saved.id)?.tableView ?? {}) as TableViewState,
         save: (view) => saveListViewTable(viewKind, saved.id, view),
       };
       return { id: `view:${saved.id}${account}`, store };
@@ -1884,18 +1884,60 @@ export default function ListRoute() {
     filters: [NEW_KEY, FAILED_KEY, FREE_KEY],
     shown: () => Object.values(controlShown()).flat(),
   };
+  // Off while a stored layout is applied, so restoring a tag filter keeps its saved sort.
+  let leadSortArmed = false;
   // The layout on screen as a draft over its stored one, rebound on each table build and view switch.
   let tableDefaults: TableViewState = {};
   const [layout, setLayout] = createSignal<LayoutDraft | null>(null);
   function bindLayout(): void {
     unsyncView?.();
+    setViewLost(false);
     const { id, store } = storedLayout();
     const l = layoutDraft(viewTable, id, store, temporaryKeys, tableDefaults);
     setLayout(l);
     setControlShown({}); // restoring a layout drops the temporary filter and the columns it showed
     l.restore();
     placeLeadColumns();
-    unsyncView = l.bind();
+    unsyncView = l.bind((apply) => {
+      // Rows about to be replaced, or another layout about to be bound: that reads the stored one itself.
+      const reloading = kind === 'user' && listDefinition(params.listId!) !== shownDefinition;
+      if (!reloading && storedLayout().id === id) followLayout(apply);
+    });
+  }
+  // Puts a layout saved elsewhere on the table on screen: what the page's own controls set, and the place read, stay.
+  function followLayout(apply: () => void): void {
+    const t = table;
+    if (!t) return;
+    const isNew = newOnly();
+    const isFree = freeOnly();
+    const failed = (['details', 'prices'] as const).filter(failedOnly);
+    const tier = kind === 'bundle' ? t.filter.ranges().tierPrice : undefined;
+    const selectedOnly = t.filter.selectedOnly();
+    const { page } = t.getViewState();
+    const scrolled = scrollPositions();
+    const refocus = tableContainer.contains(document.activeElement) ? tableFocus() : null;
+    leadSortArmed = false; // a saved tag filter keeps its saved sort
+    batch(() => {
+      if (isNew) setNewOnly(false);
+      if (isFree) setFreeOnly(false);
+      for (const group of failed) setFailedOnly(group, false);
+      if (tier) t.filter.clearColumn('tierPrice', 'range');
+      switchLayout(apply);
+      if (isNew) setNewOnly(true);
+      if (isFree) setFreeOnly(true);
+      for (const group of failed) setFailedOnly(group, true);
+      if (tier) for (const end of ['min', 'max'] as const) t.filter.setRange('tierPrice', end, tier[end]);
+      if (similarTo() != null) syncLeadColumn(t, SIMILARITY_KEY, true, savedOrder());
+      if (selectedOnly) t.filter.setSelectedOnly(true);
+      if (page) t.pagination.setPage(page); // last: each filter goes back to the first
+    });
+    // Out of the effect this runs in, whose writes reach the page and other effects only once it ends.
+    queueMicrotask(() => {
+      if (table !== t) return;
+      leadSortArmed = true;
+      for (const { el, top, left } of scrolled()) el.scrollTo({ top, left, behavior: 'instant' });
+      refocus?.();
+    });
   }
   const savedOrder = () => layout()?.columnOrder();
   const tagFiltered = () => !!table?.filter.include().tags?.size;
@@ -1920,8 +1962,20 @@ export default function ListRoute() {
       syncLeadColumn(table, TAG_MATCH_KEY, true);
     placeLeadColumns();
   }
-  // Another tab of the same list: no reload, only its view (and where it's kept) changes.
-  createEffect(on(viewId, () => table && switchLayout(bindLayout), { defer: true }));
+  // Another tab of the same list, or its view deleted or synced meanwhile: no reload, only its view (and where it's kept)
+  // changes. Unsaved changes to a view deleted elsewhere stay on screen, with nowhere to save them.
+  const [viewLost, setViewLost] = createSignal(false);
+  createEffect(
+    on(
+      [viewId, () => activeView()?.id],
+      ([id, shown], before) => {
+        if (!table) return;
+        if (id && !shown && before?.[0] === id && before[1] && layout()?.changes().length) setViewLost(true);
+        else switchLayout(bindLayout);
+      },
+      { defer: true },
+    ),
+  );
   const exploringSomeoneElse = () => !!viewKind && !showingMyAccount() && !activeView();
   function layoutName(): string {
     const saved = activeView();
@@ -2306,8 +2360,7 @@ export default function ListRoute() {
       tasteFitSource,
       myLists,
     });
-    // Set once the stored view is restored, so restoring a tag filter keeps its saved sort.
-    let leadSortArmed = false;
+    leadSortArmed = false;
 
     let disposeTableState!: () => void;
     const ts = createRoot((dispose) => {
@@ -3788,12 +3841,13 @@ export default function ListRoute() {
         <Show when={selectionActionStatus()?.listId}>{(listId) => <A href={`/lists/${listId()}`}>Open list</A>}</Show>
       </div>
       {/* A shared link's layout has its own banner. */}
-      <Show when={tableReady() && !layout()?.viewingShared() && layout()}>
+      <Show when={tableReady() && !viewLost() && !layout()?.viewingShared() && layout()}>
         {(l) => (
           <UnsavedChangesBanner
             name={layoutName()}
             changes={l().changes()}
             note={layoutNote()}
+            savedElsewhere={l().savedElsewhere()}
             onSave={() => l().save()}
             onDiscard={() => switchLayout(l().discard)}
           />
@@ -3814,8 +3868,10 @@ export default function ListRoute() {
         </p>
       </Show>
       <Show when={viewId() && !activeView()}>
-        <p class="list-note">
-          This view isn't in this browser: it was deleted, or it was made in another one. Showing the whole list.
+        <p class="list-note" role="status">
+          {viewLost()
+            ? 'This view was deleted elsewhere. Your unsaved changes are still on the table: New view keeps them.'
+            : "This view isn't in this browser: it was deleted, or it was made in another one. Showing the whole list."}
         </p>
       </Show>
       <Show when={tableReady() && layout()?.viewingShared() && layout()}>

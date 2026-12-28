@@ -838,6 +838,7 @@ export default function BundlesBrowseRoute() {
             name="your bundles layout"
             changes={layout.changes()}
             note="kept in this tab until you save or discard."
+            savedElsewhere={layout.savedElsewhere()}
             onSave={() => layout.save()}
             onDiscard={() => layout.discard()}
           />

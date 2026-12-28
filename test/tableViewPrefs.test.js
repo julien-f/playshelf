@@ -271,6 +271,126 @@ test('layoutDraft: the draft of a sorted temporary column over the default colum
   });
 });
 
+// A bound draft over a reactive table, `elsewhere` writing its stored layout as another tab does.
+function withBound(search, stored, fn) {
+  return withLocation(search, () => {
+    const { createSignal } = require('solid-js');
+    const { onStorage, _resetPrefsState } = require('../public/prefs.ts');
+    const KEY = 'steam.isonoe.net:prefs';
+    const elsewhere = (view) => {
+      const oldValue = localStorage.getItem(KEY);
+      const newValue = JSON.stringify({ schemaVersion: 3, libraryView: { value: view, updatedAt: Date.now() } });
+      localStorage.setItem(KEY, newValue);
+      onStorage({ key: KEY, oldValue, newValue, storageArea: localStorage });
+    };
+    _resetPrefsState();
+    elsewhere(stored);
+    const [getViewState, set] = createSignal({});
+    let applied = 0;
+    const table = { getViewState, setViewState: (v) => (applied++, set(v)) };
+    const layout = layoutDraft(table, 'libraryView', prefViewStore('libraryView'));
+    layout.restore();
+    const count = () => applied;
+    const bind = (follow) => layout.bind(follow);
+    return fn({ table, layout, elsewhere, bind, count });
+  });
+}
+const BY_NAME = { sorts: [{ key: 'name', dir: 'asc' }] };
+const BY_RATING = { sorts: [{ key: 'rating', dir: 'desc' }] };
+
+test('layoutDraft follow: an unedited table takes a layout saved elsewhere, its page and search kept', () => {
+  withBound('', BY_NAME, ({ table, layout, elsewhere, bind }) => {
+    const dispose = bind();
+    table.setViewState({ ...BY_NAME, page: 2, searchQuery: 'x' });
+    elsewhere(BY_RATING);
+    assert.deepEqual(table.getViewState(), { ...BY_RATING, page: 2, searchQuery: 'x' });
+    assert.deepEqual(layout.changes(), []);
+    assert.equal(layout.savedElsewhere(), false);
+    dispose();
+    elsewhere(BY_NAME);
+    assert.deepEqual(table.getViewState().sorts, BY_RATING.sorts, 'nothing once disposed');
+  });
+});
+
+test('layoutDraft follow: an edited table keeps its own layout, compared with the new one, until Save or Discard', () => {
+  withBound('', {}, ({ table, layout, elsewhere, bind }) => {
+    const dispose = bind();
+    table.setViewState(BY_NAME);
+    elsewhere({ pageSize: 25 });
+    assert.deepEqual(table.getViewState(), BY_NAME);
+    assert.deepEqual(layout.changes(), ['Sort', 'Page size']);
+    assert.equal(layout.savedElsewhere(), true);
+    layout.discard();
+    assert.deepEqual(table.getViewState(), { pageSize: 25 });
+    assert.equal(layout.savedElsewhere(), false);
+
+    table.setViewState(BY_NAME);
+    elsewhere(BY_RATING);
+    layout.save();
+    assert.equal(layout.savedElsewhere(), false);
+    assert.deepEqual(prefViewStore('libraryView').load(), BY_NAME);
+    dispose();
+  });
+});
+
+test('layoutDraft follow: the same layout saved elsewhere ends the unsaved state', () => {
+  withBound('', {}, ({ table, layout, elsewhere, bind }) => {
+    const dispose = bind();
+    table.setViewState(BY_NAME);
+    elsewhere(BY_NAME);
+    assert.deepEqual(layout.changes(), []);
+    assert.equal(layout.savedElsewhere(), false);
+    dispose();
+  });
+});
+
+test("layoutDraft follow: a shared link's layout stays, and going back lands on the new one, unchanged", () => {
+  withBound(`?tv=${encodeURIComponent(JSON.stringify(BY_NAME))}`, {}, ({ table, layout, elsewhere, bind }) => {
+    const dispose = bind();
+    elsewhere(BY_RATING);
+    assert.deepEqual(table.getViewState(), BY_NAME);
+    assert.equal(layout.viewingShared(), true);
+    layout.discardShared();
+    assert.deepEqual(table.getViewState(), BY_RATING);
+    assert.deepEqual(layout.changes(), []);
+    dispose();
+  });
+});
+
+test("layoutDraft follow: this tab's own Save, refused or not, is no change from elsewhere", () => {
+  withBound('', {}, ({ table, layout, bind, count }) => {
+    let followed = 0;
+    const dispose = bind(() => followed++);
+    table.setViewState(BY_NAME);
+    const before = count();
+    layout.save();
+    const write = localStorage.setItem;
+    localStorage.setItem = () => {
+      throw new DOMException('full', 'QuotaExceededError');
+    };
+    layout.save();
+    table.setViewState(BY_RATING);
+    layout.save();
+    localStorage.setItem = write;
+    assert.equal(followed, 0);
+    assert.equal(count(), before + 1);
+    dispose();
+  });
+});
+
+test('layoutDraft follow: one declined is offered again at the next change', () => {
+  withBound('', {}, ({ table, elsewhere, bind }) => {
+    let accept = false;
+    const dispose = bind((apply) => accept && apply());
+    elsewhere(BY_NAME);
+    assert.deepEqual(table.getViewState(), {});
+    accept = true;
+    elsewhere(BY_RATING);
+    assert.deepEqual(table.getViewState(), BY_RATING);
+    dispose();
+  });
+});
+
 test('layoutDraft: hasOwn is a stored layout or a draft, not a page, a search or a temporary range', () => {
   const hasOwn = (stored, draft) =>
     withLocation('?tv=%7B%22pageSize%22%3A25%7D', () => {
