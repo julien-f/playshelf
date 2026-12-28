@@ -59,7 +59,7 @@ None open.
 
 ## Tests
 
-- **C362 · minor · S** — flakes under load: "C7 edge: each player's line names their own tags once…" and "C1 edge: the account's ungrouped comparison layout…" (`e2e/compare.spec.ts`) timed out loading the page at desktop width in one full run, 2026-12-23 (load about 30 on 16 cores), and passed 60 of 60 alone.
+- **C362 · minor · S** — flakes under load: "C7 edge: each player's line names their own tags once…" and "C1 edge: the account's ungrouped comparison layout…" (`e2e/compare.spec.ts`) timed out loading the page at desktop width in one full run, 2026-12-23 (load about 30 on 16 cores), and passed 60 of 60 alone. Again 2026-12-28: 8 phone tests of `e2e/lists.spec.ts`, 7 of them "Y3…" in two tabs, timed out in one burst of a full run (`page.goto: net::ERR_ABORTED`, no rows after 5 s; load about 19, the desktop in use), and passed 8 of 8 alone, then with the whole file.
   - Same 2026-12-27, one full run (2 workers, load not recorded): "I3 edge: a popover trigger's name follows an account switch and a rename" and "I2 edge: the shortcuts dialog whose opener went meanwhile…" (`e2e/overlays.spec.ts`), side by side at desktop width; then 12 of 12 passed.
   - Same 2026-12-27: "F1 edge: a slow screenshot shows its thumbnail and a spinner until it has loaded" (`e2e/lightbox-loading.spec.ts`) failed 1 of 5 at desktop width under an overload (8 workers beside 12 busy threads on 4 cores).
   - Same 2026-12-27, one full run (load about 3 to 5): "S3 edge: a malformed game or bundle id…" and "S3 edge: the page carries its own icon…" (`e2e/share-sync.spec.ts`), at phone width in the same minute, a `page.goto` then a `/favicon.svg` request unanswered for 30 s; then 2 of 2 passed.
