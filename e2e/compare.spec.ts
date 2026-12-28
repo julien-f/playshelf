@@ -180,22 +180,43 @@ test('C1.5: filtering a comparison by tag shows Tag Match beside Name, until cle
   await expect.poll(async () => (await columnKeys(page)).indexOf('tagMatch')).toBeGreaterThan(before.indexOf('genres'));
 });
 
-test('C1 edge: a tag-filtered comparison changing mode keeps Tag Match beside Name, the column order unchanged', async ({
+test('C1 edge: a tag-filtered comparison changing mode keeps Tag Match beside Name, only the filter unsaved', async ({
   page,
 }) => {
   await asPlayer(page, ALICE);
   await page.goto('/lists/compare?u=alice&u=bob&op=intersect');
   await expect(rows(page).first()).toBeVisible();
-  await filterColumn(page, 'Tags', 'tags');
-  await page.getByRole('checkbox', { name: 'Co-op', exact: true }).click();
-  await page.keyboard.press('Escape');
-  await expect(page.getByRole('columnheader', { name: /Tag Match/ })).toBeVisible();
+  await filterCoop(page);
+  const banner = page.locator('.pref-unsaved-banner');
+  const onlyTheFilter = 'Unsaved changes to your comparison layout (Filters)';
   await mode(page).selectOption('group-by-membership');
   await expect(groupRows(page).first()).toBeVisible();
-  expect((await columnKeys(page)).slice(0, 3)).toEqual(['capsule', 'name', 'tagMatch']);
-  const banner = page.locator('.pref-unsaved-banner');
-  await expect(banner).toContainText('Filters');
-  await expect(banner).not.toContainText('Column order');
+  await expect.poll(() => leadColumns(page)).toEqual(['capsule', 'name', 'tagMatch']);
+  expect(await columnKeys(page)).toContain('bestDealPrice'); // Intersect has none
+  await expect(banner).toContainText(onlyTheFilter);
+  // Sorting by Tag Match alone replaces the rating sort, not the layout's.
+  await page.locator('.dt-th[data-col-key="tagMatch"] .dt-th-sort').click();
+  await expect(page.locator('thead th[data-col-key="steamdbRating"]')).not.toHaveAttribute('aria-sort', 'descending');
+  await expect(banner).toContainText(onlyTheFilter);
+  await mode(page).selectOption('intersect');
+  await expect(groupRows(page)).toHaveCount(0);
+  await expect.poll(() => leadColumns(page)).toEqual(['capsule', 'name', 'tagMatch']);
+  expect(await columnKeys(page)).not.toContain('bestDealPrice');
+  await expect(banner).toContainText(onlyTheFilter);
+});
+
+test('C1 edge: a grouped comparison is best-rated first inside each group, also after a reset', async ({ page }) => {
+  await asPlayer(page, ALICE);
+  await page.goto('/lists/compare?u=alice&u=bob');
+  await expect(groupRows(page)).toHaveCount(3);
+  const rating = page.locator('thead th[data-col-key="steamdbRating"]');
+  await expect(rating).toHaveAttribute('aria-sort', 'descending');
+  await page.locator('.dt-th[data-col-key="name"] .dt-th-sort').click();
+  await expect(rating).not.toHaveAttribute('aria-sort', 'descending');
+  await unfoldHeroActions(page);
+  await page.getByRole('button', { name: 'Reset layout' }).click();
+  await expect(rating).toHaveAttribute('aria-sort', 'descending');
+  await expect(groupRows(page)).toHaveCount(3);
 });
 
 test('C1 edge: a view made from a tag filter keeps Tag Match beside Name only while it is filtered', async ({

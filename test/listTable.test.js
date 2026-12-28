@@ -234,6 +234,10 @@ const CASES = [
     },
     columns: `capsule name ownershipStatus ${RATINGS} playtime:0 playtime:1 recentPlaytime:0 recentPlaytime:1 groupFit status releaseDate failedLookup ${DETAILS} membership`,
     defaultVisible: 'capsule name steamdbRating hltbAll releaseDate genres playtime:0 playtime:1 groupFit',
+    sort: [
+      { key: 'membership', dir: 'asc' },
+      { key: 'steamdbRating', dir: 'desc' },
+    ],
     groupBy: ['membership'],
   },
   {

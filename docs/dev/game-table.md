@@ -58,7 +58,7 @@ Every kind also has **My note**, hidden except on Games with notes (`note`, `gam
 
 Default sort is Weighted Rating descending, except a bundle (grouped by tier, cheapest first, then rating: `bundleTierColumn` is a Tier Price keyed on the exact tier, `tierGroupKey` — add-ons after the base tiers, unpriced games last; its sort and filter value too, so a pressed tier's range leaves add-ons out — headed by `tierGroupLabel` with the step over the tier below, a range "which tier isn't listed", or "every game" for one price, its cells hidden while grouped — see Tier value below; a Pick & mix one grouped by `PICK_OWNERSHIP_COLUMN` — wishlisted, not owned, owned — then rating, its Per pick column hidden since every row has the same rate), recent (Looked up), notes (Noted) and a ranked list (Rank). `/bundles` is a table of bundle rows with its own small column set, reusing `gameColumns.ts`'s bucket/compare helpers so its price/date/count columns group and sort like their game-table counterparts.
 
-A grouped list is always grouped and sorted by membership first (`withMembershipGrouping`, applied over the restored view — a comparison shares its view key with its flat operations); the flat operations drop it (`withoutMembershipGrouping`). Groups start expanded (`defaultGroupsCollapsed: false`).
+A grouped list is always grouped and sorted by membership first (`withMembershipGrouping`, applied over the restored view — a comparison shares its view key with its flat operations), then by its default sort inside each group; the flat operations drop it (`withoutMembershipGrouping`). Groups start expanded (`defaultGroupsCollapsed: false`).
 
 ### Prices
 
@@ -104,7 +104,12 @@ A grouped list is always grouped and sorted by membership first (`withMembership
 
 ### Scores
 
-**Tag Match** (`tagMatch`, `tagMatchColumn`) scores each row against the Tags column's include filter: the mean of the filtered tags' `tagWeights` (absent: 0), or their minimum when the Tags filter is on All (`filter.modes().tags === 'and'`), in %. Its `value()` reads the filter through the `filterTable` signal, so the table's own data memo re-sorts when the filter changes. A transition of that filter between empty and not (`syncLeadColumn`) shows the column beside Name and makes it the first sort, or removes both, the column going back to its place (`columnBefore`; no layout, draft, link or new view holds the move: `placeLeadColumns` redoes it whenever a layout is applied, and `switchLayout` keeps a Tag Match on screen through a view switch, Discard or Use my own while tags are filtered), along with any Tag Match range (all its values turn `null`, so a leftover range would hide every row); it's armed only after the stored view is restored, so a saved view keeps its own sort.
+**Tag Match** (`tagMatch`, `tagMatchColumn`) scores each row against the Tags column's include filter: the mean of the filtered tags' `tagWeights` (absent: 0), or their minimum when the Tags filter is on All (`filter.modes().tags === 'and'`), in %.
+
+- Its `value()` reads the filter through the `filterTable` signal, so the table's own data memo re-sorts when the filter changes.
+- A transition of that filter between empty and not (`syncLeadColumn`) shows the column beside Name and makes it the first sort, or removes both, the column going back to its place (`columnBefore`), along with any Tag Match range (all its values turn `null`, so a leftover range would hide every row). It's armed only after the stored view is restored, so a saved view keeps its own sort.
+- No layout, draft, link or new view holds the move, nor a sorted Tag Match over the default columns (`withoutTemporary`): written out, one comparison mode's defaults would read as the user's own in another. `placeLeadColumns` redoes both whenever a layout is applied.
+- `switchLayout` keeps a Tag Match on screen through a view switch, Discard or Use my own while tags are filtered.
 
 **Owned's profile, Taste Fit, a comparison's Players and Group Fit**: [taste.md](taste.md).
 

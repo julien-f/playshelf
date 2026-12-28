@@ -533,7 +533,10 @@ export default function ListRoute() {
     if (!table) return;
     table.setViewState(view);
     const applied = table.getViewState();
-    const adjusted = untrack(loaded)?.groups ? withMembershipGrouping(applied) : withoutMembershipGrouping(applied);
+    const { groupBy, sorts } = tableDefaults; // getViewState leaves out what's at its default
+    const adjusted = untrack(loaded)?.groups
+      ? withMembershipGrouping({ groupBy, sorts, ...applied })
+      : withoutMembershipGrouping(applied);
     if (adjusted !== applied) table.setViewState(adjusted);
   }
   const viewTable = { setViewState: applyView, getViewState: () => table?.getViewState() ?? {} };
@@ -1895,14 +1898,18 @@ export default function ListRoute() {
   }
   const savedOrder = () => layout()?.columnOrder();
   const tagFiltered = () => !!table?.filter.include().tags?.size;
-  // A layout never holds a lead column's place: back beside Name those in use, the first to sort nearest.
+  // A layout never holds a lead column's place, nor a sorted one over the default columns: back beside Name those in
+  // use, the first to sort nearest.
   function placeLeadColumns(): void {
     if (!table) return;
     const { columns, sort } = table;
     const inUse: Record<string, boolean> = { [SIMILARITY_KEY]: similarTo() != null, [TAG_MATCH_KEY]: tagFiltered() };
     const sorted = sort.entries().map((e) => e.key);
     for (const key of [...LEAD_COLUMNS.filter((k) => !sorted.includes(k)), ...sorted.reverse()])
-      if (inUse[key] && columns.visible().has(key)) columns.move(key, 'name', true);
+      if (inUse[key]) {
+        if (sorted.includes(key) && !columns.visible().has(key)) columns.toggleVisibility(key);
+        if (columns.visible().has(key)) columns.move(key, 'name', true);
+      }
   }
   // Applies another layout to the table on screen. A saved one holds no Tag Match: one showing stays while tags are filtered.
   function switchLayout(apply: () => void): void {

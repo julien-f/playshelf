@@ -93,6 +93,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - A game panel's Owned by says "never played" once for an owner who never launched the game, not "never played · not played"
 - In a game's panel, a Rating or To beat tile with nothing to show opens on a link to Steam's reviews or a How Long To Beat search
 - Adding a game to a list from its panel, or taking it off, updates the open combined list built from that list
+- A comparison grouped by membership lists each group's best-rated games first, and switching a tag-filtered comparison's mode keeps Best Deal and marks only the filter as unsaved
 
 ### Development
 
