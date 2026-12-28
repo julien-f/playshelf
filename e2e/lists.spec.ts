@@ -439,7 +439,7 @@ async function otherTab(page: Page, pageErrors: string[]): Promise<Page> {
   await other.goto('/about');
   return other;
 }
-const writePref = (tab: Page, pref: string, value: object) =>
+const writePref = (tab: Page, pref: string, value: unknown) =>
   tab.evaluate(
     ([key, pref, value]) => {
       const blob = JSON.parse(localStorage.getItem(key)!);
@@ -562,12 +562,12 @@ test('Y3 edge: Owned takes the layout another tab saves, keeping New, the select
   // Off the table once the saved tag filter hid its row: focused again.
   await writePref(other, 'ownedListView', { sorts: [{ key: 'name', dir: 'desc' }] });
   await expect(rows(page)).toHaveCount(2);
-  await kept.focus();
+  await kept.getByRole('checkbox').focus();
   await writePref(other, 'ownedListView', BY_NAME);
   await expect(header(page, 'name')).toHaveAttribute('aria-sort', 'ascending');
   await expect(rows(page)).toHaveCount(2);
   await expect(kept.getByRole('checkbox')).toBeChecked();
-  await expect(kept).toBeFocused();
+  await expect(kept.getByRole('checkbox')).toBeFocused();
 });
 
 test('Y3 edge: unsaved changes stay over a layout another tab saves, and the banner says Save replaces it', async ({
@@ -609,9 +609,36 @@ for (const edited of [false, true])
     await expect(page.getByText(edited ? 'This view was deleted elsewhere' : 'Showing the whole list')).toBeVisible();
     await expect(page.locator('.pref-unsaved-banner')).toHaveCount(0);
     const sorted = header(page, edited ? 'releaseDate' : 'name');
-    if (edited) await expect(sorted).toHaveAttribute('aria-sort', /ascending|descending/);
-    else await expect(sorted).not.toHaveAttribute('aria-sort', /ascending|descending/);
+    if (edited) {
+      await page.reload(); // the table built again
+      await expect(page.getByText('This view was deleted elsewhere')).toBeVisible();
+      await expect(sorted).toHaveAttribute('aria-sort', /ascending|descending/);
+    } else await expect(sorted).not.toHaveAttribute('aria-sort', /ascending|descending/);
   });
+
+test("Y3 edge: the old region's prices, still on their way when another tab changes it, don't land over the new one's", async ({
+  page,
+  pageErrors,
+}) => {
+  await asPlayer(page, ALICE);
+  await page.goto('/about');
+  await writePref(page, 'region', 'DE');
+  await patchJson(page, /\/api\/prices\?/, (body, req) => {
+    const price = req.url().includes('country=DE') ? 11 : 22;
+    for (const { bestDeal } of Object.values<any>(body.prices)) bestDeal.price = { ...bestDeal.price, amount: price };
+  });
+  const old = await gate(page, /\/api\/prices\?/, (req) => req.url().includes('country=DE'));
+  const answered = page.waitForResponse((res) => res.url().includes('prices?country=DE'));
+  await page.goto('/lists/wishlist');
+  await old.requested;
+  const other = await otherTab(page, pageErrors);
+  await writePref(other, 'region', 'GB');
+  await expect(page.locator('.table-container')).toContainText(/22[.,]00|22 €|€22/);
+  old.release();
+  await (await answered).finished();
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve))));
+  await expect(page.locator('.table-container')).not.toContainText(/11[.,]00|€11/);
+});
 
 test('Y3 edge: the bundles table takes the layout another tab saves', async ({ page, pageErrors }) => {
   await asPlayer(page, ALICE);

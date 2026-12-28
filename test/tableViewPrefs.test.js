@@ -273,8 +273,8 @@ test('layoutDraft: the draft of a sorted temporary column over the default colum
 
 // A bound draft over a reactive table, `elsewhere` writing its stored layout as another tab does.
 function withBound(search, stored, fn) {
-  return withLocation(search, () => {
-    const { createSignal } = require('solid-js');
+  return withLocation(search, async () => {
+    const { createSignal } = await import('solid-js'); // the instance the module under test uses
     const { onStorage, _resetPrefsState } = require('../public/prefs.ts');
     const KEY = 'steam.isonoe.net:prefs';
     const elsewhere = (view) => {
@@ -298,8 +298,8 @@ function withBound(search, stored, fn) {
 const BY_NAME = { sorts: [{ key: 'name', dir: 'asc' }] };
 const BY_RATING = { sorts: [{ key: 'rating', dir: 'desc' }] };
 
-test('layoutDraft follow: an unedited table takes a layout saved elsewhere, its page and search kept', () => {
-  withBound('', BY_NAME, ({ table, layout, elsewhere, bind }) => {
+test('layoutDraft follow: an unedited table takes a layout saved elsewhere, its page and search kept', async () => {
+  await withBound('', BY_NAME, ({ table, layout, elsewhere, bind }) => {
     const dispose = bind();
     table.setViewState({ ...BY_NAME, page: 2, searchQuery: 'x' });
     elsewhere(BY_RATING);
@@ -312,8 +312,8 @@ test('layoutDraft follow: an unedited table takes a layout saved elsewhere, its 
   });
 });
 
-test('layoutDraft follow: an edited table keeps its own layout, compared with the new one, until Save or Discard', () => {
-  withBound('', {}, ({ table, layout, elsewhere, bind }) => {
+test('layoutDraft follow: an edited table keeps its own layout, compared with the new one, until Save or Discard', async () => {
+  await withBound('', {}, ({ table, layout, elsewhere, bind }) => {
     const dispose = bind();
     table.setViewState(BY_NAME);
     elsewhere({ pageSize: 25 });
@@ -333,8 +333,26 @@ test('layoutDraft follow: an edited table keeps its own layout, compared with th
   });
 });
 
-test('layoutDraft follow: the same layout saved elsewhere ends the unsaved state', () => {
-  withBound('', {}, ({ table, layout, elsewhere, bind }) => {
+test('layoutDraft follow: the warning outlives a table rebuilt, not the changes it is about', async () => {
+  await withBound('', {}, ({ table, layout, elsewhere, bind }) => {
+    let dispose = bind();
+    table.setViewState(BY_NAME);
+    elsewhere(BY_RATING);
+    dispose();
+    const again = layoutDraft(table, 'libraryView', prefViewStore('libraryView'));
+    again.restore();
+    dispose = again.bind();
+    assert.deepEqual(table.getViewState(), BY_NAME);
+    assert.equal(again.savedElsewhere(), true);
+    table.setViewState(BY_RATING); // undone by hand
+    table.setViewState({ pageSize: 25 });
+    assert.equal(again.savedElsewhere(), false);
+    dispose();
+  });
+});
+
+test('layoutDraft follow: the same layout saved elsewhere ends the unsaved state', async () => {
+  await withBound('', {}, ({ table, layout, elsewhere, bind }) => {
     const dispose = bind();
     table.setViewState(BY_NAME);
     elsewhere(BY_NAME);
@@ -344,8 +362,8 @@ test('layoutDraft follow: the same layout saved elsewhere ends the unsaved state
   });
 });
 
-test("layoutDraft follow: a shared link's layout stays, and going back lands on the new one, unchanged", () => {
-  withBound(`?tv=${encodeURIComponent(JSON.stringify(BY_NAME))}`, {}, ({ table, layout, elsewhere, bind }) => {
+test("layoutDraft follow: a shared link's layout stays, and going back lands on the new one, unchanged", async () => {
+  await withBound(`?tv=${encodeURIComponent(JSON.stringify(BY_NAME))}`, {}, ({ table, layout, elsewhere, bind }) => {
     const dispose = bind();
     elsewhere(BY_RATING);
     assert.deepEqual(table.getViewState(), BY_NAME);
@@ -353,12 +371,14 @@ test("layoutDraft follow: a shared link's layout stays, and going back lands on 
     layout.discardShared();
     assert.deepEqual(table.getViewState(), BY_RATING);
     assert.deepEqual(layout.changes(), []);
+    table.setViewState(BY_NAME);
+    assert.equal(layout.savedElsewhere(), false, 'these changes began from the new one');
     dispose();
   });
 });
 
-test("layoutDraft follow: this tab's own Save, refused or not, is no change from elsewhere", () => {
-  withBound('', {}, ({ table, layout, bind, count }) => {
+test("layoutDraft follow: this tab's own Save, refused or not, is no change from elsewhere", async () => {
+  await withBound('', {}, ({ table, layout, bind, count }) => {
     let followed = 0;
     const dispose = bind(() => followed++);
     table.setViewState(BY_NAME);
@@ -378,8 +398,8 @@ test("layoutDraft follow: this tab's own Save, refused or not, is no change from
   });
 });
 
-test('layoutDraft follow: one declined is offered again at the next change', () => {
-  withBound('', {}, ({ table, elsewhere, bind }) => {
+test('layoutDraft follow: one declined is offered again at the next change', async () => {
+  await withBound('', {}, ({ table, elsewhere, bind }) => {
     let accept = false;
     const dispose = bind((apply) => accept && apply());
     elsewhere(BY_NAME);

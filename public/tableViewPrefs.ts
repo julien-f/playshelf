@@ -7,7 +7,7 @@ import { diffViewLabels, stripTransientViewFields, withoutPersonalColumns } from
 import { absoluteUrl, currentAddress, takeParam, urlWithParams } from './urlState.ts';
 import { announce } from './announce.ts';
 import { copyWithFeedback, type CopyFeedback } from './clipboard.ts';
-import { storageSet } from './safeStorage.ts';
+import { storageGet, storageSet } from './safeStorage.ts';
 
 // Where a table's own view is kept: a prefs.ts key, or a user list's own tableView.
 export interface ViewStore {
@@ -88,10 +88,24 @@ function writeDraft(id: string, view: TableViewState | null): void {
   storageSet('sessionStorage', DRAFT_PREFIX + id, view && JSON.stringify(view)); // refused: the draft lives on screen
 }
 
-// Rewrites this tab's draft under `id`, if it has one.
+// The stored layout a draft's changes began from, as JSON: a different one now was saved elsewhere since.
+const basisKey = (id: string) => `${DRAFT_PREFIX}basis:${id}`;
+
+export function dropDraft(id: string): void {
+  writeDraft(id, null);
+  storageSet('sessionStorage', basisKey(id), null);
+}
+
+// Whether `id` has a draft of more than a page or a search.
+export const hasDraftLayout = (id: string): boolean => Object.keys(stripTransientViewFields(readDraft(id))).length > 0;
+
+// Rewrites this tab's draft under `id`, if it has one, and what it began from, as the stored layout was.
 export function updateDraft(id: string, update: (view: TableViewState) => TableViewState): void {
   const draft = readDraft(id);
-  if (draft) writeDraft(id, update(draft));
+  if (!draft) return;
+  writeDraft(id, update(draft));
+  const basis = storageGet('sessionStorage', basisKey(id));
+  if (basis) storageSet('sessionStorage', basisKey(id), JSON.stringify(update(JSON.parse(basis))));
 }
 
 // What a route manages itself, kept out of the layout: `cols` entirely (a similarity sort), `ranges`
@@ -223,24 +237,26 @@ export function layoutDraft(
   let sharedView: TableViewState | null = null;
   const [viewingShared, setViewingShared] = createSignal(false);
   const [sharedEdited, setSharedEdited] = createSignal(false);
-  const [savedElsewhere, setSavedElsewhere] = createSignal(false);
-  // The stored layout as last applied or saved here, telling another's write apart; null while this one saves.
-  let lastStored: string | null = null;
+  // The stored layout as last applied or saved here, telling another's write apart, and as it was when the unsaved
+  // changes began.
+  const [lastStored, setLastStored] = createSignal('');
+  const [basis, setBasis] = createSignal('');
+  let saving = false;
   const readStored = () => untrack(() => JSON.stringify(stored.load()));
   const storedOver = (view: TableViewState): TableViewState => {
     const { page, searchQuery } = view;
     return { ...storedLayout(), ...(page && { page }), ...(searchQuery && { searchQuery }) };
   };
   function followStored(): void {
-    lastStored = readStored();
+    setLastStored(readStored());
     const view = table.getViewState();
     const edited = draft.changes().length > 0;
+    if (viewingShared() ? !hasDraftLayout(id) : !edited) setBasis(lastStored());
     batch(() => {
       table.setViewState(storedOver(view));
       capture();
       if (edited || viewingShared()) table.setViewState(view);
     });
-    setSavedElsewhere(edited && draft.changes().length > 0);
     if (!edited && !viewingShared()) announce('Table layout updated: it was saved in another tab or device.');
   }
   const store: ViewStore = {
@@ -248,12 +264,16 @@ export function layoutDraft(
     save: (view) => {
       const { page, searchQuery } = view;
       const changed = diffViewLabels(untrack(baseline), layout(view)).length > 0;
-      writeDraft(id, changed || page || searchQuery ? withoutTemporary(view, temporary, defaults) : null);
+      if (!changed) setBasis(lastStored());
+      if (!changed && !page && !searchQuery) return dropDraft(id);
+      writeDraft(id, withoutTemporary(view, temporary, defaults));
+      storageSet('sessionStorage', basisKey(id), basis());
     },
   };
   const draft: LayoutDraft = {
     restore() {
-      lastStored = readStored();
+      setLastStored(readStored());
+      setBasis(storageGet('sessionStorage', basisKey(id)) ?? lastStored());
       table.setViewState(storedLayout());
       capture();
       sharedView = takeSharedView();
@@ -280,7 +300,7 @@ export function layoutDraft(
         createEffect(
           on(
             () => JSON.stringify(stored.load()),
-            (now) => lastStored !== null && now !== lastStored && follow(followStored),
+            (now) => !saving && now !== lastStored() && follow(followStored),
             { defer: true },
           ),
         );
@@ -306,20 +326,21 @@ export function layoutDraft(
     },
     store,
     changes: () => diffViewLabels(baseline(), current()),
-    savedElsewhere,
+    savedElsewhere: () => draft.changes().length > 0 && basis() !== lastStored(),
     save() {
       const view = untrack(() => table.getViewState());
-      lastStored = null;
+      saving = true;
       stored.save(layout(view));
-      lastStored = readStored();
-      setSavedElsewhere(false);
+      saving = false;
+      setLastStored(readStored());
+      setBasis(lastStored());
       capture();
       store.save(view);
     },
     discard() {
-      writeDraft(id, null);
+      dropDraft(id);
+      setBasis(lastStored());
       table.setViewState(storedOver(untrack(() => table.getViewState())));
-      setSavedElsewhere(false);
       capture();
     },
   };

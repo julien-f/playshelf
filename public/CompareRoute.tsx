@@ -5,6 +5,7 @@ import { useLocation, useNavigate, A } from '@solidjs/router';
 import TriangleAlert from 'lucide-solid/icons/triangle-exclamation-point';
 import { ComparePlayersForm } from './ComparePlayersForm.tsx';
 import { ListHero } from './ListHero.tsx';
+import { declareCopiedPrefs } from './prefs.ts';
 import { SteamPrivacyLink } from './SteamPrivacyLink.tsx';
 import { resolveAccountSlot } from './accountData.ts';
 import { accountDisplayLabel, getMyAccount } from './accountsStore.ts';
@@ -113,6 +114,7 @@ export default function CompareRoute(): JSX.Element {
     return slots().filter((slot) => !failed.has(slot.join(',')));
   };
   // Opened from a comparison's Edit players: back to it.
+  onCleanup(declareCopiedPrefs((key) => key === 'myAccount')); // the form's first player
   const cancel = () => (location.state?.edit ? navigate(-1) : setEditing(false));
 
   return (

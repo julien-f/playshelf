@@ -327,7 +327,11 @@ test("Y1 edge: Owned takes the account's newer layout and lists without a reload
   expect(await kept()).toBe(true);
 
   // A view made on another device, opened from its link: there once the merge brings it, still without a reload.
-  const view = { id: 'v', name: 'Mine', tableView: { sorts: [{ key: 'name', dir: 'desc' }] } };
+  const view = {
+    id: 'v',
+    name: 'Mine',
+    tableView: { sorts: [{ key: 'name', dir: 'desc' }], filters: { tags: ['Indie'] } },
+  };
   prefs.listViews = { value: { owned: [view] }, updatedAt: 1000 };
   signIn = await gate(page, '**/api/me');
   await page.goto('/lists/owned?view=v');
@@ -336,6 +340,7 @@ test("Y1 edge: Owned takes the account's newer layout and lists without a reload
   await mark();
   signIn.release();
   await expect(page.locator('.dt-th[data-col-key="name"]')).toHaveAttribute('aria-sort', 'descending');
+  await expect(page.locator('.dt-th[data-col-key="tagMatch"]')).toHaveCount(0); // its own sort, not Tag Match
   await expect(page.getByText("This view isn't in this browser")).toHaveCount(0);
   expect(await kept()).toBe(true);
 

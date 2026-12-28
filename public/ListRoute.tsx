@@ -74,6 +74,8 @@ import { declareCopiedPrefs, getPref, isStalePage, prefChanges, PREFS_STORAGE_KE
 import {
   shareTableView,
   prefViewStore,
+  dropDraft,
+  hasDraftLayout,
   layoutDraft,
   updateDraft,
   withoutTemporary,
@@ -316,7 +318,9 @@ function copiesPref(kind: ListKind, key: string): boolean {
   if (key === 'myAccount') return kind !== 'owned'; // whether a Wishlist counts New
   if (key === 'currentAccount') return kind !== 'owned' && kind !== 'wishlist';
   if (key === 'recentGames') return ['recent', 'user', 'shared'].includes(kind);
-  return (kind === 'user' || kind === 'shared') && (key === 'lists' || key.startsWith('ranking:'));
+  return (
+    (kind === 'user' || kind === 'shared') && (['lists', 'bundleSnapshots'].includes(key) || key.startsWith('ranking:'))
+  );
 }
 
 // Whether the viewer last opened or folded Players: device-only, unset until their first click.
@@ -1741,9 +1745,11 @@ export default function ListRoute() {
     }
 
     const country = currentRegion();
+    // Another region since: its own lookup is under way, and this one's prices would land over it.
+    const isStale = () => loadGuard.isStale(gen) || country !== currentRegion();
     const chunks = priceChunks(games);
     for (const [i, chunk] of chunks.entries()) {
-      if (loadGuard.isStale(gen)) return;
+      if (isStale()) return;
       const byGid = chunk[0].gid != null;
       try {
         const { prices, fetchedAt: at } = await postPrices(
@@ -1751,7 +1757,7 @@ export default function ListRoute() {
             ? { gids: chunk.map((g) => g.gid!), country, refresh }
             : { appids: chunk.map((g) => g.appid), country, refresh },
         );
-        if (loadGuard.isStale(gen)) return;
+        if (isStale()) return;
         // A wishlist is chunked across several calls, so the readout takes the oldest of them —
         // same "never claim data is fresher than its stalest part" rule as the account routes'.
         setPriceLoad((prev) => ({ ...prev, fetchedAt: oldestFetchedAt(prev.fetchedAt, at) }));
@@ -1764,7 +1770,7 @@ export default function ListRoute() {
           }
         });
       } catch (err) {
-        if (loadGuard.isStale(gen)) return;
+        if (isStale()) return;
         console.warn('[prices]', err);
         // Refused for this client's spent share: said once on the line, not counted as unanswered.
         const refusal = refusalMessage(err);
@@ -1864,7 +1870,7 @@ export default function ListRoute() {
   });
   // Where the layout on screen is stored: a saved view, a user list's own tableView, or the kind's
   // pref key. Owned/Wishlist drafts are per account shown, so a friend's stays with the friend.
-  function storedLayout(): { id: string; store: ViewStore } {
+  function storedLayout(): { id: string; store: ViewStore; lost?: boolean } {
     const saved = untrack(activeView);
     const account = viewKind ? `:${untrack(getEffectiveCurrentAccount)?.id ?? ''}` : '';
     if (saved && viewKind) {
@@ -1874,6 +1880,9 @@ export default function ListRoute() {
       };
       return { id: `view:${saved.id}${account}`, store };
     }
+    const lostId = untrack(viewId);
+    const lost = `view:${lostId}${account}`;
+    if (lostId && hasDraftLayout(lost)) return { id: lost, store: { load: () => ({}), save: () => {} }, lost: true };
     const id = untrack(userList)?.id;
     if (id)
       return {
@@ -1900,10 +1909,12 @@ export default function ListRoute() {
   // The layout on screen as a draft over its stored one, rebound on each table build and view switch.
   let tableDefaults: TableViewState = {};
   const [layout, setLayout] = createSignal<LayoutDraft | null>(null);
+  let boundId = '';
   function bindLayout(): void {
     unsyncView?.();
-    setViewLost(false);
-    const { id, store } = storedLayout();
+    const { id, store, lost = false } = storedLayout();
+    setViewLost(lost);
+    boundId = id;
     const l = layoutDraft(viewTable, id, store, temporaryKeys, tableDefaults);
     setLayout(l);
     setControlShown({}); // restoring a layout drops the temporary filter and the columns it showed
@@ -1926,8 +1937,8 @@ export default function ListRoute() {
     const selectedOnly = t.filter.selectedOnly();
     const { page } = t.getViewState();
     const scrolled = scrollPositions();
-    const refocus = tableContainer.contains(document.activeElement) ? tableFocus() : null;
-    leadSortArmed = false; // a saved tag filter keeps its saved sort
+    const focused = document.activeElement;
+    const refocus = tableContainer.contains(focused) ? tableFocus() : null;
     batch(() => {
       if (isNew) setNewOnly(false);
       if (isFree) setFreeOnly(false);
@@ -1945,9 +1956,11 @@ export default function ListRoute() {
     // Out of the effect this runs in, whose writes reach the page and other effects only once it ends.
     queueMicrotask(() => {
       if (table !== t) return;
-      leadSortArmed = true;
       for (const { el, top, left } of scrolled()) el.scrollTo({ top, left, behavior: 'instant' });
-      refocus?.();
+      if (!refocus || document.activeElement === focused) return;
+      if (focused!.isConnected)
+        (focused as HTMLElement).focus({ preventScroll: true }); // its row moved
+      else refocus();
     });
   }
   const savedOrder = () => layout()?.columnOrder();
@@ -1968,6 +1981,8 @@ export default function ListRoute() {
   // Applies another layout to the table on screen. A saved one holds no Tag Match: one showing stays while tags are filtered.
   function switchLayout(apply: () => void): void {
     const showing = table?.columns.visible().has(TAG_MATCH_KEY);
+    leadSortArmed = false;
+    queueMicrotask(() => (leadSortArmed = true)); // once the effects of what is applied have run
     apply();
     if (table && showing && tagFiltered() && !table.columns.visible().has(TAG_MATCH_KEY))
       syncLeadColumn(table, TAG_MATCH_KEY, true);
@@ -1980,8 +1995,10 @@ export default function ListRoute() {
   createEffect(
     on([viewId, shownViewId], ([id, shown], before) => {
       if (!table || !before) return; // not deferred: `on` would then lose the first `before`
-      if (id && !shown && before[0] === id && before[1] && layout()?.changes().length) setViewLost(true);
-      else switchLayout(bindLayout);
+      const gone = id && !shown && before[0] === id && before[1];
+      if (gone && layout()?.changes().length) return void setViewLost(true);
+      if (gone) dropDraft(boundId); // at most a page or a search
+      switchLayout(bindLayout);
     }),
   );
   const exploringSomeoneElse = () => !!viewKind && !showingMyAccount() && !activeView();
