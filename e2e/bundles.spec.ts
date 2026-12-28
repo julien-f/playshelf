@@ -214,6 +214,32 @@ test(
   },
 );
 
+test('B1 edge: a bundle whose new games lack a best deal claims no saving once another is marked Finished', async ({
+  page,
+}) => {
+  await asPlayer(page, ALICE);
+  await patchJson(page, `**/api/bundles/${BUNDLE.id}*`, (body) => {
+    body.bundle.tiers.push({
+      price: { amount: 2, amountInt: 200, currency: 'EUR' },
+      addon: true,
+      games: [{ id: 'gid-apex', slug: 'gid-apex', title: 'Apex Legends', type: 'game', assets: {} }],
+    });
+  });
+  await patchJson(page, '**/api/bundles/resolve', (body) => {
+    body.appids['gid-apex'] = 1172470;
+  });
+  await patchJson(page, '**/api/prices*', (body) => {
+    delete body.prices['gid-apex'];
+  });
+  await page.goto(`/lists/bundle/${BUNDLE.id}`);
+  const hero = page.locator('.list-hero');
+  await expect(hero).toContainText(/New to you\s*3 of 5/i);
+  await markStatus(page, 'It Takes Two', 'Finished');
+  await expect(hero.locator('.new-left-out')).toHaveText('1 finished or abandoned left out');
+  await expect(groupRows(page).nth(1)).toHaveText(/this step saves/); // the prices are in
+  await expect(hero.locator('.bundle-tier-saving')).toHaveCount(0);
+});
+
 test(
   'B2 edge: a wishlisted game takes a Status, shown in a column hidden until asked for',
   { tag: '@any-width' },

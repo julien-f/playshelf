@@ -2786,7 +2786,7 @@ export default function ListRoute() {
           (fresh.length && total != null) || leftOut ? (
             <>
               <Show when={fresh.length && total != null}>≈ {formatMoney(total!, target)} at best deals</Show>
-              <Show when={saving}>
+              <Show when={total != null && saving}>
                 {(s) => (
                   <>
                     <span
