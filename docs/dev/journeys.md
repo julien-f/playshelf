@@ -525,7 +525,7 @@ Tests map to journeys by title ([testing.md](testing.md#end-to-end-tests)).
   2. add a game in one
   3. remove another in the second
   4. reload both
-- **Done when**: no silent loss of either edit; each tab shows the other's edit without a reload, a table's saved layout included ◇ U274.
+- **Done when**: no silent loss of either edit; each tab shows the other's edit without a reload, a table's saved layout included.
 
 ## Freshness and failures
 

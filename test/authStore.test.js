@@ -154,7 +154,7 @@ test('syncPrefsWithServer (ongoing): server newer than local for the same key ad
 
   const outcome = await auth().syncPrefsWithServer(STEAMID, { region: { value: 'GB', updatedAt: 999999999999 } });
 
-  assert.equal(outcome, 'reload');
+  assert.equal(outcome, 'synced');
   assert.equal(pushed, false);
   assert.equal(prefs().getPref('region'), 'GB');
 });
@@ -229,7 +229,7 @@ test('syncPrefsWithServer (ongoing): a table-view key merges like any other: a n
     ownedListView: { value: { sorts: [{ key: 'rating', dir: 'desc' }] }, updatedAt: 900 },
   });
 
-  assert.equal(outcome, 'reload');
+  assert.equal(outcome, 'synced');
   assert.deepEqual(prefs().getPref('ownedListView'), { sorts: [{ key: 'rating', dir: 'desc' }] });
 });
 
@@ -267,7 +267,7 @@ test("syncPrefsWithServer: a table view stored before Save existed (v2) loses to
     ownedListView: { value: { pageSize: 100 }, updatedAt: 500 },
   });
 
-  assert.equal(outcome, 'reload');
+  assert.equal(outcome, 'synced');
   assert.deepEqual(prefs().getPref('ownedListView'), { pageSize: 100 });
 });
 
@@ -388,7 +388,7 @@ async function signIn(t) {
   assert.deepEqual(auth().getAuthUser(), { steamid: STEAMID });
 }
 
-test('initAuth (signed in): adopting server prefs reloads the page, and leaves the account to the reload', async (t) => {
+test('initAuth (first sign-in): adopting server prefs reloads the page, and leaves the account to the reload', async (t) => {
   const seen = withBrowser(t);
   const calls = mockMeFetch(t, { steamid: STEAMID, prefs: { region: { value: 'GB', updatedAt: 500 } } });
 
@@ -398,6 +398,84 @@ test('initAuth (signed in): adopting server prefs reloads the page, and leaves t
   assert.equal(prefs().getPref('region'), 'GB');
   assert.deepEqual(auth().getAuthUser(), { steamid: STEAMID });
   assert.ok(!calls.some((c) => c.url === '/api/common-games'), 'no account resolve before the reload');
+});
+
+test('initAuth (ongoing): adopting server prefs carries on in the page: newer local ones go up, the account is filled', async (t) => {
+  const seen = withBrowser(t);
+  markAlreadySynced();
+  prefs().setPref('ownedListView', { pageSize: 25 });
+  const calls = mockMeFetch(t, { steamid: STEAMID, prefs: { region: { value: 'GB', updatedAt: 500 } } });
+
+  await auth().initAuth();
+
+  assert.equal(seen.reloads, 0);
+  assert.equal(prefs().getPref('region'), 'GB');
+  assert.ok(pushes(calls).some((c) => c.url === '/api/me/prefs/ownedListView'));
+  assert.ok(!pushes(calls).some((c) => c.url === '/api/me/prefs/region'), 'what was adopted is not sent back');
+  assert.deepEqual(accounts().getMyAccount()?.members, [STEAMID]);
+});
+
+test('initAuth (ongoing): a pref the open page copied at load reloads it, with nothing sent before; not once left', async (t) => {
+  const seen = withBrowser(t);
+  markAlreadySynced();
+  prefs().setPref('ownedListView', { pageSize: 25 });
+  const calls = mockMeFetch(t, { steamid: STEAMID, prefs: { region: { value: 'GB', updatedAt: 500 } } });
+  const withdraw = prefs().declareCopiedPrefs((key) => key === 'region');
+
+  await auth().initAuth();
+  assert.equal(seen.reloads, 1);
+  assert.deepEqual(pushes(calls), []);
+
+  withdraw();
+  prefs()._resetPrefsState();
+  mockMeFetch(t, { steamid: STEAMID, prefs: { region: { value: 'FR', updatedAt: Date.now() + 1000 } } });
+  await auth().initAuth();
+  assert.equal(seen.reloads, 1);
+  assert.equal(prefs().getPref('region'), 'FR');
+});
+
+test('initAuth (ongoing): a merge push answered 401 signs out and keeps what was adopted', async (t) => {
+  withBrowser(t);
+  markAlreadySynced();
+  prefs().setPref('ownedListView', { pageSize: 25 });
+  const me = { steamid: STEAMID, prefs: { region: { value: 'GB', updatedAt: 500 } } };
+  withFetch(t, async (url) =>
+    url === '/api/me' ? { ok: true, json: async () => me } : { ok: false, status: 401, json: async () => ({}) },
+  );
+
+  await auth().initAuth();
+
+  assert.equal(auth().getAuthUser(), null);
+  assert.equal(prefs().getPref('region'), 'GB');
+  assert.deepEqual(prefs().getPref('ownedListView'), { pageSize: 25 });
+});
+
+test('initAuth (ongoing): an edit made while the merge is being sent goes up too', async (t) => {
+  withBrowser(t);
+  markAlreadySynced();
+  prefs().setPref('ownedListView', { pageSize: 25 });
+  const me = { steamid: STEAMID, prefs: { region: { value: 'GB', updatedAt: 500 } } };
+  const sent = [];
+  const { promise: held, resolve: release } = Promise.withResolvers();
+  const resolveAccount = mockResolveFetch(STEAMID);
+  withFetch(t, async (url, opts = {}) => {
+    if (url === '/api/me') return { ok: true, json: async () => me };
+    if (!url.startsWith('/api/me/prefs/')) return resolveAccount(url);
+    sent.push([url.split('/').pop(), JSON.parse(opts.body).value]);
+    await held;
+    return { ok: true, json: async () => ({ ok: true }) };
+  });
+
+  const done = auth().initAuth();
+  while (!sent.length) await new Promise((resolve) => setImmediate(resolve));
+  prefs().setPref('region', 'DE');
+  release();
+  await done;
+
+  assert.deepEqual(
+    sent.find(([key]) => key === 'region'),
+    ['region', 'DE'],
+  );
 });
 
 test("initAuth (signed in): an adoption storage can't keep doesn't reload, so a full storage can't reload forever", async (t) => {

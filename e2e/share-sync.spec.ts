@@ -298,6 +298,63 @@ test("Y1.1,3: signed in on a new device, the account's lists win over this brows
   await expect(page.getByText('Signed in — your accounts/lists/settings sync')).toBeVisible();
 });
 
+test("Y1 edge: Owned takes the account's newer layout and lists without a reload; an open saved list reloads for them", async ({
+  page,
+}) => {
+  await asPlayer(page, ALICE, { lists: [picksList([620])] });
+  await page.addInitScript((steamid) => {
+    const key = 'steam.isonoe.net:prefs';
+    const blob = JSON.parse(localStorage.getItem(key)!);
+    blob.prefsOwner ??= { value: steamid, updatedAt: 1 }; // signed in here before
+    localStorage.setItem(key, JSON.stringify(blob));
+  }, ALICE.steamid);
+  await page.route('**/api/me/prefs/**', (route) => route.fulfill({ json: { ok: true } }));
+  const prefs: Record<string, object> = {
+    ownedListView: { value: { sorts: [{ key: 'name', dir: 'asc' }] }, updatedAt: 1000 },
+    lists: { value: [{ ...picksList([620, 1145360]), name: 'From my desktop' }], updatedAt: 1000 },
+  };
+  await page.route('**/api/me', (route) => route.fulfill({ json: { steamid: ALICE.steamid, prefs } }));
+  let signIn = await gate(page, '**/api/me');
+  const mark = () => page.evaluate(() => void ((window as { kept?: boolean }).kept = true));
+  const kept = () => page.evaluate(() => (window as { kept?: boolean }).kept ?? false).catch(() => null);
+
+  await page.goto('/lists/owned');
+  await expect(rows(page)).toHaveCount(ALICE.owned.length);
+  await mark();
+  signIn.release();
+  await expect(page.locator('.dt-th[data-col-key="name"]')).toHaveAttribute('aria-sort', 'ascending');
+  await expect(page.locator('.pref-unsaved-banner')).toHaveCount(0);
+  expect(await kept()).toBe(true);
+
+  // A view made on another device, opened from its link: there once the merge brings it, still without a reload.
+  const view = {
+    id: 'v',
+    name: 'Mine',
+    tableView: { sorts: [{ key: 'name', dir: 'desc' }], filters: { tags: ['Indie'] } },
+  };
+  prefs.listViews = { value: { owned: [view] }, updatedAt: 1000 };
+  signIn = await gate(page, '**/api/me');
+  await page.goto('/lists/owned?view=v');
+  await expect(page.getByText("This view isn't in this browser")).toBeVisible();
+  await expect(rows(page)).toHaveCount(ALICE.owned.length);
+  await mark();
+  signIn.release();
+  await expect(page.locator('.dt-th[data-col-key="name"]')).toHaveAttribute('aria-sort', 'descending');
+  await expect(page.locator('.dt-th[data-col-key="tagMatch"]')).toHaveCount(0); // its own sort, not Tag Match
+  await expect(page.getByText("This view isn't in this browser")).toHaveCount(0);
+  expect(await kept()).toBe(true);
+
+  prefs.lists = { value: [{ ...picksList([620, 1145360, 105600]), name: 'Renamed' }], updatedAt: Date.now() };
+  signIn = await gate(page, '**/api/me');
+  await page.goto('/lists/picks');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('From my desktop');
+  await mark();
+  signIn.release();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Renamed');
+  await expect(rows(page)).toHaveCount(3);
+  expect(await kept()).toBe(false);
+});
+
 test("Y3 edge: a game's lists edited in one tab show in the other without a reload", async ({ page, pageErrors }) => {
   await asPlayer(page, ALICE, { lists: [picksList([620])] });
   await page.goto('/game/1145360');

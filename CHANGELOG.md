@@ -55,6 +55,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - A link opened with no account or layout of your own no longer mentions them, and Reset layout leaves a shared layout
 - A ranking says why Undo is off right after you resume it
 - Mark any game Finished or Abandoned from its panel, owned or not: a Status column, hidden by default, shows it on every list, and a bundle's New to you leaves it out
+- A table takes the layout you save in another tab or device without a reload; unsaved changes stay, and the banner says Save would replace the newer version
+- Signed in, a page no longer reloads by itself for most of what your account has newer
 
 ### Fixed
 
@@ -96,6 +98,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Adding a game to a list from its panel, or taking it off, updates the open combined list built from that list
 - A comparison grouped by membership lists each group's best-rated games first, and switching a tag-filtered comparison's mode keeps Best Deal and marks only the filter as unsaved
 - Play next's and Short games' Status filter chip says what it keeps, "Not marked", instead of nothing, on someone else's library too
+- Changing the region while a list's prices load no longer leaves some in the old region's
 
 ### Development
 
