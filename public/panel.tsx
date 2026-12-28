@@ -109,7 +109,7 @@ interface PanelOptions extends RouteOwners {
   onRefresh: (game: ReadonlyGame) => void;
   onRetryPrice: (game: ReadonlyGame) => void; // a price the host route's own batch didn't get
   canRetryPrice: () => boolean; // false once the host route's price lookup was refused
-  onListChanged: (listId: string) => void; // a manual list gained or lost the open game
+  onListChanged: () => void; // a manual list gained or lost the open game
   onNavigateGame: (appid: number, name: string) => void;
   onClose: (opts?: { leavingRoute?: boolean }) => void;
   sourcesHolding: (appid: number) => string[]; // the names of the open combined list's sources with the game
@@ -1108,7 +1108,7 @@ function ListsMenu(props: { appid: number }): JSX.Element {
     if (add) addToManualList({ listId }, [props.appid]);
     else removeAppidsFromList(listId, [props.appid]);
     announce(add ? `Added to "${name}".` : `Removed from "${name}".`);
-    panelOptions.onListChanged(listId);
+    panelOptions.onListChanged();
   };
   return (
     <Popover

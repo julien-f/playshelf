@@ -83,7 +83,7 @@ interface RouteHandlers {
   refreshGame?: (game: Game) => Promise<void>;
   retryPrice?: (game: Game) => void; // the Price card's Retry, for a game the route priced itself
   canRetryPrice?: () => boolean; // false once the route's price lookup was refused for this client
-  onListChanged?: (listId: string) => void; // the panel added or removed the open game
+  onListChanged?: () => void; // the panel added or removed the open game
   onTagClick?: (dim: string, value: string) => void;
   isTagActive?: (dim: string, value: string) => boolean;
   getOwners?: (appid: number) => OwnerPlayer[] | null; // each player, owning or not; null: the current account's (panel.tsx)
@@ -323,7 +323,7 @@ export function AppShell(props: RouteSectionProps): JSX.Element {
       },
       onRetryPrice: (game) => routeHandlers.retryPrice?.(game),
       canRetryPrice: () => routeHandlers.canRetryPrice?.() ?? true,
-      onListChanged: (listId) => routeHandlers.onListChanged?.(listId),
+      onListChanged: () => routeHandlers.onListChanged?.(),
       onTagClick: (dim, value) => routeHandlers.onTagClick?.(dim, value),
       tagsFilterable,
       getOwners: (appid) => routeHandlers.getOwners?.(appid) ?? null,
