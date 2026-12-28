@@ -87,6 +87,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Bundles' countdowns, New and Ending soon counts stay current while the page is left open
 - A player's new Steam name reaches an open list's title, formula and columns as soon as another tab picks it up, without a reload
 - A game panel's Owned by says "never played" once for an owner who never launched the game, not "never played · not played"
+- In a game's panel, a Rating or To beat tile with nothing to show opens on a link to Steam's reviews or a How Long To Beat search
 
 ### Development
 

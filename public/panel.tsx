@@ -427,6 +427,8 @@ function RatingFig(props: { name: string; url?: string | null; fig: ScoreFig | n
   );
 }
 
+const steamReviewsUrl = (appid: number) => `https://store.steampowered.com/app/${appid}/#app_reviews_hash`;
+
 function RatingBody(props: { game: ReadonlyGame }): JSX.Element {
   const r = () => props.game.details?.rating;
   const weighted = () => Math.round(computeSteamdbRating(r()?.positive ?? 0, r()?.total ?? 0) ?? 0);
@@ -464,12 +466,7 @@ function RatingBody(props: { game: ReadonlyGame }): JSX.Element {
         <SourceFailed {...failed()} />
       </Show>
       <dl class="panel-figs">
-        <RatingFig
-          name="Steam"
-          url={`https://store.steampowered.com/app/${props.game.appid}/#app_reviews_hash`}
-          fig={steam()}
-          none={noSteam()}
-        />
+        <RatingFig name="Steam" url={steamReviewsUrl(props.game.appid)} fig={steam()} none={noSteam()} />
         <RatingFig
           name="Metacritic"
           url={mc()?.url}
@@ -492,6 +489,25 @@ function RatingBody(props: { game: ReadonlyGame }): JSX.Element {
         </p>
       </Show>
     </>
+  );
+}
+
+// The game's page, or a search for it when HLTB has no match.
+function HltbLink(props: { game: ReadonlyGame }): JSX.Element {
+  const id = () => props.game.details?.hltb?.id;
+  return (
+    <a
+      class="panel-card-link"
+      href={
+        id()
+          ? `https://howlongtobeat.com/game/${id()}`
+          : `https://howlongtobeat.com/?q=${encodeURIComponent(props.game.name)}`
+      }
+      target="_blank"
+      rel="noopener"
+    >
+      HowLongToBeat ↗
+    </a>
   );
 }
 
@@ -521,18 +537,7 @@ function ToBeatBody(props: { game: ReadonlyGame }): JSX.Element {
           )}
         </Show>
       </dl>
-      <a
-        class="panel-card-link"
-        href={
-          h()?.id
-            ? `https://howlongtobeat.com/game/${h()!.id}`
-            : `https://howlongtobeat.com/?q=${encodeURIComponent(props.game.name)}`
-        }
-        target="_blank"
-        rel="noopener"
-      >
-        HowLongToBeat ↗
-      </a>
+      <HltbLink game={props.game} />
     </>
   );
 }
@@ -544,6 +549,11 @@ function PanelTiles(props: { game: ReadonlyGame }): JSX.Element {
     icon: ThumbsUp,
     summary: () => ratingSummary(props.game, shownValue(panelResources.critics), criticsMissed(props.game)),
     body: <RatingBody game={props.game} />,
+    emptyBody: (
+      <a class="panel-card-link" href={steamReviewsUrl(props.game.appid)} target="_blank" rel="noopener">
+        Steam reviews ↗
+      </a>
+    ),
     failed: () => {
       if (steamRatingMissed(props.game)) return detailsFailed('Steam reviews', ['rating'])();
       const refusal = criticsRefusal(props.game.appid);
@@ -566,6 +576,7 @@ function PanelTiles(props: { game: ReadonlyGame }): JSX.Element {
     icon: Timer,
     summary: () => toBeatSummary(props.game),
     body: <ToBeatBody game={props.game} />,
+    emptyBody: <HltbLink game={props.game} />,
     failed: detailsFailed('HowLongToBeat', ['hltb']),
     sectionId: 'panel-section-hltb',
   };

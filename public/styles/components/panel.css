@@ -574,7 +574,7 @@
   .panel-card-top:is(a, [aria-expanded]):hover {
     background: var(--line);
   }
-  .panel-card--empty button.panel-card-top {
+  .panel-card--empty .panel-card-top[aria-disabled='true'] {
     cursor: not-allowed;
   }
   /* A card whose line says it all doesn't open, but isn't greyed out as an empty one is. */
