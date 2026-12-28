@@ -753,14 +753,11 @@ export function listTable(traits: ListTraits, inputs: ListTableInputs): ListTabl
         : source === 'notes'
           ? NOTES_DEFAULT_SORT
           : DEFAULT_SORT;
+  const { groups } = inputs;
   return {
     columns: listColumns(traits, inputs, pricesShown),
     defaultVisible,
-    sort,
-    groupBy: inputs.groups
-      ? [MEMBERSHIP_KEY]
-      : source === 'bundle'
-        ? [pickBundle ? 'ownershipStatus' : 'tierPrice']
-        : null,
+    sort: groups ? [{ key: MEMBERSHIP_KEY, dir: 'asc' }, ...sort] : sort,
+    groupBy: groups ? [MEMBERSHIP_KEY] : source === 'bundle' ? [pickBundle ? 'ownershipStatus' : 'tierPrice'] : null,
   };
 }

@@ -198,6 +198,20 @@ test('C1 edge: a tag-filtered comparison changing mode keeps Tag Match beside Na
   await expect(banner).not.toContainText('Column order');
 });
 
+test('C1 edge: a grouped comparison is best-rated first inside each group, also after a reset', async ({ page }) => {
+  await asPlayer(page, ALICE);
+  await page.goto('/lists/compare?u=alice&u=bob');
+  await expect(groupRows(page)).toHaveCount(3);
+  const rating = page.locator('thead th[data-col-key="steamdbRating"]');
+  await expect(rating).toHaveAttribute('aria-sort', 'descending');
+  await page.locator('.dt-th[data-col-key="name"] .dt-th-sort').click();
+  await expect(rating).not.toHaveAttribute('aria-sort', 'descending');
+  await unfoldHeroActions(page);
+  await page.getByRole('button', { name: 'Reset layout' }).click();
+  await expect(rating).toHaveAttribute('aria-sort', 'descending');
+  await expect(groupRows(page)).toHaveCount(3);
+});
+
 test('C1 edge: a view made from a tag filter keeps Tag Match beside Name only while it is filtered', async ({
   page,
 }) => {

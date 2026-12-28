@@ -533,7 +533,10 @@ export default function ListRoute() {
     if (!table) return;
     table.setViewState(view);
     const applied = table.getViewState();
-    const adjusted = untrack(loaded)?.groups ? withMembershipGrouping(applied) : withoutMembershipGrouping(applied);
+    const { groupBy, sorts } = tableDefaults; // getViewState leaves out what's at its default
+    const adjusted = untrack(loaded)?.groups
+      ? withMembershipGrouping({ groupBy, sorts, ...applied })
+      : withoutMembershipGrouping(applied);
     if (adjusted !== applied) table.setViewState(adjusted);
   }
   const viewTable = { setViewState: applyView, getViewState: () => table?.getViewState() ?? {} };

@@ -58,7 +58,7 @@ Every kind also has **My note**, hidden except on Games with notes (`note`, `gam
 
 Default sort is Weighted Rating descending, except a bundle (grouped by tier, cheapest first, then rating: `bundleTierColumn` is a Tier Price keyed on the exact tier, `tierGroupKey` — add-ons after the base tiers, unpriced games last; its sort and filter value too, so a pressed tier's range leaves add-ons out — headed by `tierGroupLabel` with the step over the tier below, a range "which tier isn't listed", or "every game" for one price, its cells hidden while grouped — see Tier value below; a Pick & mix one grouped by `PICK_OWNERSHIP_COLUMN` — wishlisted, not owned, owned — then rating, its Per pick column hidden since every row has the same rate), recent (Looked up), notes (Noted) and a ranked list (Rank). `/bundles` is a table of bundle rows with its own small column set, reusing `gameColumns.ts`'s bucket/compare helpers so its price/date/count columns group and sort like their game-table counterparts.
 
-A grouped list is always grouped and sorted by membership first (`withMembershipGrouping`, applied over the restored view — a comparison shares its view key with its flat operations); the flat operations drop it (`withoutMembershipGrouping`). Groups start expanded (`defaultGroupsCollapsed: false`).
+A grouped list is always grouped and sorted by membership first (`withMembershipGrouping`, applied over the restored view — a comparison shares its view key with its flat operations), then by its default sort inside each group; the flat operations drop it (`withoutMembershipGrouping`). Groups start expanded (`defaultGroupsCollapsed: false`).
 
 ### Prices
 
