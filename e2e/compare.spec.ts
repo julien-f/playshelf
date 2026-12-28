@@ -194,6 +194,10 @@ test('C1 edge: a tag-filtered comparison changing mode keeps Tag Match beside Na
   await expect.poll(() => leadColumns(page)).toEqual(['capsule', 'name', 'tagMatch']);
   expect(await columnKeys(page)).toContain('bestDealPrice'); // Intersect has none
   await expect(banner).toContainText(onlyTheFilter);
+  // Sorting by Tag Match alone replaces the rating sort, not the layout's.
+  await page.locator('.dt-th[data-col-key="tagMatch"] .dt-th-sort').click();
+  await expect(page.locator('thead th[data-col-key="steamdbRating"]')).not.toHaveAttribute('aria-sort', 'descending');
+  await expect(banner).toContainText(onlyTheFilter);
   await mode(page).selectOption('intersect');
   await expect(groupRows(page)).toHaveCount(0);
   await expect.poll(() => leadColumns(page)).toEqual(['capsule', 'name', 'tagMatch']);

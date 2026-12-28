@@ -333,6 +333,24 @@ test('layoutDraft: a sort holding only a temporary column is the default sort, n
   });
 });
 
+test("layoutDraft: a temporary column's sort beside the default grouping's is the default sort, not a change", () => {
+  withLocation('', () => {
+    const table = fakeTable();
+    const group = { key: 'membership', dir: 'asc' };
+    const temporary = { cols: ['tagMatch'] };
+    const defaults = { groupBy: ['membership'], sorts: [group, { key: 'rating', dir: 'desc' }] };
+    const layout = layoutDraft(table, 'compareView', prefViewStore('compareView'), temporary, defaults);
+    layout.restore();
+    const tagMatch = { key: 'tagMatch', dir: 'desc' };
+    table.setViewState({ sorts: [group, tagMatch] }); // its header clicked
+    assert.deepEqual(layout.changes(), []);
+    table.setViewState({ sorts: [{ ...group, dir: 'desc' }, tagMatch] });
+    assert.deepEqual(layout.changes(), ['Sort']);
+    table.setViewState({ sorts: [group] }); // the rating sort removed by hand
+    assert.deepEqual(layout.changes(), ['Sort']);
+  });
+});
+
 test('layoutDraft: a temporary range is no change, never saved, and dropped from a stored layout', () => {
   withLocation('', () => {
     const { setPref, getPref } = require('../public/prefs.ts');

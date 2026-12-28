@@ -1,7 +1,7 @@
 // Shares, persists and resets a @vates/data-table-solid view, through prefs.ts and a one-shot URL param (see
 // docs/dev/game-table.md for the "share on demand, not live-synced" reasoning).
 import { createEffect, createRoot, createSignal, untrack } from 'solid-js';
-import type { TableViewState, ViewStateApi } from '@vates/data-table-solid';
+import type { SortEntry, TableViewState, ViewStateApi } from '@vates/data-table-solid';
 import { getPref, setPref } from './prefs.ts';
 import { diffViewLabels, stripTransientViewFields, withoutPersonalColumns } from './tableViewSync.ts';
 import { absoluteUrl, currentAddress, takeParam, urlWithParams } from './urlState.ts';
@@ -143,8 +143,13 @@ function layoutOf(view: TableViewState, temporary: TemporaryKeys, defaults: Tabl
   if (!cols.length && !ranges.length && !filters.length && !shown.length) return v;
   const keep = (key: string) => !cols.includes(key);
   const keepRange = (key: string) => keep(key) && !ranges.includes(key);
+  const ofDefaultGroup = (e: SortEntry) =>
+    !!defaults.groupBy?.includes(e.key) && !!defaults.sorts?.some((d) => d.key === e.key && d.dir === e.dir);
+  const sorts = v.sorts?.filter((e) => keep(e.key));
+  // Sorted by temporary columns alone, over the default grouping: they replaced the default sort.
+  if (sorts && sorts.length < v.sorts!.length && sorts.every(ofDefaultGroup)) delete v.sorts;
   const fields: Partial<TableViewState> = {
-    sorts: v.sorts?.filter((e) => keep(e.key)),
+    sorts: v.sorts && sorts,
     visibleCols: visibleWithout(v, shown, defaults)?.filter(keep),
     columnOrder: v.columnOrder?.filter(keep),
     rangeFilters: v.rangeFilters && Object.fromEntries(Object.entries(v.rangeFilters).filter(([k]) => keepRange(k))),
