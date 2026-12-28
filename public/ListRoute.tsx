@@ -68,7 +68,7 @@ import {
   resetLimitMessage,
 } from './utils.ts';
 import { focusVisible, inViewport, keepFocus, type FocusCandidate } from './focusHandoff.ts';
-import { getPref, isStalePage, PREFS_STORAGE_KEY, setPref } from './prefs.ts';
+import { getPref, isStalePage, prefChanges, PREFS_STORAGE_KEY, setPref } from './prefs.ts';
 import {
   shareTableView,
   resetTableView,
@@ -2146,6 +2146,7 @@ export default function ListRoute() {
   function followOtherTab(e: StorageEvent): void {
     if (e.storageArea !== localStorage || e.key !== PREFS_STORAGE_KEY || isStalePage()) return;
     if (!getList(params.listId!) || listDefinition(params.listId!) === definition) return;
+    if (!prefChanges(e).changed('lists')) return; // a failed load is tried again on a list's edit, not on any preference's
     void (refreshing() ? refreshList(tableReady()) : load({ follow: tableReady() })); // a ↻ under way isn't lost
   }
 

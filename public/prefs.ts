@@ -108,20 +108,26 @@ function notifyChanged(key: string): void {
   });
 }
 
+// What another tab's write of the blob changed.
+export function prefChanges(e: Pick<StorageEvent, 'oldValue' | 'newValue'>) {
+  const [before, after] = [parseEntries(e.oldValue), parseEntries(e.newValue)];
+  return {
+    keys: Object.keys({ ...before, ...after }),
+    changed: (key: string) => JSON.stringify(before[key]?.value) !== JSON.stringify(after[key]?.value),
+  };
+}
+
 // Another tab wrote the blob: rerun the readers of each key it changed (all of them on a clear).
 // Exported for test/prefs.test.js: the module loads once there, before any `window` stub.
 export function onStorage(e: Pick<StorageEvent, 'key' | 'oldValue' | 'newValue' | 'storageArea'>): void {
   if (e.storageArea !== localStorage) return;
   if (e.key === null) return batch(() => [versions, prefixVersions].forEach((map) => map.forEach((v) => v.notify())));
   if (e.key !== PREFS_STORAGE_KEY || isStalePage()) return;
-  const [before, after] = [parseEntries(e.oldValue), parseEntries(e.newValue)];
-  const changed = (key: string) => JSON.stringify(before[key]?.value) !== JSON.stringify(after[key]?.value);
+  const { keys, changed } = prefChanges(e);
   batch(() => {
     for (const [key, v] of versions) if (changed(key)) v.notify();
-    for (const [prefix, v] of prefixVersions) {
-      const keys = Object.keys({ ...before, ...after });
+    for (const [prefix, v] of prefixVersions)
       if (keys.some((key) => key.startsWith(prefix) && changed(key))) v.notify();
-    }
   });
 }
 

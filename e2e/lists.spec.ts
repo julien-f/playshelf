@@ -805,6 +805,37 @@ test("Y3 edge: another tab's edit keeps Free now and Show only these on", async 
   await expect(hltb).toHaveCount(0);
 });
 
+test("Y3 edge: another tab's edit that failed to load isn't asked again for a write that changes no list", async ({
+  page,
+  pageErrors,
+}) => {
+  await asPlayer(page, ALICE, { lists: [mix([wishlist(ALICE)])] });
+  await page.goto('/lists/mix');
+  await expect(rows(page)).toHaveCount(4);
+  const other = await otherTab(page, pageErrors);
+  let asked = 0;
+  await page.route('**/api/wishlist**', (route) => {
+    asked++;
+    return route.fulfill({ status: 502, json: { error: 'Steam is down' } });
+  });
+  await writeLists(other, [mix([wishlist(BOB)])]);
+  await expect(page.getByText(/Steam is down/)).toBeVisible();
+  const before = asked;
+  // Resolves past the page's own listener, and past the request it would have started.
+  await page.evaluate(() => {
+    const heard = new Promise((resolve) => addEventListener('storage', () => setTimeout(resolve), { once: true }));
+    Object.assign(window, { heard });
+  });
+  await other.evaluate((key) => {
+    const blob = JSON.parse(localStorage.getItem(key)!);
+    blob.playersOpen = { value: false, updatedAt: Date.now() };
+    localStorage.setItem(key, JSON.stringify(blob));
+  }, PREFS);
+  await page.evaluate(() => (window as unknown as { heard: Promise<void> }).heard);
+  await page.evaluate(() => fetch('/api/health')); // one asked before it is counted by now
+  expect(asked).toBe(before);
+});
+
 test("Y3 edge: Updated applying another tab's players moves this tab's sort on one of them", async ({
   page,
   pageErrors,
