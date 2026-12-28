@@ -824,9 +824,9 @@ test('GET /api/metrics: times inbound requests per route pattern, never per URL'
     `the router error recorded: ${Object.keys(routes())}`,
   );
   assert.equal(routes()['PUT /:key'], undefined);
-  // Whichever is served: robots.txt is in dist/ alone, style.css in public/.
+  // Whichever is served: favicon.svg is in dist/ alone (even one built long ago), style.css in public/.
   const built = fs.existsSync(path.join(__dirname, '../dist/index.html'));
-  await api.get(built ? '/robots.txt' : '/style.css').expect(200);
+  await api.get(built ? '/favicon.svg' : '/style.css').expect(200);
   await until(() => routes()['(static)'], 'a static file recorded apart from 404s');
 });
 
