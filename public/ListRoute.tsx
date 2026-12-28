@@ -126,6 +126,8 @@ import {
   atTier,
   bundleUrgency,
   filterTiers,
+  isNewToYou,
+  leftOutText,
   pickRate,
   selectionPicks,
   pickPlanDetail,
@@ -2555,21 +2557,30 @@ export default function ListRoute() {
   function sumBestDeals(rows: readonly Game[], currency: string): number | null {
     return sumBestDealsBy(rows, currency, gameKey);
   }
-  // The selected picks already owned (a package only when every row of it is): they cost a pick but
-  // add nothing, so the saving leaves them out.
-  const selectedOwnedGids = createMemo(() => {
-    const owned = new Map<string | number, boolean>();
+  // The selected picks that add nothing (a package only when no row of it is new to you): they cost a pick, so the
+  // saving leaves them out. Each says whether it's owned, or finished or abandoned.
+  const selectedNotNew = createMemo(() => {
+    const picks = new Map<string | number, { fresh: boolean; owned: boolean }>();
     for (const r of selectedRows()) {
       const key = gameKey(r);
-      owned.set(key, (owned.get(key) ?? true) && !!r.inLibrary);
+      const pick = picks.get(key) ?? { fresh: false, owned: true };
+      picks.set(key, { fresh: pick.fresh || isNewToYou(r), owned: pick.owned && !!r.inLibrary });
     }
-    return new Set([...owned].filter(([, all]) => all).map(([key]) => key));
+    return new Map([...picks].filter(([, pick]) => !pick.fresh));
   });
-  // What the plan saves over the picks not owned at their best deals; an object, so a 0 sum still shows.
+  const notNewText = () => {
+    const picks = [...selectedNotNew().values()];
+    const owned = picks.filter((pick) => pick.owned).length;
+    const marked = picks.length - owned;
+    return [owned && `${owned} you own`, marked && `${marked} finished or abandoned`, 'not in the saving']
+      .filter(Boolean)
+      .join(' · ');
+  };
+  // What the plan saves over the picks new to you at their best deals; an object, so a 0 sum still shows.
   function pickSaving(plan: PickPlan): { amount: number; text: string; overpays: boolean } | null {
-    const owned = selectedOwnedGids();
+    const notNew = selectedNotNew();
     const amount = sumBestDeals(
-      selectedRows().filter((r) => !owned.has(gameKey(r))),
+      selectedRows().filter((r) => !notNew.has(gameKey(r))),
       plan.currency,
     );
     return amount == null ? null : { amount, ...savingsText(plan.cost, amount, plan.currency, regionCurrency()) };
@@ -2726,14 +2737,15 @@ export default function ListRoute() {
         }),
       });
     }
-    // What the bundle adds for the current account: its Steam games not in the library, and what
+    // What the bundle adds for the current account: its Steam games new to them (isNewToYou), and what
     // those cost at their best deal right now (summed in the region's currency, currency.ts) —
     // the "is it worth it" sum the table otherwise leaves to the reader. Once ownership is known.
     const account = getEffectiveCurrentAccount();
     if (account && rowsStore.length > 0 && rowsStore.every((r) => r.inLibrary != null)) {
       // Scoped to the pressed tier, so it answers "is this tier worth it" too.
       const rows = tierPrice == null ? rowsStore : rowsStore.filter((r) => atTier(r, tierPrice));
-      const fresh = rows.filter((r) => !r.inLibrary);
+      const fresh = rows.filter(isNewToYou);
+      const leftOut = rows.filter((r) => !r.inLibrary).length - fresh.length;
       const target = regionCurrency();
       const total = sumBestDeals(fresh, target);
       const tier = tierPrice == null ? null : (filterTiers(meta.tiers).find((x) => x.price === tierPrice) ?? null);
@@ -2750,9 +2762,9 @@ export default function ListRoute() {
         label: tier ? `New at ${tierText(tier)}` : 'New to you',
         value: `${fresh.length} of ${rows.length}`,
         sub:
-          fresh.length && total != null ? (
+          (fresh.length && total != null) || leftOut ? (
             <>
-              ≈ {formatMoney(total, target)} at best deals
+              <Show when={fresh.length && total != null}>≈ {formatMoney(total!, target)} at best deals</Show>
               <Show when={saving}>
                 {(s) => (
                   <>
@@ -2766,9 +2778,12 @@ export default function ListRoute() {
                   </>
                 )}
               </Show>
+              <Show when={leftOut}>
+                <span class="new-left-out">{leftOutText(leftOut)}</span>
+              </Show>
             </>
           ) : undefined,
-        title: `Games here that aren't in ${accountDisplayLabel(account)}'s library — the ones that are carry a ✓ in the table`,
+        title: `Games here that aren't in ${accountDisplayLabel(account)}'s library — the ones that are carry a ✓ in the table${leftOut ? '. Games marked Finished or Abandoned are left out' : ''}`,
       });
     }
     const wishlist = account ? wishlistTile(tierPrice != null) : null;
@@ -2969,7 +2984,7 @@ export default function ListRoute() {
                   <Show when={source.desc.href} fallback={<span>{source.desc.label}</span>}>
                     {(href) => <A href={withAccountParam(href())}>{source.desc.label}</A>}
                   </Show>
-                  <span class="list-formula-count">{source.count}</span>
+                  <span class="list-formula-count">{source.appids.size}</span>
                   <Show when={source.leftOut}>
                     {(n) => (
                       <span class="list-formula-leftout" title="Games in this bundle with no Steam listing">
@@ -2983,7 +2998,7 @@ export default function ListRoute() {
                         class="list-formula-leftout"
                         title="Steam's search returns its most relevant games first; only these count here"
                       >
-                        (first {source.count} of about {total()})
+                        (first {source.appids.size} of about {total()})
                       </span>
                     )}
                   </Show>
@@ -3012,6 +3027,13 @@ export default function ListRoute() {
         </Show>
       </>
     );
+  }
+
+  // For the panel. Players' libraries alone are left to its Owned by.
+  function sourcesHolding(appid: number): string[] {
+    const sources = loaded()?.sources ?? [];
+    if (sources.length < 2 || isComparison(combineList()?.sources ?? [])) return [];
+    return [...new Set(sources.filter((s) => s.appids.has(appid)).map((s) => s.desc.label))];
   }
 
   function heroNote(): JSX.Element | undefined {
@@ -3426,6 +3448,7 @@ export default function ListRoute() {
           : null,
       isOwnedList: kind === 'owned',
       hasOwners: hasPlayers,
+      sourcesHolding,
       similarTo,
       setSimilarTo,
     });
@@ -3831,16 +3854,14 @@ export default function ListRoute() {
                     <span
                       class="selection-pick-savings"
                       classList={{ 'tone-bad': saving().overpays, 'tone-good': !saving().overpays }}
-                      title={`vs ${formatMoney(saving().amount, plan().currency)} for the games you don't own at their best deals`}
+                      title={`vs ${formatMoney(saving().amount, plan().currency)} for the games new to you at their best deals`}
                     >
                       {saving().text}
                     </span>
                   )}
                 </Show>
-                <Show when={selectedOwnedGids().size}>
-                  {(owned) => (
-                    <span class="selection-pick-owned tone-owned">{owned()} you own · not in the saving</span>
-                  )}
+                <Show when={selectedNotNew().size}>
+                  <span class="selection-pick-owned tone-owned">{notNewText()}</span>
                 </Show>
                 <Show when={fanaticalPicks()}>
                   {(picks) => (

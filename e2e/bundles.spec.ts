@@ -169,6 +169,71 @@ test('B1.1,3-4: a bundle, then what it adds to my library', async ({ page }) => 
   await expect(rows(page)).toHaveCount(2);
 });
 
+const markStatus = async (page: Page, name: string, label: string) => {
+  await row(page, name).getByText(name).first().click();
+  await expect(page.locator('#panel-title')).toHaveText(name);
+  await page.locator('.game-panel').getByRole('combobox', { name: 'Status' }).selectOption(label);
+  await page.keyboard.press('Escape');
+};
+
+test(
+  'B1 edge: a game finished elsewhere, marked from the bundle, is no longer new to me there nor on /bundles',
+  { tag: '@any-width' },
+  async ({ page }) => {
+    await asPlayer(page, ALICE);
+    await page.goto(`/lists/bundle/${BUNDLE.id}`);
+    const hero = page.locator('.list-hero');
+    await expect(hero).toContainText(/New to you\s*2 of 4/i);
+    await expect(hero).not.toContainText('left out');
+    await markStatus(page, 'It Takes Two', 'Finished');
+    // Overcooked! 2 alone is left, in the tile, its saving and its tier's header.
+    await expect(hero).toContainText(/New to you\s*1 of 4/i);
+    await expect(hero.locator('.new-left-out')).toHaveText('1 finished or abandoned left out');
+    await expect(hero.locator('.bundle-tier-saving')).toHaveText('€2.00 more for the whole €12.00 tier');
+    await expect(groupRows(page).nth(1)).toHaveText(/this step saves €3\.00 · \+€7\.00 for 1 new worth €10\.00/);
+    // The tier without a marked game leaves none out.
+    const five = hero.getByRole('button', { name: /5\.00.* tier$/ });
+    await five.click();
+    await expect(hero.locator('.new-left-out')).toHaveCount(0);
+    await five.click();
+    await markStatus(page, 'Overcooked! 2', 'Abandoned');
+    await expect(hero).toContainText(/New to you\s*0 of 4\s*2 finished or abandoned left out/i);
+    await expect(groupRows(page).nth(1)).toHaveText(/nothing new/);
+    // What the bundle adds to the library is another question: both are still not in it.
+    await expect(rows(page)).toHaveCount(4);
+    await page.goto('/bundles');
+    await expect(
+      row(page, BUNDLE.title).getByTitle('0 of 4 Steam games not owned · 2 finished or abandoned left out'),
+    ).toHaveText('0');
+    await page.goto(sharedUrl(`subtract:(b:${BUNDLE.id};o:${ALICE.steamid})`));
+    await expect(rows(page)).toHaveCount(2);
+    // On someone else's account my marks count for nothing.
+    await page.goto(`/lists/bundle/${BUNDLE.id}?u=${CAROL.steamid}`);
+    await expect(hero).toContainText(/New to you\s*\d of 4/i);
+    await expect(hero).not.toContainText('left out');
+  },
+);
+
+test(
+  'B2 edge: a wishlisted game takes a Status, shown in a column hidden until asked for',
+  { tag: '@any-width' },
+  async ({ page }) => {
+    await asPlayer(page, ALICE);
+    await page.goto('/lists/wishlist');
+    await markStatus(page, 'It Takes Two', 'Finished');
+    await expect(page.locator('thead th[data-col-key="status"]')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Columns', exact: true }).click();
+    await page
+      .locator('.dt-dd')
+      .getByRole('button', { name: /^Play Time & Dates/ })
+      .click();
+    await page.locator('.dt-dd').getByRole('button', { name: 'Status', exact: true }).click();
+    await page.keyboard.press('Escape');
+    await expect(row(page, 'It Takes Two').locator('[data-col-key="status"]')).toHaveText('Finished');
+    await expect(row(page, 'Overcooked! 2').locator('[data-col-key="status"]')).toHaveText('—');
+  },
+);
+
 test("B1 edge: a bundle's title on /bundles is a link to it: a plain click stays in the app, a modified one opens a tab", async ({
   page,
 }) => {
@@ -895,6 +960,17 @@ test('B1 edge: a pick-and-mix bundle prices the selected games', { tag: '@any-wi
   // Alice owns Portal 2: a pick that saves nothing.
   await expect(page.locator('.selection-pick-savings')).toHaveText(/^.+ more$/);
   await expect(page.locator('.selection-pick-owned')).toHaveText('1 you own · not in the saving');
+  // A pick marked Finished adds nothing either; a package counts once every game in it is known.
+  await row(page, 'Portal 2').getByRole('checkbox').uncheck();
+  await row(page, "Don't Starve Together").getByRole('checkbox').check();
+  await expect(page.locator('.selection-pick-owned')).toHaveCount(0);
+  await markStatus(page, "Don't Starve Together", 'Finished');
+  await expect(page.locator('.selection-pick-owned')).toHaveText('1 finished or abandoned · not in the saving');
+  await row(page, 'Portal 2').getByRole('checkbox').check();
+  await expect(page.locator('.selection-pick-owned')).toHaveText(
+    '1 you own · 1 finished or abandoned · not in the saving',
+  );
+  await row(page, "Don't Starve Together").getByRole('checkbox').uncheck();
   // Two picks cost what Fanatical charges for two; the 3-game tier, cheaper in all, is only a hint.
   await row(page, 'Hades').getByRole('checkbox').check();
   await expect(page.locator('.selection-pick-total')).toHaveText(/^\$4\.00 \(≈ €/);

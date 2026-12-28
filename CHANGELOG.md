@@ -21,6 +21,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - A line under Home's Your lists says they are kept in this browser only until you sign in with Steam
 - Games being given away read Free in Best Deal and Price Status, join Bargains, and a Free now count in a list's header shows only them
 - Link previews name a shared combined list and a search, show the open game's card on a search, and give the page's address
+- On a combined list, a game's panel says which of its sources hold it, e.g. whose wishlists it's on
 
 ### Changed
 
@@ -52,6 +53,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - A link to a view or list this browser doesn't have says so, and how your own lists sync, instead of that it no longer exists
 - A link opened with no account or layout of your own no longer mentions them, and Reset layout leaves a shared layout
 - A ranking says why Undo is off right after you resume it
+- Mark any game Finished or Abandoned from its panel, owned or not: a Status column, hidden by default, shows it on every list, and a bundle's New to you leaves it out
 
 ### Fixed
 
@@ -88,6 +90,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Bundles' countdowns, New and Ending soon counts stay current while the page is left open
 - A player's new Steam name reaches an open list's title, formula and columns as soon as another tab picks it up, without a reload
 - A private library's message links Steam's privacy settings on lists, links and rankings too
+- A game panel's Owned by says "never played" once for an owner who never launched the game, not "never played · not played"
+- In a game's panel, a Rating or To beat tile with nothing to show opens on a link to Steam's reviews or a How Long To Beat search
 
 ### Development
 

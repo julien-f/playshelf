@@ -230,12 +230,15 @@ function details(appid: number, states: ReadonlySet<string>) {
   const answer = {
     ...fetched,
     name: g.name,
-    rating: {
-      score: g.score,
-      desc: 'Very Positive',
-      positive: Math.round((g.reviews * g.score) / 100),
-      total: g.reviews,
-    },
+    // No reviews: null, as server.js answers.
+    rating: g.reviews
+      ? {
+          score: g.score,
+          desc: 'Very Positive',
+          positive: Math.round((g.reviews * g.score) / 100),
+          total: g.reviews,
+        }
+      : null,
     // 0: no HLTB entry (software, endless multiplayer, unreleased).
     hltb: !g.hltb
       ? null

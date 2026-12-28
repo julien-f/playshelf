@@ -474,6 +474,13 @@
     font-size: var(--fs-title);
   }
 
+  .panel-sources {
+    margin-bottom: var(--space-4);
+    color: var(--muted);
+    font-size: var(--fs-ui);
+    overflow-wrap: anywhere;
+  }
+
   /* My note (PanelNote.tsx): a quiet button, or the note in full. */
   .panel-note {
     margin-bottom: var(--space-4);
@@ -567,7 +574,7 @@
   .panel-card-top:is(a, [aria-expanded]):hover {
     background: var(--line);
   }
-  .panel-card--empty button.panel-card-top {
+  .panel-card--empty .panel-card-top[aria-disabled='true'] {
     cursor: not-allowed;
   }
   /* A card whose line says it all doesn't open, but isn't greyed out as an empty one is. */

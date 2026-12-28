@@ -45,6 +45,7 @@ import {
   compareBundleAge,
   BUNDLE_AGE,
   bundleOwnership,
+  leftOutText,
   wantedGids,
   wishlistLowsDetail,
   wishlistLowsText,
@@ -290,7 +291,7 @@ function ownershipColumn(
   count: (o: BundleOwnership) => number | null,
   text: (n: number) => string,
   // Said on hover: the cell's base is the bundle's Steam games, not the Games column's count.
-  what: string,
+  what: (o: BundleOwnership) => string,
   color?: string,
   // The wishlist's heart before a count, drawn rather than copied.
   heart = false,
@@ -319,7 +320,7 @@ function ownershipColumn(
       span.textContent = cellText(row);
       const o = ownershipOf(row);
       const n = valueOf(row);
-      if (o && n != null) span.title = `${n} of ${o.steam} Steam games ${what}`;
+      if (o && n != null) span.title = `${n} of ${o.steam} Steam games ${what(o)}`;
       if (color && n) span.style.color = color;
       if (heart && n) span.prepend(wishlistHeart(), ' ');
       return span;
@@ -552,7 +553,7 @@ export default function BundlesBrowseRoute() {
         ownershipOf,
         (o) => o.wishlist,
         (n) => (n ? String(n) : ''),
-        'on the wishlist',
+        () => 'on the wishlist',
         'var(--wishlisted)',
         true,
       ),
@@ -560,9 +561,9 @@ export default function BundlesBrowseRoute() {
         'newToYou',
         'New to you',
         ownershipOf,
-        (o) => (o.owned == null ? null : o.steam - o.owned),
+        (o) => o.fresh,
         String,
-        'not owned',
+        (o) => ['not owned', leftOutText(o.steam - o.owned! - o.fresh!)].filter(Boolean).join(' · '),
       ),
       wishlistLowsColumn(lowsOf),
       ownershipColumn(
@@ -571,7 +572,7 @@ export default function BundlesBrowseRoute() {
         ownershipOf,
         (o) => o.owned,
         (n) => (n ? `✓ ${n}` : ''),
-        'owned',
+        () => 'owned',
         'var(--owned)',
       ),
       ...COLUMNS.slice(4),

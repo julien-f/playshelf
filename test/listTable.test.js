@@ -86,40 +86,40 @@ const CASES = [
   {
     name: 'Wishlist priced',
     inputs: { kind: 'wishlist', itad: true },
-    columns: `capsule name priority ${PRICES} ${RATINGS} releaseDate failedLookup dateAdded ${DETAILS}`,
+    columns: `capsule name priority ${PRICES} ${RATINGS} status releaseDate failedLookup dateAdded ${DETAILS}`,
     defaultVisible:
       'capsule name dateAdded steamdbRating tasteFit hltbAll releaseDate genres hasDemo bestDealPrice bestDealCut',
   },
   {
     name: 'Wishlist priced, no stored taste',
     inputs: { kind: 'wishlist', itad: true, tastePresent: false },
-    columns: `capsule name priority ${PRICES} ${RATINGS} releaseDate failedLookup dateAdded ${DETAILS}`,
+    columns: `capsule name priority ${PRICES} ${RATINGS} status releaseDate failedLookup dateAdded ${DETAILS}`,
     defaultVisible: 'capsule name dateAdded steamdbRating hltbAll releaseDate genres hasDemo bestDealPrice bestDealCut',
   },
   {
     name: 'Wishlist unpriced',
     inputs: { kind: 'wishlist' },
-    columns: `capsule name priority ${RATINGS} releaseDate failedLookup dateAdded ${DETAILS}`,
+    columns: `capsule name priority ${RATINGS} status releaseDate failedLookup dateAdded ${DETAILS}`,
     defaultVisible: 'capsule name dateAdded steamdbRating tasteFit hltbAll releaseDate genres hasDemo',
   },
   {
     name: 'Recently Looked Up',
     inputs: { kind: 'recent' },
-    columns: `capsule lookedUp name ownershipStatus ${RATINGS} releaseDate failedLookup ${DETAILS}`,
+    columns: `capsule lookedUp name ownershipStatus ${RATINGS} status releaseDate failedLookup ${DETAILS}`,
     defaultVisible: 'lookedUp capsule name steamdbRating hltbAll releaseDate genres',
     sort: [{ key: 'lookedUp', dir: 'desc' }],
   },
   {
     name: 'Games with notes',
     inputs: { kind: 'notes' },
-    columns: `capsule name ownershipStatus note notedAt ${RATINGS} releaseDate failedLookup ${DETAILS.replace(' note ', ' ')}`,
+    columns: `capsule name ownershipStatus note notedAt ${RATINGS} status releaseDate failedLookup ${DETAILS.replace(' note ', ' ')}`,
     defaultVisible: 'note notedAt capsule name steamdbRating hltbAll releaseDate genres',
     sort: [{ key: 'notedAt', dir: 'desc' }],
   },
   {
     name: 'tiered bundle',
     inputs: { kind: 'bundle', bundleMeta: { tiers: [], model: 'tiered' } },
-    columns: `capsule name ownershipStatus tierPrice addon ${PRICES} ${RATINGS} releaseDate failedLookup ${DETAILS}`,
+    columns: `capsule name ownershipStatus tierPrice addon ${PRICES} ${RATINGS} status releaseDate failedLookup ${DETAILS}`,
     defaultVisible:
       'capsule name tierPrice bestDealPrice bestDealCut steamdbRating tasteFit hltbAll releaseDate genres',
     sort: [
@@ -131,7 +131,7 @@ const CASES = [
   {
     name: 'pick-and-mix bundle',
     inputs: { kind: 'bundle', bundleMeta: { tiers: [], model: 'pick' }, loaded: { pickBundle: true } },
-    columns: `capsule name ownershipStatus tierPrice addon ${PRICES} ${RATINGS} releaseDate failedLookup ${DETAILS}`,
+    columns: `capsule name ownershipStatus tierPrice addon ${PRICES} ${RATINGS} status releaseDate failedLookup ${DETAILS}`,
     defaultVisible: 'capsule name bestDealPrice bestDealCut steamdbRating tasteFit hltbAll releaseDate genres',
     sort: [
       { key: 'ownershipStatus', dir: 'asc' },
@@ -174,49 +174,49 @@ const CASES = [
   {
     name: 'priced shared list',
     inputs: { kind: 'shared', list: formula('union', wishlist('a')), itad: true },
-    columns: `capsule name ownershipStatus ${PRICES} ${RATINGS} releaseDate failedLookup ${DETAILS}`,
+    columns: `capsule name ownershipStatus ${PRICES} ${RATINGS} status releaseDate failedLookup ${DETAILS}`,
     defaultVisible: 'capsule name steamdbRating hltbAll releaseDate genres bestDealPrice bestDealCut',
   },
   {
     name: 'tiered shared list',
     inputs: { kind: 'shared', list: formula('union', BUNDLE), loaded: { tiered: true }, itad: true },
-    columns: `capsule name ownershipStatus tierPrice ${PRICES} ${RATINGS} releaseDate failedLookup ${DETAILS}`,
+    columns: `capsule name ownershipStatus tierPrice ${PRICES} ${RATINGS} status releaseDate failedLookup ${DETAILS}`,
     defaultVisible: 'capsule name steamdbRating hltbAll releaseDate genres tierPrice bestDealPrice bestDealCut',
   },
   {
     name: 'unpriced shared list',
     inputs: { kind: 'shared', list: formula('union', RECENT) },
-    columns: `capsule name ownershipStatus ${RATINGS} releaseDate failedLookup ${DETAILS}`,
+    columns: `capsule name ownershipStatus ${RATINGS} status releaseDate failedLookup ${DETAILS}`,
     defaultVisible: 'capsule name steamdbRating hltbAll releaseDate genres',
   },
   {
     name: 'priced creator list',
     inputs: { kind: 'creator', itad: true },
-    columns: `capsule name ownershipStatus ${PRICES} ${RATINGS} releaseDate failedLookup ${DETAILS}`,
+    columns: `capsule name ownershipStatus ${PRICES} ${RATINGS} status releaseDate failedLookup ${DETAILS}`,
     defaultVisible: 'capsule name steamdbRating hltbAll releaseDate genres bestDealPrice bestDealCut',
   },
   {
     name: 'unpriced creator list',
     inputs: { kind: 'creator' },
-    columns: `capsule name ownershipStatus ${RATINGS} releaseDate failedLookup ${DETAILS}`,
+    columns: `capsule name ownershipStatus ${RATINGS} status releaseDate failedLookup ${DETAILS}`,
     defaultVisible: 'capsule name steamdbRating hltbAll releaseDate genres tasteFit',
   },
   {
     name: 'unpriced creator list, no stored taste',
     inputs: { kind: 'creator', tastePresent: false },
-    columns: `capsule name ownershipStatus ${RATINGS} releaseDate failedLookup ${DETAILS}`,
+    columns: `capsule name ownershipStatus ${RATINGS} status releaseDate failedLookup ${DETAILS}`,
     defaultVisible: 'capsule name steamdbRating hltbAll releaseDate genres',
   },
   {
     name: 'priced Game Pass',
     inputs: { kind: 'game-pass', itad: true },
-    columns: `capsule name ownershipStatus ${PRICES} ${RATINGS} releaseDate failedLookup ${DETAILS}`,
+    columns: `capsule name ownershipStatus ${PRICES} ${RATINGS} status releaseDate failedLookup ${DETAILS}`,
     defaultVisible: 'capsule name steamdbRating hltbAll releaseDate genres bestDealPrice bestDealCut',
   },
   {
     name: 'unpriced Game Pass',
     inputs: { kind: 'game-pass' },
-    columns: `capsule name ownershipStatus ${RATINGS} releaseDate failedLookup ${DETAILS}`,
+    columns: `capsule name ownershipStatus ${RATINGS} status releaseDate failedLookup ${DETAILS}`,
     defaultVisible: 'capsule name steamdbRating hltbAll releaseDate genres tasteFit',
   },
   {
@@ -232,7 +232,7 @@ const CASES = [
           ['b', 'Bob'],
         ]),
     },
-    columns: `capsule name ownershipStatus ${RATINGS} playtime:0 playtime:1 recentPlaytime:0 recentPlaytime:1 groupFit releaseDate failedLookup ${DETAILS} membership`,
+    columns: `capsule name ownershipStatus ${RATINGS} playtime:0 playtime:1 recentPlaytime:0 recentPlaytime:1 groupFit status releaseDate failedLookup ${DETAILS} membership`,
     defaultVisible: 'capsule name steamdbRating hltbAll releaseDate genres playtime:0 playtime:1 groupFit',
     groupBy: ['membership'],
   },
@@ -243,7 +243,7 @@ const CASES = [
       list: formula('union', owned('a'), owned('b'), owned('c')),
       players: [player('Alice'), player('Bob'), player('Carol')],
     },
-    columns: `capsule name ownershipStatus ${RATINGS} playtime:0 playtime:1 playtime:2 recentPlaytime:0 recentPlaytime:1 recentPlaytime:2 groupFit releaseDate failedLookup ${DETAILS}`,
+    columns: `capsule name ownershipStatus ${RATINGS} playtime:0 playtime:1 playtime:2 recentPlaytime:0 recentPlaytime:1 recentPlaytime:2 groupFit status releaseDate failedLookup ${DETAILS}`,
     defaultVisible: 'capsule name steamdbRating hltbAll releaseDate genres playtime:0 playtime:1 playtime:2 groupFit',
   },
   {
@@ -254,7 +254,7 @@ const CASES = [
       players: [player('Alice'), player('Bob')],
       itad: true,
     },
-    columns: `capsule name ownershipStatus ${PRICES} ${RATINGS} playtime:0 playtime:1 recentPlaytime:0 recentPlaytime:1 groupFit releaseDate failedLookup ${DETAILS}`,
+    columns: `capsule name ownershipStatus ${PRICES} ${RATINGS} playtime:0 playtime:1 recentPlaytime:0 recentPlaytime:1 groupFit status releaseDate failedLookup ${DETAILS}`,
     defaultVisible:
       'capsule name steamdbRating hltbAll releaseDate genres playtime:0 playtime:1 groupFit bestDealPrice',
   },
@@ -267,7 +267,7 @@ const CASES = [
       players: [player('Alice'), player('Bob')],
       itad: true,
     },
-    columns: `capsule name ownershipStatus tierPrice ${PRICES} ${RATINGS} playtime:0 playtime:1 recentPlaytime:0 recentPlaytime:1 groupFit releaseDate failedLookup ${DETAILS}`,
+    columns: `capsule name ownershipStatus tierPrice ${PRICES} ${RATINGS} playtime:0 playtime:1 recentPlaytime:0 recentPlaytime:1 groupFit status releaseDate failedLookup ${DETAILS}`,
     defaultVisible:
       'capsule name steamdbRating hltbAll releaseDate genres playtime:0 playtime:1 groupFit bestDealPrice',
   },
@@ -310,7 +310,7 @@ const CASES = [
   {
     name: 'Game Pass with arrivals and New',
     inputs: { kind: 'game-pass', arrivals: true, newSource: true },
-    columns: `capsule name ownershipStatus ${RATINGS} releaseDate arrivalNew failedLookup arrived ${DETAILS}`,
+    columns: `capsule name ownershipStatus ${RATINGS} status releaseDate arrivalNew failedLookup arrived ${DETAILS}`,
     defaultVisible: 'capsule name steamdbRating hltbAll releaseDate genres tasteFit',
   },
 ];

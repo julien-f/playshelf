@@ -2,12 +2,12 @@ import { createMemo, createSignal, For, Show, untrack, type JSX } from 'solid-js
 import BookOpen from 'lucide-solid/icons/book-open';
 import Building from 'lucide-solid/icons/building';
 import Play from 'lucide-solid/icons/play';
-import { getStatus, STATUS_LABELS, type GameStatus } from './gameStatuses.ts';
+import { ownStatus, STATUS_LABELS, type GameStatus } from './gameStatuses.ts';
 import { creatorListPath, creatorTitle, type CreatorRole } from './creatorData.ts';
 import { fmtHours, roundHours } from './utils.ts';
 import Chip from './Chip.tsx';
 import { focusFirst, keepFocus } from './focusHandoff.ts';
-import { getEffectiveCurrentAccount, showingMyAccount } from './accountsStore.ts';
+import { getEffectiveCurrentAccount } from './accountsStore.ts';
 import {
   createFromTemplate,
   isPlayNextCandidate,
@@ -261,10 +261,9 @@ export function OwnedProfile(props: {
   const played = createMemo(() =>
     props.rows ? topPlayedTags(props.rows, PLAYS_MOSTLY_SHOWN) : { tags: [], played: 0 },
   );
-  const ownStatus = (g: { appid: number }) => (showingMyAccount() ? getStatus(g.appid) : null);
   const hours = (g: ProfileGame) => (g as Game).playtime ?? 0;
   const style = createMemo(() => props.rows && playStyle(props.rows, hours));
-  const story = createMemo(() => props.rows && storyGames(props.rows, hours, ownStatus));
+  const story = createMemo(() => props.rows && storyGames(props.rows, hours, (g) => ownStatus(g.appid)));
   // A Family's profile mixes its members: no archetype titles it.
   const archetype = createMemo(() =>
     archetypeOf(style(), story(), { family: (untrack(getEffectiveCurrentAccount)?.members.length ?? 0) > 1 }),
@@ -275,7 +274,7 @@ export function OwnedProfile(props: {
   // The games Play next lists, by its own predicate so the two agree.
   const unplayed = createMemo(() =>
     props.rows && !playtimeHidden(props.rows)
-      ? props.rows.filter((g) => isPlayNextCandidate(g, ownStatus(g))).length
+      ? props.rows.filter((g) => isPlayNextCandidate(g, ownStatus(g.appid))).length
       : 0,
   );
   // The Play next view, or back to All games when it's open; null until the view exists.
@@ -296,7 +295,7 @@ export function OwnedProfile(props: {
         art: rowArt(row),
         hours: row.playtime ?? 0,
         main: row.hltbMain ?? null,
-        status: ownStatus(row),
+        status: ownStatus(row.appid),
       }
     );
   };

@@ -11,6 +11,7 @@ import { compareByOrder, formatMoney } from './utils.ts';
 import { parseIsoDate } from './dateTime.ts';
 import { convert, formatWithEstimate } from './currency.ts';
 import type { PriceAmount } from './types.ts';
+import { ownStatus } from './gameStatuses.ts';
 import type { OwnershipStatus } from './myOwnership.ts';
 import { flattenBundleGames } from './bundleData.ts';
 
@@ -224,10 +225,17 @@ export interface BundleRow {
 // What `/api/bundles/resolve` maps a gid to: one appid, a Steam package's several, or null (not on Steam).
 export type GidAppids = number | number[] | null;
 
+// New to you, once ownership is known: neither in the account's library nor marked Finished or Abandoned. The one
+// rule behind the bundle page's tile, tier headers and savings, and the /bundles column.
+export function isNewToYou(game: { appid: number; inLibrary?: boolean | null }): boolean {
+  return !game.inLibrary && !ownStatus(game.appid);
+}
+
 // A bundle's Steam games against the current account; a null count is a half whose fetch failed.
 export interface BundleOwnership {
   steam: number;
   owned: number | null;
+  fresh: number | null; // isNewToYou
   wishlist: number | null;
 }
 
@@ -247,14 +255,16 @@ export function bundleOwnership(
     if (appid) for (const id of Array.isArray(appid) ? appid : [appid]) appids.add(id);
   }
   let owned: number | null = 0;
+  let fresh: number | null = 0;
   let wishlist: number | null = 0;
   for (const appid of appids) {
     const s = status(appid);
     if (!s) return undefined;
     owned = owned == null || s.inLibrary == null ? null : owned + (s.inLibrary ? 1 : 0);
+    fresh = fresh == null || s.inLibrary == null ? null : fresh + (isNewToYou({ appid, ...s }) ? 1 : 0);
     wishlist = wishlist == null || s.onWishlist == null ? null : wishlist + (s.onWishlist ? 1 : 0);
   }
-  return { steam: appids.size, owned, wishlist };
+  return { steam: appids.size, owned, fresh, wishlist };
 }
 
 // A bundle's gids the account wants: any of its appids on the wishlist and not all of them owned.
@@ -696,7 +706,10 @@ export function tierGroupLabel(
   return [head, verdict ?? (what.fresh ? null : 'nothing new'), detail].filter(Boolean).join(' · ');
 }
 
-// A tier group's games not in the account's library: how many, how many have no best deal, and their
+// "1 finished or abandoned left out": what New to you doesn't count besides the owned games; '' for none.
+export const leftOutText = (n: number): string => (n ? `${n} finished or abandoned left out` : '');
+
+// A tier group's games new to the account (isNewToYou): how many, how many have no best deal, and their
 // best deals summed in the tier's currency (null when any lacks one).
 export interface TierValue {
   fresh: number;
@@ -761,13 +774,18 @@ export function sumBestDeals<T extends DealRow>(
 
 // Each tier group's TierValue, by tierGroupKey; a group whose tier has no currency is left out.
 export function tierValues<
-  T extends DealRow & { tierPrice?: number | null; addon?: boolean | null; inLibrary?: boolean | null },
+  T extends DealRow & {
+    appid: number;
+    tierPrice?: number | null;
+    addon?: boolean | null;
+    inLibrary?: boolean | null;
+  },
 >(rows: readonly T[], tiers: readonly BundleTierSummary[], keyOf: (row: T) => string | number): Map<number, TierValue> {
   const byKey = new Map<number, T[]>();
   for (const r of rows) {
     if (r.tierPrice == null) continue;
     const key = tierGroupKey(r);
-    byKey.set(key, [...(byKey.get(key) ?? []), ...(r.inLibrary ? [] : [r])]);
+    byKey.set(key, [...(byKey.get(key) ?? []), ...(isNewToYou(r) ? [r] : [])]);
   }
   const out = new Map<number, TierValue>();
   for (const [key, fresh] of byKey) {
@@ -784,7 +802,7 @@ export function tierValues<
   return out;
 }
 
-// The pressed tier, else the cheapest holding every game in `fresh` (base games not owned); null when
+// The pressed tier, else the cheapest holding every game in `fresh` (new base games); null when
 // unknown (a range past the pressed tier, an unpriced game) or nothing is new.
 export function savingTier(
   fresh: readonly { tierPrice?: number | null; tierPriceMax?: number | null }[],

@@ -378,7 +378,7 @@ test('ownedBySummary: one owner is their name, hours and last played, all the ca
   const ready = { kind: 'figure', state: 'ready', fig: 'Alice', qualifier: '45m', whole: true };
   assert.deepEqual(ownedBySummary([player('Alice', owner('Alice', 45))]), ready);
   assert.deepEqual(ownedBySummary([player('Alice', owner('Alice', 45)), player('Bob'), player('Carol')]), ready);
-  assert.equal(ownedBySummary([player('Alice', owner('Alice', 0))]).qualifier, 'not played');
+  assert.equal(ownedBySummary([player('Alice', owner('Alice', 0))]).qualifier, 'never played');
   const lastPlayed = Date.UTC(2025, 2, 14) / 1000;
   assert.equal(ownedBySummary([player('Alice', owner('Alice', 45, lastPlayed))]).qualifier, '45m · 2025-03-14');
 });

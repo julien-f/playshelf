@@ -2,9 +2,38 @@
 import type { Locator, Page } from '@playwright/test';
 import { test, expect } from './test.ts';
 import { mockApi, respond, patchJson, patchReply } from './mockApi.ts';
-import { asPlayer, closeSteppingBack, gate, rowMenu, picksList } from './state.ts';
+import { asPlayer, closeSteppingBack, gate, rowMenu, picksList, sharedUrl } from './state.ts';
 import { filterColumn, row, rows } from './rows.ts';
 import { ALICE, BOB, BUNDLE, CAROL, CATALOG } from './fixtures.ts';
+
+test(
+  "L2 edge: a combined list's panel says which of its sources hold the game",
+  { tag: '@any-width' },
+  async ({ page }) => {
+    await asPlayer(page, ALICE, { current: BOB });
+    await page.goto(sharedUrl(`union:(w:${BOB.steamid};o:${ALICE.steamid})`));
+    const line = page.locator('.panel-sources');
+    const open = async (name: string) => {
+      await row(page, name).getByText(name).first().click();
+      await expect(page.locator('#panel-title')).toHaveText(name);
+    };
+    await open('Hades');
+    await expect(line).toHaveText('In: Bob — Wishlist, Alice — Owned');
+    await page.keyboard.press('Escape');
+    await open('Portal 2');
+    await expect(line).toHaveText('In: Alice — Owned');
+    // A game looked up from here that no source holds has no line.
+    await page.goto(`${sharedUrl(`union:(w:${BOB.steamid};o:${ALICE.steamid})`)}&game=1426210`);
+    await expect(page.locator('#panel-title')).toHaveText('It Takes Two');
+    await expect(rows(page).first()).toBeVisible();
+    await expect(line).toHaveCount(0);
+    // Players' libraries alone: Owned by already names who has it.
+    await page.goto(`${sharedUrl(`union:(o:${BOB.steamid};o:${ALICE.steamid})`)}&game=620`);
+    await expect(page.locator('#panel-title')).toHaveText('Portal 2');
+    await expect(page.getByRole('button', { name: /^Owned by, 2 \/ 2/ })).toBeVisible();
+    await expect(line).toHaveCount(0);
+  },
+);
 
 test('L3 edge: a table change waits for Save, survives a reload in the tab, and Discard drops it', async ({ page }) => {
   await asPlayer(page, ALICE);

@@ -42,7 +42,6 @@ None open.
   - Traps: a range filter on a key the list lacks empties the table, unless `@vates/data-table-core` ships its fix skipping filters on absent columns (on its local main 2026-12-21, unreleased) — until then strip them before applying a view. A sort, group or chip on a missing key still shows: hide a column whose terms this list kind lacks. Editor behind a `toolbarEnd` button: the library's menus have no consumer slot.
 - **U292 · minor · L1** — adding or removing games from a manual list through row selection saves at once, so changes can't be tried before keeping them, unlike a view's Save/Revert. Stage them in an in-memory draft per list with Save/Revert. Earlier attempt: `refs/archive/staged-list-edits` (952efe22).
 - **U236 · polish · L1** — Home's folder/list tree deletes lists through a plain `window.confirm`, moves only through each row's "Move to…" select (no drag-and-drop), and soft-deleted lists have no trash or restore.
-- **U313 · minor · L5, B1** — Finished and Abandoned are offered only on a game in one's own library, so one finished on a console or another store, then met in a bundle or the wishlist, can't be marked. Offer Status on any game (`panel.tsx`'s `statusShown`), show its column on every list of games, and decide whether bundles' New to you leaves such games out. Asked for by the user, 2026-12-26. Decided 2026-12-27: Status is offered on any game and its column available, hidden by default, on every list of games, only when viewing one's own account. New to you leaves out Finished and Abandoned games, with one same set for the hero, the tier headers, their savings and the `/bundles` column; the hero says how many are left out. "What does this add?" doesn't change. The glossary's New to you and Status entries change with it.
 
 ## Taste profile
 
@@ -57,7 +56,6 @@ None open.
 - **U247 · polish · C3, L2** — an account a saved list uses only through a Wishlist source, and that isn't stored, is named by its steam64 id: the wishlist fetch carries no profile, so opening the list can't store its name as it does for an Owned source (`keepAccountForLists`). Fetch the profile, or have the wishlist route return it.
 - **U196 · minor · C5, F1** — a Deck player has only ProtonDB's crowd tier to go on. A **Deck rating** from `GetAppReviews`' `primarily_steam_deck` (Steam reviews by mostly-Deck players), beside ProtonDB; one more review call per uncached game, and many games will have too few reviews — measure how many of a typical library get one first.
 - **U197 · minor · C5, F1** — same for desktop Linux: a **Linux rating** from `GetAppReviews`' `hardware_os`, with U196's cost and sparsity caveats.
-- **U139 · polish · C4** — panel Owned by reads "never played · not played". One phrase.
 - **U248 · minor · C4** — the panel's Owned by covers the account's own members or a comparison's players, never the friends who own the game. Needs one library fetch per friend: blocked on a volume review against [integrations.md](integrations.md#trust-tiers)'s trust tiers, before any design.
 
 ## Bundles and prices
@@ -74,9 +72,7 @@ None open.
 
 ## Side panel
 
-- **U311 · minor · B2, F1** — on a combined list (e.g. several friends' Wishlists), the panel never says which sources hold the game: only the table's membership group or **In** column does, and a flat Union has neither. A "In: Alice — Wishlist, Bob — Wishlist" line in the panel, from the per-source sets the list already resolves (`resolveListWithSources`); no new fetch. Asked for 2026-12-18.
 - **U295 · minor · F1** — a lightbox trailer always pauses once the page is hidden (`lightboxTrailer.ts`'s `visibilitychange`; a visible but unfocused window keeps playing), so it can't be left playing in the background, as one sometimes wants. Proposed: a "Keep playing in background" toggle in the video controls, lasting until the lightbox closes, so a forgotten one can't play sound on a locked phone later (kept per device like mute only if re-enabling it gets tedious). Dropped: pause only on touch devices (no control on desktop), Picture-in-Picture (Firefox has no API for a page to start it), resume on return (sound restarting on unlock).
-- **U289 · minor · F1** — an empty panel tile (`aria-disabled`, it doesn't open) lost the outbound link the old glance chip had: HLTB's search when it has no match, Steam's reviews (Linux/Deck's tile now links ProtonDB's page in every state). Let an empty tile open a body holding only its link, or put the link in the tile. Decided 2026-12-27: an empty tile opens a body holding only its link.
 - **U287 · polish · F1** — the app has no DLC price or ownership data, so the panel's DLC rows (a capsule and a name, 20 to a page) can't show what decides a purchase: no price, owned mark or release date. Needs a DLC source first.
 
 ## Phone

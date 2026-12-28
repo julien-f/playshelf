@@ -112,6 +112,7 @@ interface PanelOptions extends RouteOwners {
   onListChanged: (listId: string) => void; // a manual list gained or lost the open game
   onNavigateGame: (appid: number, name: string) => void;
   onClose: (opts?: { leavingRoute?: boolean }) => void;
+  sourcesHolding: (appid: number) => string[]; // the names of the open combined list's sources with the game
   hasList: () => boolean;
   isOwnedList: () => boolean;
   similarTo: () => number | null;
@@ -426,6 +427,8 @@ function RatingFig(props: { name: string; url?: string | null; fig: ScoreFig | n
   );
 }
 
+const steamReviewsUrl = (appid: number) => `https://store.steampowered.com/app/${appid}/#app_reviews_hash`;
+
 function RatingBody(props: { game: ReadonlyGame }): JSX.Element {
   const r = () => props.game.details?.rating;
   const weighted = () => Math.round(computeSteamdbRating(r()?.positive ?? 0, r()?.total ?? 0) ?? 0);
@@ -463,12 +466,7 @@ function RatingBody(props: { game: ReadonlyGame }): JSX.Element {
         <SourceFailed {...failed()} />
       </Show>
       <dl class="panel-figs">
-        <RatingFig
-          name="Steam"
-          url={`https://store.steampowered.com/app/${props.game.appid}/#app_reviews_hash`}
-          fig={steam()}
-          none={noSteam()}
-        />
+        <RatingFig name="Steam" url={steamReviewsUrl(props.game.appid)} fig={steam()} none={noSteam()} />
         <RatingFig
           name="Metacritic"
           url={mc()?.url}
@@ -491,6 +489,25 @@ function RatingBody(props: { game: ReadonlyGame }): JSX.Element {
         </p>
       </Show>
     </>
+  );
+}
+
+// The game's page, or a search for it when HLTB has no match.
+function HltbLink(props: { game: ReadonlyGame }): JSX.Element {
+  const id = () => props.game.details?.hltb?.id;
+  return (
+    <a
+      class="panel-card-link"
+      href={
+        id()
+          ? `https://howlongtobeat.com/game/${id()}`
+          : `https://howlongtobeat.com/?q=${encodeURIComponent(props.game.name)}`
+      }
+      target="_blank"
+      rel="noopener"
+    >
+      HowLongToBeat ↗
+    </a>
   );
 }
 
@@ -520,18 +537,7 @@ function ToBeatBody(props: { game: ReadonlyGame }): JSX.Element {
           )}
         </Show>
       </dl>
-      <a
-        class="panel-card-link"
-        href={
-          h()?.id
-            ? `https://howlongtobeat.com/game/${h()!.id}`
-            : `https://howlongtobeat.com/?q=${encodeURIComponent(props.game.name)}`
-        }
-        target="_blank"
-        rel="noopener"
-      >
-        HowLongToBeat ↗
-      </a>
+      <HltbLink game={props.game} />
     </>
   );
 }
@@ -543,6 +549,11 @@ function PanelTiles(props: { game: ReadonlyGame }): JSX.Element {
     icon: ThumbsUp,
     summary: () => ratingSummary(props.game, shownValue(panelResources.critics), criticsMissed(props.game)),
     body: <RatingBody game={props.game} />,
+    emptyBody: (
+      <a class="panel-card-link" href={steamReviewsUrl(props.game.appid)} target="_blank" rel="noopener">
+        Steam reviews ↗
+      </a>
+    ),
     failed: () => {
       if (steamRatingMissed(props.game)) return detailsFailed('Steam reviews', ['rating'])();
       const refusal = criticsRefusal(props.game.appid);
@@ -565,6 +576,7 @@ function PanelTiles(props: { game: ReadonlyGame }): JSX.Element {
     icon: Timer,
     summary: () => toBeatSummary(props.game),
     body: <ToBeatBody game={props.game} />,
+    emptyBody: <HltbLink game={props.game} />,
     failed: detailsFailed('HowLongToBeat', ['hltb']),
     sectionId: 'panel-section-hltb',
   };
@@ -641,7 +653,7 @@ function MoreFrom(props: { game: ReadonlyGame }): JSX.Element {
 
 const decodeHtml = (html: string) => new DOMParser().parseFromString(html, 'text/html').body.textContent || '';
 
-// Most recently played first; "never played" only with no playtime either (Steam's last-played can be 0).
+// Most recently played first. Steam's last-played can be 0 with a playtime; the other way round is assumed.
 function OwnersBody(): JSX.Element {
   const sorted = createMemo(() => sortOwners((panelResources.owners() ?? []).flatMap((p) => p.owners)));
   const maxMinutes = createMemo(() => Math.max(...sorted().map((o) => o.minutes)));
@@ -651,7 +663,8 @@ function OwnersBody(): JSX.Element {
         {(o) => {
           const lastPlayed = fmtLastPlayed(o.lastPlayedSec);
           const playtime = fmtPlaytime(o.minutes);
-          const lastPlayedText = lastPlayed || (o.minutes > 0 ? 'last played unknown' : 'never played');
+          const lastPlayedText = lastPlayed || (o.minutes > 0 ? 'last played unknown' : '');
+          const unplayed = lastPlayed ? 'no playtime recorded' : 'never played';
           return (
             <li class="panel-owner">
               <div class="panel-owner-top">
@@ -663,7 +676,7 @@ function OwnersBody(): JSX.Element {
               <div class="panel-owner-meter-track">
                 <div class="panel-owner-meter-fill" style={{ width: `${ownerMeterPct(o.minutes, maxMinutes())}%` }} />
               </div>
-              <span class="panel-owner-playtime">{playtime ? `${playtime} played` : 'not played'}</span>
+              <span class="panel-owner-playtime">{playtime ? `${playtime} played` : unplayed}</span>
             </li>
           );
         }}
@@ -1201,7 +1214,7 @@ function RefreshButton(props: { game: ReadonlyGame }): JSX.Element {
   );
 }
 
-// The player's own status for a game of theirs (gameStatuses.ts), which Steam can't tell from hours.
+// The player's own status for any game (gameStatuses.ts): Steam can't tell it from hours, nor know of one played elsewhere.
 function StatusSelect(props: { appid: number }): JSX.Element {
   const status = () => getStatus(props.appid);
   return (
@@ -1209,7 +1222,7 @@ function StatusSelect(props: { appid: number }): JSX.Element {
       class="panel-status"
       classList={{ set: !!status() }}
       aria-label="Status"
-      title="Marked finished or abandoned, Play next leaves it out"
+      title="Marked finished or abandoned, Play next and a bundle's New to you leave it out"
       value={status() ?? ''}
       onChange={(e) => setStatus(props.appid, (e.currentTarget.value || null) as GameStatus | null)}
     >
@@ -1251,6 +1264,16 @@ function OwnershipRow(props: { game: ReadonlyGame }): JSX.Element {
   );
 }
 
+// Which of a combined list's sources hold the game: a flat list's table doesn't say.
+function InSources(props: { appid: number }): JSX.Element {
+  const names = createMemo(() => panelOptions.sourcesHolding(props.appid));
+  return (
+    <Show when={names().length}>
+      <p class="panel-sources">In: {names().join(', ')}</p>
+    </Show>
+  );
+}
+
 function PanelRest(props: { game: ReadonlyGame }): JSX.Element {
   // The one deliberate capture of a "reactive variable" in this file: `props.game` is the game
   // *object*, and PanelBody renders this component under a `keyed` <Show>, so a different game
@@ -1284,8 +1307,6 @@ function PanelRest(props: { game: ReadonlyGame }): JSX.Element {
   const releaseDate = () => metaOrBasics(g.details)?.releaseDate;
   const hasBaseGame = () => !g.loading && !!meta()?.fullgame;
   const developer = () => metaOrBasics(g.details)?.developers?.[0];
-  // On this line, which has room: the action row below has none on a phone.
-  const statusShown = () => !!panelResources.ownership()?.inLibrary && showingMyAccount();
 
   return (
     <>
@@ -1341,7 +1362,7 @@ function PanelRest(props: { game: ReadonlyGame }): JSX.Element {
                 <BaseGameLink game={g} />
               </Show>
               <OwnershipRow game={g} />
-              <Show when={statusShown()}>
+              <Show when={showingMyAccount()}>
                 <StatusSelect appid={g.appid} />
               </Show>
               <RefreshButton game={g} />
@@ -1375,6 +1396,7 @@ function PanelRest(props: { game: ReadonlyGame }): JSX.Element {
           </a>
         )}
       </Show>
+      <InSources appid={g.appid} />
       <NoteCard game={g} />
       <PanelTiles game={g} />
       <PriceCard

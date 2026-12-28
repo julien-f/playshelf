@@ -227,7 +227,7 @@ Tests map to journeys by title ([testing.md](testing.md#end-to-end-tests)).
   3. **Intersect** my Wishlist with the family's Owned
   4. save as dynamic
 - **Done when**: default name reads the formula ("Me — Wishlist ∩ Family — Owned"); renaming an account updates it.
-- **Edges**: **Subtract** order is visible and reorderable; freezing turns it into a manual list; a source that is itself a dynamic or ranked list; deleting a list another one uses.
+- **Edges**: **Subtract** order is visible and reorderable; freezing turns it into a manual list; a source that is itself a dynamic or ranked list; a game's panel says which sources hold it; deleting a list another one uses.
 
 ### L3 Customize and keep a table view
 
@@ -328,7 +328,7 @@ Tests map to journeys by title ([testing.md](testing.md#end-to-end-tests)).
   3. open one
   4. check tier price vs. best deals (each tier header says what its step adds for me and whether it beats buying apart), owned badges, ratings; click a tier to see what it gets and what of that is new; the Wishlist tile says whether its best tier for my wishlisted games beats their 1-year lows
 - **Done when**: owned games are obvious; games with no Steam listing are listed below the table, not dropped.
-- **Edges**: no `ITAD_API_KEY` configured (Bundles says why it's empty); region change reprices; a Fanatical Pick & mix bundle shows its quantity tiers, prices the selection and links to buying it; a tab left open keeps its countdowns and counts current.
+- **Edges**: no `ITAD_API_KEY` configured (Bundles says why it's empty); region change reprices; a Fanatical Pick & mix bundle shows its quantity tiers, prices the selection and links to buying it; a game I finished elsewhere, marked in its panel, isn't new to me; a tab left open keeps its countdowns and counts current.
 
 ### B2 Is my wishlist on sale?
 
@@ -383,7 +383,7 @@ Tests map to journeys by title ([testing.md](testing.md#end-to-end-tests)).
   4. read the panel (media, rating, HLTB, ProtonDB, price, owned-by)
   5. ↑/↓ or R to wander
 - **Done when**: on a list route the panel opens in place; elsewhere it goes to `/game/:appid`; the game joins Recently Looked Up.
-- **Edges**: no match; DLC → base-game link; phone width (panel vs. table); Back closes the panel (and the lightbox over it) before leaving the list; a game in a subscription (Game Pass, EA Play…) says so under Price, with when it leaves; a game I may hold an unredeemed key for: its past bundles, newest first.
+- **Edges**: no match; DLC → base-game link; phone width (panel vs. table); Back closes the panel (and the lightbox over it) before leaving the list; a game in a subscription (Game Pass, EA Play…) says so under Price, with when it leaves; a game I may hold an unredeemed key for: its past bundles, newest first; no rating or no times: the tile opens on its link out.
 
 ### F2 Search from the browser address bar
 

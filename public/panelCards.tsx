@@ -28,12 +28,14 @@ export interface PanelCardDef {
   failed?: () => { message: string; retry?: () => void };
   sectionId?: string; // the #panel-section-* id tests and links find it by
   wordFig?: boolean; // its figure can be a name (Owned by's one owner): set in the text face
+  emptyBody?: JSX.Element; // its link out, all an empty card opens on; absent, an empty one doesn't open
   href?: () => string; // a link out in place of a body (Linux/Deck: ProtonDB), so it never opens
 }
 
-// Whether a card has a body to open: not when empty, a link out, or its line already says it all.
+// Whether a card has a body to open: not when empty with no link, a link out, or its line already says it all.
 function cardOpens(def: PanelCardDef, s: CardSummary, cut: boolean): boolean {
-  return s.state !== 'empty' && !def.href && !(s.whole && (s.kind === 'figure' || !cut));
+  if (s.state === 'empty') return !!def.emptyBody;
+  return !def.href && !(s.whole && (s.kind === 'figure' || !cut));
 }
 
 const titleId = (card: string) => `panel-card-${card}-title`;
@@ -191,11 +193,12 @@ export function SourceFailed(props: { message: string; retry?: () => void }): JS
   );
 }
 
-// A card body by its state: the caller's when ready, the source that didn't answer, or a shimmer.
+// A card body by its state: the caller's when ready or empty, the source that didn't answer, or a shimmer.
 function CardBody(props: { def: PanelCardDef; state: CardSummary['state'] }): JSX.Element {
   return (
     <Switch>
       <Match when={props.state === 'ready' || (props.state === 'failed' && !props.def.failed)}>{props.def.body}</Match>
+      <Match when={props.state === 'empty'}>{props.def.emptyBody}</Match>
       <Match when={props.state === 'failed' && props.def.failed}>
         {(failed) => <SourceFailed message={failed()().message} retry={failed()().retry} />}
       </Match>

@@ -414,6 +414,24 @@ test("F1 edge: a tile with nothing to show says why, and doesn't open", { tag: '
   await expect(page.locator('.panel-drawer')).toHaveCount(0);
 });
 
+test(
+  'F1 edge: Rating and To beat with nothing to show open on their link out alone',
+  { tag: '@any-width' },
+  async ({ page }) => {
+    await asPlayer(page, ALICE);
+    await page.goto('/game/3999992');
+    for (const [title, reason, link, href] of [
+      ['Rating', 'no rating', 'Steam reviews ↗', 'https://store.steampowered.com/app/3999992/#app_reviews_hash'],
+      ['To beat', 'no times', 'HowLongToBeat ↗', 'https://howlongtobeat.com/?q=Someday%20Saga'],
+    ]) {
+      await expect(cardButton(page, title)).toHaveAccessibleName(`${title}, ${reason}`);
+      const body = await openCard(page, title);
+      await expect(body.getByRole('link', { name: link })).toHaveAttribute('href', href);
+      await expect(body).toHaveText(`${title}${link}`); // its caps label, then only the link
+    }
+  },
+);
+
 test("F1 edge: a card whose line says it all doesn't open, even stored open", async ({ page }) => {
   await asPlayer(page, ALICE, { openCards: ['linux-deck', 'owned-by', 'about'] });
   await page.goto('/lists/wishlist?game=3999990');

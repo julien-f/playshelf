@@ -1,6 +1,7 @@
 // The player's own statuses for games Steam can't tell from unplayed: one map for whoever uses this
 // browser, not per account — a Family's or solo slot's id would split one person's statuses.
 import { createMemo, createRoot } from 'solid-js';
+import { showingMyAccount } from './accountsStore.ts';
 import { getPref, setPref } from './prefs.ts';
 
 export type GameStatus = 'finished' | 'abandoned';
@@ -18,6 +19,11 @@ const statusMap = createRoot(() => createMemo(() => getPref<Record<string, strin
 
 export function getStatus(appid: number): GameStatus | null {
   return BY_CODE[statusMap()[appid]] ?? null;
+}
+
+// The status as the account on screen counts it: none on someone else's, whose games these marks don't describe.
+export function ownStatus(appid: number): GameStatus | null {
+  return showingMyAccount() ? getStatus(appid) : null;
 }
 
 export function setStatus(appid: number, status: GameStatus | null): void {

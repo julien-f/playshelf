@@ -2,10 +2,14 @@
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const { makeMemoryLocalStorage } = require('./memoryStorage.js');
+
+global.localStorage = makeMemoryLocalStorage();
 const {
   cheapestTierPrice,
   toBundleRow,
   bundleOwnership,
+  isNewToYou,
   bundleCovers,
   bundleUrgency,
   bundleEndsIn,
@@ -490,7 +494,7 @@ test('bundleOwnership: counts each Steam game once, a package per appid, a non-S
     ['course', null],
   ]);
   const got = bundleOwnership(['a', 'pack', 'dup', 'course'], appids, new Set(), owns([1], [3]));
-  assert.deepEqual(got, { steam: 3, owned: 1, wishlist: 1 });
+  assert.deepEqual(got, { steam: 3, owned: 1, fresh: 2, wishlist: 1 });
 });
 
 test('bundleOwnership: undefined while a gid or the ownership is still loading', () => {
@@ -520,6 +524,7 @@ test('bundleOwnership: a failed wishlist fetch leaves that count unknown, not ze
     {
       steam: 2,
       owned: 1,
+      fresh: 1,
       wishlist: null,
     },
   );
@@ -628,6 +633,39 @@ test("tierValues: each group's games not owned, once per ITAD game, summed in th
     sumBestDeals([row(3, 12, 10, { gid: 'pkg' }), row(4, 12, 10, { gid: 'pkg' })], 'USD', (r) => r.gid),
     10,
   );
+});
+
+test('isNewToYou: neither owned nor marked, in the tier values and the /bundles count alike; a mark is mine alone', () => {
+  const { setStatus } = require('../public/gameStatuses.ts');
+  const { setCurrentAccount, setAccountOverride } = require('../public/accountsStore.ts');
+  const slot = (id) => ({ id, members: [id], rawInputs: [id] });
+  setCurrentAccount(slot('1'));
+  setStatus(1, 'finished'); // owned too: counted with the owned
+  setStatus(2, 'finished');
+  setStatus(3, 'abandoned');
+  const rows = [1, 2, 3, 4].map((appid) => ({
+    appid,
+    tierPrice: 5,
+    bestDealPrice: 4,
+    priceCurrency: 'USD',
+    inLibrary: appid === 1,
+  }));
+  const fresh = () => rows.filter(isNewToYou).map((r) => r.appid);
+  const value = () => tierValues(rows, [usd(5)], (r) => r.appid).get(5);
+  const appids = new Map(rows.map((r) => [String(r.appid), r.appid]));
+  const counts = () => bundleOwnership([...appids.keys()], appids, new Set(), owns([1], []));
+  try {
+    assert.deepEqual(fresh(), [4]);
+    assert.deepEqual(value(), { fresh: 1, unpriced: 0, deals: 4 });
+    assert.deepEqual(counts(), { steam: 4, owned: 1, fresh: 1, wishlist: 0 });
+    setAccountOverride(slot('2'));
+    assert.deepEqual(fresh(), [2, 3, 4]);
+    assert.deepEqual(value(), { fresh: 3, unpriced: 0, deals: 12 });
+    assert.deepEqual(counts(), { steam: 4, owned: 1, fresh: 3, wishlist: 0 });
+  } finally {
+    setAccountOverride(null);
+    for (const appid of [1, 2, 3]) setStatus(appid, null);
+  }
 });
 
 test('savingTier: the cheapest tier holding every new game, the pressed one, or none when unknown', () => {
