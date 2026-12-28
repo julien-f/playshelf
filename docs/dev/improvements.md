@@ -82,6 +82,7 @@ None open.
 
 ## Accounts and first visit
 
+- **U316 · minor · A3** — a Steam Family account unions its members' libraries whatever Steam lets them share, so a game without Family Sharing that one member owns (Squad, Unravel Two, most of Ubisoft's) counts as owned by the whole family, in comparisons too. The panel says "No Family Sharing", the lists and comparisons don't. Open: mark it or leave it out, and what to do before its store page loads (Family Sharing comes with appdetails, after the rows).
 - **U251 · minor · D3** — Home says nothing about what changed since the last visit: wishlist games now at a record low, new bundles holding wishlist games, owned games not yet in a ranking. Each item links to its list; "last visit" lives in localStorage (and Sync), nothing server-side.
 
 ## Consistency and polish
