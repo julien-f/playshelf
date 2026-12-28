@@ -1015,6 +1015,26 @@ test('getAppDetails: ignores an entry keyed under another appid whose steam_appi
   assert.equal(await getAppDetails(1656930), null);
 });
 
+test('getAppDetails: names the features Steam sends as an untranslated token', async (t) => {
+  _reset();
+  t.mock.method(globalThis, 'fetch', async () =>
+    makeAppDetailsResponse(400, {
+      categories: [
+        { id: 76, description: 'Mouse Only Option' },
+        { id: 80, description: '#category_playable_at_your_own_pace' },
+        { id: 81, description: '#category_playable_without_vision' },
+        { id: 82, description: '#category_contrast_controls' },
+      ],
+    }),
+  );
+  assert.deepEqual((await getAppDetails(400)).categories, [
+    'Mouse Only Option',
+    'Playable at Your Own Pace',
+    'Playable without Vision',
+    'Contrast Controls',
+  ]);
+});
+
 test('getAppDetails: dedupes genres/categories that share the same label but different ids', async (t) => {
   // Real-world case (app 3357650): Steam lists distinct ids 55/56 both labeled "DualShock
   // Controller Support" and 57/58 both "DualSense Controller Support" — since only the label

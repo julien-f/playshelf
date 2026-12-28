@@ -100,6 +100,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - A comparison grouped by membership lists each group's best-rated games first, and switching a tag-filtered comparison's mode keeps Best Deal and marks only the filter as unsaved
 - Play next's and Short games' Status filter chip says what it keeps, "Not marked", instead of nothing, on someone else's library too
 - Changing the region while a list's prices load no longer leaves some in the old region's
+- Steam's newest features read as names, e.g. Playable at Your Own Pace, instead of a raw code like #category_playable_at_your_own_pace
 
 ### Development
 
