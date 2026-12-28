@@ -564,13 +564,24 @@ export default function RankRoute() {
                   <kbd>S</kbd>
                 </Show>
               </button>
-              <button type="button" class="btn" disabled={!undoStack().length} onClick={undo}>
+              <button
+                type="button"
+                class="btn"
+                disabled={!undoStack().length}
+                aria-describedby={undoStack().length ? undefined : 'rank-undo-note'}
+                onClick={undo}
+              >
                 Undo{' '}
                 <Show when={!isPanelOpen()}>
                   <kbd>Z</kbd>
                 </Show>
               </button>
             </div>
+            <Show when={!undoStack().length}>
+              <p id="rank-undo-note" class="rank-undo-note">
+                Undo covers this session's answers.
+              </p>
+            </Show>
             <p class="rank-hint">
               <For
                 each={[

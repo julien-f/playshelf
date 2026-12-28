@@ -127,8 +127,14 @@
   }
   .rank-hint {
     gap: var(--space-4) var(--space-7);
+  }
+  .rank-hint,
+  .rank-undo-note {
     color: var(--muted);
     font-size: var(--fs-meta);
+  }
+  .rank-undo-note {
+    text-align: center;
   }
   /* Touch only: no keyboard to press them with. */
   @media not (any-pointer: fine) {
