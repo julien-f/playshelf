@@ -4,7 +4,7 @@ import { test, expect } from './test.ts';
 import { mockApi, respond, patchJson, patchReply } from './mockApi.ts';
 import { asPlayer, closeSteppingBack, gate, rowMenu, picksList } from './state.ts';
 import { filterColumn, row, rows } from './rows.ts';
-import { ALICE, BOB, BUNDLE, CAROL, CATALOG } from './fixtures.ts';
+import { ALICE, BOB, BUNDLE, CAROL, CATALOG, DAVE, ERIN, type Player } from './fixtures.ts';
 
 test('L3 edge: a table change waits for Save, survives a reload in the tab, and Discard drops it', async ({ page }) => {
   await asPlayer(page, ALICE);
@@ -661,6 +661,52 @@ test("Y3 edge: Updated reads Refreshing until the refresh another tab's edit too
   held[1]();
   await expect(rows(page)).toHaveCount(6);
   await expect(updated).not.toContainText('Refreshing');
+});
+
+const playersMix = (...players: Player[]) =>
+  mix(players.map(ownedBy), { tableView: { visibleCols: ['name', 'groupFit'] } });
+
+test("Y3 edge: Group Fit follows another tab's change of players: one removed, replaced, added", async ({
+  page,
+  pageErrors,
+}) => {
+  await asPlayer(page, DAVE, { lists: [playersMix(ALICE, DAVE, ERIN)] });
+  await page.goto('/lists/mix');
+  const fit = row(page, 'Portal 2').locator('.dt-td[data-col-key="groupFit"] span');
+  await expect(fit).toHaveAttribute('title', /^Alice: too few .* · Dave \d+% · Erin \d+%$/);
+  const other = await otherTab(page, pageErrors);
+  await writeLists(other, [playersMix(DAVE, ERIN)]);
+  await expect(fit).toHaveAttribute('title', /^Dave \d+% · Erin \d+%$/);
+  await writeLists(other, [playersMix(DAVE, ALICE)]);
+  await expect(fit).toHaveAttribute('title', /^Dave \d+% · Alice: too few games played to tell$/);
+  await writeLists(other, [playersMix(DAVE, ALICE, ERIN)]);
+  await expect(fit).toHaveAttribute('title', /^Dave \d+% · Alice: too few .* · Erin \d+%$/);
+});
+
+test("Y3 edge: Suggest to keeps its player through another tab's change of players, until they are gone", async ({
+  page,
+  pageErrors,
+}) => {
+  await asPlayer(page, ALICE, { lists: [playersMix(ALICE, DAVE, ERIN)] });
+  await page.goto('/lists/mix');
+  const players = page.locator('.list-players');
+  await expect(players.locator('summary')).toHaveText('Players (3)');
+  if (!(await players.evaluate((d: HTMLDetailsElement) => d.open))) await players.locator('summary').click();
+  const to = players.getByLabel('Suggest to');
+  const chosen = to.locator('option:checked');
+  await expect(chosen).toHaveText('Dave');
+  await to.selectOption({ label: 'Erin' });
+  const other = await otherTab(page, pageErrors);
+  await writeLists(other, [playersMix(DAVE, ERIN)]); // one before her removed
+  await expect(players.locator('summary')).toContainText('Dave & Erin');
+  await expect(chosen).toHaveText('Erin');
+  await writeLists(other, [playersMix(DAVE, BOB)]); // she's replaced
+  await expect(players.getByText('Bob', { exact: true }).first()).toBeVisible();
+  await expect(chosen).toHaveText('Dave');
+  await writeLists(other, [playersMix(ALICE, BOB, DAVE)]); // one added
+  await expect(players.locator('summary')).toHaveText('Players (3)');
+  await expect(chosen).toHaveText('Dave');
+  await expect(players.locator('.list-players-suggestions')).toBeVisible();
 });
 
 // As a Home opened in the other tab stores an account's new Steam name.

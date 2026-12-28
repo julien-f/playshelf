@@ -2225,9 +2225,12 @@ export default function ListRoute() {
     );
     loadProgress.total = rows.length;
     loadProgress.done = loadProgress.fast = loadProgress.store = rows.length - toStream.length;
+    const [playersBefore, playersNow] = [players(), list.players ?? NO_PLAYERS].map((of) => of.map((p) => p.id));
+    const playersChanged = !!loaded() && playersBefore.join() !== playersNow.join();
     batch(() => {
       clearTable();
       setLoaded(list);
+      if (playersChanged) setLoadedRows(null); // the fits and profiles made from them are by player position
       const saved = userList();
       setRankingState(saved?.kind === 'ranked' ? getRanking(saved.id) : null);
       setRowsStore(initialRows);
