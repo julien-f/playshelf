@@ -861,7 +861,7 @@ test(
     const owners = (await openCard(page, 'Owned by')).locator('.panel-owner');
     await expect(owners).toHaveCount(2);
     await expect(owners.filter({ hasText: 'Alice' })).toContainText('10h played');
-    await expect(owners.filter({ hasText: 'Bob' })).toContainText('not played');
+    await expect(owners.filter({ hasText: 'Bob' })).toHaveText('Bobnever played'); // said once
   },
 );
 

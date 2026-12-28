@@ -250,7 +250,7 @@ export function ownedBySummary(players: readonly OwnerPlayer[] | null | undefine
   if (owners.length === 1) {
     const [o] = owners;
     const qualifier = [fmtPlaytime(o.minutes), fmtLastPlayed(o.lastPlayedSec)].filter(Boolean).join(' · ');
-    return { kind: 'figure', state: 'ready', fig: o.name, qualifier: qualifier || 'not played', whole: true };
+    return { kind: 'figure', state: 'ready', fig: o.name, qualifier: qualifier || 'never played', whole: true };
   }
   const lacking = players.filter((p) => !p.owners.length).map((p) => p.label);
   return {

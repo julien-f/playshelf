@@ -642,7 +642,7 @@ function MoreFrom(props: { game: ReadonlyGame }): JSX.Element {
 
 const decodeHtml = (html: string) => new DOMParser().parseFromString(html, 'text/html').body.textContent || '';
 
-// Most recently played first; "never played" only with no playtime either (Steam's last-played can be 0).
+// Most recently played first. Steam's last-played can be 0 with a playtime, and the other way round.
 function OwnersBody(): JSX.Element {
   const sorted = createMemo(() => sortOwners((panelResources.owners() ?? []).flatMap((p) => p.owners)));
   const maxMinutes = createMemo(() => Math.max(...sorted().map((o) => o.minutes)));
@@ -652,7 +652,8 @@ function OwnersBody(): JSX.Element {
         {(o) => {
           const lastPlayed = fmtLastPlayed(o.lastPlayedSec);
           const playtime = fmtPlaytime(o.minutes);
-          const lastPlayedText = lastPlayed || (o.minutes > 0 ? 'last played unknown' : 'never played');
+          const lastPlayedText = lastPlayed || (o.minutes > 0 ? 'last played unknown' : '');
+          const unplayed = lastPlayed ? 'no playtime recorded' : 'never played';
           return (
             <li class="panel-owner">
               <div class="panel-owner-top">
@@ -664,7 +665,7 @@ function OwnersBody(): JSX.Element {
               <div class="panel-owner-meter-track">
                 <div class="panel-owner-meter-fill" style={{ width: `${ownerMeterPct(o.minutes, maxMinutes())}%` }} />
               </div>
-              <span class="panel-owner-playtime">{playtime ? `${playtime} played` : 'not played'}</span>
+              <span class="panel-owner-playtime">{playtime ? `${playtime} played` : unplayed}</span>
             </li>
           );
         }}

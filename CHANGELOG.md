@@ -86,6 +86,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Fanatical Pick & mix bundles no longer show day-old prices as current when Fanatical stops answering: they read "Varies" until it is back
 - Bundles' countdowns, New and Ending soon counts stay current while the page is left open
 - A player's new Steam name reaches an open list's title, formula and columns as soon as another tab picks it up, without a reload
+- A game panel's Owned by says "never played" once for an owner who never launched the game, not "never played · not played"
 
 ### Development
 
