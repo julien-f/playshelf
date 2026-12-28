@@ -187,6 +187,17 @@ export function isStalePage(): boolean {
   return false;
 }
 
+// The prefs the open page read once, at load: a sign-in's merge changing one reloads it (prefsOwner.ts's takePrefs).
+let copied: (key: string) => boolean = () => false;
+export const isCopiedPref = (key: string): boolean => copied(key);
+// Returns the withdrawal, for when the page is left.
+export function declareCopiedPrefs(isCopied: (key: string) => boolean): () => void {
+  copied = isCopied;
+  return () => {
+    if (copied === isCopied) copied = () => false;
+  };
+}
+
 // Returns `fallback` when the key was never set, storage is unavailable (private browsing,
 // cleared site data), or the stored blob itself is corrupted — never throws.
 export function getPref<T = unknown>(key: string): T | undefined;

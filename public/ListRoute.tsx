@@ -70,7 +70,7 @@ import {
   resetLimitMessage,
 } from './utils.ts';
 import { focusVisible, inViewport, keepFocus, type FocusCandidate } from './focusHandoff.ts';
-import { getPref, isStalePage, prefChanges, PREFS_STORAGE_KEY, setPref } from './prefs.ts';
+import { declareCopiedPrefs, getPref, isStalePage, prefChanges, PREFS_STORAGE_KEY, setPref } from './prefs.ts';
 import {
   shareTableView,
   prefViewStore,
@@ -310,6 +310,15 @@ const newProgress = () => ({
 
 const NO_PLAYERS: ListPlayer[] = [];
 
+// What a list of this kind reads only as it loads (listLoad.ts, Taste Fit's account); the rest it follows live.
+function copiesPref(kind: ListKind, key: string): boolean {
+  if (kind === 'notes') return true; // its rows also depend on who is signed in
+  if (key === 'myAccount') return kind !== 'owned'; // whether a Wishlist counts New
+  if (key === 'currentAccount') return kind !== 'owned' && kind !== 'wishlist';
+  if (key === 'recentGames') return ['recent', 'user', 'shared'].includes(kind);
+  return (kind === 'user' || kind === 'shared') && (key === 'lists' || key.startsWith('ranking:'));
+}
+
 // Whether the viewer last opened or folded Players: device-only, unset until their first click.
 const PLAYERS_OPEN_KEY = 'playersOpen';
 
@@ -320,6 +329,8 @@ export default function ListRoute() {
   // Set per <Route> in AppRoot.tsx: the router ignores case and a trailing slash, so the path can't tell.
   const routeInfo = useCurrentMatches()().at(-1)!.route.info!;
   const kind = routeInfo.kind as ListKind;
+
+  onCleanup(declareCopiedPrefs((key) => copiesPref(kind, key)));
 
   let tableContainer!: HTMLDivElement;
   // Which list this is, set as soon as known, and what its last load produced, replaced whole when one lands: a refresh

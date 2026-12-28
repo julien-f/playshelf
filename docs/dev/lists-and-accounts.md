@@ -170,13 +170,13 @@ Signing in (the account chip's popover, `AccountChip.tsx`) is optional; without 
   - **Prefs nobody had signed in for** (no `prefsOwner`) join the account's: the server wins for every key both sides have, whatever the times (a new device's local state may be leftover anonymous browsing), except that `lists`, `folders`, `recentAccounts`, `bundleSnapshots` and `gameStatuses` gain the local entries the account lacks; keys only local are pushed. [Notes](#notes) are the exception.
   - **Every other merge**: per-key last-write-wins both ways; a key on one side propagates; a tie is left alone.
   - One key is one value: concurrent edits to it on two devices keep the newest whole, `lists` and `listViews` alike (two views added at once on two devices: one is lost).
-  - The merge is one write of the blob. One that changes a value reloads the page before anything is sent: `getPref`'s readers follow a changed key, but not those that copy it at load ([below](#storage-schema), U274); the next load's check sends what is newer here. Storage refusing it (full, disabled) keeps the local values with an `[auth]` warning.
+  - The merge is one write of the blob. `getPref`'s readers follow a changed key on screen, so the page carries on and sends what is newer here. It reloads instead, before anything is sent (the next load's check does it), on a browser's first sign-in that changes a value, and when one the open page read only at load changed: `declareCopiedPrefs` (`prefs.ts`), which `ListRoute.tsx` (`copiesPref`) and `RankRoute.tsx` call. A page that starts copying a pref declares it. Storage refusing it (full, disabled) keeps the local values with an `[auth]` warning.
   - The account counts as signed in before its pushes answer, so an edit made meanwhile is pushed too.
 - **Table-view keys sync like any key** (`TABLE_VIEW_PREF_KEYS`, `public/tableViewKeys.ts`). They're written only on **Save** (a table change is a draft until then, [game-table.md](game-table.md#layouts-and-saved-views)), so each push is one.
   - A schema v2 blob's table-view keys read as `updatedAt: 0`, so the account's saved layout wins at the next sync: v2 wrote them on every edit and never pushed them.
 - **A push answered 401** (the session ended while the page was open; `prefs.ts`'s `sessionLost`) signs out on the spot and drops pending pushes: each edit's local `updatedAt` stays newer than the server's, so the next sign-in's merge pushes it.
 - **A push answered 429** goes again a minute later with the newest value, until it passes, the account changes or the page closes. A 413 isn't retried.
-- **An adopted entry with the same value** as this device's (another device pushed it) only takes the server's `updatedAt`: no reload.
+- **An adopted entry with the same value** as this device's (another device pushed it) only takes the server's `updatedAt`: never a reload.
 - **A user list's view is not a table-view key**: it is the list's own `tableView`, saved into `lists` on **Save** (`setListTableView`, minus `page`/`searchQuery`).
 
 ### Shared browser
@@ -241,4 +241,4 @@ Also outside it, device-local: `steam.isonoe.net:lightbox-hint-seen` and `steam.
 - A `storage` event from another tab reruns the readers of each key it changed (`prefs.ts`): the region, the accounts, Home's list tree, a game panel's lists and the rank screen follow it on screen.
 - An open saved list compares its definition (`listDefinition`: its games or formula, its source lists' included) at each such event, and reloads its rows when that changed (`followOtherTab`, `ListRoute.tsx`): kept rows, scroll, selection, panel, Free now, Show only these and unsaved layout stay, and only new games' details and prices are asked for, plus any price lookup the reload cut off (`resumePrices`). One that fails leaves the old rows, and the other tab's next edit of a list tries again. Its name and deletion show at the next load.
 - An open list's names (title, formula, players, columns, Taste Fit's account) are getters over the stored accounts (`followAccount`), so a renamed account's reaches them without a load.
-- A table's layout is copied at load, so it waits for a reload (U274).
+- A table follows its stored layout, a saved view's included ([game-table.md](game-table.md#layouts-and-saved-views)).

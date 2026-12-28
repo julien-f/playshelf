@@ -402,6 +402,32 @@ test("the storage event alone reloads a tab open as someone else, not one open b
   assert.equal(reloads, 1);
 });
 
+test("a first sign-in's page is that account's at once: someone else signing in while it sends reloads it", async () => {
+  prefs._resetPrefsState();
+  prefs.setPref('region', 'FR'); // only here, so it is sent
+  server.session = A;
+  reloads = 0;
+  const send = global.fetch;
+  const { promise: held, resolve: release } = Promise.withResolvers();
+  let sending = false;
+  global.fetch = async (url, opts) => {
+    if (opts?.method === 'PUT') {
+      sending = true;
+      await held;
+    }
+    return send(url, opts);
+  };
+  const loaded = auth.initAuth();
+  while (!sending) await settle();
+  otherTabSignsIn(B, { lists: { value: [list('b1')], updatedAt: 1 } });
+  const stored = localStorage.getItem(BLOB);
+  prefs.onStorage({ key: BLOB, oldValue: null, newValue: stored, storageArea: localStorage });
+  release();
+  await loaded;
+  assert.equal(reloads, 1);
+  assert.equal(localStorage.getItem(BLOB), stored);
+});
+
 for (const [before, who] of [
   ['A', A],
   ['nobody', null],

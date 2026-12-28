@@ -3,6 +3,7 @@
 // ranking.ts's binary insertion. Every answer is stored right away (listsStore.ts's setRanking),
 // so leaving at any point loses nothing; undo is an in-memory stack of previous states.
 import { createSignal, createEffect, createMemo, on, onCleanup, onMount, untrack, Show, For, type JSX } from 'solid-js';
+import { declareCopiedPrefs } from './prefs.ts';
 import ArrowLeft from 'lucide-solid/icons/arrow-left';
 import Info from 'lucide-solid/icons/info';
 import { createStore } from 'solid-js/store';
@@ -253,6 +254,8 @@ export default function RankRoute() {
     });
     syncPanel(); // after: its close would send the lost focus to the page rather than the next pair
   }
+
+  onCleanup(declareCopiedPrefs((key) => ['lists', 'recentGames'].includes(key) || key.startsWith('ranking:')));
 
   // Another tab ranking the same list wrote over this tab's copy: carry on from its state, with no
   // undo across it, rather than writing this copy back over its answers. True when it did.

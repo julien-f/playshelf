@@ -3,6 +3,7 @@
 import {
   getAllPrefEntries,
   getPref,
+  isCopiedPref,
   isStalePage,
   OWNER_KEY,
   replacePrefEntries,
@@ -131,7 +132,7 @@ function claimed(steamid: string, ours: Entries, theirs: Entries): Entries {
 }
 
 // Makes this browser's prefs `steamid`'s, merged with the account's, in one write of the blob; safe to stop or replay
-// at any step. 'refused': storage kept nothing. 'reload': the page shows other values. 'kept': it doesn't.
+// at any step. 'refused': storage kept nothing. 'reload': the page can't show the new values as it is. 'kept': it can.
 export function takePrefs(steamid: string, server: Entries): 'refused' | 'reload' | 'kept' {
   const owner = prefsOwner();
   const blob = getAllPrefEntries();
@@ -170,10 +171,13 @@ export function takePrefs(steamid: string, server: Entries): 'refused' | 'reload
   // Now in the blob; stopped before this, it is merged again, and any later edit is newer.
   if (Object.keys(aside).length) storageSet('localStorage', ASIDE_PREFIX + steamid, null);
   const shown = (key: string) => key !== OWNER_KEY && key !== NOTICE_KEY;
-  const changed = Object.keys({ ...blob, ...next }).some(
+  const changed = Object.keys({ ...blob, ...next }).filter(
     (key) => shown(key) && JSON.stringify(blob[key]?.value) !== JSON.stringify(next[key]?.value),
   );
-  return swap || changed ? 'reload' : 'kept';
+  // A first sign-in with something to adopt reloads too: owner, notes and lists change hands. Once per browser.
+  if (swap || changed.some((key) => owner === null || isCopiedPref(key))) return 'reload';
+  isStalePage(); // this page now shows that owner's
+  return 'kept';
 }
 
 const sorted = (entries: Entries) => Object.entries(entries).sort(([a], [b]) => (a < b ? -1 : 1));
