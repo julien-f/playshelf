@@ -2,7 +2,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { test, expect } from './test.ts';
 import { mockApi, respond, patchJson, patchReply } from './mockApi.ts';
-import { asPlayer, closeSteppingBack, gate, rowMenu, picksList } from './state.ts';
+import { asPlayer, cardButton, closeSteppingBack, gate, openCard, rowMenu, picksList } from './state.ts';
 import { filterColumn, row, rows } from './rows.ts';
 import { ALICE, BOB, BUNDLE, CAROL, CATALOG, DAVE, ERIN, type Player } from './fixtures.ts';
 
@@ -707,6 +707,53 @@ test("Y3 edge: Suggest to keeps its player through another tab's change of playe
   await expect(players.locator('summary')).toHaveText('Players (3)');
   await expect(chosen).toHaveText('Dave');
   await expect(players.locator('.list-players-suggestions')).toBeVisible();
+});
+
+test('Y3 edge: the open game taken off the list by another tab leaves the note being typed, the scroll and the way back', async ({
+  page,
+  pageErrors,
+}) => {
+  const dlc = 900001;
+  await asPlayer(page, ALICE, { lists: [picksList([620, 1145360, dlc])] });
+  await page.goto('/lists/picks?game=1145360');
+  const card = await openCard(page, 'DLC');
+  await card.getByRole('link', { name: 'Expansion 1', exact: true }).click();
+  const back = page.getByRole('button', { name: 'Back to Hades', exact: true });
+  await expect(back).toBeVisible();
+  await page.getByRole('button', { name: 'Add a note' }).click();
+  const note = page.locator('#game-panel textarea');
+  await note.fill('Half a');
+  await page.setViewportSize({ width: page.viewportSize()!.width, height: 400 });
+  const body = page.locator('#panel-body');
+  await body.evaluate((el) => (el.scrollTop = 60));
+  await expect.poll(() => body.evaluate((el) => el.scrollTop)).toBe(60);
+  const other = await otherTab(page, pageErrors);
+  await expect(page.locator('#panel-nav button')).toHaveCount(1);
+  await writeLists(other, [picksList([620, 1145360])]);
+  await expect(page.locator('#panel-nav button')).toHaveCount(0); // no longer a row to step from
+  await expect(note).toBeFocused();
+  await expect(note).toHaveValue('Half a');
+  expect(await body.evaluate((el) => el.scrollTop)).toBe(60);
+  await expect(back).toBeVisible();
+});
+
+test('Y3 edge: the open game taken off the list before its details are in gets them, the focus left alone', async ({
+  page,
+  pageErrors,
+}) => {
+  await asPlayer(page, ALICE, { lists: [picksList([620, 105600])] });
+  const stream = await gate(page, '**/api/game-details/stream');
+  await page.goto('/lists/picks?game=105600');
+  await stream.requested;
+  await expect(page.locator('#panel-title')).toBeFocused();
+  const close = page.locator('#panel-close');
+  await close.focus();
+  const other = await otherTab(page, pageErrors);
+  await writeLists(other, [picksList([620])]);
+  await expect(page.locator('#panel-title')).toHaveText('Terraria');
+  await expect(cardButton(page, 'To beat')).toContainText('63.6');
+  await expect(close).toBeFocused();
+  stream.release();
 });
 
 test("Y3 edge: Updated applying another tab's players moves this tab's sort on one of them", async ({

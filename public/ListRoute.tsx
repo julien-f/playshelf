@@ -67,7 +67,7 @@ import {
   noteLimitMessage,
   resetLimitMessage,
 } from './utils.ts';
-import { inViewport, keepFocus, type FocusCandidate } from './focusHandoff.ts';
+import { focusVisible, inViewport, keepFocus, type FocusCandidate } from './focusHandoff.ts';
 import { getPref, isStalePage, PREFS_STORAGE_KEY, setPref } from './prefs.ts';
 import {
   shareTableView,
@@ -1385,14 +1385,18 @@ export default function ListRoute() {
   }
 
   async function openStandaloneInPlace(appid: number): Promise<void> {
-    const token = ++standaloneLookupToken;
-    const gen = loadGuard.current();
     if (!isValidAppid(appid)) return;
     // No `App <appid>` placeholder in the data — panel.tsx's own title renders that fallback, so
     // the empty name here stays honest ("not resolved yet") for everything else that reads it.
     setStandaloneRows(appid, { appid, name: '', loading: true, details: null, standalone: true });
+    openGame(standaloneRows[appid]);
+    await lookUpStandalone(appid);
+  }
+  // Fills a standalone game's details.
+  async function lookUpStandalone(appid: number): Promise<void> {
+    const token = ++standaloneLookupToken;
+    const gen = loadGuard.current();
     const game = standaloneRows[appid];
-    openGame(game);
     try {
       const data = await fetchGameDetails(appid);
       if (token !== standaloneLookupToken) return; // a newer lookup has since taken over
@@ -1416,13 +1420,23 @@ export default function ListRoute() {
     }
   }
 
-  // The open game, gone from the list: its row's own copy, or a lookup if its details weren't in.
+  // The open game, gone from the list: standalone from now on, looked up if its details weren't in. The same object,
+  // so the panel isn't rebuilt: its focus, scroll, unsaved note and way back stay.
   function keepOpenGame(row: ReadonlyGame): void {
-    if (!detailsIn(row)) return void openStandaloneInPlace(row.appid);
-    setStandaloneRows(row.appid, { ...unwrap(row), standalone: true } as Game);
-    const game = standaloneRows[row.appid];
-    panelOpen(game);
-    showPanelNav(game);
+    const { appid } = row;
+    const known = detailsIn(row);
+    setStandaloneRows(
+      produce((games) => {
+        games[appid] = unwrap(row) as Game;
+        Object.assign(games[appid], { standalone: true }, !known && { loading: true, pendingSources: [] });
+      }),
+    );
+    void keepFocus(
+      document.getElementById('panel-nav'),
+      () => showPanelNav(row),
+      () => focusVisible(document.getElementById('panel-title')),
+    );
+    if (!known) void lookUpStandalone(appid);
   }
 
   // kind === 'recent' only: opens `appid` within the recent-games list itself — an existing row
