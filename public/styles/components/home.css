@@ -104,6 +104,7 @@
     font-weight: 400;
   }
   .account-private,
+  .account-not-owned,
   .account-friend-mutual {
     padding: var(--space-1) var(--space-4);
     border-radius: var(--radius-1);
@@ -117,6 +118,39 @@
   }
   .account-friend-mutual {
     color: var(--good);
+  }
+  .account-not-owned {
+    color: var(--text-body);
+  }
+
+  /* Playing lately (PlayingLately.tsx). */
+  .playing-lately {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-4);
+  }
+  .playing-lately-head {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-4);
+  }
+  .playing-lately-head > h3,
+  .playing-lately-note {
+    color: var(--muted);
+    font-size: var(--fs-meta);
+  }
+  .playing-lately-failed,
+  .playing-lately-list li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-4);
+    font-size: var(--fs-ui);
+  }
+  /* A 24px tap target, wherever a fractional row height puts it. */
+  .playing-lately-list a {
+    line-height: 26px;
   }
 
   .account-members,

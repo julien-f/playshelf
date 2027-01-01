@@ -16,12 +16,12 @@ Derived from the journeys below and the features built for them, not from user r
 
 - **Curator**: one player tending their own library — the backlog, rankings, the wishlist and its deals, a gift for a friend.
   - Desktop for building lists and ranking; a phone on the couch for picking tonight's game.
-  - Journeys: A1, A2, A5, L1, L3–L5, L7, R1–R3, B1, B2, B4, B5, F1–F5, S1, D1, D3.
+  - Journeys: A1, A2, A5, A6, L1, L3–L5, L7, R1–R3, B1, B2, B4, B5, F1–F5, S1, D1, D3.
 - **Game-night host**: gathers 2–5 friends and wants what they all own and can run, then shows it on a TV.
   - Knows their friends' Steam names, not their ids; someone in the group often plays on Linux or a Steam Deck.
   - Journeys: A4, A5, C1–C8.
 - **Household**: a Steam Family sharing one library, judging purchases and bundles against what anyone in it owns.
-  - Journeys: A3, L2, B3.
+  - Journeys: A3, A6, L2, B3.
 - **Link recipient**: opens a friend's link with no local state and never chose the app; their first visit is the app's first impression.
   - Wants the answer in the link, with no setup.
   - Journeys: S3, and the receiving end of S1, S2 and C1.
@@ -110,6 +110,17 @@ Tests map to journeys by title ([testing.md](testing.md#end-to-end-tests)).
   5. click the count of games played 2 h or less: it opens Owned's **Play next** view (L5), best Taste Fit first (best rated first with too few games played)
 - **Done when**: every figure says what it's counted from, and stays silent rather than guessing below its threshold; software (Wallpaper Engine) counts toward none of it.
 - **Edges**: private playtime (no profile, and it says so); fewer than 5 played games; a profile too thin for an archetype or tiles (no empty box); a Family, whose profile mixes its members (no archetype); a studio that publishes its own games (shown once); no studio with 2 played games (no tile).
+
+### A6 Find a game I played but don't own
+
+- **Who / goal**: find again a game I've been playing that isn't in Owned: borrowed through Steam Family, or a demo.
+- **Steps**:
+  1. Home, on my account
+  2. **Playing lately**: the games I don't own first, marked **Not owned**, with their hours
+  3. **N more** for the rest
+  4. click one: its panel opens
+- **Done when**: every game Steam counts in the last two weeks is there, owned or not; a game bought since the library was last read isn't marked; a `?u=` account stays in the link.
+- **Edges**: nothing played lately, or a private account (no section: Steam answers both alike); Steam not answering (it says so, **Retry**); a Family (minutes summed, a game any member owns counts as owned).
 
 ## Comparing libraries
 

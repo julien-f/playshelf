@@ -25,6 +25,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - A trailer's seek line in the lightbox shows how much is already loaded, in a lighter tone
 - The game panel shows how a game can be played (single-player, co-op, PvP, MMO, split screen, cross-platform, Remote Play Together, controller) under its header; click one to filter the list
 - The game panel marks with a crossed red icon what a game lacks that most have: single-player, controller support, Steam Cloud or Family Sharing
+- Home's account card shows what the account played over the last two weeks, games it doesn't own included
 
 ### Changed
 

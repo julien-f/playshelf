@@ -22,8 +22,9 @@ export default function AboutRoute() {
         <h2>Data sources</h2>
         <ol class="how-steps">
           <li>
-            <strong>Steam Web API</strong> (Valve) — name and avatar, owned games and playtime, wishlist, friends list
-            and achievements for any account you look up, plus each game's review score and news.
+            <strong>Steam Web API</strong> (Valve) — name and avatar, owned games and playtime, games played in the last
+            two weeks, wishlist, friends list and achievements for any account you look up, plus each game's review
+            score and news.
           </li>
           <li>
             <strong>Steam Store</strong> — store pages (description, screenshots, trailers, genres, release date), user
@@ -65,11 +66,11 @@ export default function AboutRoute() {
         <ul>
           <li>
             <strong>On this site's server, for everyone:</strong> a cache of what the sources above return, including
-            the public Steam data of every account looked up (name, avatar, owned games and playtime, wishlist, friends
-            list, achievements). Each entry expires on its own — within a year at most, within a month for libraries,
-            wishlists and friends lists — and is fetched again only if someone asks. Also, for each account and PC Game
-            Pass region looked up, when each game first appeared in it, kept 180 days after anyone last viewed it and
-            erased once the account's game details turn private.
+            the public Steam data of every account looked up (name, avatar, owned games and playtime, games played in
+            the last two weeks, owned or not, wishlist, friends list, achievements). Each entry expires on its own —
+            within a year at most, within a month for libraries, wishlists and friends lists — and is fetched again only
+            when someone looks. Also, for each account and PC Game Pass region looked up, when each game first appeared
+            in it, kept 180 days after anyone last viewed it and erased once the account's game details turn private.
           </li>
           <li>
             <strong>If you Sign in with Steam:</strong> your Steam ID and when you signed in; a sign-in cookie that

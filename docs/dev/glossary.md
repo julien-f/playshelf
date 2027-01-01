@@ -4,15 +4,17 @@ The words the UI uses, so a new label, doc line or backlog item says the same th
 
 ## Accounts and people
 
-| On screen                    | Means                                                                   | In code                  | Avoid                                                                               |
-| ---------------------------- | ----------------------------------------------------------------------- | ------------------------ | ----------------------------------------------------------------------------------- |
-| account                      | a Steam profile, or a Steam Family, the app reads; kept in this browser | `AccountSlot`            | user, profile (Steam's page)                                                        |
-| ★ account ("Star … as mine") | the user's own account                                                  | `myAccount`              | main account                                                                        |
-| current account              | the account Owned and Wishlist show now, named by the nav chip          | effective account, `?u=` |                                                                                     |
-| Steam Family account         | one account merging several members' libraries                          | a slot with members      | group (a comparison's)                                                              |
-| member                       | one Steam profile inside a Family account                               | member                   | player                                                                              |
-| player                       | one account in a comparison                                             | compare slot             | member                                                                              |
-| Steam name                   | a profile's display name                                                | `personaname`            | persona: in the docs that's a kind of user ([journeys.md](journeys.md#who-uses-it)) |
+| On screen                    | Means                                                                                                                   | In code                  | Avoid                                                                               |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ------------------------ | ----------------------------------------------------------------------------------- |
+| account                      | a Steam profile, or a Steam Family, the app reads; kept in this browser                                                 | `AccountSlot`            | user, profile (Steam's page)                                                        |
+| ★ account ("Star … as mine") | the user's own account                                                                                                  | `myAccount`              | main account                                                                        |
+| current account              | the account Owned and Wishlist show now, named by the nav chip                                                          | effective account, `?u=` |                                                                                     |
+| Steam Family account         | one account merging several members' libraries                                                                          | a slot with members      | group (a comparison's)                                                              |
+| member                       | one Steam profile inside a Family account                                                                               | member                   | player                                                                              |
+| player                       | one account in a comparison                                                                                             | compare slot             | member                                                                              |
+| Steam name                   | a profile's display name                                                                                                | `personaname`            | persona: in the docs that's a kind of user ([journeys.md](journeys.md#who-uses-it)) |
+| Playing lately               | what an account played over Steam's last two weeks: every game on Home's account card, a player's top 3 in a comparison | `recent` (account data)  | Recently played (Owned's view, by last launch)                                      |
+| Not owned                    | a game played lately that the account's library lacks: borrowed through Steam Family, a demo…                           | `notOwned`               | borrowed, demo (Steam doesn't say)                                                  |
 
 ## Lists
 

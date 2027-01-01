@@ -6,6 +6,7 @@ Every upstream this app talks to, and what is undocumented about each; bundles, 
 - [Request volume and pacing](#request-volume-and-pacing)
 - [HLTB — no npm package](#hltb--no-npm-package)
 - [Owned games — `GetOwnedGames`' playtime fields](#owned-games--getownedgames-playtime-fields)
+- [Recently played — `GetRecentlyPlayedGames`](#recently-played--getrecentlyplayedgames)
 - [Wishlist — undocumented endpoint](#wishlist--undocumented-endpoint)
 - [Friends — documented, keyed endpoint](#friends--documented-keyed-endpoint)
 - [Tags & demo link — store browse data](#tags--demo-link--store-browse-data)
@@ -19,7 +20,7 @@ Every upstream this app talks to, and what is undocumented about each; bundles, 
 
 ## Trust tiers
 
-- **Sanctioned**: Steam's keyed `api.steampowered.com` endpoints (among them `ResolveVanityURL` and `GetOwnedGames`, `lib/steam.js`), its key-less `GetAppReviews`, `GetNewsForApp` and `GetGlobalAchievementPercentagesForApp`, Steam OpenID's `check_authentication` (`lib/auth.js`) and the IsThereAnyDeal API — documented.
+- **Sanctioned**: Steam's keyed `api.steampowered.com` endpoints (among them `ResolveVanityURL`, `GetOwnedGames` and `GetRecentlyPlayedGames`, `lib/steam.js`), its key-less `GetAppReviews`, `GetNewsForApp` and `GetGlobalAchievementPercentagesForApp`, Steam OpenID's `check_authentication` (`lib/auth.js`) and the IsThereAnyDeal API — documented.
 - **Untrusted**: everything else here — HLTB's search API, Steam's wishlist/store-search/search-results/store-browse/appdetails/packagedetails/ajaxresolvebundles/ajaxgetstoretags endpoints, ProtonDB, Fanatical's storefront feed, Microsoft's Game Pass catalog and product catalog. Undocumented, reached without a key, not guaranteed sanctioned by their terms, liable to break or be blocked without notice. Usage is low-volume and non-commercial; **don't scale up request volume without revisiting these notes.**
 - **An endpoint answering HTML** (retired and redirecting to a home page, or a block page) logs `Unexpected token '<', "<!DOCTYPE "... is not valid JSON` in a `[tag]` warning for every uncached game, while cached ones still show. `fetch` follows redirects, so metrics count the final page's 200; Steam store calls don't: they fail with `Steam store: 302 redirect to …` and count as 302. Check with `curl -sS -o /dev/null -w '%{http_code} %{redirect_url}\n' '<url>'`, then the upstream's announcements for a replacement.
 - **Other people use the live site** (steam.isonoe.net), so their Steam IDs and profiles pass through it: attribution and privacy are real requirements, not a local tool's.
@@ -66,6 +67,13 @@ HLTB is called directly, untrusted tier, with a `User-Agent` naming the app (`pl
 - `skip_unvetted_apps=0`: by default Steam leaves some ordinary owned games out (34 of 1,272 on one library, 5 of them played, checked 2027-01-01). Games borrowed through Family Sharing stay out either way. The parameter's meaning is inferred from that answer.
 - `playtime_forever` and `rtime_last_played` feed Played and Last Played; `playtime_2weeks` (minutes, sent only when above 0) feeds Compare's **Playing lately** and its **Last 2 weeks** columns. Valve's wiki lists `playtime_2weeks` as minutes played in the last two weeks, from memory: the page answered 403 when checked (2026-10-30), so this is unconfirmed.
 - The window is Steam's two weeks before the library's cached copy, which lives up to `LIBRARY_CACHE_TTL_MINUTES`. `/api/common-games` leaves an account out of `recentPlaytime` once its copy is over 14 days old: its two weeks then say nothing about now.
+
+## Recently played — `GetRecentlyPlayedGames`
+
+- `getRecentlyPlayed` calls `https://api.steampowered.com/IPlayerService/GetRecentlyPlayedGames/v1/?key={key}&steamid={id}&count=0` (0: all of them) — sanctioned tier. At most one call per member per hour, plus one per ↻.
+- It lists everything the account played in the last two weeks, owned or not, which `GetOwnedGames` can't: games borrowed through Steam Family Sharing, demos. Each has `playtime_2weeks` and `playtime_forever` in minutes, no last-played date. On one account (checked 2027-01-01), 10 games: 7 owned, with `GetOwnedGames`' own totals, and 3 not (2 full games, 1 demo).
+- Nothing in the reply says whether a game is owned, borrowed or a demo. Home marks **Not owned** what the library lacks; as a game may have been bought since, a library over a day old is then fetched again, once per page load for the same copy (`loadPlayingLately`, `HomeRoute.tsx`): at most one `GetOwnedGames` per member per day for an account that keeps playing such games.
+- Assumed: a private account gets a reply without `games`, like one that played nothing. Both are cached as an empty list.
 
 ## Wishlist — undocumented endpoint
 

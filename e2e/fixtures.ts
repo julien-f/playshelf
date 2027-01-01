@@ -9,6 +9,7 @@ export interface Player {
   owned: number[];
   playtime?: Record<number, number>; // minutes
   recent?: Record<number, number>; // minutes in Steam's last two weeks
+  unowned?: Record<number, number>; // total minutes of `recent`'s games missing from `owned` (borrowed, demos)
   wishlist?: number[];
   friends?: string[]; // vanities; absent: a private friends list
   noAvatar?: boolean; // the account chip's initial instead
@@ -29,6 +30,9 @@ export const ALICE: Player = {
   personaname: 'Alice',
   owned: [620, 105600, 413150, 1145360, 892970, 367520],
   playtime: { 620: 600, 105600: 1201, 1145360: 45 }, // 1201: hours that don't divide evenly
+  // The Witcher 3, Undertale, Dead Cells and Celeste (2 minutes) aren't hers: A6.
+  recent: { 1145360: 45, 620: 120, 105600: 600, 504230: 2, 588650: 20, 391540: 30, 292030: 438 },
+  unowned: { 292030: 1080, 391540: 90, 588650: 20, 504230: 2 },
   // Apex Legends: Borked on ProtonDB; 3999990: no ProtonDB report at all.
   wishlist: [1426210, 728880, 1172470, 3999990],
   friends: ['bob', 'carol', 'dave'],
