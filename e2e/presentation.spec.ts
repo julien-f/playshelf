@@ -1428,6 +1428,8 @@ test.describe(() => {
     await expect(lightbox.getByRole('group', { name: /^Presenting Hades/ })).toBeVisible();
     await expect(lightbox.locator('.lb-caption-text')).toHaveText('Hades');
     await expect(lightbox.locator('.lb-live')).toHaveCount(0);
+    // Said before the install: the fake clock can't cancel its debounce, which would blank the next one.
+    await expect(lightbox.locator('.lb-status')).toContainText('Screenshot 1 of 3');
     await page.clock.install();
     await page.keyboard.press('ArrowRight');
     await expect(lightbox.locator('.lb-status')).toContainText('Screenshot 2 of 3');
