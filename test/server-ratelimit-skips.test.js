@@ -38,6 +38,7 @@ function mockUpstreams(t) {
     if (url.includes('ResolveVanityURL')) return json({ response: { success: 1, steamid: RESOLVED_VANITY } });
     if (url.includes('GetPlayerSummaries')) return json({ response: { players: [] } });
     if (url.includes('GetOwnedGames')) return json({ response: { games: [] } });
+    if (url.includes('GetRecentlyPlayedGames')) return json({ response: {} });
     if (url.includes('GetFriendList')) return json({ friendslist: { friends: [] } });
     if (url.includes('GetNewsForApp')) return json({ appnews: { newsitems: [] } });
     if (url.includes('appdetails')) {
@@ -126,6 +127,31 @@ test('friends limiter: counts cache misses but never counts cache hits', async (
     hits: {
       'cached Steam64': friends([CACHED]),
       'cached vanity': friends(['cachedvanity']),
+    },
+  });
+});
+
+test('recently played limiter: counts cache misses but never counts cache hits', async (t) => {
+  _reset();
+  const calls = mockUpstreams(t);
+  const CACHED = '76561198000000099';
+  setCache(`recent:${CACHED}`, []);
+  setCache('resolve:cachedvanity', CACHED);
+
+  const recentlyPlayed =
+    (members, refresh = false) =>
+    () =>
+      api.post(`/api/recently-played${refresh ? '?refresh=1' : ''}`).send({ members });
+  await assertMissesCountHitsDont(calls, {
+    misses: {
+      'uncached Steam64': recentlyPlayed(['76561198000000001']),
+      'unresolved vanity': recentlyPlayed(['newvanity']),
+    },
+    over: recentlyPlayed(['76561198000000002']),
+    refresh: recentlyPlayed([CACHED], true),
+    hits: {
+      'cached Steam64': recentlyPlayed([CACHED]),
+      'cached vanity': recentlyPlayed(['cachedvanity']),
     },
   });
 });

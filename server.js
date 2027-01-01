@@ -38,6 +38,7 @@ const {
   getOwnedGames,
   getWishlist,
   getFriendList,
+  getRecentlyPlayed,
   getPlayerSummaries,
   privateLibraryError,
   getGameRating,
@@ -59,6 +60,7 @@ const {
   ownedGamesCacheKey,
   wishlistCacheKey,
   friendsCacheKey,
+  recentlyPlayedCacheKey,
   playerCacheKey,
   ratingCacheKey,
   appDetailsCacheKey,
@@ -418,7 +420,7 @@ app.param('appid', (req, res, next, raw) => {
   next();
 });
 
-// The account-list routes' (common-games, wishlist, friends) body: replies 400 and returns null
+// The account-list routes' (common-games, wishlist, friends, recently-played) body: replies 400 and returns null
 // when invalid.
 function parseMembers(req, res) {
   const { members } = req.body;
@@ -464,6 +466,17 @@ const friendsLimit = namedRateLimit('friends', {
     if (isForceRefresh(req)) return false;
     const ids = cachedSteamIds(req.body.members);
     return !!ids && [...ids].every((id) => isCached(friendsCacheKey(id)));
+  },
+});
+
+// Its own: searchLimit's skip reads `games:`, and Home already spends two of its requests per account.
+const recentlyPlayedLimit = namedRateLimit('recentlyPlayed', {
+  max: FRIENDS_RATE_LIMIT_MAX,
+  message: { error: 'Too many recently played lookups. Please wait a minute and try again.' },
+  skip: (req) => {
+    if (isForceRefresh(req)) return false;
+    const ids = cachedSteamIds(req.body.members);
+    return !!ids && [...ids].every((id) => isCached(recentlyPlayedCacheKey(id)));
   },
 });
 
@@ -919,6 +932,30 @@ app.post(
     }));
 
     res.json({ friends, unavailable, fetchedAt: oldestCachedAt(ids.map(friendsCacheKey)) });
+  }),
+);
+
+// What the members played over Steam's last two weeks, owned or not. Never reads getOwnedGames to tell which:
+// a second reply without games in one page load would erase the account's arrival dates (lib/arrivals.js).
+app.post(
+  '/api/recently-played',
+  recentlyPlayedLimit,
+  catchRouteError('recently-played', async (req, res) => {
+    const members = parseMembers(req, res);
+    if (!members) return;
+
+    const ids = await resolveSteamIds(members);
+    const lists = await Promise.all(ids.map((id) => getRecentlyPlayed(id, { force: isForceRefresh(req) })));
+
+    const merged = new Map();
+    for (const { appid, name, playtime_2weeks, playtime_forever } of lists.flat()) {
+      const game = merged.get(appid) ?? { appid, name, recentMinutes: 0, totalMinutes: 0 };
+      game.recentMinutes += playtime_2weeks || 0;
+      game.totalMinutes += playtime_forever || 0;
+      merged.set(appid, game);
+    }
+
+    res.json({ games: [...merged.values()], fetchedAt: oldestCachedAt(ids.map(recentlyPlayedCacheKey)) });
   }),
 );
 

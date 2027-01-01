@@ -198,6 +198,7 @@ const BAD_REQUESTS = [
     ['/api/common-games', ['', ID1]],
     ['/api/wishlist', ['']],
     ['/api/friends', ['']],
+    ['/api/recently-played', ['']],
   ].flatMap(([path, emptyMember]) => [
     ['no members field', path, {}],
     ['no member', path, { members: [] }],
@@ -245,6 +246,7 @@ for (const [path, body] of [
   ['/api/common-games', { members: [ID1, ID2] }],
   ['/api/wishlist', { members: [ID1] }],
   ['/api/friends', { members: [ID1] }],
+  ['/api/recently-played', { members: [ID1] }],
   ['/api/game-meta/400'],
   ['/api/creator-games?role=publisher&name=Foo'],
   ['/api/game-pass'],
@@ -1297,6 +1299,45 @@ test('POST /api/friends: reports a private friends list as unavailable rather th
   assert.equal(res.status, 200);
   assert.deepEqual(res.body.unavailable, [ID1]);
   assert.equal(res.body.friends.length, 1);
+});
+
+// ── POST /api/recently-played ─────────────────────────────────────────────────
+
+test("POST /api/recently-played: unions a Family's games, summing their minutes", async (t) => {
+  const replies = {
+    [ID1]: {
+      games: [
+        { appid: 400, name: 'Portal', playtime_2weeks: 60, playtime_forever: 600 },
+        { appid: 620, name: 'Portal 2', playtime_2weeks: 5, playtime_forever: 5 },
+      ],
+    },
+    [ID2]: { games: [{ appid: 400, name: 'Portal', playtime_2weeks: 30, playtime_forever: 90 }] },
+  };
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    const { pathname, searchParams } = new URL(url);
+    assert.equal(pathname, '/IPlayerService/GetRecentlyPlayedGames/v1/'); // never GetOwnedGames (lib/arrivals.js)
+    return { ok: true, json: async () => ({ response: replies[searchParams.get('steamid')] }) };
+  });
+
+  const res = await api.post('/api/recently-played').send({ members: [ID1, ID2] });
+  assert.equal(res.status, 200);
+  assert.deepEqual(res.body.games, [
+    { appid: 400, name: 'Portal', recentMinutes: 90, totalMinutes: 690 },
+    { appid: 620, name: 'Portal 2', recentMinutes: 5, totalMinutes: 5 },
+  ]);
+  assert.equal(typeof res.body.fetchedAt, 'number');
+});
+
+test('POST /api/recently-played: no games is an empty list, another shape a 502 asked again', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  let response = { games: 'nope' };
+  t.mock.method(globalThis, 'fetch', async () => ({ ok: true, json: async () => ({ response }) }));
+  const ask = () => api.post('/api/recently-played').send({ members: [ID1] });
+  assert.equal((await ask()).status, 502);
+  response = {};
+  const res = await ask();
+  assert.equal(res.status, 200);
+  assert.deepEqual(res.body.games, []);
 });
 
 // ── GET /api/game-details/:appid — happy path ────────────────────────────────
