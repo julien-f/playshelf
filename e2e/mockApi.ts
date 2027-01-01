@@ -513,7 +513,9 @@ export function respond(
       lastPlayed: {},
       recentPlaytime: Object.fromEntries(
         appids.flatMap((a) => {
-          const byPlayer = members.filter((p) => p.recent?.[a]).map((p) => [p.steamid, p.recent![a]]);
+          const byPlayer = members
+            .filter((p) => p.owned.includes(a) && p.recent?.[a])
+            .map((p) => [p.steamid, p.recent![a]]);
           return byPlayer.length ? [[a, Object.fromEntries(byPlayer)]] : [];
         }),
       ),
@@ -527,6 +529,20 @@ export function respond(
     );
     const players = members.map((p) => ({ ...playerJson(p, url.origin), itemCount: p.wishlist?.length ?? 0 }));
     return json({ items, players, fetchedAt: accountFetchedAt() });
+  }
+  if (path === '/api/recently-played') {
+    const members = (body.members ?? []).map(findPlayer).filter(Boolean) as Player[];
+    const appids = [...new Set(members.flatMap((p) => Object.keys(p.recent ?? {}).map(Number)))];
+    const sum = (minutes: (p: Player) => number | undefined) => members.reduce((n, p) => n + (minutes(p) ?? 0), 0);
+    return json({
+      games: appids.map((a) => ({
+        appid: a,
+        name: game(a).name,
+        recentMinutes: sum((p) => p.recent?.[a]),
+        totalMinutes: sum((p) => p.unowned?.[a] ?? p.playtime?.[a] ?? p.recent?.[a]),
+      })),
+      fetchedAt: Date.now(),
+    });
   }
   // As server.js: the members' public friends lists merged, the members with a private one in `unavailable`.
   if (path === '/api/friends') {

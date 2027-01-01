@@ -72,7 +72,7 @@ HLTB is called directly, untrusted tier, with a `User-Agent` naming the app (`pl
 
 - `getRecentlyPlayed` calls `https://api.steampowered.com/IPlayerService/GetRecentlyPlayedGames/v1/?key={key}&steamid={id}&count=0` (0: all of them) — sanctioned tier. At most one call per member per hour, plus one per ↻.
 - It lists everything the account played in the last two weeks, owned or not, which `GetOwnedGames` can't: games borrowed through Steam Family Sharing, demos. Each has `playtime_2weeks` and `playtime_forever` in minutes, no last-played date. On one account (checked 2027-01-01), 10 games: 7 owned, with `GetOwnedGames`' own totals, and 3 not (2 full games, 1 demo).
-- Nothing in the reply says whether a game is owned, borrowed or a demo.
+- Nothing in the reply says whether a game is owned, borrowed or a demo. Home marks **Not owned** what the library lacks; as a game may have been bought since, a library over a day old is then fetched again, once per page load for the same copy (`loadPlayingLately`, `HomeRoute.tsx`): at most one `GetOwnedGames` per member per day for an account that keeps playing such games.
 - Assumed: a private account gets a reply without `games`, like one that played nothing. Both are cached as an empty list.
 
 ## Wishlist — undocumented endpoint

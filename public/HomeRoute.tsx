@@ -34,8 +34,16 @@ import {
 } from './accountsStore.ts';
 import { getAccountOverrideState, adoptAccount, accountOverrideStatusText, ownAccountNote } from './accountOverride.ts';
 import { withAccountParam, parseUrlState, compareUrl, COMPARE_PATH } from './urlState.ts';
-import { resolveAccountSlot, fetchAccountOverview, fetchAccountWishlist, accountInfoFrom } from './accountData.ts';
-import type { AccountPlayer } from './accountData.ts';
+import {
+  accountData,
+  resolveAccountSlot,
+  fetchAccountOverview,
+  fetchAccountRecent,
+  fetchAccountWishlist,
+  accountInfoFrom,
+  membersFromAccountId,
+} from './accountData.ts';
+import type { AccountOverview, AccountPlayer } from './accountData.ts';
 import {
   isPrivateLibrary,
   normalizeInput,
@@ -50,6 +58,7 @@ import { CopyButton } from './CopyButton.tsx';
 import { AccountFriends } from './AccountFriends.tsx';
 import { PlayerAvatar } from './PlayerProfile.tsx';
 import { AccountTiles } from './AccountTiles.tsx';
+import { PlayingLately } from './PlayingLately.tsx';
 import {
   getFolders,
   getLists,
@@ -100,6 +109,12 @@ import { notedGames } from './gameNotes.ts';
 
 type TreeRow = TreeEntry & { depth: number };
 
+const DAY_MS = 86400_000;
+
+// The library copies already fetched again for a game they lack (loadPlayingLately), by account and age: a failed
+// fetch keeps the old copy, and asking on every visit could erase the account's arrival dates (a second private reply).
+const refetchedCopies = new Set<string>();
+
 export default function HomeRoute() {
   const location = useLocation();
   const navigate = useNavigate();
@@ -146,45 +161,68 @@ export default function HomeRoute() {
     setRefreshing(refreshing);
     setFetchedAt(null);
   }
+  // Guards every setter below: switching accounts again before this fetch settles (e.g.
+  // adopting a `?u=` override right after landing on it, which fires this same effect for
+  // the previous account first) must not let the *older* response — which can resolve later
+  // — clobber state that already moved on to a different account. Confirmed live: without
+  // this, the header briefly showed one account's owned/wishlist counts alongside a stale
+  // solePlayer() (memberSince/countryCode/realName) from whichever account was current a
+  // moment earlier. Reads accountsStore.ts's own plain `getEffectiveCurrentAccount()`, not the
+  // local `currentAccount` signal — this runs inside async callbacks, well outside any tracked
+  // scope, so a signal read here wouldn't ever see a later update anyway (and would trip
+  // `solid/reactivity`); the plain module accessor always reflects the live value on demand.
+  const isStale = (account: AccountSlot): boolean => getEffectiveCurrentAccount()?.id !== account.id;
+  function showLibrary(account: AccountSlot, { games, players: ps, fetchedAt: at }: AccountOverview): void {
+    setCounts((c) => ({ ...c, owned: games.length }));
+    setPlayers(ps);
+    setFetchedAt(at);
+    // Keeps the stored slot's name/avatar current (accountsStore.ts's refreshAccountInfo).
+    refreshAccountInfo(account.id, accountInfoFrom(ps));
+  }
+  // A game missing from a library over a day old may have been bought since: that library is fetched again, once.
+  // `library` is the load's own request: a failed one isn't asked again.
+  let library: Promise<AccountOverview | undefined> = Promise.resolve(undefined);
+  async function loadPlayingLately(account: AccountSlot, { refresh = false } = {}): Promise<void> {
+    const ofLoad = library;
+    const recent = await fetchAccountRecent(account.members, { refresh }).catch(() => undefined);
+    const owned = await ofLoad;
+    if (!recent || !owned || isStale(account) || library !== ofLoad) return;
+    if (owned.fetchedAt === null || Date.now() - owned.fetchedAt < DAY_MS) return;
+    if (recent.games.every((g) => owned.gamesById.has(g.appid))) return;
+    const copy = `${account.id}:${owned.fetchedAt}`;
+    if (refetchedCopies.has(copy)) return;
+    refetchedCopies.add(copy);
+    await fetchAccountOverview(account.members, { refresh: true }).catch(() => {});
+    // The cache's, not this reply: a ↻ meanwhile may have overtaken it.
+    const latest = untrack(() => accountData('owned', account.members).value);
+    if (latest && !isStale(account)) showLibrary(account, latest);
+  }
   function loadAccountData(account: AccountSlot, { refresh = false }: { refresh?: boolean } = {}): void {
     // Every load, not just a refresh: a superseded one never settles these for the next account.
     resetAccountData(refresh);
     const members = account.members;
-    // Guards every setter below: switching accounts again before this fetch settles (e.g.
-    // adopting a `?u=` override right after landing on it, which fires this same effect for
-    // the previous account first) must not let the *older* response — which can resolve later
-    // — clobber state that already moved on to a different account. Confirmed live: without
-    // this, the header briefly showed one account's owned/wishlist counts alongside a stale
-    // solePlayer() (memberSince/countryCode/realName) from whichever account was current a
-    // moment earlier. Reads accountsStore.ts's own plain `getEffectiveCurrentAccount()`, not the
-    // local `currentAccount` signal — this runs inside async callbacks, well outside any tracked
-    // scope, so a signal read here wouldn't ever see a later update anyway (and would trip
-    // `solid/reactivity`); the plain module accessor always reflects the live value on demand.
-    const isStale = (): boolean => getEffectiveCurrentAccount()?.id !== account.id;
-    const owned = fetchAccountOverview(members, { refresh }).then(
-      ({ games, players: ps, fetchedAt: at }) => {
-        if (isStale()) return;
-        setCounts((c) => ({ ...c, owned: games.length }));
-        setPlayers(ps);
-        setFetchedAt(at);
-        // Keeps the stored slot's name/avatar current (accountsStore.ts's refreshAccountInfo).
-        refreshAccountInfo(account.id, accountInfoFrom(ps));
+    const overview = fetchAccountOverview(members, { refresh });
+    library = overview.catch(() => undefined);
+    const owned = overview.then(
+      (o) => {
+        if (!isStale(account)) showLibrary(account, o);
       },
       () => {
-        if (!isStale()) setCounts((c) => ({ ...c, owned: 'failed' }));
+        if (!isStale(account)) setCounts((c) => ({ ...c, owned: 'failed' }));
       },
     );
     const wishlist = fetchAccountWishlist(members, { refresh }).then(
       ({ items }) => {
-        if (!isStale()) setCounts((c) => ({ ...c, wishlist: items.length }));
+        if (!isStale(account)) setCounts((c) => ({ ...c, wishlist: items.length }));
       },
       () => {
-        if (!isStale()) setCounts((c) => ({ ...c, wishlist: 'failed' }));
+        if (!isStale(account)) setCounts((c) => ({ ...c, wishlist: 'failed' }));
       },
     );
     void Promise.allSettled([owned, wishlist]).then(() => {
-      if (!isStale()) setRefreshing(false);
+      if (!isStale(account)) setRefreshing(false);
     });
+    void loadPlayingLately(account, { refresh });
   }
 
   // Keyed on the id: a refreshed label (refreshAccountInfo) is the same account, not a new fetch.
@@ -875,6 +913,18 @@ export default function HomeRoute() {
           onPick={pickAccount}
           emptyFocus={() => lookupField}
         />
+
+        {/* Keyed: another account starts folded. */}
+        <Show when={currentAccountId()} keyed>
+          {(id) => (
+            <PlayingLately
+              members={membersFromAccountId(id)}
+              gameHref={(appid) => accountLink(`/game/${appid}`)}
+              startFolded={listsFirst}
+              onRetry={() => loadPlayingLately(currentAccount()!)}
+            />
+          )}
+        </Show>
 
         <Show when={currentAccount()}>
           {(account) => (

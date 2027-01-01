@@ -1,5 +1,5 @@
-// Account-scoped game data — owned games, wishlist and friends, for a resolved AccountSlot, from
-// /api/common-games, /api/wishlist and /api/friends (see docs/dev/lists-and-accounts.md).
+// Account-scoped game data — owned games, wishlist, friends and games played lately, for a resolved AccountSlot, from
+// /api/common-games, /api/wishlist, /api/friends and /api/recently-played (see docs/dev/lists-and-accounts.md).
 import { createSignal, untrack, type Signal } from 'solid-js';
 import { isClientCacheFresh, steamVanity, fmtLastPlayed, postJson, safeHref } from './utils.ts';
 import { accountIdFor } from './accountsStore.ts';
@@ -181,6 +181,7 @@ interface AccountData {
   owned: AccountOverview;
   wishlist: AccountWishlist;
   friends: AccountFriends;
+  recent: AccountRecent;
 }
 type AccountDataKind = keyof AccountData;
 
@@ -420,6 +421,25 @@ export function fetchAccountFriends(
       fetchedAt: data.fetchedAt ?? null,
     };
   });
+}
+
+// What an account played over Steam's last two weeks, owned or not; minutes summed across its members.
+export interface AccountRecent {
+  games: { appid: number; name: string; recentMinutes: number; totalMinutes: number }[];
+  fetchedAt: number | null;
+}
+
+export function fetchAccountRecent(
+  members: string[],
+  { refresh = false }: { refresh?: boolean } = {},
+): Promise<AccountRecent> {
+  return cachedFetch('recent', members, refresh, () =>
+    postJson<AccountRecent>(
+      `/api/recently-played${refreshQuery(refresh)}`,
+      { members },
+      'Failed to fetch the games played lately',
+    ),
+  );
 }
 
 // The friends list this page load already fetched for these members, if any — never a request.

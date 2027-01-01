@@ -46,6 +46,8 @@ test("D1.2-3: a library's or wishlist's age stands out from 7 days, in words too
   page,
 }) => {
   await mockApi(page, { states: ['stale'] }); // 12 days
+  // Else Home fetches the library again, for the games she doesn't own (A6).
+  await patchJson(page, '**/api/recently-played**', (body) => void (body.games = []));
   const sources = [
     { kind: 'account-owned', accountId: ALICE.steamid },
     { kind: 'user', listId: 'picks' },

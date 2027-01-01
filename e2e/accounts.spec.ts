@@ -1,5 +1,5 @@
-// Accounts (journeys A1-A5): Home, friends, families, the profile.
-import type { Locator, Page } from '@playwright/test';
+// Accounts (journeys A1-A6): Home, friends, families, the profile.
+import type { Locator, Page, Request } from '@playwright/test';
 import { test, expect } from './test.ts';
 import { mockApi, patchJson, playTenHoursEach } from './mockApi.ts';
 import { asPlayer, gate, picksList, visibleBox, PRIVATE_LIBRARY } from './state.ts';
@@ -153,6 +153,8 @@ test('A1 edge: an Explore card opens its list from anywhere on the card', async 
   await asPlayer(page, ALICE);
   await page.goto('/');
   const card = page.locator('.explore-card').filter({ has: page.getByRole('link', { name: 'Wishlist', exact: true }) });
+  await expect(page.locator('.playing-lately')).toBeVisible(); // moves the cards as it lands, on a phone
+  await card.scrollIntoViewIfNeeded();
   // Off the link's text, where only its stretched ::after is.
   const box = await visibleBox(card);
   await page.mouse.click(box.x + box.width - 8, box.y + box.height - 8);
@@ -192,6 +194,7 @@ for (const stored of [true, false])
     },
   );
 
+const lately = (page: Page) => page.locator('.playing-lately');
 const sections = (page: Page) => page.getByRole('main').getByRole('heading', { level: 2 });
 
 for (const { name, options } of [
@@ -204,9 +207,13 @@ for (const { name, options } of [
     test.skip(testInfo.project.name !== 'phone', 'phone layout');
     await asPlayer(page, ALICE, { ...options, lists: [picksList([620])] });
     await page.goto('/');
-    await expect(page.getByText('Friends (3)')).toBeVisible(); // the account card has its full height
+    // The account card has its full height.
+    await expect(page.getByText('Friends (3)')).toBeVisible();
+    await expect(lately(page).getByRole('listitem')).toHaveCount(0);
     await expect(page.getByRole('heading', { name: 'Your lists' })).toBeInViewport({ ratio: 1 });
     await expect(sections(page)).toHaveText(['Account', 'Your lists', 'Explore']);
+    await lately(page).getByRole('button', { name: '7 games, 4 not owned', expanded: false }).click();
+    await expect(lately(page).getByRole('listitem')).toHaveCount(7);
   });
 
 test('I1 edge: on a phone, Explore stays first until there is a list, and does not move as the first one is made', async ({
@@ -567,6 +574,8 @@ test(
   { tag: '@any-width' },
   async ({ page }) => {
     await mockApi(page, { states: ['stale'] });
+    // Else Home fetches the library again, for the games she doesn't own (A6).
+    await patchJson(page, '**/api/recently-played**', (body) => void (body.games = []));
     // A stored account, so no resolve brings its library along.
     await asPlayer(page, ALICE, { otherAccounts: ['Bob'] });
     await page.goto('/');
@@ -651,9 +660,11 @@ test('A4.5-7: select friends, then compare them with the current account, which 
   await openFriends(page);
   await expect(page.getByText('Select up to 5 friends to compare with Alice.')).toBeVisible();
   const list = page.locator('.account-friends-list');
-  const listTop = (await list.boundingBox())!.y;
+  // Within the section: a check scrolls its box into view.
+  const topInSection = async () => (await visibleBox(list)).y - (await visibleBox(page.locator('.account-friends'))).y;
+  const listTop = await topInSection();
   await page.getByRole('checkbox', { name: 'Select Bob' }).check();
-  expect((await list.boundingBox())!.y).toBe(listTop); // the Compare link takes the hint's place, no jump
+  expect(await topInSection()).toBeCloseTo(listTop); // the Compare link takes the hint's place, no jump
   await page.getByRole('checkbox', { name: 'Select Carol' }).check();
   await page.getByRole('link', { name: 'Compare with Alice (2)' }).click();
   await expect(page).toHaveURL(/\/lists\/shared\?f=group-by-membership:\(o:\d+;o:\d+;o:\d+\)$/);
@@ -1094,4 +1105,118 @@ test("A1 edge: the footer's Privacy link opens About at its privacy section", as
   const heading = page.getByRole('heading', { name: 'Privacy' });
   await expect(heading).toBeInViewport();
   await expect(page.getByRole('heading', { name: 'Data sources' })).not.toBeInViewport();
+});
+
+const NOT_OWNED_NOTE = "Not owned: such as a game borrowed through Steam Family, or a demo. Steam doesn't say which.";
+
+test("A6: Home lists what I played lately, the games I don't own first, each opening its panel", async ({ page }) => {
+  await page.goto('/?u=alice');
+  const games = lately(page).getByRole('listitem');
+  await expect(games).toHaveText([
+    /^The Witcher 3: Wild Hunt\s*Not owned\s*7.3h · 18h in total$/,
+    /^Undertale\s*Not owned\s*0.5h · 1.5h in total$/,
+    /^Dead Cells\s*Not owned\s*0.3h$/,
+    /^Celeste\s*Not owned\s*under 0.1h$/,
+    /^Terraria\s*10h · 20h in total$/,
+  ]);
+  await expect(lately(page).getByRole('link', { name: 'Celeste' })).toHaveAccessibleDescription(NOT_OWNED_NOTE);
+  await expect(lately(page).getByRole('link', { name: 'Terraria' })).toHaveAccessibleDescription('');
+
+  await lately(page).getByRole('button', { name: '2 more' }).click();
+  await expect(games).toHaveCount(7);
+  const fewer = lately(page).getByRole('button', { name: 'Show fewer', expanded: true });
+  await expect(fewer).toBeFocused();
+  await fewer.click();
+  await expect(games).toHaveCount(5);
+
+  await lately(page).getByRole('link', { name: 'Undertale' }).click();
+  await expect(page.locator('#panel-title')).toHaveText('Undertale');
+  await expect(page).toHaveURL(/\/game\/391540\?u=alice$/);
+});
+
+test(
+  'A6 edge: a library over a day old lacking a game I bought since is fetched again, and the mark goes',
+  { tag: '@any-width' },
+  async ({ page }) => {
+    await asPlayer(page, ALICE);
+    const refreshed = (req: Request) => req.url().endsWith('?refresh=1');
+    await patchJson(page, '**/api/recently-played', (body) => {
+      body.games = [
+        { appid: 504230, name: 'Celeste', recentMinutes: 60, totalMinutes: 60 },
+        { appid: 620, name: 'Portal 2', recentMinutes: 120, totalMinutes: 600 },
+      ];
+    });
+    await patchJson(page, '**/api/common-games**', (body, req) => {
+      if (refreshed(req)) body.games.push({ appid: 504230, name: 'Celeste' });
+      else body.fetchedAt = Date.now() - 2 * 86400_000;
+    });
+    const held = await gate(page, '**/api/common-games**', refreshed);
+    await page.goto('/');
+    await held.requested;
+    await expect(lately(page).getByText('Not owned', { exact: true })).toBeVisible();
+    await expect(page.locator('.btn--text-updated')).toContainText('2 days ago');
+    const celeste = lately(page).getByRole('link', { name: 'Celeste' });
+    await celeste.focus();
+    held.release();
+    await expect(lately(page).getByText('Not owned', { exact: true })).toHaveCount(0);
+    await expect(lately(page).getByRole('listitem')).toHaveText([/^Portal 2/, /^Celeste\s*1h$/]);
+    await expect(celeste).toBeFocused(); // its row moved
+    await expect(page.locator('.account-counts')).toContainText('Owned: 7');
+    await expect(page.locator('.btn--text-updated')).toContainText('just now');
+    expect(held.count).toBe(1);
+  },
+);
+
+test(
+  "A6 edge: when Steam doesn't answer, the section says so and Retry brings the games alone",
+  { tag: '@any-width' },
+  async ({ page }) => {
+    await asPlayer(page, ALICE);
+    let down = true;
+    await page.route('**/api/recently-played', (route) =>
+      down ? route.fulfill({ status: 502, json: { error: 'Steam API error 503' } }) : route.fallback(),
+    );
+    await page.goto('/');
+    await expect(lately(page)).toContainText("Steam didn't answer.");
+    await expect(page.locator('.account-counts')).toContainText('Owned: 6');
+    down = false;
+    const asked: string[] = [];
+    page.on('request', (req) => void asked.push(new URL(req.url()).pathname));
+    await lately(page).getByRole('button', { name: 'Retry' }).click();
+    await expect(lately(page).getByRole('listitem')).toHaveCount(5);
+    await expect(lately(page).getByRole('heading', { name: 'Playing lately' })).toBeFocused();
+    expect(asked.filter((path) => path.startsWith('/api/'))).toEqual(['/api/recently-played']);
+  },
+);
+
+test(
+  'A6 edge: a library that fails to refetch is not asked for again on the next visit to Home',
+  { tag: '@any-width' },
+  async ({ page }) => {
+    await asPlayer(page, ALICE);
+    await patchJson(page, '**/api/common-games', (body) => void (body.fetchedAt = Date.now() - 2 * 86400_000));
+    let asked = 0;
+    await page.route('**/api/common-games?refresh=1', (route) => {
+      asked++;
+      return route.fulfill({ status: 502, json: { error: 'Steam API error 503' } });
+    });
+    const failed = page.waitForResponse('**/api/common-games?refresh=1');
+    await page.goto('/');
+    await failed;
+    await page.getByRole('main').getByRole('link', { name: 'Owned', exact: true }).click();
+    await expect(rows(page)).toHaveCount(6);
+    await page.goBack();
+    await expect(lately(page).getByText('Not owned', { exact: true })).toHaveCount(4);
+    await expect(page.locator('.btn--text-updated')).toContainText('2 days ago');
+    expect(asked).toBe(1);
+  },
+);
+
+test('A6 edge: an account that played nothing lately has no section', { tag: '@any-width' }, async ({ page }) => {
+  await asPlayer(page, BOB);
+  const answered = page.waitForResponse('**/api/recently-played');
+  await page.goto('/');
+  await answered;
+  await expect(page.locator('.account-counts')).toContainText('Owned: 4');
+  await expect(page.getByText(/^Playing lately/)).toHaveCount(0);
 });
