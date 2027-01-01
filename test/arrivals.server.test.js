@@ -47,8 +47,8 @@ test('arrivals are kept and answered by UTC day: no fetch time leaves the record
     [20, [[S, '20']]],
   ]);
   assert.deepEqual(answerArrivals(holders), { since: '2026-12-01', at: { 20: ['2026-12-05', '2026-12-01'] } });
-  // Only the recording order's columns (and the retention's viewed_at) hold times.
-  const internal = new Set(['last_at', 'left_at', 'viewed_at', 'empty_at']);
+  // Only the recording order's columns (and the retention's viewed_at) hold times; hidden_unseen is a flag.
+  const internal = new Set(['last_at', 'left_at', 'viewed_at', 'empty_at', 'hidden_unseen']);
   for (const table of ['arrivals', 'arrival_sources'])
     for (const row of db.prepare(`SELECT * FROM ${table}`).all())
       for (const [column, value] of Object.entries(row))
@@ -59,6 +59,24 @@ test('recordObservation: a later game arrives between the previous observation a
   recordObservation(S, T(1), [10]);
   recordObservation(S, T(5), [10, 20]);
   assert.deepEqual(rows(), { 10: [null, null, null], 20: [D(5), D(1), null] });
+});
+
+test('recordObservation: the first fetch with the games Steam hides dates none it reveals', () => {
+  const S2 = 'owned:76561198000000002';
+  recordObservation(S, T(1), [10, 20]);
+  recordObservation(S, T(2), [10]);
+  recordObservation(S, T(3), [10]);
+  db.prepare('UPDATE arrival_sources SET hidden_unseen = 1 WHERE source = ?').run(S); // as migration 16 leaves it
+  recordObservation(S, T(5), [10, 20, 30]);
+  recordObservation(S, T(8), [10, 20, 30, 40]);
+  const holders = new Map([10, 20, 30, 40].map((appid) => [appid, [[S, String(appid)]]]));
+  assert.deepEqual(answerArrivals(holders), { since: D(1), at: { 40: [D(8), D(5)] }, unseen: [20, 30] });
+
+  // A Family: another member's baseline still tells "before since"; another's date doesn't tell the earliest.
+  recordObservation(S2, T(1), [20]);
+  recordObservation(S2, T(9), [20, 30]);
+  for (const appid of [20, 30]) holders.get(appid).push([S2, String(appid)]);
+  assert.deepEqual(answerArrivals(holders), { since: D(1), at: { 40: [D(8), D(5)] }, unseen: [30] });
 });
 
 test('recordObservation: a cached repeat (same write time) writes nothing', () => {

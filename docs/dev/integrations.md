@@ -63,6 +63,7 @@ HLTB is called directly, untrusted tier, with a `User-Agent` naming the app (`pl
 
 ## Owned games — `GetOwnedGames`' playtime fields
 
+- `skip_unvetted_apps=0`: by default Steam leaves some ordinary owned games out (34 of 1,272 on one library, 5 of them played, checked 2027-01-01). Games borrowed through Family Sharing stay out either way. The parameter's meaning is inferred from that answer.
 - `playtime_forever` and `rtime_last_played` feed Played and Last Played; `playtime_2weeks` (minutes, sent only when above 0) feeds Compare's **Playing lately** and its **Last 2 weeks** columns. Valve's wiki lists `playtime_2weeks` as minutes played in the last two weeks, from memory: the page answered 403 when checked (2026-10-30), so this is unconfirmed.
 - The window is Steam's two weeks before the library's cached copy, which lives up to `LIBRARY_CACHE_TTL_MINUTES`. `/api/common-games` leaves an account out of `recentPlaytime` once its copy is over 14 days old: its two weeks then say nothing about now.
 

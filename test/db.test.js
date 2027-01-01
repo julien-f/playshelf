@@ -276,3 +276,30 @@ test('migrate: version 15 adds the daily latency table and keeps the daily statu
   assert.equal(db.prepare('SELECT count FROM metrics_daily').get().count, 3);
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM metrics_daily_latency').get().n, 0);
 });
+
+test('migrate: version 16 drops the cached libraries alone and marks the owned sources', () => {
+  const db = new DatabaseSync(':memory:');
+  migrate(
+    db,
+    MIGRATIONS.filter((m) => m.version <= 15),
+  );
+  db.exec("INSERT INTO cache_library (key, value, ts) VALUES ('games:1', '[]', 1), ('wishlist:1', '[]', 1)");
+  db.exec(
+    "INSERT INTO arrival_sources (source, first_day, last_at, viewed_at) VALUES ('owned:1', '2026-12-01', 1, 1), ('gamepass:US', '2026-12-01', 1, 1)",
+  );
+
+  migrate(db, MIGRATIONS);
+
+  assert.deepEqual(
+    db
+      .prepare('SELECT key FROM cache_library')
+      .all()
+      .map((r) => r.key),
+    ['wishlist:1'],
+  );
+  const marks = db.prepare('SELECT source, hidden_unseen FROM arrival_sources').all();
+  assert.deepEqual(Object.fromEntries(marks.map((r) => [r.source, r.hidden_unseen])), {
+    'owned:1': 1,
+    'gamepass:US': 0,
+  });
+});

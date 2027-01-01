@@ -102,6 +102,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Play next's and Short games' Status filter chip says what it keeps, "Not marked", instead of nothing, on someone else's library too
 - Changing the region while a list's prices load no longer leaves some in the old region's
 - Steam's newest features read as names, e.g. Playable at Your Own Pace, instead of a raw code like #category_playable_at_your_own_pace
+- Owned games that Steam leaves out of its answer by default now show in Owned, comparisons and every count; their Arrived date reads "—"
 
 ### Development
 

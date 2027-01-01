@@ -51,7 +51,7 @@ A private library is named, with the Steam setting that makes it public and a li
   - A view follows the account you're exploring, like Owned and Wishlist themselves; Home's Owned and Wishlist cards link each one.
 - **Arrived** (a column on Owned and PC Game Pass, any account's, a shared link's included): when the app's server first saw each game in that library or catalog. Everyone sees the same dates.
   - A day, or a range ("2026-12-01 – 2026-12-14") when the server read the library twice days apart: it re-reads a library about once a month unless someone presses ↻ (Updated), so a purchase is dated by the read that sees it.
-  - "before ⟨date⟩" for the games already there at the server's first read of that library; "—" for a game it hasn't seen yet.
+  - "before ⟨date⟩" for the games already there at the server's first read of that library; "—" for a game it hasn't seen yet, or can't date (e.g. one Steam leaves out of a library by default, so the server's first reads missed it).
   - Dates of a public account are visible to anyone who opens it here; making the profile's game details private on Steam hides them at the server's next read of that library (about monthly, or on ↻), and erases them at the next load after it if it's still private. Each PC Game Pass region has its own, and a link opens in the recipient's region.
 - **New** (on Owned, PC Game Pass and a friend's Wishlist): how many games arrived since you last pressed **Mark as seen**, on every device you're signed in on. Click it to see only those, with their **Arrived** date; **Mark as seen** clears it.
   - Your first visit to a list starts the count, silently.
