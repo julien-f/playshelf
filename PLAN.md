@@ -45,3 +45,7 @@ Chosen by the user: a section on Home's account card, not a list.
 ## Open questions
 
 None for the user.
+
+## Run log so far
+
+For `backlog-run-log.js`: triage 181242 tokens (2 agents); plan 2 agents, 1 round, 64358 tokens, 7 blocking, 9 other, 16 applied.
